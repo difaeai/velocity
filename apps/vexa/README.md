@@ -77,7 +77,9 @@ real network has.
 ## Look and motion
 
 Apple-style glass everywhere: `components/Glass.tsx` is one frosted pane —
-`expo-blur` behind, a diagonal sheen, a hairline rim. `components/Backdrop.tsx`
+`expo-blur` behind, a diagonal sheen, a hairline rim. On Android that pane is
+tinted but not blurred, because expo-blur only blurs there when every pane is
+handed a `BlurTargetView` to sample; the sheen and the rim carry the look. `components/Backdrop.tsx`
 is the slowly breathing light the glass refracts. One rule: **never wrap a
 video in `Glass`** — on the web a backdrop filter over a video smears it, so
 the story film has a plain bordered frame.
@@ -151,3 +153,30 @@ post, "write my content" is the calendar but "write to shops" is outreach).
 
 Metro's file watcher does not pick up edits in a git worktree on this machine —
 restart the dev server after changing a file.
+
+## On a phone
+
+Vexa is its own app on both stores, sharing nothing with the rides app
+(`com.velocityridzpk.app`). Its package name and iOS bundle id are both
+**`com.vexavelocity.com`**.
+
+```
+npx eas init                       # once, by a human: mints this app's own EAS project
+npx eas build --profile preview    # an APK you can sideload / an .ipa for registered devices
+npx eas build --profile production # an .aab for Play and an .ipa for App Store Connect
+```
+
+The native projects are generated, never authored: `npx expo prebuild` writes
+`android/` and `ios/` out of `app.json`, and both are gitignored. So anything
+that has to reach `AndroidManifest.xml` or `Info.plist` — the package name, an
+icon, the splash, a permission — is an edit to `app.json` and nothing else.
+
+The app asks for **no permissions at all**: no camera, microphone, location,
+contacts or photo library, so there is not a single usage-description string to
+justify to a reviewer. `expo-file-system` arrives as someone else's dependency
+and drags in the two external-storage permissions; `blockedPermissions` takes
+them back out so the Play listing stays honest.
+
+Still owed before a store will take it: an EAS project (`eas init`), an App
+Store Connect app record and a Play Console listing, and the privacy policy URL
+both stores ask for.

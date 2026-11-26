@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Dimensions, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, BackHandler, Dimensions, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEnter } from '../anim';
 import Avatar from '../components/Avatar';
 import Backdrop from '../components/Backdrop';
@@ -17,7 +18,7 @@ import {
 import HomeScreen from './HomeScreen';
 import { screenFor, type Ctx } from './routes';
 import { useDb } from '../store';
-import { C, R, TOP_INSET } from '../theme';
+import { C, R } from '../theme';
 
 const W = Dimensions.get('window').width;
 
@@ -45,6 +46,7 @@ function Swap({ children }: { children: React.ReactNode }) {
 /** A pushed destination: slides in from the right, slides out on back. */
 function Detail({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
   const t = useRef(new Animated.Value(0)).current;
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     Animated.timing(t, { toValue: 1, duration: 300, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
@@ -59,7 +61,13 @@ function Detail({ title, children, onClose }: { title: string; children: React.R
   const x = t.interpolate({ inputRange: [0, 1], outputRange: [W, 0] });
 
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, st.detail, { transform: [{ translateX: x }] }]}>
+    <Animated.View
+      style={[
+        StyleSheet.absoluteFill,
+        st.detail,
+        { paddingTop: insets.top, paddingBottom: insets.bottom, transform: [{ translateX: x }] },
+      ]}
+    >
       <Backdrop />
       <View style={st.detailBar}>
         <View testID="back">
@@ -81,12 +89,30 @@ function Detail({ title, children, onClose }: { title: string; children: React.R
 
 export default function AppShell({ onLogout }: { onLogout?: () => void }) {
   const data = useDb();
+  const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>('home');
   const [route, setRoute] = useState<string | null>(null);
   const [goal, setGoal] = useState<string | undefined>(undefined);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const unread = data.notices.filter((n) => !n.read).length;
+
+  // Android's Back has to unwind the app's own layers before it leaves the app;
+  // without this it closes Vexa outright from any screen. A no-op on iOS.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (drawerOpen) {
+        setDrawerOpen(false);
+        return true;
+      }
+      if (route) {
+        setRoute(null);
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [drawerOpen, route]);
 
   const ask = (text: string) => {
     setGoal(text);
@@ -101,7 +127,7 @@ export default function AppShell({ onLogout }: { onLogout?: () => void }) {
   };
 
   return (
-    <View style={st.root}>
+    <View style={[st.root, { paddingTop: insets.top }]}>
       <Backdrop />
 
       <View style={st.header}>
@@ -144,7 +170,9 @@ export default function AppShell({ onLogout }: { onLogout?: () => void }) {
         </Swap>
       </View>
 
-      <Glass style={st.tabbar} radius={R.xl}>
+      {/* The gesture bar owns the bottom strip on both platforms; 18 is only
+          the floor for the phones that have none. */}
+      <Glass style={[st.tabbar, { marginBottom: Math.max(18, insets.bottom) }]} radius={R.xl}>
         <View style={st.tabbarInner}>
           {TABS.map((t) => {
             const on = t.key === tab;
@@ -176,7 +204,7 @@ export default function AppShell({ onLogout }: { onLogout?: () => void }) {
 }
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.bg, paddingTop: TOP_INSET },
+  root: { flex: 1, backgroundColor: C.bg },
   pressed: { opacity: 0.65 },
 
   header: {
@@ -191,14 +219,14 @@ const st = StyleSheet.create({
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   bellDot: { position: 'absolute', right: -1, top: -1, width: 8, height: 8, borderRadius: 4, backgroundColor: C.lime },
 
-  tabbar: { marginHorizontal: 16, marginBottom: 18 },
+  tabbar: { marginHorizontal: 16 },
   tabbarInner: { flexDirection: 'row', paddingVertical: 12 },
   tab: { flex: 1, alignItems: 'center', gap: 5 },
   tabLabel: { color: C.textDim, fontSize: 11.5, fontWeight: '600' },
   tabLabelOn: { color: C.lime, fontWeight: '800' },
   tabUnderline: { position: 'absolute', bottom: -8, width: 46, height: 3, borderRadius: 2, backgroundColor: C.lime },
 
-  detail: { backgroundColor: C.bg, paddingTop: TOP_INSET },
+  detail: { backgroundColor: C.bg },
   detailBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 8 },
   backBtn: { width: 36, height: 36 },
   backInner: { flex: 1, alignItems: 'center', justifyContent: 'center' },

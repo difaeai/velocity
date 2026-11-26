@@ -1,6 +1,7 @@
 import { BlurView } from 'expo-blur';
 import React, { useEffect, useRef } from 'react';
 import { Animated, Dimensions, Easing, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Avatar from './Avatar';
 import { GoogleMark, InstagramMark, MetaMark, TiktokMark, YoutubeMark } from './BrandMarks';
 import Glass from './Glass';
@@ -24,11 +25,9 @@ import {
 } from './Icons';
 import VexaProgress from './VexaProgress';
 import { creditsTotal, creditsUsed, useDb } from '../store';
-import { C, IS_PRO, R, TOP_INSET } from '../theme';
+import { C, IS_PRO, R } from '../theme';
 
 const WIDTH = Math.min(332, Dimensions.get('window').width * 0.86);
-// The drawer carries a lot of rows, so it starts a little higher than the rest.
-const DRAWER_TOP = TOP_INSET - 8;
 
 function AccountsMark() {
   return (
@@ -114,7 +113,10 @@ export default function Drawer({
   onLogout?: () => void;
 }) {
   const data = useDb();
+  const insets = useSafeAreaInsets();
   const t = useRef(new Animated.Value(0)).current;
+  // The drawer carries a lot of rows, so it starts a little higher than the rest.
+  const top = Math.max(insets.top - 8, 12);
 
   useEffect(() => {
     Animated.timing(t, {
@@ -145,11 +147,14 @@ export default function Drawer({
         <BlurView intensity={48} tint="dark" style={StyleSheet.absoluteFill} />
         <View style={st.panelTint} pointerEvents="none" />
 
-        <Pressable onPress={onClose} hitSlop={10} style={({ pressed }) => [st.collapse, pressed && st.pressed]}>
+        <Pressable onPress={onClose} hitSlop={10} style={({ pressed }) => [st.collapse, { top }, pressed && st.pressed]}>
           <ChevronsLeft size={18} />
         </Pressable>
 
-        <ScrollView contentContainerStyle={st.scroll} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          contentContainerStyle={[st.scroll, { paddingTop: top, paddingBottom: 6 + insets.bottom }]}
+          showsVerticalScrollIndicator={false}
+        >
           <Avatar size={64} />
           <Text style={st.name}>{data.me.name}</Text>
           <Text style={st.email}>{data.me.email}</Text>
@@ -277,12 +282,11 @@ const st = StyleSheet.create({
   },
   panelTint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(6,12,9,0.62)' },
 
-  scroll: { paddingTop: DRAWER_TOP, paddingHorizontal: 16, paddingBottom: 6, alignItems: 'flex-start' },
+  scroll: { paddingHorizontal: 16, alignItems: 'flex-start' },
 
   collapse: {
     position: 'absolute',
     right: 16,
-    top: DRAWER_TOP,
     width: 36,
     height: 36,
     borderRadius: 18,

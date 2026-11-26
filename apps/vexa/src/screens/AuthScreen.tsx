@@ -1,11 +1,12 @@
 import React, { useRef, useState } from 'react';
-import { Animated, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEnter } from '../anim';
 import Avatar from '../components/Avatar';
 import Backdrop from '../components/Backdrop';
 import { GoogleMark } from '../components/BrandMarks';
 import Glass from '../components/Glass';
-import { C, R, TOP_INSET } from '../theme';
+import { C, R } from '../theme';
 
 const OTP_LENGTH = 6;
 const FIGURE = require('../../assets/vexa.png');
@@ -15,6 +16,7 @@ export default function AuthScreen({ onDone }: { onDone: () => void }) {
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState('');
   const hidden = useRef<TextInput>(null);
+  const insets = useSafeAreaInsets();
 
   const head = useEnter(40, { y: 18 });
   const body = useEnter(160, { y: 18 });
@@ -28,7 +30,7 @@ export default function AuthScreen({ onDone }: { onDone: () => void }) {
 
       <Image source={FIGURE} style={st.figure} resizeMode="contain" />
 
-      <Animated.View style={[st.head, head]}>
+      <Animated.View style={[st.head, head, { marginTop: insets.top + 40 }]}>
         <Avatar size={84} online={false} />
         <Text style={st.title}>
           Welcome to VE<Text style={{ color: C.lime }}>X</Text>A
@@ -38,83 +40,93 @@ export default function AuthScreen({ onDone }: { onDone: () => void }) {
         </Text>
       </Animated.View>
 
-      <Animated.View style={[st.body, body]}>
-        {sent ? (
-          <>
-            <Pressable onPress={() => hidden.current?.focus()} style={st.otpRow}>
-              {digits.map((d, i) => (
-                <Glass key={i} style={st.otpBox} radius={14} lit={i === code.length}>
-                  <Text style={st.otpText}>{d}</Text>
-                </Glass>
-              ))}
-            </Pressable>
-
-            <TextInput
-              ref={hidden}
-              style={st.hidden}
-              value={code}
-              onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, OTP_LENGTH))}
-              keyboardType="number-pad"
-              maxLength={OTP_LENGTH}
-            />
-
-            <Text style={st.sentTo}>Sent to +92 {phone || '3xx xxx xxxx'}</Text>
-
-            <Pressable onPress={onDone} style={({ pressed }) => [st.cta, pressed && { opacity: 0.85 }]}>
-              <Text style={st.ctaText}>Verify &amp; continue</Text>
-            </Pressable>
-
-            <View style={st.linkRow}>
-              <Text style={st.muted}>Resend in 0:29</Text>
-              <Pressable onPress={() => setSent(false)} hitSlop={8}>
-                <Text style={st.link}>Change number</Text>
+      {/* The phone field sits low enough for a small phone's keyboard to cover
+          it: the scroll view lifts it on iOS and lets it be reached on Android. */}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        showsVerticalScrollIndicator={false}
+      >
+        <Animated.View style={[st.body, body]}>
+          {sent ? (
+            <>
+              <Pressable onPress={() => hidden.current?.focus()} style={st.otpRow}>
+                {digits.map((d, i) => (
+                  <Glass key={i} style={st.otpBox} radius={14} lit={i === code.length}>
+                    <Text style={st.otpText}>{d}</Text>
+                  </Glass>
+                ))}
               </Pressable>
-            </View>
-          </>
-        ) : (
-          <>
-            <Glass style={st.google} radius={R.pill} onPress={onDone}>
-              <View style={st.googleInner}>
-                <GoogleMark size={20} />
-                <Text style={st.googleText}>Continue with Google</Text>
+
+              <TextInput
+                ref={hidden}
+                style={st.hidden}
+                value={code}
+                onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, OTP_LENGTH))}
+                keyboardType="number-pad"
+                maxLength={OTP_LENGTH}
+              />
+
+              <Text style={st.sentTo}>Sent to +92 {phone || '3xx xxx xxxx'}</Text>
+
+              <Pressable onPress={onDone} style={({ pressed }) => [st.cta, pressed && { opacity: 0.85 }]}>
+                <Text style={st.ctaText}>Verify &amp; continue</Text>
+              </Pressable>
+
+              <View style={st.linkRow}>
+                <Text style={st.muted}>Resend in 0:29</Text>
+                <Pressable onPress={() => setSent(false)} hitSlop={8}>
+                  <Text style={st.link}>Change number</Text>
+                </Pressable>
               </View>
-            </Glass>
-
-            <View style={st.orRow}>
-              <View style={st.rule} />
-              <Text style={st.or}>or</Text>
-              <View style={st.rule} />
-            </View>
-
-            <Glass style={st.phone} radius={R.lg}>
-              <View style={st.phoneInner}>
-                <View style={st.cc}>
-                  <Text style={st.ccText}>+92</Text>
+            </>
+          ) : (
+            <>
+              <Glass style={st.google} radius={R.pill} onPress={onDone}>
+                <View style={st.googleInner}>
+                  <GoogleMark size={20} />
+                  <Text style={st.googleText}>Continue with Google</Text>
                 </View>
-                <TextInput
-                  style={st.phoneInput}
-                  value={phone}
-                  onChangeText={setPhone}
-                  placeholder="3xx xxx xxxx"
-                  placeholderTextColor={C.textFaint}
-                  keyboardType="phone-pad"
-                />
+              </Glass>
+
+              <View style={st.orRow}>
+                <View style={st.rule} />
+                <Text style={st.or}>or</Text>
+                <View style={st.rule} />
               </View>
-            </Glass>
 
-            <Pressable
-              onPress={() => setSent(true)}
-              style={({ pressed }) => [st.cta, !canSend && st.ctaOff, pressed && { opacity: 0.85 }]}
-            >
-              <Text style={st.ctaText}>Send code</Text>
-            </Pressable>
+              <Glass style={st.phone} radius={R.lg}>
+                <View style={st.phoneInner}>
+                  <View style={st.cc}>
+                    <Text style={st.ccText}>+92</Text>
+                  </View>
+                  <TextInput
+                    style={st.phoneInput}
+                    value={phone}
+                    onChangeText={setPhone}
+                    placeholder="3xx xxx xxxx"
+                    placeholderTextColor={C.textFaint}
+                    keyboardType="phone-pad"
+                  />
+                </View>
+              </Glass>
 
-            <Text style={st.terms}>
-              By continuing you agree to the Terms and the Privacy Policy.
-            </Text>
-          </>
-        )}
-      </Animated.View>
+              <Pressable
+                onPress={() => setSent(true)}
+                style={({ pressed }) => [st.cta, !canSend && st.ctaOff, pressed && { opacity: 0.85 }]}
+              >
+                <Text style={st.ctaText}>Send code</Text>
+              </Pressable>
+
+              <Text style={st.terms}>
+                By continuing you agree to the Terms and the Privacy Policy.
+              </Text>
+            </>
+          )}
+        </Animated.View>
+      </ScrollView>
     </View>
   );
 }
@@ -124,7 +136,7 @@ const st = StyleSheet.create({
   // Whole cut-out on screen, tucked into the bottom-right corner.
   figure: { position: 'absolute', right: 4, bottom: 0, width: 264, height: 264, opacity: 0.85 },
 
-  head: { alignItems: 'center', marginTop: TOP_INSET + 40 },
+  head: { alignItems: 'center' },
   title: { color: C.text, fontSize: 26, fontWeight: '900', letterSpacing: 1, marginTop: 18 },
   sub: { color: C.textDim, fontSize: 13.5, marginTop: 8 },
 

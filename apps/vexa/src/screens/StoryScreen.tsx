@@ -12,6 +12,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEnter, useLoop } from '../anim';
 import Avatar from '../components/Avatar';
 import Backdrop from '../components/Backdrop';
@@ -21,12 +22,12 @@ import { ChevronRight } from '../components/Icons';
 import { Waveform } from '../components/kit';
 import { AdsScene, ContentScene, SalesScene } from '../components/Scenes';
 import { hush, speak } from '../voice';
-import { C, R, TOP_INSET } from '../theme';
+import { C, R } from '../theme';
 
 const FIGURE = require('../../assets/vexa.png');
 
 const W = Dimensions.get('window').width;
-const PAGE_H = Dimensions.get('window').height - TOP_INSET - 150;
+const H = Dimensions.get('window').height;
 
 const ARENA = Math.min(272, W - 70); // the circle the scene sits in
 const ORBIT = ARENA / 2 - 6; // where the platform chips ride
@@ -197,13 +198,18 @@ function Page({
   talking: boolean;
   onReplay: () => void;
 }) {
+  const insets = useSafeAreaInsets();
+  // What is left once the VEXA row above and the Skip/Next row below have taken
+  // their share, which on a notched phone is not a fixed number.
+  const pageH = H - insets.top - insets.bottom - 150;
+
   const range = [(i - 1) * W, i * W, (i + 1) * W];
   const picShift = scrollX.interpolate({ inputRange: range, outputRange: [W * 0.22, 0, -W * 0.22], extrapolate: 'clamp' });
   const textShift = scrollX.interpolate({ inputRange: range, outputRange: [W * 0.55, 0, -W * 0.55], extrapolate: 'clamp' });
   const fade = scrollX.interpolate({ inputRange: range, outputRange: [0, 1, 0], extrapolate: 'clamp' });
 
   return (
-    <View style={[st.page, { width: W, height: PAGE_H }]}>
+    <View style={[st.page, { width: W, height: pageH }]}>
       <Animated.View style={{ opacity: fade, transform: [{ translateX: picShift }] }}>
         {/* keyed on `live`, so the scene arrives again every time you land here */}
         <Stage key={`${p.key}-${live ? 'on' : 'off'}`} page={p} />
@@ -254,6 +260,7 @@ function Dot({ on }: { on: boolean }) {
 }
 
 export default function StoryScreen({ onDone }: { onDone: () => void }) {
+  const insets = useSafeAreaInsets();
   const [page, setPage] = useState(0);
   const [talking, setTalking] = useState(false);
   const scroller = useRef<ScrollView | null>(null);
@@ -309,7 +316,7 @@ export default function StoryScreen({ onDone }: { onDone: () => void }) {
 
       {/* Her mark on the left, Skip facing it on the right — straight above
           the Get started button at the other end of the screen. */}
-      <View style={st.topRow}>
+      <View style={[st.topRow, { paddingTop: insets.top }]}>
         <View style={st.her}>
           <Avatar size={30} />
           <Text style={st.herName}>VEXA</Text>
@@ -344,7 +351,7 @@ export default function StoryScreen({ onDone }: { onDone: () => void }) {
         ))}
       </Animated.ScrollView>
 
-      <View style={st.footer}>
+      <View style={[st.footer, { paddingBottom: Math.max(30, insets.bottom) }]}>
         <View style={st.dots}>
           {PAGES.map((p, i) => (
             <Dot key={p.key} on={i === page} />
@@ -365,7 +372,6 @@ const st = StyleSheet.create({
   watermark: { position: 'absolute', right: -94, bottom: -50, width: 320, height: 320, opacity: 0.08 },
 
   topRow: {
-    paddingTop: TOP_INSET,
     paddingHorizontal: 20,
     flexDirection: 'row',
     alignItems: 'center',
@@ -401,7 +407,6 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingBottom: 30,
     paddingTop: 10,
     gap: 12,
   },

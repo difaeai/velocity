@@ -40,6 +40,10 @@ GoogleService-Info.plist
 .expo-shared/
 apps/mobile/ios/
 apps/mobile/android/
+# Vexa is a managed app too: its native projects come from app.json on every
+# build, so they are generated output rather than source.
+apps/vexa/ios/
+apps/vexa/android/
 # A prebuild run from the repo root drops a second native project here (~766 MB
 # of generated Gradle output). Same rule as the app's own android/ — it is built,
 # never authored.

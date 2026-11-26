@@ -1,6 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
 import React, { useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useEnter } from './src/anim';
 import AppShell from './src/screens/AppShell';
 import AuthScreen from './src/screens/AuthScreen';
@@ -20,15 +21,20 @@ export default function App() {
   const [stage, setStage] = useState<Stage>('splash');
 
   return (
-    <View style={styles.root}>
-      <StatusBar style="light" />
-      <Fade key={stage}>
-        {stage === 'splash' ? <SplashScreen onDone={() => setStage('story')} /> : null}
-        {stage === 'story' ? <StoryScreen onDone={() => setStage('auth')} /> : null}
-        {stage === 'auth' ? <AuthScreen onDone={() => setStage('app')} /> : null}
-        {stage === 'app' ? <AppShell onLogout={() => setStage('auth')} /> : null}
-      </Fade>
-    </View>
+    // Every screen draws its own edges, so the provider is the only thing that
+    // knows where the notch, the island and the gesture bar are. Android has
+    // been edge-to-edge since SDK 54, so this is not an iPhone nicety.
+    <SafeAreaProvider>
+      <View style={styles.root}>
+        <StatusBar style="light" />
+        <Fade key={stage}>
+          {stage === 'splash' ? <SplashScreen onDone={() => setStage('story')} /> : null}
+          {stage === 'story' ? <StoryScreen onDone={() => setStage('auth')} /> : null}
+          {stage === 'auth' ? <AuthScreen onDone={() => setStage('app')} /> : null}
+          {stage === 'app' ? <AppShell onLogout={() => setStage('auth')} /> : null}
+        </Fade>
+      </View>
+    </SafeAreaProvider>
   );
 }
 

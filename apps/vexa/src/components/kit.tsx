@@ -7,10 +7,10 @@ import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
+  BackHandler,
   Dimensions,
   Easing,
   KeyboardAvoidingView,
-  Platform as RNPlatform,
   Pressable,
   ScrollView,
   StyleProp,
@@ -21,6 +21,7 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useEnter } from '../anim';
 import { C, R } from '../theme';
@@ -853,6 +854,7 @@ export function Sheet({
   full?: boolean;
 }) {
   const [shown, setShown] = useState(open);
+  const insets = useSafeAreaInsets();
   const t = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -866,6 +868,17 @@ export function Sheet({
     }
   }, [open, shown, t]);
 
+  // Registered last, so Android's Back closes the sheet before the shell below
+  // it gets a say. A no-op on iOS.
+  useEffect(() => {
+    if (!open) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => sub.remove();
+  }, [open, onClose]);
+
   if (!shown) return null;
 
   const y = t.interpolate({ inputRange: [0, 1], outputRange: [SCREEN.height * (full ? 0.9 : 0.6), 0] });
@@ -877,15 +890,17 @@ export function Sheet({
         <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.5)' }]} onPress={onClose} />
       </Animated.View>
 
-      <Animated.View style={[st.sheet, full ? st.sheetFull : st.sheetHalf, { transform: [{ translateY: y }] }]}>
+      <Animated.View
+        style={[st.sheet, full ? { top: insets.top } : st.sheetHalf, { transform: [{ translateY: y }] }]}
+      >
         <BlurView intensity={52} tint="dark" style={StyleSheet.absoluteFill} />
         <View style={st.sheetTint} pointerEvents="none" />
         <View style={st.sheetRim} pointerEvents="none" />
 
-        <KeyboardAvoidingView
-          behavior={RNPlatform.OS === 'ios' ? 'padding' : 'height'}
-          style={{ flex: 1 }}
-        >
+        {/* 'padding' on Android too: the window no longer resizes under the
+            keyboard now that Android draws edge to edge, so 'height' leaves a
+            composer sitting behind it. */}
+        <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
           <View style={st.grab} />
           <View style={st.sheetHead}>
             <Text style={st.sheetTitle}>{title}</Text>
@@ -896,7 +911,7 @@ export function Sheet({
             </View>
           </View>
           <ScrollView
-            contentContainerStyle={st.sheetBody}
+            contentContainerStyle={[st.sheetBody, { paddingBottom: 34 + insets.bottom }]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
@@ -1174,7 +1189,6 @@ const st = StyleSheet.create({
     borderTopRightRadius: 30,
   },
   sheetHalf: { maxHeight: '78%' },
-  sheetFull: { top: 44 },
   sheetTint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(6,12,9,0.72)' },
   sheetRim: {
     position: 'absolute',
@@ -1190,7 +1204,7 @@ const st = StyleSheet.create({
   grab: { alignSelf: 'center', width: 42, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.22)', marginTop: 9 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 12 },
   sheetTitle: { color: C.text, fontSize: 18, fontWeight: '900', flex: 1 },
-  sheetBody: { padding: 18, paddingBottom: 34 },
+  sheetBody: { padding: 18 },
 
   dialog: { padding: 20, gap: 8 },
   dialogTitle: { color: C.text, fontSize: 17, fontWeight: '900' },

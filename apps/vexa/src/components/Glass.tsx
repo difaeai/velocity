@@ -17,6 +17,12 @@ type Props = {
 /**
  * One frosted pane: blur behind, a diagonal sheen over it, a hairline rim.
  * Give it onPress and it becomes the pressable itself, so nothing is nested twice.
+ *
+ * shortcut: Android gets the tint without the blur — expo-blur only blurs there
+ * when every pane is handed a <BlurTargetView> ref to sample, which would mean
+ * threading a ref through all ~40 panes and paying for a live blur on each.
+ * Upgrade when the design is judged on a real Android phone and the flat tint
+ * is not good enough.
  */
 export default function Glass({ children, style, radius = 22, intensity, lit, onPress }: Props) {
   const body = (
