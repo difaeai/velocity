@@ -160,6 +160,7 @@ export default function ProPlans() {
       <PayCard
         open={!!paying}
         what={`Vexa ${paying ?? ''} — ${yearly ? 'one year' : '30 days'}`}
+        plan={PLANS.find((p) => p.key === paying)?.id ?? null}
         amount={price.charged}
         buys={paying ? { plan: paying, yearly, days: price.days } : null}
         onClose={() => setPaying(null)}

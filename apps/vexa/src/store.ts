@@ -11,6 +11,9 @@
  */
 import { useEffect, useState } from 'react';
 
+// `Account` is taken in here by a connected social account, so the payer is a Payer.
+import type { Account as Payer } from './api';
+
 /* ───────────────────────────── time ───────────────────────────── */
 
 export const MIN = 60_000;
@@ -131,9 +134,19 @@ export const COST_LIST: Array<[string, keyof typeof COST]> = [
 
 export type Plan = 'Starter' | 'Pro' | 'Business';
 
-export const PLANS: Array<{ key: Plan; month: number; credits: number; accounts: number; line: string; has: string[] }> = [
+/**
+ * What the server calls the same plan (`backend/.../studio/plans.ts`). The app
+ * sells Starter/Pro/Business; the server sells research/content/all at $20/$26/
+ * $32, so these are matched BY PRICE — what is charged is always what the
+ * screen quoted. The names do not line up as neatly as the prices do, so the
+ * day a plan's feature list is enforced server-side, check this map first.
+ */
+export type PlanId = 'research' | 'content' | 'all';
+
+export const PLANS: Array<{ key: Plan; id: PlanId; month: number; credits: number; accounts: number; line: string; has: string[] }> = [
   {
     key: 'Starter',
+    id: 'research',
     month: 20,
     credits: 1500,
     accounts: 1,
@@ -142,6 +155,7 @@ export const PLANS: Array<{ key: Plan; month: number; credits: number; accounts:
   },
   {
     key: 'Pro',
+    id: 'content',
     month: 26,
     credits: 3500,
     accounts: 5,
@@ -150,6 +164,7 @@ export const PLANS: Array<{ key: Plan; month: number; credits: number; accounts:
   },
   {
     key: 'Business',
+    id: 'all',
     month: 32,
     credits: 10000,
     accounts: 15,
@@ -778,6 +793,9 @@ export const db = {
     { id: uid(), agent: 'Research', credits: 20 * COST.brief, what: 'Market reading', at: ago(20 * DAY) },
     { id: uid(), agent: 'Content', credits: 60 * COST.reel, what: 'Reels this month', at: ago(22 * DAY) },
   ] as Spend[],
+
+  /** Who is signed in to pay, if anyone. Memory only (`signedIn`). */
+  account: null as Payer | null,
 };
 
 /* ───────────────────────────── derived ───────────────────────────── */
@@ -919,6 +937,16 @@ export const pkr = (usd: number) => Math.ceil(usd * PKR_PER_USD);
 
 /* ── the card, typed in the app ── */
 
+/**
+ * The Velocity account a payment is charged from — the same email and password
+ * as the web console. It is held here for the hour its token lasts and is never
+ * written to disk, so closing the app signs out.
+ */
+export function signedIn(account: Payer | null) {
+  db.account = account;
+  commit();
+}
+
 /** What the customer types on the payment screen. The number goes no further than the gateway. */
 export type CardInput = { number: string; name: string; exp: string; cvc: string };
 
@@ -967,17 +995,18 @@ export function cardFault(c: CardInput): string | null {
 }
 
 /**
- * The gateway's answer to a card. Stripe's own test numbers decide it, so every
- * outcome a customer can meet is reachable from the app: 4242 4242 4242 4242
- * goes through, 4000 0000 0000 0002 is refused by the bank, …9995 has no funds,
- * …0069 is expired at the bank, …0127 fails on the CVC.
+ * A pretend answer, for the one thing that is not sold on the server yet: a
+ * credit pack. Stripe's own test numbers decide it, so every outcome is
+ * reachable — 4242 4242 4242 4242 goes through, 4000 0000 0000 0002 is refused,
+ * …9995 has no funds, …0069 is expired at the bank, …0127 fails on the CVC.
  *
- * shortcut: no money moves here. A real charge is a PaymentIntent whose amount
- * is made on the server — the app may never name its own price — with the
- * number going from the phone straight to Stripe under the publishable key, and
- * the webhook, not this answer, turning the plan on. Add `studioCardPay` beside
- * `studioCardCheckout` the day the app signs people in, and keep card numbers
- * out of this file and out of every log.
+ * A PLAN does not come through here: it is priced by `studioCardPay` and
+ * charged on Stripe for real (`src/stripe.ts`).
+ *
+ * shortcut: the app's credit packs (500/1,500/5,000 credits) are not the
+ * server's credit days ($1 each), so there is nothing to charge them against
+ * yet. Delete this the day the packs exist in `studio/plans.ts`, and route them
+ * through `studioCardPay` like a plan.
  */
 export function chargeCard(c: CardInput): { ok: boolean; reason: string | null; ref: string; card: string } {
   const d = c.number.replace(/\D/g, '');

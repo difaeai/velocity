@@ -214,6 +214,7 @@ export function Field({
   keyboard,
   prefix,
   suffix,
+  secure,
   style,
 }: {
   label?: string;
@@ -225,6 +226,8 @@ export function Field({
   keyboard?: 'default' | 'number-pad' | 'phone-pad' | 'email-address';
   prefix?: string;
   suffix?: string;
+  /** A password: dots, and no keyboard help that would leak it. */
+  secure?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const [on, setOn] = useState(false);
@@ -242,6 +245,9 @@ export function Field({
             placeholder={placeholder}
             placeholderTextColor={C.textFaint}
             keyboardType={keyboard ?? 'default'}
+            secureTextEntry={secure}
+            autoCapitalize={secure || keyboard === 'email-address' ? 'none' : 'sentences'}
+            autoCorrect={!secure}
             multiline={multiline}
             style={[st.input, multiline && { height: lines * 19, textAlignVertical: 'top' }]}
           />

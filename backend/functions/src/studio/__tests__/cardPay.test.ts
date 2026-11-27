@@ -16,7 +16,7 @@ vi.mock('../mailer', () => ({ sendStudioMail: async () => undefined }));
 vi.mock('../paymentCheck', () => ({ checkStudioPayment: async () => undefined }));
 
 import { clearFirestore, db } from '../../travelMate/__tests__/helpers';
-import { recordCardPayment } from '../cardPay';
+import { recordCardIntent, recordCardPayment } from '../cardPay';
 
 const UID = 'card-buyer';
 const SESSION_ID = 'cs_test_a0WZnuJBgiAkzqZ6btmgVEAnDrdvCINTpCYZaZqOfkB1iUGeTcSWZTsvEW';
@@ -117,6 +117,73 @@ describe('a card payment Stripe has proved', () => {
     await expect(recordCardPayment(paidSession({ id: 'cs_test_../../admin' }))).rejects.toThrow(/unreadable/);
     // What an endpoint on Stripe's "thin" payload would deliver: no session, only ids.
     await expect(recordCardPayment({ ...paidSession(), id: undefined })).rejects.toThrow(/unreadable/);
+    expect((await db().collection('studioPayments').get()).empty).toBe(true);
+  });
+});
+
+/** The app's rail: a PaymentIntent the phone confirmed itself. */
+const INTENT_ID = 'pi_3UacloK57y7yv4e81fKAwgtE';
+
+const paidIntent = (over: Record<string, unknown> = {}) => ({
+  id: INTENT_ID,
+  status: 'succeeded',
+  amount_received: 2600,
+  receipt_email: 'app-buyer@example.com',
+  metadata: { uid: UID, wid: '', plan: 'content', billing: 'month', amountUsd: '26', via: 'app' },
+  ...over,
+});
+
+describe('a card paid inside the app', () => {
+  beforeEach(async () => {
+    await clearFirestore();
+  });
+
+  it('records the intent and parks the plan, same as a session would', async () => {
+    expect(await recordCardIntent(paidIntent())).toBe('approved');
+
+    const pay = (await db().doc(`studioPayments/${INTENT_ID}`).get()).data();
+    expect(pay).toMatchObject({
+      uid: UID,
+      wid: null,
+      plan: 'content',
+      amountUsd: 26,
+      method: 'card',
+      status: 'approved',
+      decidedBy: 'stripe',
+      // What the owner searches Stripe for, and the id the row is keyed by.
+      txnId: INTENT_ID,
+      email: 'app-buyer@example.com',
+    });
+    expect((await db().doc(`studioUsers/${UID}`).get()).get('prepaid')).toMatchObject({ plan: 'content', paymentId: INTENT_ID });
+  });
+
+  it('ignores the intent Checkout makes for itself, so one month is never sold twice', async () => {
+    // A completed session raises checkout.session.completed AND
+    // payment_intent.succeeded. The session is what credits the web rail; its
+    // intent carries no `via` of ours and must change nothing.
+    expect(await recordCardPayment(paidSession())).toBe('approved');
+    expect(await recordCardIntent({ ...paidIntent(), metadata: { uid: UID, wid: '', plan: 'all', billing: 'month', amountUsd: '32' } })).toBe(
+      'ignored',
+    );
+    expect((await db().collection('studioPayments').get()).size).toBe(1);
+    expect((await db().doc(`studioUsers/${UID}`).get()).get('prepaid')).toMatchObject({ paymentId: SESSION_ID });
+  });
+
+  it('is harmless when Stripe delivers the same intent again', async () => {
+    expect(await recordCardIntent(paidIntent())).toBe('approved');
+    expect(await recordCardIntent(paidIntent())).toBe('already');
+    expect((await db().collection('studioPayments').get()).size).toBe(1);
+  });
+
+  it('writes nothing for an intent that did not go through', async () => {
+    expect(await recordCardIntent(paidIntent({ status: 'requires_payment_method' }))).toBe('ignored');
+    expect(await recordCardIntent(paidIntent({ status: 'requires_action' }))).toBe('ignored');
+    expect((await db().collection('studioPayments').get()).empty).toBe(true);
+  });
+
+  it('shouts rather than shrugs when the intent cannot be read', async () => {
+    await expect(recordCardIntent(paidIntent({ id: 'pi_test_../../admin' }))).rejects.toThrow(/unreadable/);
+    await expect(recordCardIntent(paidIntent({ id: undefined }))).rejects.toThrow(/unreadable/);
     expect((await db().collection('studioPayments').get()).empty).toBe(true);
   });
 });

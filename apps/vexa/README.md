@@ -204,24 +204,49 @@ All of it is in `store.ts` — `cardBrand`, `luhn`, `cardFault`, `chargeCard`,
 `YEAR_SAVING_USD`), `pkr`, `startPayment`, `approvePayment`, `refusePayment`.
 `approvePayment` writes the receipt and turns on what was bought: a month on
 top of days still owed, never back-dated once the plan has lapsed, never twice,
-and never on a payment that was refused. `npm run check` asserts all 24 of
+and never on a payment that was refused. `npm run check` asserts all 29 of
 those rules. One history, `db.payments`, is what Billing lists — card and
 transfer, approved, refused, and still being checked.
 
-Two things before this takes real money:
+## What is real, and what it needs
 
-- **No money moves yet.** `chargeCard` answers from the card itself, using
-  Stripe's own test numbers so every outcome is reachable: `4242 4242 4242
-  4242` goes through, `4000 0000 0000 0002` is refused by the bank, `...9995`
-  has no funds, `...0069` is expired, `...0127` fails on the CVC. A real charge
-  is a **PaymentIntent** — the amount is made on the server, because the app
-  may never name its own price; the number goes from the phone straight to
-  Stripe under the publishable key and never through our own backend; and the
-  webhook, not the phone's answer, is what turns the plan on. So it needs a
-  `studioCardPay` callable beside `studioCardCheckout`, and a sign-in in the
-  app to call it with.
-- The stores' cut is accepted (owner, 2026-11-27), so Apple's 3.1.1 and Play's
-  billing policy are a commercial decision rather than a blocker. Whoever
-  submits the build still picks the lane: an External Purchase Link
-  entitlement, Play user-choice billing, or in-app purchase products of our
-  own.
+A **plan** is charged for real. Submit does three things: `studioCardPay`
+prices the plan on the server and makes a PaymentIntent, the card goes from the
+phone straight to Stripe (`src/stripe.ts`, publishable key, two posts), and
+Stripe's answer decides the screen. The money is then recorded by
+`studioStripeWebhook` on `payment_intent.succeeded` — never by the phone saying
+it went well — which is what keeps a patched app from granting itself a plan.
+The amount is the server's for the same reason: a client that names its own
+price can be told to charge a penny.
+
+Paying needs the customer's **Velocity account**, the same email and password
+as the web console, asked for in the sheet the first time. `src/api.ts` carries
+no Firebase library: a callable is a POST with an ID token, and an ID token is a
+POST to Google's sign-in endpoint. The token lives in memory for its hour and
+is never written to disk, so closing the app signs out.
+
+A **credit pack** is still the pretend answer (`chargeCard`), because the app's
+packs — 500/1,500/5,000 credits — are not the server's credit days at $1 each.
+There is nothing to charge them against until they exist in `studio/plans.ts`.
+
+Before the first real rupee:
+
+- `STRIPE_ENV` needs `STRIPE_PUBLISHABLE_KEY` beside the secret and webhook
+  keys, and the webhook endpoint must listen for **`payment_intent.succeeded`**
+  as well as `checkout.session.completed`. Both rails are then recorded once:
+  a completed Checkout raises both events, so an intent is only credited when
+  it carries `metadata.via = 'app'`.
+- Stripe must enable **raw card data APIs** on the account — free for test
+  mode, a PCI **SAQ D** for live. If live is refused, swap `src/stripe.ts` for
+  `@stripe/stripe-react-native` (its `CardField` keeps the number inside the
+  SDK) and nothing else moves.
+- `studioCardPay` is a new callable, so after the deploy it needs the
+  `allUsers` run.invoker binding or the app gets a bare 401 with no function
+  log.
+- **3-D Secure is not handled.** A card whose bank wants to check the payment
+  comes back `requires_action`; the sheet says so and suggests another card or
+  a transfer. That is the common case in Europe and will become common in
+  Pakistan, so it is the next thing to build.
+- The app's own plan state is still local: a real payment turns the plan on in
+  `db` and on the server, but the app does not yet read `workspaces/{wid}`, so
+  it cannot tell the customer what the server thinks they have.

@@ -17,10 +17,21 @@
  * behind, and Stripe's own retries of the same event land on the same document,
  * which is what makes a replay harmless.
  *
+ * The Vexa app cannot leave for a web page, so it pays the other way round:
+ * `studioCardPay` makes a PaymentIntent here — the amount is made on the
+ * server, because a client that names its own price can be told to charge
+ * nothing — and the app confirms that intent itself with the publishable key.
+ * The card goes from the phone straight to Stripe and never through this
+ * backend. Either rail ends at the same webhook, and the webhook, never the
+ * phone's own word for it, is what turns a plan on.
+ *
  * Credentials come from the STRIPE_ENV deploy secret (its own block — never
  * appended to the payments one):
  *   STRIPE_SECRET_KEY      sk_live_… or sk_test_…
  *   STRIPE_WEBHOOK_SECRET  whsec_… from the endpoint added in the dashboard
+ *   STRIPE_PUBLISHABLE_KEY pk_live_… or pk_test_…, handed to the app so the
+ *                          key it confirms with can never drift from the
+ *                          secret key the intent was made with
  *
  * shortcut: plans only. A month of AI calling agents or a pack of credit days
  * is still paid by transfer; add them here the day a customer asks to card one.
@@ -139,6 +150,67 @@ export const studioCardCheckout = onCall(async (req) => {
   return { url };
 });
 
+/**
+ * The same plan, paid from inside an app that must not leave for a web page.
+ * Writes nothing: this hands back a PaymentIntent for the app to confirm with
+ * the publishable key, and the webhook is still what records the money.
+ */
+export const studioCardPay = onCall(async (req) => {
+  const ctx = requireAuth(req);
+  const wid = typeof ctx.token.ws === 'string' ? ctx.token.ws : null;
+  if (!wid && ctx.token.email_verified !== true) {
+    throw new HttpsError('failed-precondition', 'Verify your email first — type the code we sent you.');
+  }
+  const parsed = z
+    .object({
+      plan: z.enum(PLAN_IDS as [PlanId, ...PlanId[]]),
+      billing: z.enum(['month', 'year']).optional().default('month'),
+      trial: z.literal(true).optional(),
+    })
+    .safeParse(req.data ?? {});
+  if (!parsed.success) throw new HttpsError('invalid-argument', 'Choose a plan.');
+  const { plan, billing, trial } = parsed.data;
+  if (trial && wid) throw new HttpsError('failed-precondition', 'The one-day trial is only for a new workspace.');
+
+  const raised = trial ? false : await customerPriceRaised(ctx.uid, Date.now());
+  const usd = trial ? TRIAL_USD : priceUsd(plan, billing, raised);
+  const email = typeof ctx.token.email === 'string' ? ctx.token.email : '';
+
+  const intent = await stripe(
+    'payment_intents',
+    {
+      amount: String(Math.round(usd * 100)),
+      currency: 'usd',
+      // Cards only, and nothing that would send the customer out of the app.
+      'automatic_payment_methods[enabled]': 'true',
+      'automatic_payment_methods[allow_redirects]': 'never',
+      description: trial ? `${PLANS[plan].name} — one day` : `${PLANS[plan].name} — ${billing === 'year' ? 'one year' : '30 days'}`,
+      ...(email ? { receipt_email: email } : {}),
+      'metadata[uid]': ctx.uid,
+      'metadata[wid]': wid ?? '',
+      'metadata[plan]': plan,
+      'metadata[billing]': trial ? 'month' : billing,
+      'metadata[amountUsd]': String(usd),
+      // What tells this intent from the one Checkout makes for itself: a
+      // completed session raises BOTH events, and crediting each would sell one
+      // month twice. Only an intent marked here is ours to record.
+      'metadata[via]': 'app',
+      ...(trial ? { 'metadata[kind]': 'trial' } : {}),
+    },
+    // A double tap on Pay reuses one intent rather than making two charges.
+    `app-${ctx.uid}-${plan}-${billing}-${trial ? 'day' : 'period'}-${Math.round(usd * 100)}-${Math.floor(Date.now() / 60_000)}`,
+  );
+  const clientSecret = typeof intent.client_secret === 'string' ? intent.client_secret : '';
+  const publishableKey = env('STRIPE_PUBLISHABLE_KEY');
+  // Without the publishable key the app has nothing to confirm with, and a
+  // charge nobody can finish is worse than being told the till is shut.
+  if (!clientSecret || !publishableKey) {
+    logger.error('stripe: no client secret or publishable key for the app', { hasSecret: !!clientSecret, hasPk: !!publishableKey });
+    throw new HttpsError('failed-precondition', 'Card payments are not open yet. Pay by bank transfer instead.');
+  }
+  return { clientSecret, publishableKey, amountUsd: usd };
+});
+
 /** The paid-for session, as much of it as we use. */
 interface Session {
   id?: unknown;
@@ -147,7 +219,7 @@ interface Session {
   payment_intent?: unknown;
   customer_email?: unknown;
   customer_details?: { email?: unknown };
-  metadata?: { uid?: unknown; wid?: unknown; plan?: unknown; billing?: unknown; amountUsd?: unknown; kind?: unknown };
+  metadata?: { uid?: unknown; wid?: unknown; plan?: unknown; billing?: unknown; amountUsd?: unknown; kind?: unknown; via?: unknown };
 }
 
 /**
@@ -157,7 +229,8 @@ interface Session {
  */
 export async function recordCardPayment(session: Session): Promise<'approved' | 'ignored' | 'already'> {
   const id = typeof session.id === 'string' ? session.id : '';
-  if (!/^cs_[A-Za-z0-9_]{8,200}$/.test(id)) {
+  // A checkout session (`cs_`) or, from the app, the intent it paid (`pi_`).
+  if (!/^(cs|pi)_[A-Za-z0-9_]{8,200}$/.test(id)) {
     // A completed checkout we cannot read at all — most likely the endpoint was
     // created with Stripe's "thin" payload, which sends ids instead of the
     // session. Thrown rather than shrugged off: a 500 makes Stripe retry and
@@ -226,6 +299,40 @@ export async function recordCardPayment(session: Session): Promise<'approved' | 
   }
 }
 
+/** A PaymentIntent the app confirmed, as much of it as we use. */
+interface Intent {
+  id?: unknown;
+  status?: unknown;
+  amount_received?: unknown;
+  receipt_email?: unknown;
+  metadata?: Session['metadata'];
+}
+
+/**
+ * The app's rail, which arrives as an intent rather than a session. The money
+ * it records is the amount Stripe took, and the plan is the one this backend
+ * put in the intent's metadata — never anything the phone said afterwards.
+ */
+export async function recordCardIntent(intent: Intent): Promise<'approved' | 'ignored' | 'already'> {
+  const id = typeof intent.id === 'string' ? intent.id : '';
+  if (!/^pi_[A-Za-z0-9_]{8,200}$/.test(id)) {
+    logger.error('stripe: succeeded intent carries no id we can use — is the endpoint on the Snapshot payload?', { id });
+    throw new Error('stripe: unreadable payment intent');
+  }
+  if (intent.status !== 'succeeded') return 'ignored';
+  // Checkout's own intent is recorded from its session, not from here; this
+  // event arrives for that one too, and both would buy the same month.
+  if (intent.metadata?.via !== 'app') return 'ignored';
+  return recordCardPayment({
+    id,
+    payment_status: 'paid',
+    amount_total: intent.amount_received,
+    payment_intent: id,
+    customer_email: intent.receipt_email,
+    metadata: intent.metadata,
+  });
+}
+
 /**
  * Stripe's outcome. Unauthenticated by design — the signature is what is
  * trusted — so nothing here reads the body before `verifyStripeEvent` has
@@ -238,15 +345,16 @@ export const studioStripeWebhook = onRequest({ cors: false, invoker: 'public' },
     res.status(400).send('bad signature');
     return;
   }
-  if (event.type !== 'checkout.session.completed') {
+  if (event.type !== 'checkout.session.completed' && event.type !== 'payment_intent.succeeded') {
     // Everything else is for the dashboard, not for us; a 200 stops Stripe retrying it.
     res.status(200).send('ignored');
     return;
   }
   try {
-    const session = ((event.data as { object?: Session } | undefined)?.object ?? {}) as Session;
-    const outcome = await recordCardPayment(session);
-    logger.info('stripe: card payment', { outcome, session: session.id });
+    const object = (event.data as { object?: Session & Intent } | undefined)?.object ?? {};
+    const outcome =
+      event.type === 'payment_intent.succeeded' ? await recordCardIntent(object as Intent) : await recordCardPayment(object as Session);
+    logger.info('stripe: card payment', { outcome, event: event.type, object: object.id });
     res.status(200).send(outcome);
   } catch (e) {
     // A 500 is what makes Stripe try again, which is what we want for a transient failure.

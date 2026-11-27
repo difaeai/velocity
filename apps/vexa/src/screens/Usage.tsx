@@ -243,6 +243,7 @@ export default function UsageScreen() {
         open={!!pay}
         what={`${(pay?.credits ?? 0).toLocaleString('en-US')} credits`}
         amount={pay?.price ?? 0}
+        plan={null}
         buys={null}
         onClose={() => setPay(null)}
         onPaid={() => {

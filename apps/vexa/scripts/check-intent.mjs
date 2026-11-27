@@ -23,6 +23,7 @@ try {
       join('node_modules', 'typescript', 'bin', 'tsc'),
       'src/intent.ts',
       'src/store.ts',
+      'src/stripe.ts',
       '--ignoreConfig',
       '--outDir',
       out,
@@ -45,10 +46,11 @@ try {
   }
 }
 
-let read, money;
+let read, money, gateway;
 try {
   ({ read } = await import(pathToFileURL(join(out, 'intent.js')).href));
   money = await import(pathToFileURL(join(out, 'store.js')).href);
+  gateway = await import(pathToFileURL(join(out, 'stripe.js')).href);
 } catch (e) {
   rmSync(out, { recursive: true, force: true });
   throw e;
@@ -112,6 +114,13 @@ ok(chargeCard(good).ok, '4242 4242 4242 4242 goes through');
 ok(!chargeCard({ ...good, number: '4000 0000 0000 0002' }).ok, "the bank's refusal comes back as a refusal");
 ok(!chargeCard({ ...good, number: '4000 0000 0000 9995' }).ok, 'a card with no funds is refused');
 ok(chargeCard(good).card === 'Visa •••• 4242', 'only the brand and last four are kept');
+
+// What the gateway says, turned into what the screen shows.
+ok(gateway.intentId('pi_3SomeIntent_secret_abc123') === 'pi_3SomeIntent', "the intent id comes out of its client secret");
+ok(gateway.reason({ error: { message: 'Your card has insufficient funds.' } }) === 'Your card has insufficient funds.', "Stripe's own decline wording is used as it comes");
+ok(/bank wants to check/.test(gateway.reason({ status: 'requires_action' })), '3-D Secure is explained rather than shown as a failure');
+ok(/not accepted/.test(gateway.reason({ status: 'requires_payment_method' })), 'a card the gateway would not take says so');
+ok(gateway.reason({}).length > 20, 'an answer we cannot read still says something useful');
 
 ok(planPrice('Pro', false).charged === 26 && planPrice('Pro', false).month === 26, 'a month of Pro is $26');
 ok(planPrice('Pro', true).month === 23 && planPrice('Pro', true).charged === 276, 'a year of Pro is $23 a month, $276 charged');

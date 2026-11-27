@@ -89,6 +89,31 @@ export function useAction() {
   return { busy, slow, run };
 }
 
+/**
+ * Real work, where the rest of this file pretends: the payment is the one thing
+ * that actually leaves the device, so it gets the same busy/slow pair rather
+ * than a timer. Whatever the work throws is the caller's to show.
+ */
+export function useWork() {
+  const [busy, setBusy] = useState(false);
+  const [slow, setSlow] = useState(false);
+
+  const run = useCallback(async (job: () => Promise<void>) => {
+    setBusy(true);
+    setSlow(false);
+    const slowTimer = setTimeout(() => setSlow(true), SLOW_AFTER);
+    try {
+      await job();
+    } finally {
+      clearTimeout(slowTimer);
+      setBusy(false);
+      setSlow(false);
+    }
+  }, []);
+
+  return { busy, slow, run };
+}
+
 /** A job with named steps, for the agents that visibly work (research, ads, training). */
 export function useSteps(steps: string[], each = 900) {
   const [at, setAt] = useState(-1);

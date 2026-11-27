@@ -21,7 +21,7 @@ import {
   useToast,
 } from '../components/kit';
 import { useAction, useLoad } from '../net';
-import { BANK, commit, pkr, planPrice, record, startPayment, useDb } from '../store';
+import { BANK, commit, pkr, PLANS, planPrice, record, startPayment, useDb } from '../store';
 import { C, R } from '../theme';
 
 const date = (at: number) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -205,6 +205,7 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
       <PayCard
         open={pay}
         what={what}
+        plan={PLANS.find((p) => p.key === data.me.plan)?.id ?? null}
         amount={price.charged}
         buys={{ plan: data.me.plan, yearly: data.me.yearly, days: price.days }}
         onClose={() => setPay(false)}
