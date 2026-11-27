@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Glass from '../components/Glass';
 import { CheckIcon, CrownIcon, SparkleIcon, StarIcon } from '../components/Icons';
 import {
@@ -14,8 +14,8 @@ import {
   Tag,
   useToast,
 } from '../components/kit';
-import { useAction } from '../net';
-import { approvePayment, CARD_PAGE, PLANS, planPrice, record, startPayment, useDb, type Plan } from '../store';
+import PayCard from '../components/PayCard';
+import { PLANS, planPrice, record, useDb, type Plan } from '../store';
 import { C, R } from '../theme';
 
 const FAQ = [
@@ -26,34 +26,17 @@ const FAQ = [
 
 export default function ProPlans() {
   const data = useDb();
-  const swap = useAction();
-  const settle = useAction();
   const [toast, say] = useToast();
 
   const [yearly, setYearly] = useState(data.me.yearly);
   const [pick, setPick] = useState<Plan | null>(null);
+  /** The plan the card screen is open for: a plan is paid for before it starts. */
+  const [paying, setPaying] = useState<Plan | null>(null);
   const [cancel, setCancel] = useState(false);
   const [why, setWhy] = useState<string[] | null>(null);
 
   const rate = (p: (typeof PLANS)[number]) => planPrice(p.key, yearly).month;
-
-  /** A plan is paid for before it starts: Stripe's own page, then it switches on. */
-  const buy = (plan: Plan) => {
-    const price = planPrice(plan, yearly);
-    const what = `Vexa ${plan} — ${yearly ? 'one year' : '30 days'}`;
-    swap.run(900, () => {
-      const pay = startPayment({ what, amount: price.charged, method: 'card', buys: { plan, yearly, days: price.days } });
-      Linking.openURL(CARD_PAGE).catch(() => say('That page would not open — try the Billing screen'));
-      setPick(null);
-      say('Paying on Stripe’s page — your plan switches on by itself');
-      // Stripe answers through its webhook a second or two after the card goes through.
-      settle.run(2600, () => {
-        approvePayment(pay.id);
-        record({ agent: 'Vexa', text: `You paid $${price.charged} and moved to Vexa ${plan}${yearly ? ', billed yearly' : ''}.` });
-        say(`You are on Vexa ${plan}`);
-      });
-    });
-  };
+  const price = planPrice(paying ?? data.me.plan, yearly);
 
   return (
     <>
@@ -166,10 +149,28 @@ export default function ProPlans() {
               }. Days you have already paid for carry over.`
             : ''
         }
-        cta={pick ? `Pay $${planPrice(pick, yearly).charged}` : 'Pay'}
-        busy={swap.busy}
+        cta={pick ? `Continue to the card` : 'Continue'}
         onCancel={() => setPick(null)}
-        onConfirm={() => pick && buy(pick)}
+        onConfirm={() => {
+          setPaying(pick);
+          setPick(null);
+        }}
+      />
+
+      <PayCard
+        open={!!paying}
+        what={`Vexa ${paying ?? ''} — ${yearly ? 'one year' : '30 days'}`}
+        amount={price.charged}
+        buys={paying ? { plan: paying, yearly, days: price.days } : null}
+        onClose={() => setPaying(null)}
+        onPaid={() => {
+          record({
+            agent: 'Vexa',
+            text: `You paid $${price.charged} and moved to Vexa ${paying}${yearly ? ', billed yearly' : ''}.`,
+          });
+          say(`You are on Vexa ${paying}`);
+          setPaying(null);
+        }}
       />
 
       <Confirm

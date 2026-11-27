@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Glass from '../components/Glass';
 import { ActivityIcon, ChartUpIcon, CoinIcon, DocPenIcon, MegaphoneIcon, SearchIcon, SparkleIcon } from '../components/Icons';
+import PayCard from '../components/PayCard';
 import {
   Bars,
   Btn,
@@ -22,14 +23,12 @@ import {
   ToggleRow,
   useToast,
 } from '../components/kit';
-import { useAction, useLoad } from '../net';
+import { useLoad } from '../net';
 import {
-  CARD_PAGE,
   COST,
   COST_LIST,
   DAY,
   TEAM,
-  approvePayment,
   commit,
   creditsLeft,
   creditsTotal,
@@ -38,7 +37,6 @@ import {
   pkr,
   record,
   spendByAgent,
-  startPayment,
   spendWeek,
   spentSince,
   useDb,
@@ -63,8 +61,8 @@ const PACKS = [
 export default function UsageScreen() {
   const data = useDb();
   const load = useLoad(800);
-  const buy = useAction();
-  const paid = useAction();
+  /** The pack the card screen is open for. */
+  const [pay, setPay] = useState<(typeof PACKS)[number] | null>(null);
   const [toast, say] = useToast();
   const [top, setTop] = useState(false);
   const [pick, setPick] = useState<(typeof PACKS)[number] | null>(null);
@@ -231,31 +229,29 @@ export default function UsageScreen() {
       <Confirm
         open={!!pick}
         title={`Buy ${pick?.credits.toLocaleString('en-US') ?? ''} credits?`}
-        line={`$${pick?.price ?? 0} — PKR ${pkr(pick?.price ?? 0).toLocaleString('en-US')} — on Stripe’s own page. The credits are there the moment it goes through.`}
+        line={`$${pick?.price ?? 0} — PKR ${pkr(pick?.price ?? 0).toLocaleString('en-US')} — on the card you type next. The credits are there the moment the bank says yes.`}
         cta={`Pay $${pick?.price ?? 0}`}
-        busy={buy.busy}
         onCancel={() => setPick(null)}
-        onConfirm={() =>
-          buy.run(900, () => {
-            const bought = pick?.credits ?? 0;
-            const pay = startPayment({
-              what: `${bought.toLocaleString('en-US')} credits`,
-              amount: pick?.price ?? 0,
-              method: 'card',
-              buys: null,
-            });
-            Linking.openURL(CARD_PAGE).catch(() => say('That page would not open — try the Billing screen'));
-            setPick(null);
-            setTop(false);
-            // Credits land with the gateway's answer, like a plan does.
-            paid.run(2600, () => {
-              approvePayment(pay.id);
-              data.me.extraCredits += bought;
-              record({ agent: 'Vexa', text: `You topped up ${bought.toLocaleString('en-US')} credits.` });
-              say('Credits added');
-            });
-          })
-        }
+        onConfirm={() => {
+          setPay(pick);
+          setPick(null);
+          setTop(false);
+        }}
+      />
+
+      <PayCard
+        open={!!pay}
+        what={`${(pay?.credits ?? 0).toLocaleString('en-US')} credits`}
+        amount={pay?.price ?? 0}
+        buys={null}
+        onClose={() => setPay(null)}
+        onPaid={() => {
+          const bought = pay?.credits ?? 0;
+          data.me.extraCredits += bought;
+          record({ agent: 'Vexa', text: `You topped up ${bought.toLocaleString('en-US')} credits.` });
+          say('Credits added');
+          setPay(null);
+        }}
       />
 
       {toast}

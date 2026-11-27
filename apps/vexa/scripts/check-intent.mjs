@@ -86,8 +86,8 @@ for (const [text, want] of cases) {
   }
 }
 
-/* ── the money: what a plan costs, and what a cleared payment turns on ── */
-const { db, DAY, planPrice, pkr, startPayment, approvePayment } = money;
+/* ── the money: the card, what a plan costs, and what a cleared payment turns on ── */
+const { db, DAY, planPrice, pkr, startPayment, approvePayment, refusePayment, luhn, cardBrand, cardFault, chargeCard } = money;
 const rules = [];
 const ok = (cond, what) => {
   rules.push(what);
@@ -96,6 +96,22 @@ const ok = (cond, what) => {
     console.log(`WRONG  ${what}`);
   }
 };
+
+// A card typed in the app: the checksum catches a typo before the bank is asked.
+const good = { number: '4242 4242 4242 4242', name: 'Hassan Zahir', exp: '09 / 31', cvc: '123' };
+ok(luhn('4242424242424242') && !luhn('4242424242424243'), 'the checksum tells a real number from a typo');
+ok(cardBrand('4242…') === 'Visa' && cardBrand('5555 5555') === 'Mastercard' && cardBrand('3782 8') === 'Amex', 'the brand comes off the first digits');
+ok(cardFault(good) === null, 'a good card passes');
+ok(cardFault({ ...good, number: '4242 4242 4242 4241' }) !== null, 'a mistyped number is refused here, not at the bank');
+ok(cardFault({ ...good, exp: '09 / 20' }) !== null, 'a card that expired in 2020 is refused');
+ok(cardFault({ ...good, exp: '13 / 31' }) !== null, 'there is no thirteenth month');
+ok(cardFault({ ...good, cvc: '12' }) !== null, 'a 2-digit CVC is refused');
+ok(cardFault({ ...good, name: '  ' }) !== null, 'the name on the card is asked for');
+ok(cardFault({ number: '3782 822463 10005', name: 'A', exp: '09 / 31', cvc: '1234' }) === null, 'an Amex is 15 digits with a 4-digit CVC');
+ok(chargeCard(good).ok, '4242 4242 4242 4242 goes through');
+ok(!chargeCard({ ...good, number: '4000 0000 0000 0002' }).ok, "the bank's refusal comes back as a refusal");
+ok(!chargeCard({ ...good, number: '4000 0000 0000 9995' }).ok, 'a card with no funds is refused');
+ok(chargeCard(good).card === 'Visa •••• 4242', 'only the brand and last four are kept');
 
 ok(planPrice('Pro', false).charged === 26 && planPrice('Pro', false).month === 26, 'a month of Pro is $26');
 ok(planPrice('Pro', true).month === 23 && planPrice('Pro', true).charged === 276, 'a year of Pro is $23 a month, $276 charged');
@@ -115,8 +131,15 @@ const late = startPayment({ what: 'check', amount: 26, method: 'card', buys: { p
 approvePayment(late.id);
 ok(Math.round((db.me.renews - Date.now()) / DAY) === 30, 'a payment after the plan lapsed buys 30 days from today');
 
-// Stripe retries the same event, so a second approval must change nothing.
+// A refused card buys nothing, and cannot be cleared afterwards.
 const renews = db.me.renews;
+const bad = startPayment({ what: 'check', amount: 26, method: 'card', buys: { plan: 'Starter', yearly: false, days: 30 } });
+refusePayment(bad.id, 'Your bank refused the payment.');
+approvePayment(bad.id);
+ok(db.payments.find((p) => p.id === bad.id).status === 'refused', 'a refused payment stays refused');
+ok(db.me.plan === 'Pro' && db.me.renews === renews, 'a refused card changes neither the plan nor the days');
+
+// The same answer arriving twice must not buy twice.
 approvePayment(late.id);
 ok(db.me.renews === renews, 'approving the same payment twice does not buy twice');
 ok(

@@ -279,9 +279,9 @@ export type Report = {
 /**
  * One payment, card or transfer, and the whole history of them.
  *
- * The card rail is Stripe Checkout, hosted: Stripe's own page takes the number
- * and tells us the outcome, so this app holds no card on file and no card
- * number anywhere — which is the reason for using a gateway instead of a form.
+ * The card is typed in the app and charged there and then — no page to be sent
+ * off to. What is kept of it is the brand and the last four digits: the number
+ * itself goes to the gateway and is never stored, logged or put on a row.
  * A transfer is the same row with a reference the customer typed on it.
  */
 export type Payment = {
@@ -291,12 +291,16 @@ export type Payment = {
   /** In dollars; inside Pakistan the same figure is asked for in rupees. */
   amount: number;
   method: 'card' | 'bank';
-  status: 'pending' | 'approved';
+  status: 'pending' | 'approved' | 'refused';
   at: number;
-  /** Stripe's payment reference, or the transfer id the customer typed. */
+  /** The gateway's payment reference, or the transfer id the customer typed. */
   ref: string | null;
   /** The invoice number, once there is cleared money to invoice. */
   receipt: string | null;
+  /** The card it went on, as "Visa •••• 4242". Brand and last four, never the number. */
+  card: string | null;
+  /** Why it was refused, in the words the customer is shown. */
+  note: string | null;
   /** What approving it turns on. Null for credits, which are added on the spot. */
   buys: { plan: Plan; yearly: boolean; days: number } | null;
 };
@@ -701,9 +705,9 @@ export const db = {
   },
 
   payments: [
-    { id: uid(), what: 'Vexa Pro — 30 days', amount: 26, method: 'card', status: 'approved', at: ago(25 * DAY), ref: 'pi_3QX8kL2eZvKY', receipt: 'VX-2026-0003', buys: null },
-    { id: uid(), what: 'Vexa Pro — 30 days', amount: 26, method: 'card', status: 'approved', at: ago(55 * DAY), ref: 'pi_3QW1nR2eZvKY', receipt: 'VX-2026-0002', buys: null },
-    { id: uid(), what: 'Vexa Starter — 30 days', amount: 20, method: 'bank', status: 'approved', at: ago(85 * DAY), ref: '884512309', receipt: 'VX-2026-0001', buys: null },
+    { id: uid(), what: 'Vexa Pro — 30 days', amount: 26, method: 'card', status: 'approved', at: ago(25 * DAY), ref: 'pi_3QX8kL2eZvKY', receipt: 'VX-2026-0003', card: 'Visa •••• 4242', note: null, buys: null },
+    { id: uid(), what: 'Vexa Pro — 30 days', amount: 26, method: 'card', status: 'approved', at: ago(55 * DAY), ref: 'pi_3QW1nR2eZvKY', receipt: 'VX-2026-0002', card: 'Visa •••• 4242', note: null, buys: null },
+    { id: uid(), what: 'Vexa Starter — 30 days', amount: 20, method: 'bank', status: 'approved', at: ago(85 * DAY), ref: '884512309', receipt: 'VX-2026-0001', card: null, note: null, buys: null },
   ] as Payment[],
 
   notices: [
@@ -904,17 +908,6 @@ export const YEAR_SAVING = 3;
 /** The rate a dollar is asked for in rupees. Mirrors the backend's PKR_PER_USD. */
 export const PKR_PER_USD = 280;
 
-/**
- * Where a card is taken: Stripe's own hosted page, so no card number ever
- * reaches this app and there is nothing here for anyone to steal.
- *
- * shortcut: Vexa has no sign-in of her own yet, so this opens the billing page
- * on the site, which creates the Checkout session for whoever is signed in
- * there. Call `studioCardCheckout` for a session url directly — it already
- * exists and answers with one — the day the app signs people in.
- */
-export const CARD_PAGE = 'https://velocityrides.app/dashboard/social/billing';
-
 /** The monthly rate of a plan on this cycle, what one payment charges, and the days it buys. */
 export function planPrice(plan: Plan, yearly: boolean) {
   const month = (PLANS.find((p) => p.key === plan)?.month ?? 26) - (yearly ? YEAR_SAVING : 0);
@@ -924,22 +917,111 @@ export function planPrice(plan: Plan, yearly: boolean) {
 /** A dollar figure in rupees, rounded up so a quoted saving is never exceeded. */
 export const pkr = (usd: number) => Math.ceil(usd * PKR_PER_USD);
 
+/* ── the card, typed in the app ── */
+
+/** What the customer types on the payment screen. The number goes no further than the gateway. */
+export type CardInput = { number: string; name: string; exp: string; cvc: string };
+
+/** Who issued it, from the first digits — what the row and the brand mark show. */
+export function cardBrand(number: string): string {
+  const d = number.replace(/\D/g, '');
+  if (/^4/.test(d)) return 'Visa';
+  if (/^(5[1-5]|2[2-7])/.test(d)) return 'Mastercard';
+  if (/^3[47]/.test(d)) return 'Amex';
+  if (/^62/.test(d)) return 'UnionPay';
+  return 'Card';
+}
+
+/** The checksum every card number carries, so a typo is caught before the bank is asked. */
+export function luhn(digits: string): boolean {
+  if (!/^\d{13,19}$/.test(digits)) return false;
+  let sum = 0;
+  let even = false;
+  for (let i = digits.length - 1; i >= 0; i -= 1) {
+    let n = digits.charCodeAt(i) - 48;
+    if (even) {
+      n *= 2;
+      if (n > 9) n -= 9;
+    }
+    sum += n;
+    even = !even;
+  }
+  return sum % 10 === 0;
+}
+
+/** What is wrong with what was typed, in the words the screen shows. Null when it can be sent. */
+export function cardFault(c: CardInput): string | null {
+  const d = c.number.replace(/\D/g, '');
+  const amex = cardBrand(d) === 'Amex';
+  if (d.length < (amex ? 15 : 16) || !luhn(d)) return 'That card number is not right — check it against the card.';
+  if (!c.name.trim()) return 'Put the name printed on the card.';
+  const when = /^(\d{2})\s*\/\s*(\d{2})$/.exec(c.exp.trim());
+  if (!when) return 'The expiry goes in as MM / YY.';
+  const month = Number(when[1]);
+  if (month < 1 || month > 12) return `There is no month ${when[1]}.`;
+  // A card is good to the last day of the month printed on it.
+  if (new Date(2000 + Number(when[2]), month, 1).getTime() <= Date.now()) return `That card expired in ${c.exp.trim()}.`;
+  if (c.cvc.replace(/\D/g, '').length !== (amex ? 4 : 3))
+    return `The CVC is the ${amex ? '4 digits on the front' : '3 digits on the back'}.`;
+  return null;
+}
+
+/**
+ * The gateway's answer to a card. Stripe's own test numbers decide it, so every
+ * outcome a customer can meet is reachable from the app: 4242 4242 4242 4242
+ * goes through, 4000 0000 0000 0002 is refused by the bank, …9995 has no funds,
+ * …0069 is expired at the bank, …0127 fails on the CVC.
+ *
+ * shortcut: no money moves here. A real charge is a PaymentIntent whose amount
+ * is made on the server — the app may never name its own price — with the
+ * number going from the phone straight to Stripe under the publishable key, and
+ * the webhook, not this answer, turning the plan on. Add `studioCardPay` beside
+ * `studioCardCheckout` the day the app signs people in, and keep card numbers
+ * out of this file and out of every log.
+ */
+export function chargeCard(c: CardInput): { ok: boolean; reason: string | null; ref: string; card: string } {
+  const d = c.number.replace(/\D/g, '');
+  const refused: Record<string, string> = {
+    '4000000000000002': 'Your bank refused the payment. Try another card.',
+    '4000000000009995': 'There was not enough on the card.',
+    '4000000000000069': 'Your bank says that card has expired.',
+    '4000000000000127': 'The CVC did not match. Check the digits on the back.',
+  };
+  const reason = refused[d] ?? null;
+  return {
+    ok: !reason,
+    reason,
+    ref: `pi_${Math.random().toString(36).slice(2, 16)}`,
+    card: `${cardBrand(d)} •••• ${d.slice(-4)}`,
+  };
+}
+
 /**
  * A payment that has started and not yet cleared. Written before the money
- * moves, so one the customer abandons reads as "being checked" rather than
- * vanishing, and every attempt is in the history.
+ * moves, so one that is refused or abandoned is still in the history with its
+ * reason, rather than vanishing.
  */
-export function startPayment(p: Pick<Payment, 'what' | 'amount' | 'method' | 'buys'> & { ref?: string }): Payment {
-  const pay: Payment = { ...p, id: uid(), ref: p.ref ?? null, status: 'pending', at: Date.now(), receipt: null };
+export function startPayment(p: Pick<Payment, 'what' | 'amount' | 'method' | 'buys'> & { ref?: string; card?: string }): Payment {
+  const pay: Payment = { ...p, id: uid(), ref: p.ref ?? null, card: p.card ?? null, status: 'pending', at: Date.now(), receipt: null, note: null };
   db.payments.unshift(pay);
   commit();
   return pay;
 }
 
+/** The gateway said no: the row keeps the reason, and nothing is turned on. */
+export function refusePayment(id: string, reason: string) {
+  const pay = db.payments.find((p) => p.id === id);
+  if (!pay || pay.status !== 'pending') return;
+  pay.status = 'refused';
+  pay.note = reason;
+  commit();
+}
+
 /** The money arrived: receipt it, and turn on whatever it bought. */
 export function approvePayment(id: string) {
   const pay = db.payments.find((p) => p.id === id);
-  if (!pay || pay.status === 'approved') return;
+  // Only a payment still waiting on its answer can be cleared: never one refused, never twice.
+  if (!pay || pay.status !== 'pending') return;
   pay.status = 'approved';
   pay.receipt = `VX-${new Date().getFullYear()}-${String(db.payments.filter((p) => p.receipt).length + 1).padStart(4, '0')}`;
   if (pay.buys) {

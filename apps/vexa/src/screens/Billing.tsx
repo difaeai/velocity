@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Glass from '../components/Glass';
-import { CardIcon, CheckCircleIcon, ClockIcon, CopyIcon, CrownIcon, DownloadIcon, ShieldIcon } from '../components/Icons';
+import { CardIcon, CheckCircleIcon, CopyIcon, CrownIcon, DownloadIcon, ShieldIcon } from '../components/Icons';
+import PayCard from '../components/PayCard';
 import {
   Btn,
   Empty,
@@ -20,7 +21,7 @@ import {
   useToast,
 } from '../components/kit';
 import { useAction, useLoad } from '../net';
-import { approvePayment, BANK, CARD_PAGE, commit, pkr, planPrice, record, startPayment, useDb } from '../store';
+import { BANK, commit, pkr, planPrice, record, startPayment, useDb } from '../store';
 import { C, R } from '../theme';
 
 const date = (at: number) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -28,12 +29,11 @@ const date = (at: number) => new Date(at).toLocaleDateString('en-GB', { day: 'nu
 export default function Billing({ onOpen }: { onOpen?: (title: string) => void }) {
   const data = useDb();
   const load = useLoad(900);
-  const open = useAction();
-  const settle = useAction();
   const told = useAction();
   const [toast, say] = useToast();
 
   const [how, setHow] = useState<'card' | 'bank'>('card');
+  const [pay, setPay] = useState(false);
   const [bank, setBank] = useState(false);
   const [ref, setRef] = useState('');
   const [err, setErr] = useState('');
@@ -44,30 +44,6 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
   const price = planPrice(data.me.plan, data.me.yearly);
   const period = data.me.yearly ? 'one year' : '30 days';
   const what = `Vexa ${data.me.plan} — ${period}`;
-  /** Back from Stripe: the page returns before the gateway's answer does. */
-  const waiting = data.payments.find((p) => p.status === 'pending' && p.method === 'card');
-
-  const payByCard = () => {
-    open.run(900, () => {
-      const pay = startPayment({
-        what,
-        amount: price.charged,
-        method: 'card',
-        buys: { plan: data.me.plan, yearly: data.me.yearly, days: price.days },
-      });
-      Linking.openURL(CARD_PAGE).catch(() => say('That page would not open — send a transfer instead'));
-      // Stripe answers through its webhook a second or two after the card goes through.
-      settle.run(2600, () => {
-        approvePayment(pay.id);
-        record({
-          agent: 'Vexa',
-          text: `You paid $${price.charged} for ${what}.`,
-          notice: { title: 'Payment received', line: `Vexa ${data.me.plan} is paid to ${date(data.me.renews)}.` },
-        });
-        say('Paid — your plan is on');
-      });
-    });
-  };
 
   const tellUs = () => {
     if (ref.trim().length < 6) return setErr('Put the transaction id from your transfer here.');
@@ -123,37 +99,20 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
         {how === 'card' ? (
           <Stagger style={{ marginTop: 12 }}>
             <Glass style={{ alignSelf: 'stretch' }} radius={R.lg} lit>
-              {waiting ? (
-                <View style={st.pay}>
-                  <View style={st.payHead}>
-                    <ClockIcon size={20} />
-                    <Text style={st.payTitle}>Confirming your card payment</Text>
-                  </View>
-                  <Text style={st.payLine}>
-                    It takes a few seconds. Your plan switches on by itself — there is nothing else to do and nobody to wait for.
+              <View style={st.pay}>
+                <View style={st.payHead}>
+                  <CardIcon size={20} />
+                  <Text style={st.payTitle}>
+                    Pay ${price.charged} by card{data.me.yearly ? ' for the year' : ''}
                   </Text>
                 </View>
-              ) : (
-                <View style={st.pay}>
-                  <View style={st.payHead}>
-                    <CardIcon size={20} />
-                    <Text style={st.payTitle}>
-                      Pay ${price.charged} by card{data.me.yearly ? ' for the year' : ''}
-                    </Text>
-                  </View>
-                  <Text style={st.payLine}>
-                    Visa or Mastercard from any country, taken on Stripe&rsquo;s own page. {what}. It switches on the moment
-                    it goes through.
-                  </Text>
-                  <Btn
-                    label={open.busy ? 'Opening the card page…' : `Pay $${price.charged} by card`}
-                    busy={open.busy}
-                    onPress={payByCard}
-                    full
-                  />
-                  <Text style={st.payNote}>In Pakistan the card is charged PKR {pkr(price.charged).toLocaleString('en-US')}.</Text>
-                </View>
-              )}
+                <Text style={st.payLine}>
+                  Visa, Mastercard or Amex from any country, typed here and taken at once. {what}. Your plan is on the
+                  moment the bank says yes.
+                </Text>
+                <Btn label={`Pay $${price.charged} by card`} onPress={() => setPay(true)} full />
+                <Text style={st.payNote}>In Pakistan the card is charged PKR {pkr(price.charged).toLocaleString('en-US')}.</Text>
+              </View>
             </Glass>
           </Stagger>
         ) : (
@@ -193,9 +152,10 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
                   <View style={{ flex: 1 }}>
                     <Text style={st.pmtWhat}>{p.what}</Text>
                     <Text style={st.pmtSub}>
-                      {date(p.at)} · {p.method === 'card' ? 'Card' : 'Bank transfer'}
+                      {date(p.at)} · {p.card ?? 'Bank transfer'}
                       {p.ref ? ` · ${p.ref}` : ''}
                     </Text>
+                    {p.note ? <Text style={st.pmtNote}>{p.note}</Text> : null}
                   </View>
                   <Text style={st.pmtAmount}>${p.amount}</Text>
                   {p.status === 'approved' ? (
@@ -206,7 +166,7 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
                       </IconBtn>
                     </>
                   ) : (
-                    <Tag text="Being checked" tone="warn" />
+                    <Tag text={p.status === 'refused' ? 'Refused' : 'Being checked'} tone={p.status === 'refused' ? 'bad' : 'warn'} />
                   )}
                 </View>
               </Glass>
@@ -234,12 +194,29 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
             <View style={st.safe}>
               <ShieldIcon size={19} />
               <Text style={st.safeText}>
-                Card details are typed on Stripe&rsquo;s page and held by Stripe. Vexa never sees or keeps a card number.
+                Your card number goes straight to the payment provider. Vexa keeps the brand and the last four digits,
+                never the number.
               </Text>
             </View>
           </Glass>
         </Stagger>
       </Page>
+
+      <PayCard
+        open={pay}
+        what={what}
+        amount={price.charged}
+        buys={{ plan: data.me.plan, yearly: data.me.yearly, days: price.days }}
+        onClose={() => setPay(false)}
+        onPaid={() => {
+          record({
+            agent: 'Vexa',
+            text: `You paid $${price.charged} for ${what}.`,
+            notice: { title: 'Payment taken', line: `Vexa ${data.me.plan} is paid to ${date(data.me.renews)}.` },
+          });
+          say('Paid — your plan is on');
+        }}
+      />
 
       {/* the transfer, told */}
       <Sheet open={bank} onClose={() => setBank(false)} title="Tell us about the transfer">
@@ -304,6 +281,7 @@ const st = StyleSheet.create({
   pmt: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 13, paddingVertical: 12 },
   pmtWhat: { color: C.text, fontSize: 13.5, fontWeight: '800' },
   pmtSub: { color: C.textDim, fontSize: 11, marginTop: 2 },
+  pmtNote: { color: '#FF7A7A', fontSize: 11, marginTop: 3, lineHeight: 15.5 },
   pmtAmount: { color: C.text, fontSize: 14, fontWeight: '900' },
 
   detail: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
