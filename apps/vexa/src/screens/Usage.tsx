@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import Glass from '../components/Glass';
 import { ActivityIcon, ChartUpIcon, CoinIcon, DocPenIcon, MegaphoneIcon, SearchIcon, SparkleIcon } from '../components/Icons';
 import {
@@ -24,17 +24,21 @@ import {
 } from '../components/kit';
 import { useAction, useLoad } from '../net';
 import {
+  CARD_PAGE,
   COST,
   COST_LIST,
   DAY,
   TEAM,
+  approvePayment,
   commit,
   creditsLeft,
   creditsTotal,
   creditsUsed,
   daysOfCreditsLeft,
+  pkr,
   record,
   spendByAgent,
+  startPayment,
   spendWeek,
   spentSince,
   useDb,
@@ -60,6 +64,7 @@ export default function UsageScreen() {
   const data = useDb();
   const load = useLoad(800);
   const buy = useAction();
+  const paid = useAction();
   const [toast, say] = useToast();
   const [top, setTop] = useState(false);
   const [pick, setPick] = useState<(typeof PACKS)[number] | null>(null);
@@ -218,7 +223,7 @@ export default function UsageScreen() {
             </Stagger>
           ))}
           <Text style={st.packNote}>
-            Charged to the card on your Billing screen. In Pakistan you are billed in PKR.
+            Taken on Stripe&rsquo;s own page, like your plan. In Pakistan you are billed in PKR.
           </Text>
         </View>
       </Sheet>
@@ -226,28 +231,29 @@ export default function UsageScreen() {
       <Confirm
         open={!!pick}
         title={`Buy ${pick?.credits.toLocaleString('en-US') ?? ''} credits?`}
-        line={`$${pick?.price ?? 0} goes to the card ending ${data.cards.find((c) => c.primary)?.last4 ?? '—'}. The credits are there at once.`}
-        cta="Buy now"
+        line={`$${pick?.price ?? 0} — PKR ${pkr(pick?.price ?? 0).toLocaleString('en-US')} — on Stripe’s own page. The credits are there the moment it goes through.`}
+        cta={`Pay $${pick?.price ?? 0}`}
         busy={buy.busy}
         onCancel={() => setPick(null)}
         onConfirm={() =>
-          buy.run(1500, () => {
+          buy.run(900, () => {
             const bought = pick?.credits ?? 0;
-            data.me.extraCredits += bought;
-            data.invoices.unshift({
-              id: Math.random().toString(36).slice(2, 9),
-              no: `VX-${new Date().getFullYear()}-${String(data.invoices.length + 12).padStart(2, '0')}`,
-              at: Date.now(),
+            const pay = startPayment({
+              what: `${bought.toLocaleString('en-US')} credits`,
               amount: pick?.price ?? 0,
-              state: 'paid',
+              method: 'card',
+              buys: null,
             });
-            record({
-              agent: 'Vexa',
-              text: `You topped up ${bought.toLocaleString('en-US')} credits.`,
-            });
+            Linking.openURL(CARD_PAGE).catch(() => say('That page would not open — try the Billing screen'));
             setPick(null);
             setTop(false);
-            say('Credits added');
+            // Credits land with the gateway's answer, like a plan does.
+            paid.run(2600, () => {
+              approvePayment(pay.id);
+              data.me.extraCredits += bought;
+              record({ agent: 'Vexa', text: `You topped up ${bought.toLocaleString('en-US')} credits.` });
+              say('Credits added');
+            });
           })
         }
       />

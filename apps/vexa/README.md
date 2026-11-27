@@ -180,3 +180,35 @@ them back out so the Play listing stays honest.
 Still owed before a store will take it: an EAS project (`eas init`), an App
 Store Connect app record and a Play Console listing, and the privacy policy URL
 both stores ask for.
+
+## Paying
+
+The same rail as the web console: **Stripe Checkout, hosted**
+(`backend/functions/src/studio/cardPay.ts`). Stripe's own page takes the card,
+so this app holds no card on file and no card number — the saved-cards list and
+its number/CVC form are gone, which is the point of using a gateway. A bank
+transfer sits beside it exactly as it does on the site: the account from
+`BANK`, a transaction id, and a human who checks it inside a day.
+
+Everything money does is in `store.ts`: `planPrice` (a year is `$3` a month
+less, mirroring the backend's `YEAR_SAVING_USD`), `pkr`, `startPayment` and
+`approvePayment`, which writes the receipt and turns on what was bought — a
+month on top of days still owed, never back-dated when the plan has lapsed, and
+a no-op the second time, because Stripe retries its own events. `npm run check`
+asserts those rules. One history, `db.payments`, is what the Billing screen
+lists: card and transfer, approved and still being checked, with its reference
+and receipt.
+
+Two things to know before this takes real money:
+
+- `CARD_PAGE` opens the site's billing page, because the app has no sign-in of
+  its own yet and a Checkout session is created for a signed-in customer.
+  `studioCardCheckout` already answers with a session url — point the app at it
+  the day Vexa signs people in, and the page opens in an in-app browser rather
+  than the system one.
+- **The stores want their own cut of a digital subscription.** Apple's 3.1.1
+  and Google Play's billing policy both say a subscription used inside the app
+  is bought through them, not through a card page of ours. The usual ways out
+  are an External Purchase Link entitlement, Play's user-choice billing, or
+  qualifying as a business-to-business service — one of those has to be
+  decided before the app is submitted with this screen in it.

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import Glass from '../components/Glass';
 import { CheckIcon, CrownIcon, SparkleIcon, StarIcon } from '../components/Icons';
 import {
@@ -15,7 +15,7 @@ import {
   useToast,
 } from '../components/kit';
 import { useAction } from '../net';
-import { commit, PLANS, record, useDb, type Plan } from '../store';
+import { approvePayment, CARD_PAGE, PLANS, planPrice, record, startPayment, useDb, type Plan } from '../store';
 import { C, R } from '../theme';
 
 const FAQ = [
@@ -27,6 +27,7 @@ const FAQ = [
 export default function ProPlans() {
   const data = useDb();
   const swap = useAction();
+  const settle = useAction();
   const [toast, say] = useToast();
 
   const [yearly, setYearly] = useState(data.me.yearly);
@@ -34,7 +35,25 @@ export default function ProPlans() {
   const [cancel, setCancel] = useState(false);
   const [why, setWhy] = useState<string[] | null>(null);
 
-  const rate = (p: (typeof PLANS)[number]) => (yearly ? p.month - 3 : p.month);
+  const rate = (p: (typeof PLANS)[number]) => planPrice(p.key, yearly).month;
+
+  /** A plan is paid for before it starts: Stripe's own page, then it switches on. */
+  const buy = (plan: Plan) => {
+    const price = planPrice(plan, yearly);
+    const what = `Vexa ${plan} — ${yearly ? 'one year' : '30 days'}`;
+    swap.run(900, () => {
+      const pay = startPayment({ what, amount: price.charged, method: 'card', buys: { plan, yearly, days: price.days } });
+      Linking.openURL(CARD_PAGE).catch(() => say('That page would not open — try the Billing screen'));
+      setPick(null);
+      say('Paying on Stripe’s page — your plan switches on by itself');
+      // Stripe answers through its webhook a second or two after the card goes through.
+      settle.run(2600, () => {
+        approvePayment(pay.id);
+        record({ agent: 'Vexa', text: `You paid $${price.charged} and moved to Vexa ${plan}${yearly ? ', billed yearly' : ''}.` });
+        say(`You are on Vexa ${plan}`);
+      });
+    });
+  };
 
   return (
     <>
@@ -48,7 +67,7 @@ export default function ProPlans() {
               <View style={{ flex: 1 }}>
                 <Text style={st.nowTitle}>You are on Vexa {data.me.plan}</Text>
                 <Text style={st.nowSub}>
-                  ${PLANS.find((p) => p.key === data.me.plan)?.month ?? 26} a month · renews{' '}
+                  ${planPrice(data.me.plan, data.me.yearly).month} a month · renews{' '}
                   {new Date(data.me.renews).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
                 </Text>
               </View>
@@ -142,25 +161,15 @@ export default function ProPlans() {
         title={`Move to Vexa ${pick ?? ''}?`}
         line={
           pick
-            ? `$${rate(PLANS.find((p) => p.key === pick)!)} a month from today. The change is instant and the difference is worked out on your next invoice.`
+            ? `$${planPrice(pick, yearly).charged} taken on Stripe’s own page, then Vexa ${pick} starts straight away and runs for ${
+                yearly ? 'a year' : '30 days'
+              }. Days you have already paid for carry over.`
             : ''
         }
-        cta="Change plan"
+        cta={pick ? `Pay $${planPrice(pick, yearly).charged}` : 'Pay'}
         busy={swap.busy}
         onCancel={() => setPick(null)}
-        onConfirm={() =>
-          swap.run(1600, () => {
-            if (pick) data.me.plan = pick;
-            data.me.yearly = yearly;
-            commit();
-            record({
-              agent: 'Vexa',
-              text: `You moved to Vexa ${data.me.plan}${yearly ? ', billed yearly' : ''}.`,
-            });
-            setPick(null);
-            say(`You are on Vexa ${data.me.plan}`);
-          })
-        }
+        onConfirm={() => pick && buy(pick)}
       />
 
       <Confirm

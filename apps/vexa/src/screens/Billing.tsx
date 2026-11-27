@@ -1,20 +1,9 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import Glass from '../components/Glass';
-import {
-  CardIcon,
-  CheckCircleIcon,
-  CheckIcon,
-  CopyIcon,
-  CrownIcon,
-  DownloadIcon,
-  PlusIcon,
-  ShieldIcon,
-  TrashIcon,
-} from '../components/Icons';
+import { CardIcon, CheckCircleIcon, ClockIcon, CopyIcon, CrownIcon, DownloadIcon, ShieldIcon } from '../components/Icons';
 import {
   Btn,
-  Confirm,
   Empty,
   Field,
   IconBtn,
@@ -31,55 +20,64 @@ import {
   useToast,
 } from '../components/kit';
 import { useAction, useLoad } from '../net';
-import { BANK, commit, db, PLANS, uid, useDb, type Card } from '../store';
+import { approvePayment, BANK, CARD_PAGE, commit, pkr, planPrice, record, startPayment, useDb } from '../store';
 import { C, R } from '../theme';
+
+const date = (at: number) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export default function Billing({ onOpen }: { onOpen?: (title: string) => void }) {
   const data = useDb();
   const load = useLoad(900);
-  const save = useAction();
-  const paid = useAction();
+  const open = useAction();
+  const settle = useAction();
+  const told = useAction();
   const [toast, say] = useToast();
 
   const [how, setHow] = useState<'card' | 'bank'>('card');
-  const [add, setAdd] = useState(false);
-  const [no, setNo] = useState('');
-  const [name, setName] = useState('');
-  const [exp, setExp] = useState('');
-  const [cvc, setCvc] = useState('');
-  const [err, setErr] = useState('');
-  const [kill, setKill] = useState<Card | null>(null);
   const [bank, setBank] = useState(false);
+  const [ref, setRef] = useState('');
+  const [err, setErr] = useState('');
   const [details, setDetails] = useState(false);
   const [biz, setBiz] = useState(data.me.business);
   const [city, setCity] = useState(data.me.city);
 
-  const digits = no.replace(/\D/g, '');
+  const price = planPrice(data.me.plan, data.me.yearly);
+  const period = data.me.yearly ? 'one year' : '30 days';
+  const what = `Vexa ${data.me.plan} — ${period}`;
+  /** Back from Stripe: the page returns before the gateway's answer does. */
+  const waiting = data.payments.find((p) => p.status === 'pending' && p.method === 'card');
 
-  const addCard = () => {
-    if (digits.length < 16) return setErr('A card number is 16 digits.');
-    if (!/^\d{2}\s?\/\s?\d{2}$/.test(exp)) return setErr('Expiry goes in as MM / YY.');
-    if (cvc.replace(/\D/g, '').length < 3) return setErr('The CVC is the 3 digits on the back.');
+  const payByCard = () => {
+    open.run(900, () => {
+      const pay = startPayment({
+        what,
+        amount: price.charged,
+        method: 'card',
+        buys: { plan: data.me.plan, yearly: data.me.yearly, days: price.days },
+      });
+      Linking.openURL(CARD_PAGE).catch(() => say('That page would not open — send a transfer instead'));
+      // Stripe answers through its webhook a second or two after the card goes through.
+      settle.run(2600, () => {
+        approvePayment(pay.id);
+        record({
+          agent: 'Vexa',
+          text: `You paid $${price.charged} for ${what}.`,
+          notice: { title: 'Payment received', line: `Vexa ${data.me.plan} is paid to ${date(data.me.renews)}.` },
+        });
+        say('Paid — your plan is on');
+      });
+    });
+  };
 
-    save.run(1600, () => {
-      data.cards.forEach((c) => {
-        c.primary = false;
-      });
-      data.cards.push({
-        id: uid(),
-        brand: digits.startsWith('5') ? 'Mastercard' : 'Visa',
-        last4: digits.slice(-4),
-        exp: exp.replace(/\s/g, '').replace('/', ' / '),
-        primary: true,
-      });
-      commit();
-      setAdd(false);
-      setNo('');
-      setName('');
-      setExp('');
-      setCvc('');
+  const tellUs = () => {
+    if (ref.trim().length < 6) return setErr('Put the transaction id from your transfer here.');
+    told.run(1500, () => {
+      startPayment({ what, amount: price.charged, method: 'bank', buys: null, ref: ref.trim() });
+      record({ agent: 'Vexa', text: `You sent PKR ${pkr(price.charged).toLocaleString('en-US')} by transfer for ${what}.` });
+      setBank(false);
+      setRef('');
       setErr('');
-      say('Card added and made primary');
+      say('Sent — someone checks it within a day');
     });
   };
 
@@ -87,7 +85,7 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
     <>
       <LoadingBar active={load.loading} />
       <Page bottom={30}>
-        <Lede text="Your plan, how you pay for it, and every invoice Vexa has issued." />
+        <Lede text="Your plan, how you pay for it, and every payment Vexa has taken." />
 
         <SlowNote visible={load.slow} />
 
@@ -99,13 +97,14 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
                 <View style={{ flex: 1 }}>
                   <Text style={st.planName}>Vexa {data.me.plan}</Text>
                   <Text style={st.planSub}>
-                    ${PLANS.find((p) => p.key === data.me.plan)?.month ?? 26} a month ·{' '}
-                    {data.me.yearly ? 'billed yearly' : 'billed monthly'}
+                    ${price.month} a month · {data.me.yearly ? 'billed yearly' : 'billed monthly'}
                   </Text>
                 </View>
                 <Tag text="Active" tone="green" />
               </View>
-              <Text style={st.planNote}>Renews {new Date(data.me.renews).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}. Cancel any time; it runs to the end of the month you paid for.</Text>
+              <Text style={st.planNote}>
+                Renews {date(data.me.renews)}. Cancel any time; it runs to the end of what you have paid for.
+              </Text>
               <Btn label="Change plan" kind="ghost" small onPress={() => onOpen?.('Vexa Pro')} full />
             </View>
           </Glass>
@@ -122,72 +121,49 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
         />
 
         {how === 'card' ? (
-          <View style={{ marginTop: 12 }}>
-            {load.loading ? (
-              <SkeletonList rows={1} />
-            ) : data.cards.length === 0 ? (
-              <Empty
-                icon={<CardIcon size={24} />}
-                title="No card on file"
-                line="Add one and Vexa keeps running without a gap."
-                cta="Add a card"
-                onCta={() => setAdd(true)}
-              />
-            ) : (
-              data.cards.map((c, i) => (
-                <Stagger key={c.id} index={i} style={{ marginBottom: 9 }}>
-                  <Glass style={{ alignSelf: 'stretch' }} radius={R.lg} lit={c.primary}>
-                    <View style={st.card}>
-                      <View style={st.cardMark}>
-                        <CardIcon size={20} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={st.cardName}>
-                          {c.brand} •••• {c.last4}
-                        </Text>
-                        <Text style={st.cardSub}>Expires {c.exp}</Text>
-                      </View>
-                      {c.primary ? (
-                        <Tag text="Primary" tone="lime" />
-                      ) : (
-                        <IconBtn
-                          size={32}
-                          onPress={() => {
-                            data.cards.forEach((x) => {
-                              x.primary = x.id === c.id;
-                            });
-                            commit();
-                            say('Made primary');
-                          }}
-                        >
-                          <CheckIcon size={15} />
-                        </IconBtn>
-                      )}
-                      <IconBtn size={32} tone="bad" onPress={() => setKill(c)}>
-                        <TrashIcon size={15} />
-                      </IconBtn>
-                    </View>
-                  </Glass>
-                </Stagger>
-              ))
-            )}
-
-            <Btn
-              label="Add a card"
-              icon={<PlusIcon size={16} />}
-              onPress={() => {
-                setAdd(true);
-                setErr('');
-              }}
-              full
-              style={{ marginTop: 4 }}
-            />
-          </View>
+          <Stagger style={{ marginTop: 12 }}>
+            <Glass style={{ alignSelf: 'stretch' }} radius={R.lg} lit>
+              {waiting ? (
+                <View style={st.pay}>
+                  <View style={st.payHead}>
+                    <ClockIcon size={20} />
+                    <Text style={st.payTitle}>Confirming your card payment</Text>
+                  </View>
+                  <Text style={st.payLine}>
+                    It takes a few seconds. Your plan switches on by itself — there is nothing else to do and nobody to wait for.
+                  </Text>
+                </View>
+              ) : (
+                <View style={st.pay}>
+                  <View style={st.payHead}>
+                    <CardIcon size={20} />
+                    <Text style={st.payTitle}>
+                      Pay ${price.charged} by card{data.me.yearly ? ' for the year' : ''}
+                    </Text>
+                  </View>
+                  <Text style={st.payLine}>
+                    Visa or Mastercard from any country, taken on Stripe&rsquo;s own page. {what}. It switches on the moment
+                    it goes through.
+                  </Text>
+                  <Btn
+                    label={open.busy ? 'Opening the card page…' : `Pay $${price.charged} by card`}
+                    busy={open.busy}
+                    onPress={payByCard}
+                    full
+                  />
+                  <Text style={st.payNote}>In Pakistan the card is charged PKR {pkr(price.charged).toLocaleString('en-US')}.</Text>
+                </View>
+              )}
+            </Glass>
+          </Stagger>
         ) : (
           <Stagger style={{ marginTop: 12 }}>
             <Glass style={{ alignSelf: 'stretch' }} radius={R.lg}>
               <View style={st.bank}>
-                <Text style={st.bankLede}>Send the amount to this account, then tell Vexa. A human checks it inside a day.</Text>
+                <Text style={st.bankLede}>
+                  Send PKR {pkr(price.charged).toLocaleString('en-US')} to this account, then tell Vexa. A human checks it
+                  inside a day.
+                </Text>
                 {BANK.map(([k, v]) => (
                   <View key={k} style={st.bankRow}>
                     <Text style={st.bankKey}>{k}</Text>
@@ -204,23 +180,34 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
           </Stagger>
         )}
 
-        <SectionTitle text="INVOICES" right={<Tag text={`${data.invoices.length}`} tone="lime" />} />
+        <SectionTitle text="PAYMENTS" right={<Tag text={`${data.payments.length}`} tone="lime" />} />
         {load.loading ? (
           <SkeletonList rows={3} />
+        ) : data.payments.length === 0 ? (
+          <Empty icon={<CardIcon size={24} />} title="Nothing paid yet" line="Your first payment shows up here with its receipt." />
         ) : (
-          data.invoices.map((inv, i) => (
-            <Stagger key={inv.id} index={i} style={{ marginBottom: 9 }}>
-              <Glass style={{ alignSelf: 'stretch' }} radius={R.md}>
-                <View style={st.inv}>
+          data.payments.map((p, i) => (
+            <Stagger key={p.id} index={i} style={{ marginBottom: 9 }}>
+              <Glass style={{ alignSelf: 'stretch' }} radius={R.md} lit={p.status === 'pending'}>
+                <View style={st.pmt}>
                   <View style={{ flex: 1 }}>
-                    <Text style={st.invNo}>{inv.no}</Text>
-                    <Text style={st.invDate}>{new Date(inv.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</Text>
+                    <Text style={st.pmtWhat}>{p.what}</Text>
+                    <Text style={st.pmtSub}>
+                      {date(p.at)} · {p.method === 'card' ? 'Card' : 'Bank transfer'}
+                      {p.ref ? ` · ${p.ref}` : ''}
+                    </Text>
                   </View>
-                  <Text style={st.invAmount}>${inv.amount}</Text>
-                  {inv.state === 'paid' ? <CheckCircleIcon size={18} /> : <Tag text="Due" tone="warn" />}
-                  <IconBtn size={32} onPress={() => say(`${inv.no} downloaded`)}>
-                    <DownloadIcon size={15} />
-                  </IconBtn>
+                  <Text style={st.pmtAmount}>${p.amount}</Text>
+                  {p.status === 'approved' ? (
+                    <>
+                      <CheckCircleIcon size={18} />
+                      <IconBtn size={32} onPress={() => say(`${p.receipt} downloaded`)}>
+                        <DownloadIcon size={15} />
+                      </IconBtn>
+                    </>
+                  ) : (
+                    <Tag text="Being checked" tone="warn" />
+                  )}
                 </View>
               </Glass>
             </Stagger>
@@ -246,54 +233,29 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
           <Glass style={{ alignSelf: 'stretch', marginTop: 12 }} radius={R.md}>
             <View style={st.safe}>
               <ShieldIcon size={19} />
-              <Text style={st.safeText}>Card details are held by the payment provider, never by Vexa.</Text>
+              <Text style={st.safeText}>
+                Card details are typed on Stripe&rsquo;s page and held by Stripe. Vexa never sees or keeps a card number.
+              </Text>
             </View>
           </Glass>
         </Stagger>
       </Page>
 
-      {/* create a card */}
-      <Sheet open={add} onClose={() => setAdd(false)} title="Add a card">
-        <Field
-          label="CARD NUMBER"
-          value={no}
-          onChangeText={(v) => setNo(v.replace(/[^\d ]/g, '').slice(0, 19))}
-          keyboard="number-pad"
-          placeholder="4242 4242 4242 4242"
-        />
-        <Field label="NAME ON CARD" value={name} onChangeText={setName} placeholder="Hassan Zahir" />
-        <View style={st.twoUp}>
-          <Field label="EXPIRY" value={exp} onChangeText={setExp} placeholder="09 / 29" style={{ flex: 1 }} />
-          <Field
-            label="CVC"
-            value={cvc}
-            onChangeText={(v) => setCvc(v.replace(/\D/g, '').slice(0, 4))}
-            keyboard="number-pad"
-            placeholder="123"
-            style={{ flex: 1 }}
-          />
-        </View>
-        {err ? <Text style={st.err}>{err}</Text> : null}
-        {save.slow ? <Text style={st.slow}>The bank is slow to answer — still checking the card.</Text> : null}
-        <Btn label="Save card" busy={save.busy} onPress={addCard} full />
-      </Sheet>
-
-      {/* bank transfer told */}
+      {/* the transfer, told */}
       <Sheet open={bank} onClose={() => setBank(false)} title="Tell us about the transfer">
-        <Field label="AMOUNT" value="7,300" onChangeText={() => {}} prefix="PKR" />
-        <Field label="REFERENCE / TRANSACTION ID" value="" onChangeText={() => {}} placeholder="e.g. 884512309" />
-        <Btn
-          label={paid.busy ? 'Sending…' : 'Send for checking'}
-          busy={paid.busy}
-          onPress={() =>
-            paid.run(1500, () => {
-              setBank(false);
-              say('Sent — someone checks it within a day');
-            })
-          }
-          full
+        <Field label="AMOUNT" value={pkr(price.charged).toLocaleString('en-US')} onChangeText={() => {}} prefix="PKR" />
+        <Field
+          label="REFERENCE / TRANSACTION ID"
+          value={ref}
+          onChangeText={(v) => {
+            setRef(v);
+            setErr('');
+          }}
+          placeholder="e.g. 884512309"
         />
-        <Text style={st.slow}>{paid.slow ? 'Slow connection — still sending.' : ''}</Text>
+        {err ? <Text style={st.err}>{err}</Text> : null}
+        {told.slow ? <Text style={st.slow}>Slow connection — still sending.</Text> : null}
+        <Btn label={told.busy ? 'Sending…' : 'Send for checking'} busy={told.busy} onPress={tellUs} full />
       </Sheet>
 
       {/* update billing details */}
@@ -313,26 +275,6 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
         />
       </Sheet>
 
-      <Confirm
-        open={!!kill}
-        title="Remove this card?"
-        line={
-          kill?.primary
-            ? 'It is your primary card. Add another one first, or Vexa cannot renew your plan.'
-            : 'You can add it again whenever you like.'
-        }
-        cta="Remove"
-        danger
-        onCancel={() => setKill(null)}
-        onConfirm={() => {
-          db.cards = data.cards.filter((c) => c.id !== kill?.id);
-          if (db.cards.length && !db.cards.some((c) => c.primary)) db.cards[0].primary = true;
-          commit();
-          setKill(null);
-          say('Card removed');
-        }}
-      />
-
       {toast}
     </>
   );
@@ -345,17 +287,11 @@ const st = StyleSheet.create({
   planSub: { color: C.textDim, fontSize: 12, marginTop: 2 },
   planNote: { color: C.textDim, fontSize: 11.5, lineHeight: 17 },
 
-  card: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 13 },
-  cardMark: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    backgroundColor: 'rgba(120,255,140,0.1)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cardName: { color: C.text, fontSize: 14, fontWeight: '800' },
-  cardSub: { color: C.textDim, fontSize: 11.5, marginTop: 2 },
+  pay: { padding: 15, gap: 10 },
+  payHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  payTitle: { color: C.text, fontSize: 14.5, fontWeight: '900', flex: 1 },
+  payLine: { color: C.textDim, fontSize: 12, lineHeight: 17.5 },
+  payNote: { color: C.textFaint, fontSize: 11, lineHeight: 16 },
 
   bank: { padding: 15, gap: 9 },
   bankLede: { color: C.textDim, fontSize: 12, lineHeight: 17 },
@@ -365,10 +301,10 @@ const st = StyleSheet.create({
   bankBtns: { flexDirection: 'row', gap: 9, marginTop: 6 },
   bankNote: { color: C.textFaint, fontSize: 11, lineHeight: 16 },
 
-  inv: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 13, paddingVertical: 12 },
-  invNo: { color: C.text, fontSize: 13.5, fontWeight: '800' },
-  invDate: { color: C.textDim, fontSize: 11, marginTop: 2 },
-  invAmount: { color: C.text, fontSize: 14, fontWeight: '900' },
+  pmt: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 13, paddingVertical: 12 },
+  pmtWhat: { color: C.text, fontSize: 13.5, fontWeight: '800' },
+  pmtSub: { color: C.textDim, fontSize: 11, marginTop: 2 },
+  pmtAmount: { color: C.text, fontSize: 14, fontWeight: '900' },
 
   detail: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
   detailName: { color: C.text, fontSize: 14, fontWeight: '800' },
@@ -377,7 +313,6 @@ const st = StyleSheet.create({
   safe: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 13 },
   safeText: { color: C.textDim, fontSize: 11.5, flex: 1, lineHeight: 16 },
 
-  twoUp: { flexDirection: 'row', gap: 10 },
   err: { color: '#FF7A7A', fontSize: 12.5, fontWeight: '700', marginBottom: 8 },
   slow: { color: '#FFC24B', fontSize: 11.5, fontWeight: '700', marginBottom: 8 },
 });

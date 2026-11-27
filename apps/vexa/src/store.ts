@@ -276,8 +276,30 @@ export type Report = {
   findings: Array<{ head: string; body: string }>;
 };
 
-export type Invoice = { id: string; no: string; at: number; amount: number; state: 'paid' | 'due' };
-export type Card = { id: string; brand: string; last4: string; exp: string; primary: boolean };
+/**
+ * One payment, card or transfer, and the whole history of them.
+ *
+ * The card rail is Stripe Checkout, hosted: Stripe's own page takes the number
+ * and tells us the outcome, so this app holds no card on file and no card
+ * number anywhere — which is the reason for using a gateway instead of a form.
+ * A transfer is the same row with a reference the customer typed on it.
+ */
+export type Payment = {
+  id: string;
+  /** What it bought, as the history reads it. */
+  what: string;
+  /** In dollars; inside Pakistan the same figure is asked for in rupees. */
+  amount: number;
+  method: 'card' | 'bank';
+  status: 'pending' | 'approved';
+  at: number;
+  /** Stripe's payment reference, or the transfer id the customer typed. */
+  ref: string | null;
+  /** The invoice number, once there is cleared money to invoice. */
+  receipt: string | null;
+  /** What approving it turns on. Null for credits, which are added on the spot. */
+  buys: { plan: Plan; yearly: boolean; days: number } | null;
+};
 export type Notice = { id: string; title: string; line: string; at: number; read: boolean; agent: Agent };
 export type Act = { id: string; agent: Agent; text: string; at: number };
 /** One line of the credit ledger: who spent what, on what. */
@@ -678,13 +700,11 @@ export const db = {
     lastWeekPosts: 108,
   },
 
-  invoices: [
-    { id: uid(), no: 'VX-2026-11', at: ago(25 * DAY), amount: 26, state: 'paid' },
-    { id: uid(), no: 'VX-2026-10', at: ago(55 * DAY), amount: 26, state: 'paid' },
-    { id: uid(), no: 'VX-2026-09', at: ago(85 * DAY), amount: 20, state: 'paid' },
-  ] as Invoice[],
-
-  cards: [{ id: uid(), brand: 'Visa', last4: '4242', exp: '09 / 29', primary: true }] as Card[],
+  payments: [
+    { id: uid(), what: 'Vexa Pro — 30 days', amount: 26, method: 'card', status: 'approved', at: ago(25 * DAY), ref: 'pi_3QX8kL2eZvKY', receipt: 'VX-2026-0003', buys: null },
+    { id: uid(), what: 'Vexa Pro — 30 days', amount: 26, method: 'card', status: 'approved', at: ago(55 * DAY), ref: 'pi_3QW1nR2eZvKY', receipt: 'VX-2026-0002', buys: null },
+    { id: uid(), what: 'Vexa Starter — 30 days', amount: 20, method: 'bank', status: 'approved', at: ago(85 * DAY), ref: '884512309', receipt: 'VX-2026-0001', buys: null },
+  ] as Payment[],
 
   notices: [
     {
@@ -873,6 +893,60 @@ export function record(opts: {
   }
   if (opts.notice) {
     db.notices.unshift({ id: uid(), title: opts.notice.title, line: opts.notice.line, at, read: false, agent: opts.agent });
+  }
+  commit();
+}
+
+/* ───────────────────────────── money ───────────────────────────── */
+
+/** What paying for a year takes off the monthly rate. */
+export const YEAR_SAVING = 3;
+/** The rate a dollar is asked for in rupees. Mirrors the backend's PKR_PER_USD. */
+export const PKR_PER_USD = 280;
+
+/**
+ * Where a card is taken: Stripe's own hosted page, so no card number ever
+ * reaches this app and there is nothing here for anyone to steal.
+ *
+ * shortcut: Vexa has no sign-in of her own yet, so this opens the billing page
+ * on the site, which creates the Checkout session for whoever is signed in
+ * there. Call `studioCardCheckout` for a session url directly — it already
+ * exists and answers with one — the day the app signs people in.
+ */
+export const CARD_PAGE = 'https://velocityrides.app/dashboard/social/billing';
+
+/** The monthly rate of a plan on this cycle, what one payment charges, and the days it buys. */
+export function planPrice(plan: Plan, yearly: boolean) {
+  const month = (PLANS.find((p) => p.key === plan)?.month ?? 26) - (yearly ? YEAR_SAVING : 0);
+  return { month, charged: yearly ? month * 12 : month, days: yearly ? 365 : 30 };
+}
+
+/** A dollar figure in rupees, rounded up so a quoted saving is never exceeded. */
+export const pkr = (usd: number) => Math.ceil(usd * PKR_PER_USD);
+
+/**
+ * A payment that has started and not yet cleared. Written before the money
+ * moves, so one the customer abandons reads as "being checked" rather than
+ * vanishing, and every attempt is in the history.
+ */
+export function startPayment(p: Pick<Payment, 'what' | 'amount' | 'method' | 'buys'> & { ref?: string }): Payment {
+  const pay: Payment = { ...p, id: uid(), ref: p.ref ?? null, status: 'pending', at: Date.now(), receipt: null };
+  db.payments.unshift(pay);
+  commit();
+  return pay;
+}
+
+/** The money arrived: receipt it, and turn on whatever it bought. */
+export function approvePayment(id: string) {
+  const pay = db.payments.find((p) => p.id === id);
+  if (!pay || pay.status === 'approved') return;
+  pay.status = 'approved';
+  pay.receipt = `VX-${new Date().getFullYear()}-${String(db.payments.filter((p) => p.receipt).length + 1).padStart(4, '0')}`;
+  if (pay.buys) {
+    db.me.plan = pay.buys.plan;
+    db.me.yearly = pay.buys.yearly;
+    // Paying early never loses days already paid for, and paying late is not back-dated.
+    db.me.renews = Math.max(db.me.renews, Date.now()) + pay.buys.days * DAY;
   }
   commit();
 }
