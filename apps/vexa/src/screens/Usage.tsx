@@ -1,11 +1,23 @@
-import React, { useState } from 'react';
+/**
+ * Usage: how much of this month's work has been used, and the days bought on
+ * top of it.
+ *
+ * Both figures are the server's. `studioUsage` returns this month and the share
+ * of the plan's allowance it has spent; the workspace itself carries the credit
+ * days left. The app used to show a credit meter of its own invention — 3,500 a
+ * month, spent per post — which nothing could have charged for or counted.
+ *
+ * Credit days are real and buyable here: a dollar a day, through the same card
+ * screen as a plan, and the webhook adds them to the workspace.
+ */
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { call } from '../api';
 import Glass from '../components/Glass';
-import { ActivityIcon, ChartUpIcon, CoinIcon, DocPenIcon, MegaphoneIcon, SearchIcon, SparkleIcon } from '../components/Icons';
+import { ActivityIcon, CoinIcon } from '../components/Icons';
+import PayCard from '../components/PayCard';
 import {
-  Bars,
   Btn,
-  Confirm,
   Empty,
   Lede,
   LoadingBar,
@@ -22,88 +34,70 @@ import {
   ToggleRow,
   useToast,
 } from '../components/kit';
-import { useAction, useLoad } from '../net';
-import {
-  COST,
-  COST_LIST,
-  DAY,
-  TEAM,
-  commit,
-  creditsLeft,
-  creditsTotal,
-  creditsUsed,
-  daysOfCreditsLeft,
-  record,
-  spendByAgent,
-  spendWeek,
-  spentSince,
-  useDb,
-  type Agent,
-} from '../store';
+import { refresh } from '../money';
+import { useWork } from '../net';
+import { CREDIT_DAY_USD, CREDIT_PACKS, PLANS, pkr, usd } from '../plans';
+import { commit, useDb } from '../store';
 import { C, R } from '../theme';
 
-const ICON: Record<Agent, React.ReactNode> = {
-  Content: <DocPenIcon size={18} />,
-  Sales: <ChartUpIcon size={18} />,
-  Ads: <MegaphoneIcon size={18} />,
-  Research: <SearchIcon size={18} />,
-  Vexa: <SparkleIcon size={18} />,
-};
-
-const PACKS = [
-  { credits: 500, price: 5 },
-  { credits: 1500, price: 12 },
-  { credits: 5000, price: 35 },
-];
-
-export default function UsageScreen() {
+export default function UsageScreen({ onOpen }: { onOpen?: (title: string) => void }) {
   const data = useDb();
-  const load = useLoad(800);
-  const buy = useAction();
+  const work = useWork();
   const [toast, say] = useToast();
+  const [usage, setUsage] = useState<{ month: string; usedPct: number; creditDaysThisMonth: number } | null>(null);
   const [top, setTop] = useState(false);
-  const [pick, setPick] = useState<(typeof PACKS)[number] | null>(null);
+  const [buy, setBuy] = useState<number | null>(null);
 
-  // Everything on this screen is counted out of the ledger.
-  const used = creditsUsed();
-  const total = creditsTotal();
-  const left = creditsLeft();
-  const share = total ? used / total : 0;
-  const week = spendWeek();
-  const byAgent = spendByAgent();
-  const topAgent = byAgent[0]?.credits ?? 1;
-  const lasts = daysOfCreditsLeft();
-  const perDay = Math.round(spentSince(7 * DAY) / 7);
+  const read = async () => {
+    const a = data.account;
+    if (!a) return;
+    await refresh();
+    setUsage(await call<{ month: string; usedPct: number; creditDaysThisMonth: number }>('studioUsage', {}, a).catch(() => null));
+  };
+
+  useEffect(() => {
+    void work.run(read);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.account?.uid]);
+
+  const ws = data.workspace;
+  const days = ws?.creditDays ?? 0;
+  const pct = Math.min(1, Math.max(0, (usage?.usedPct ?? 0) / 100));
 
   return (
     <>
-      <LoadingBar active={load.loading} />
+      <LoadingBar active={work.busy} />
       <Page bottom={30}>
-        <Lede text="Credits are what Vexa spends to write, answer and research. Your plan refills them on the 1st; nothing stops working when they run out — she just slows to the essentials." />
+        <Lede text="How much of this month Vexa has used, and the days you have bought on top. A day of credit is a day of the whole team's work, for a dollar." />
 
-        <SlowNote visible={load.slow} />
+        <SlowNote visible={work.slow} />
 
-        {load.loading ? (
+        {!ws ? (
+          <Empty
+            icon={<ActivityIcon size={24} />}
+            title="Nothing to count yet"
+            line="Your workspace starts with your first plan or your free day."
+            cta="See the plans"
+            onCta={() => onOpen?.('Subscription')}
+          />
+        ) : work.busy && !usage ? (
           <SkeletonList rows={2} />
         ) : (
           <>
             <Stagger>
               <Glass style={{ alignSelf: 'stretch' }} radius={R.xl} lit>
                 <View style={st.hero}>
-                  <Ring pct={share} size={104} label={`${Math.round(share * 100)}%`} sub="used" />
+                  <Ring pct={pct} size={104} label={`${Math.round(pct * 100)}%`} sub="used" />
                   <View style={{ flex: 1, gap: 7 }}>
-                    <Text style={st.heroTitle}>
-                      {used.toLocaleString('en-US')} of {total.toLocaleString('en-US')}
-                    </Text>
+                    <Text style={st.heroTitle}>{usage?.month ?? 'This month'}</Text>
                     <Text style={st.heroSub}>
-                      {left.toLocaleString('en-US')} left · refills{' '}
-                      {new Date(data.me.renews).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                      {data.me.plan ? PLANS[data.me.plan].short : 'No plan'} · {days} credit {days === 1 ? 'day' : 'days'} left
                     </Text>
-                    <Meter pct={share} />
+                    <Meter pct={pct} />
                     <Text style={st.heroNote}>
-                      {lasts === Infinity
-                        ? 'Nothing spent this week.'
-                        : `At this week's rate they last another ${lasts} ${lasts === 1 ? 'day' : 'days'}.`}
+                      {pct >= 1
+                        ? 'This month’s work is used up — a credit day keeps her going.'
+                        : 'The share of this month’s work Vexa has used.'}
                     </Text>
                   </View>
                 </View>
@@ -111,87 +105,40 @@ export default function UsageScreen() {
             </Stagger>
 
             <View style={st.statRow}>
-              <Stat label="Today" value={spentSince(DAY)} suffix=" cr" index={0} />
-              <Stat label="This week" value={spentSince(7 * DAY)} suffix=" cr" index={1} />
-              <Stat label="Per day avg" value={perDay} suffix=" cr" index={2} />
+              <Stat label="Credit days left" value={days} index={0} />
+              <Stat label="Used this month" value={usage?.creditDaysThisMonth ?? 0} index={1} />
+              <Stat label="A day costs" value={CREDIT_DAY_USD} prefix="$" index={2} />
             </View>
 
-            <SectionTitle text="LAST 7 DAYS" />
-            <Stagger>
-              <Glass style={{ alignSelf: 'stretch' }} radius={R.lg}>
-                <View style={st.block}>
-                  <Bars data={week.data} labels={week.labels} />
-                </View>
-              </Glass>
-            </Stagger>
-
-            <SectionTitle text="WHERE THEY WENT" right={<Tag text="this month" />} />
-            {byAgent.length === 0 ? (
-              <Empty icon={<CoinIcon size={24} />} title="Nothing spent yet" line="As soon as she does a piece of work it shows up here." />
-            ) : (
-              byAgent.map((a, i) => (
-                <Stagger key={a.agent} index={i} style={{ marginBottom: 9 }}>
-                  <Glass style={{ alignSelf: 'stretch' }} radius={R.md}>
-                    <View style={st.agent}>
-                      <View style={st.agentIcon}>{ICON[a.agent]}</View>
-                      <View style={{ flex: 1, gap: 7 }}>
-                        <View style={st.agentHead}>
-                          <Text style={st.agentName}>{TEAM[a.agent]}</Text>
-                          <Text style={st.agentNo}>{a.credits.toLocaleString('en-US')} cr</Text>
-                        </View>
-                        <Meter pct={a.credits / topAgent} h={5} />
-                      </View>
+            {pct >= 1 && days === 0 ? (
+              <Stagger>
+                <Glass style={{ alignSelf: 'stretch', marginTop: 12 }} radius={R.lg} lit>
+                  <View style={st.low}>
+                    <CoinIcon size={20} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={st.lowTitle}>This month is used up</Text>
+                      <Text style={st.lowLine}>Buy a few credit days and Vexa carries on at once.</Text>
                     </View>
-                  </Glass>
-                </Stagger>
-              ))
-            )}
-
-            <SectionTitle text="WHAT THINGS COST" />
-            <Stagger>
-              <Glass style={{ alignSelf: 'stretch' }} radius={R.lg}>
-                <View style={st.costs}>
-                  {COST_LIST.map(([what, key]) => (
-                    <View key={what} style={st.costRow}>
-                      <Text style={st.costWhat}>{what}</Text>
-                      <Tag text={`${COST[key]} credit${COST[key] === 1 ? '' : 's'}`} tone="lime" />
-                    </View>
-                  ))}
-                </View>
-              </Glass>
-            </Stagger>
-
-            <SectionTitle text="LAST FEW THINGS SHE SPENT ON" />
-            {data.usage.slice(0, 5).map((u, i) => (
-              <Stagger key={u.id} index={i} style={{ marginBottom: 8 }}>
-                <Glass style={{ alignSelf: 'stretch' }} radius={R.md}>
-                  <View style={st.spendRow}>
-                    <View style={st.agentIcon}>{ICON[u.agent]}</View>
-                    <Text style={st.spendWhat} numberOfLines={1}>
-                      {u.what}
-                    </Text>
-                    <Text style={st.spendNo}>{u.credits} cr</Text>
                   </View>
                 </Glass>
               </Stagger>
-            ))}
+            ) : null}
 
-            <View style={{ marginTop: 14 }}>
-              <ToggleRow
-                icon={<ActivityIcon size={19} color={C.green} />}
-                label="Top up on its own"
-                sub="Buy 1,500 credits whenever fewer than 200 are left"
-                value={data.me.autoTopUp}
-                onChange={(v) => {
-                  data.me.autoTopUp = v;
-                  commit();
-                  say(v ? 'Auto top-up on' : 'Auto top-up off');
-                }}
-              />
-            </View>
+            <SectionTitle text="SETTINGS" />
+            <ToggleRow
+              icon={<ActivityIcon size={19} color={C.green} />}
+              label="Tell me when a month is nearly used"
+              sub="A note on this phone when Vexa is close to the end of the month’s work"
+              value={data.me.autoTopUp}
+              onChange={(v) => {
+                data.me.autoTopUp = v;
+                commit();
+                say(v ? 'You will be told' : 'You will not be told');
+              }}
+            />
 
             <Btn
-              label="Top up credits"
+              label="Buy credit days"
               icon={<CoinIcon size={17} color="#0A1206" />}
               onPress={() => setTop(true)}
               full
@@ -201,56 +148,44 @@ export default function UsageScreen() {
         )}
       </Page>
 
-      <Sheet open={top} onClose={() => setTop(false)} title="Top up credits">
+      <Sheet open={top} onClose={() => setTop(false)} title="Buy credit days">
         <View style={{ gap: 10 }}>
-          {PACKS.map((p, i) => (
-            <Stagger key={p.credits} index={i}>
-              <Glass style={{ alignSelf: 'stretch' }} radius={R.lg} lit={p.credits === 1500} onPress={() => setPick(p)}>
+          {CREDIT_PACKS.map((n, i) => (
+            <Stagger key={n} index={i}>
+              <Glass style={{ alignSelf: 'stretch' }} radius={R.lg} lit={n === 10} onPress={() => setBuy(n)}>
                 <View style={st.pack}>
                   <CoinIcon size={22} />
                   <View style={{ flex: 1 }}>
-                    <Text style={st.packTitle}>{p.credits.toLocaleString('en-US')} credits</Text>
-                    <Text style={st.packSub}>About {Math.round(p.credits / COST.post)} written posts</Text>
+                    <Text style={st.packTitle}>{n} days</Text>
+                    <Text style={st.packSub}>{n} days of the whole team’s work</Text>
                   </View>
-                  <Text style={st.packPrice}>${p.price}</Text>
+                  <Text style={st.packPrice}>{usd(n * CREDIT_DAY_USD)}</Text>
                 </View>
               </Glass>
             </Stagger>
           ))}
           <Text style={st.packNote}>
-            Charged to the card on your Billing screen. In Pakistan you are billed in PKR.
+            A dollar a day — PKR {pkr(CREDIT_DAY_USD).toLocaleString('en-US')} each. Taken on the card you type next, and
+            the days are on your workspace the moment it goes through.
           </Text>
         </View>
       </Sheet>
 
-      <Confirm
-        open={!!pick}
-        title={`Buy ${pick?.credits.toLocaleString('en-US') ?? ''} credits?`}
-        line={`$${pick?.price ?? 0} goes to the card ending ${data.cards.find((c) => c.primary)?.last4 ?? '—'}. The credits are there at once.`}
-        cta="Buy now"
-        busy={buy.busy}
-        onCancel={() => setPick(null)}
-        onConfirm={() =>
-          buy.run(1500, () => {
-            const bought = pick?.credits ?? 0;
-            data.me.extraCredits += bought;
-            data.invoices.unshift({
-              id: Math.random().toString(36).slice(2, 9),
-              no: `VX-${new Date().getFullYear()}-${String(data.invoices.length + 12).padStart(2, '0')}`,
-              at: Date.now(),
-              amount: pick?.price ?? 0,
-              state: 'paid',
-            });
-            record({
-              agent: 'Vexa',
-              text: `You topped up ${bought.toLocaleString('en-US')} credits.`,
-            });
-            setPick(null);
+      {buy ? (
+        <PayCard
+          open={!!buy}
+          buying={{ kind: 'credits', days: buy }}
+          what={`${buy} credit days`}
+          amount={buy * CREDIT_DAY_USD}
+          onClose={() => setBuy(null)}
+          onPaid={() => {
+            void work.run(read);
+            say('Credit days added');
+            setBuy(null);
             setTop(false);
-            say('Credits added');
-          })
-        }
-      />
+          }}
+        />
+      ) : null}
 
       {toast}
     </>
@@ -261,35 +196,17 @@ const st = StyleSheet.create({
   hero: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16 },
   heroTitle: { color: C.text, fontSize: 19, fontWeight: '900' },
   heroSub: { color: C.textDim, fontSize: 11.5 },
-  heroNote: { color: C.green, fontSize: 11, fontWeight: '700' },
+  heroNote: { color: C.green, fontSize: 11, fontWeight: '700', lineHeight: 16 },
 
-  statRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
-  block: { padding: 14 },
+  statRow: { flexDirection: 'row', gap: 9, marginTop: 12 },
 
-  agent: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 13 },
-  agentIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: 'rgba(120,255,140,0.1)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  agentHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  agentName: { color: C.text, fontSize: 13.5, fontWeight: '700' },
-  agentNo: { color: C.textDim, fontSize: 12, fontWeight: '800' },
+  low: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 15 },
+  lowTitle: { color: C.text, fontSize: 14, fontWeight: '900' },
+  lowLine: { color: C.textDim, fontSize: 11.5, marginTop: 3, lineHeight: 16.5 },
 
-  costs: { padding: 14, gap: 11 },
-  costRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  costWhat: { color: C.textDim, fontSize: 12.5, flex: 1 },
-
-  spendRow: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 12, paddingVertical: 10 },
-  spendWhat: { color: C.text, fontSize: 12.5, flex: 1, fontWeight: '600' },
-  spendNo: { color: C.lime, fontSize: 12, fontWeight: '800' },
-
-  pack: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 15 },
-  packTitle: { color: C.text, fontSize: 15, fontWeight: '800' },
+  pack: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
+  packTitle: { color: C.text, fontSize: 14.5, fontWeight: '900' },
   packSub: { color: C.textDim, fontSize: 11.5, marginTop: 2 },
-  packPrice: { color: C.lime, fontSize: 17, fontWeight: '900' },
-  packNote: { color: C.textFaint, fontSize: 11, lineHeight: 16, textAlign: 'center', marginTop: 4 },
+  packPrice: { color: C.lime, fontSize: 16, fontWeight: '900' },
+  packNote: { color: C.textFaint, fontSize: 11, lineHeight: 16, marginTop: 4 },
 });

@@ -63,7 +63,7 @@ export default function ConnectedAccounts() {
       record({
         agent: 'Vexa',
         text: `${a.name} connected — she can work through it now.`,
-        notice: { title: `${a.name} is connected`, line: 'She can post and answer there from now on.' },
+        notice: { title: `${a.name} is connected`, line: 'She can post and answer there from now on.', where: 'Connected Accounts' },
       });
       setConnect(null);
       say(`${a.name} connected`);

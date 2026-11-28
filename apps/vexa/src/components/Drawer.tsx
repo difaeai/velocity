@@ -1,6 +1,7 @@
 import { BlurView } from 'expo-blur';
 import React, { useEffect, useRef } from 'react';
 import { Animated, Dimensions, Easing, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Avatar from './Avatar';
 import { GoogleMark, InstagramMark, MetaMark, TiktokMark, YoutubeMark } from './BrandMarks';
 import Glass from './Glass';
@@ -23,12 +24,11 @@ import {
   UsersIcon,
 } from './Icons';
 import VexaProgress from './VexaProgress';
-import { creditsTotal, creditsUsed, useDb } from '../store';
-import { C, IS_PRO, R, TOP_INSET } from '../theme';
+import { PLANS } from '../plans';
+import { useDb } from '../store';
+import { C, R } from '../theme';
 
 const WIDTH = Math.min(332, Dimensions.get('window').width * 0.86);
-// The drawer carries a lot of rows, so it starts a little higher than the rest.
-const DRAWER_TOP = TOP_INSET - 8;
 
 function AccountsMark() {
   return (
@@ -102,6 +102,8 @@ function Row({ icon, label, sub, badge, right, highlight, index, open, onPress }
   );
 }
 
+const when = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
 export default function Drawer({
   open,
   onClose,
@@ -114,7 +116,10 @@ export default function Drawer({
   onLogout?: () => void;
 }) {
   const data = useDb();
+  const insets = useSafeAreaInsets();
   const t = useRef(new Animated.Value(0)).current;
+  // The drawer carries a lot of rows, so it starts a little higher than the rest.
+  const top = Math.max(insets.top - 8, 12);
 
   useEffect(() => {
     Animated.timing(t, {
@@ -145,11 +150,14 @@ export default function Drawer({
         <BlurView intensity={48} tint="dark" style={StyleSheet.absoluteFill} />
         <View style={st.panelTint} pointerEvents="none" />
 
-        <Pressable onPress={onClose} hitSlop={10} style={({ pressed }) => [st.collapse, pressed && st.pressed]}>
+        <Pressable onPress={onClose} hitSlop={10} style={({ pressed }) => [st.collapse, { top }, pressed && st.pressed]}>
           <ChevronsLeft size={18} />
         </Pressable>
 
-        <ScrollView contentContainerStyle={st.scroll} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          contentContainerStyle={[st.scroll, { paddingTop: top, paddingBottom: 6 + insets.bottom }]}
+          showsVerticalScrollIndicator={false}
+        >
           <Avatar size={64} />
           <Text style={st.name}>{data.me.name}</Text>
           <Text style={st.email}>{data.me.email}</Text>
@@ -157,7 +165,9 @@ export default function Drawer({
           <Glass style={st.proPill} radius={R.pill} lit onPress={() => go('Vexa Pro')}>
             <View style={st.proInner}>
               <CrownIcon size={17} />
-              <Text style={st.proText}>Vexa Pro</Text>
+              <Text style={st.proText}>
+                {data.me.access === 'none' ? 'No plan yet' : data.me.access === 'trial' ? 'Free day' : data.me.plan ? PLANS[data.me.plan].short : 'Running'}
+              </Text>
               <ChevronRight size={16} color={C.lime} />
             </View>
           </Glass>
@@ -196,7 +206,11 @@ export default function Drawer({
             open={open}
             icon={<ActivityIcon size={21} color={C.green} />}
             label="Usage"
-            sub={`${(creditsUsed() / 1000).toFixed(1)}k / ${(creditsTotal() / 1000).toFixed(1)}k credits used`}
+            sub={
+              data.workspace
+                ? `${data.workspace.creditDays ?? 0} credit ${(data.workspace.creditDays ?? 0) === 1 ? 'day' : 'days'} left`
+                : 'This month’s work'
+            }
             onPress={() => go('Usage')}
           />
           <Row
@@ -204,18 +218,28 @@ export default function Drawer({
             open={open}
             icon={<CardIcon size={21} />}
             label="Billing"
-            sub="Invoices & payment method"
+            sub="Card, transfers and receipts"
             onPress={() => go('Billing')}
           />
 
           <Text style={st.section}>ACCOUNT</Text>
-          {IS_PRO ? (
+          {data.me.access === 'paid' ? (
             <Row
               index={next()}
               open={open}
               icon={<CrownIcon size={19} />}
-              label="Vexa Pro Active"
-              sub="Unlocking full potential"
+              label={data.me.plan ? PLANS[data.me.plan].short : 'Running'}
+              sub={`Paid to ${when(data.me.renews)}`}
+              right={<CheckCircleIcon size={20} />}
+              onPress={() => go('Vexa Pro')}
+            />
+          ) : data.me.access === 'trial' ? (
+            <Row
+              index={next()}
+              open={open}
+              icon={<CrownIcon size={19} />}
+              label="Free day running"
+              sub={`Ends ${when(data.me.renews)} · nothing charged`}
               right={<CheckCircleIcon size={20} />}
               onPress={() => go('Vexa Pro')}
             />
@@ -224,7 +248,8 @@ export default function Drawer({
               index={next()}
               open={open}
               icon={<ArrowUpIcon size={19} />}
-              label="Upgrade to Pro"
+              label={data.me.trialUsed ? 'Choose a plan' : 'Start your free day'}
+              sub={data.me.trialUsed ? 'No plan running' : 'One day, nothing charged'}
               right={<SparkleIcon size={17} />}
               highlight
               onPress={() => go('Upgrade to Pro')}
@@ -277,12 +302,11 @@ const st = StyleSheet.create({
   },
   panelTint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(6,12,9,0.62)' },
 
-  scroll: { paddingTop: DRAWER_TOP, paddingHorizontal: 16, paddingBottom: 6, alignItems: 'flex-start' },
+  scroll: { paddingHorizontal: 16, alignItems: 'flex-start' },
 
   collapse: {
     position: 'absolute',
     right: 16,
-    top: DRAWER_TOP,
     width: 36,
     height: 36,
     borderRadius: 18,

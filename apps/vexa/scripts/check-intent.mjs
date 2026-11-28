@@ -1,9 +1,10 @@
 /**
- * Checks that Vexa reads a sentence the way a person means it.
+ * Checks the two pieces of the app that are logic rather than layout: that Vexa
+ * reads a sentence the way a person means it, and that the money is right.
  *
- * The intent reader is the one piece of real branching logic in the app — the
- * words overlap ("research" contains "search", "boost my post" is an ad, not a
- * post), so it gets a check of its own. Run it with `npm run check`.
+ * The intent reader's words overlap ("research" contains "search", "boost my
+ * post" is an ad, not a post). The money has arithmetic and a renewal that must
+ * neither throw away days nor back-date them. Run both with `npm run check`.
  */
 import { execFileSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
@@ -21,6 +22,10 @@ try {
     [
       join('node_modules', 'typescript', 'bin', 'tsc'),
       'src/intent.ts',
+      'src/store.ts',
+      'src/stripe.ts',
+      'src/money.ts',
+      'src/plans.ts',
       '--ignoreConfig',
       '--outDir',
       out,
@@ -43,9 +48,13 @@ try {
   }
 }
 
-let read;
+let read, money, gateway, store, plans;
 try {
   ({ read } = await import(pathToFileURL(join(out, 'intent.js')).href));
+  store = await import(pathToFileURL(join(out, 'store.js')).href);
+  money = await import(pathToFileURL(join(out, 'money.js')).href);
+  plans = await import(pathToFileURL(join(out, 'plans.js')).href);
+  gateway = await import(pathToFileURL(join(out, 'stripe.js')).href);
 } catch (e) {
   rmSync(out, { recursive: true, force: true });
   throw e;
@@ -83,6 +92,55 @@ for (const [text, want] of cases) {
   }
 }
 
+/* -- what the app still decides for itself: the card in the hand, and the prices it quotes -- */
+const { luhn, cardBrand, cardFault } = money;
+const { accessOf } = store;
+const { PLANS, PLAN_IDS, planPrice, pkr, usd, CREDIT_DAY_USD } = plans;
+const rules = [];
+const ok = (cond, what) => {
+  rules.push(what);
+  if (!cond) {
+    wrong += 1;
+    console.log(`WRONG  ${what}`);
+  }
+};
+
+// A card typed in the app: the checksum catches a typo before the bank is asked.
+const good = { number: '4242 4242 4242 4242', name: 'A Name', exp: '09 / 31', cvc: '123' };
+ok(luhn('4242424242424242') && !luhn('4242424242424243'), 'the checksum tells a real number from a typo');
+ok(cardBrand('4242') === 'Visa' && cardBrand('5555 5555') === 'Mastercard' && cardBrand('3782 8') === 'Amex', 'the brand comes off the first digits');
+ok(cardFault(good) === null, 'a good card passes');
+ok(cardFault({ ...good, number: '4242 4242 4242 4241' }) !== null, 'a mistyped number is refused here, not at the bank');
+ok(cardFault({ ...good, exp: '09 / 20' }) !== null, 'a card that expired in 2020 is refused');
+ok(cardFault({ ...good, exp: '13 / 31' }) !== null, 'there is no thirteenth month');
+ok(cardFault({ ...good, cvc: '12' }) !== null, 'a 2-digit CVC is refused');
+ok(cardFault({ ...good, name: '  ' }) !== null, 'the name on the card is asked for');
+ok(cardFault({ number: '3782 822463 10005', name: 'A', exp: '09 / 31', cvc: '1234' }) === null, 'an Amex is 15 digits with a 4-digit CVC');
+
+// The prices are a mirror of the server's, so the figure quoted is the figure charged.
+ok(PLAN_IDS.length === 3 && PLANS.research.usd === 20 && PLANS.content.usd === 26 && PLANS.all.usd === 32, 'the three plans are $20, $26 and $32');
+ok(planPrice('all', 'month').charged === 32, 'a month of the whole team is $32');
+ok(planPrice('all', 'year').month === 29 && planPrice('all', 'year').charged === 348, 'a year of it is $29 a month, $348 charged');
+ok(planPrice('research', 'month', true).month === 22, 'once the three days are over a month costs $2 more');
+ok(planPrice('content', 'year').days === 365 && planPrice('content', 'month').days === 30, 'a year buys 365 days and a month 30');
+ok(pkr(26) === 7280 && pkr(0.5) === 140, '$26 is PKR 7,280 and half a dollar is PKR 140');
+ok(usd(32) === '$32' && usd(0.5) === '$0.50', 'dollars are written the way the console writes them');
+ok(5 * CREDIT_DAY_USD === 5, 'five credit days cost five dollars');
+
+// What is running comes off the workspace's own dates, never a flag of ours.
+const now = Date.now();
+ok(accessOf(null) === 'none', 'no workspace means nothing is running');
+ok(accessOf({ plan: 'all', paidUntilMs: now + 86400000 }, now) === 'paid', 'a paid month that has not run out is running');
+ok(accessOf({ plan: 'all', trialEndsAtMs: now + 3600000 }, now) === 'trial', 'a free day that has not run out is the free day');
+ok(accessOf({ plan: 'all', paidUntilMs: now - 1 }, now) === 'none', 'a month that has run out is not running');
+ok(accessOf({ plan: 'all', paidUntilMs: now + 86400000, suspended: true }, now) === 'none', 'a suspended workspace is not running whatever it paid');
+
+// What the gateway says, turned into what the screen shows.
+ok(gateway.intentId('pi_3SomeIntent_secret_abc123') === 'pi_3SomeIntent', 'the intent id comes out of its client secret');
+ok(gateway.reason({ error: { message: 'Your card has insufficient funds.' } }) === 'Your card has insufficient funds.', "Stripe's own decline wording is used as it comes");
+ok(/bank wants to check/.test(gateway.reason({ status: 'requires_action' })), '3-D Secure is explained rather than shown as a failure');
+ok(/not accepted/.test(gateway.reason({ status: 'requires_payment_method' })), 'a card the gateway would not take says so');
+ok(gateway.reason({}).length > 20, 'an answer we cannot read still says something useful');
 rmSync(out, { recursive: true, force: true });
-console.log(wrong ? `\n${wrong} wrong` : `all ${cases.length} asks understood correctly`);
+console.log(wrong ? `\n${wrong} wrong` : `all ${cases.length} asks understood correctly, and ${rules.length} money rules hold`);
 process.exit(wrong ? 1 : 0);

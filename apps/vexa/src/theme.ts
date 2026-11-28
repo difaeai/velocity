@@ -27,9 +27,3 @@ export const GLASS = {
 
 export const R = { sm: 10, md: 16, lg: 22, xl: 28, pill: 999 };
 
-// shortcut: fixed top inset instead of react-native-safe-area-context,
-// upgrade when the app gains real navigation / notched-device testing.
-export const TOP_INSET = 54;
-
-/** Mock account state — the drawer hides "Upgrade" while this is true. */
-export const IS_PRO = true;

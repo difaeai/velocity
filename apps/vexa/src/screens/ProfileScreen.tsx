@@ -37,7 +37,9 @@ import {
   ToggleRow,
   useToast,
 } from '../components/kit';
-import { useAction } from '../net';
+import { call } from '../api';
+import { forget, refresh } from '../money';
+import { useAction, useWork } from '../net';
 import { APP_VERSION, commit, OWNER, useDb } from '../store';
 import { C, R } from '../theme';
 
@@ -54,14 +56,18 @@ export default function ProfileScreen({
 }) {
   const data = useDb();
   const save = useAction();
+  const saving = useWork();
   const [toast, say] = useToast();
 
+  // The brief, as the server keeps it: name, what, audience, market, language.
   const [biz, setBiz] = useState(false);
   const [name, setName] = useState(data.me.business);
   const [trade, setTrade] = useState(data.me.trade);
   const [city, setCity] = useState(data.me.city);
   const [about, setAbout] = useState(data.me.about);
-  const [hours, setHours] = useState(data.me.hours);
+  const [hours, setHours] = useState(data.me.voice);
+  const [site, setSite] = useState(data.workspace?.brand?.website ?? '');
+  const [bizFault, setBizFault] = useState('');
 
   const [who, setWho] = useState(false);
   const [myName, setMyName] = useState(data.me.name);
@@ -206,42 +212,42 @@ export default function ProfileScreen({
         </Text>
       </Page>
 
-      {/* update the business */}
+      {/* the brief: the server's own fields, saved by studioSaveBusiness */}
       <Sheet open={biz} onClose={() => setBiz(false)} title="Your business" full>
+        <Text style={st.lab}>THIS IS WHAT VEXA WORKS FROM</Text>
         <Field label="BUSINESS NAME" value={name} onChangeText={setName} />
-        <Text style={st.lab}>WHAT YOU DO</Text>
-        <View style={{ marginBottom: 14 }}>
-          <Segment
-            items={TRADES.slice(0, 3).map((t) => ({ key: t, label: t }))}
-            value={TRADES.slice(0, 3).includes(trade) ? trade : TRADES[0]}
-            onChange={setTrade}
-          />
-        </View>
-        <Field label="CITY" value={city} onChangeText={setCity} />
-        <Field label="ABOUT" value={about} onChangeText={setAbout} multiline lines={3} />
-        <Field label="OPENING HOURS" value={hours} onChangeText={setHours} />
+        <Field label="WHAT YOU SELL" value={about} onChangeText={setAbout} multiline lines={3} />
+        <Field label="WHO BUYS IT" value={trade} onChangeText={setTrade} placeholder="Women 20-35 in Lahore" />
+        <Field label="WHERE YOU SELL" value={city} onChangeText={setCity} placeholder="Lahore, or all of Pakistan" />
+        <Field label="LANGUAGE FOR POSTS" value={hours} onChangeText={setHours} placeholder="English, or English with Urdu words" />
+        <Field label="WEBSITE" value={site} onChangeText={setSite} placeholder="yourbusiness.com" />
+        {bizFault ? <Text style={st.fault}>{bizFault}</Text> : null}
         <Btn
-          label="Choose a logo"
-          kind="ghost"
-          icon={<ImageIcon size={16} />}
-          onPress={() => say('Logo picker is next')}
-          full
-          small
-          style={{ marginBottom: 14 }}
-        />
-        <Btn
-          label="Save business"
-          busy={save.busy}
+          label={saving.busy ? 'Saving…' : 'Save business'}
+          busy={saving.busy}
           onPress={() =>
-            save.run(1200, () => {
-              data.me.business = name.trim() || data.me.business;
-              data.me.trade = trade;
-              data.me.city = city.trim() || data.me.city;
-              data.me.about = about;
-              data.me.hours = hours;
-              commit();
-              setBiz(false);
-              say('Business saved');
+            saving.run(async () => {
+              const a = data.account;
+              if (!a) return setBizFault('Sign in first.');
+              if (!name.trim() || !about.trim() || !trade.trim() || !city.trim() || !hours.trim()) {
+                return setBizFault('Vexa needs all five to work from: the name, what you sell, who buys it, where, and the language.');
+              }
+              try {
+                await call('studioSaveBusiness', {
+                  businessName: name.trim(),
+                  what: about.trim(),
+                  audience: trade.trim(),
+                  market: city.trim(),
+                  language: hours.trim(),
+                  ...(site.trim() ? { website: site.trim() } : {}),
+                }, a);
+                await refresh();
+                setBiz(false);
+                setBizFault('');
+                say('Saved — Vexa works from this');
+              } catch (e) {
+                setBizFault(e instanceof Error && e.message ? e.message : 'That did not save.');
+              }
             })
           }
           full
@@ -252,7 +258,8 @@ export default function ProfileScreen({
       <Sheet open={who} onClose={() => setWho(false)} title="Your details">
         <Field label="NAME" value={myName} onChangeText={setMyName} />
         <Field label="PHONE" value={phone} onChangeText={setPhone} keyboard="phone-pad" />
-        <Field label="EMAIL" value={data.me.email} onChangeText={() => {}} />
+        {/* The address the account is on: changing it is not a profile edit. */}
+        <Field label="EMAIL" value={data.me.email} onChangeText={() => {}} locked />
         <Btn
           label="Save"
           onPress={() => {
@@ -296,11 +303,13 @@ export default function ProfileScreen({
       <Confirm
         open={bye}
         title="Log out?"
-        line="Vexa keeps working while you are away. You will need your number to sign back in."
+        line="Vexa keeps working while you are away. You will need your email and password to sign back in."
         cta="Log out"
         onCancel={() => setBye(false)}
         onConfirm={() => {
           setBye(false);
+          // Nothing of theirs stays behind: the token was only ever in memory.
+          forget();
           onLogout?.();
         }}
       />
@@ -356,4 +365,5 @@ const st = StyleSheet.create({
 
   lab: { color: C.textDim, fontSize: 11.5, fontWeight: '700', marginBottom: 6, letterSpacing: 0.3 },
   version: { color: C.textFaint, fontSize: 10.5, textAlign: 'center', marginTop: 16 },
+  fault: { color: '#FF7A7A', fontSize: 12.5, fontWeight: '700', marginBottom: 8, lineHeight: 17 },
 });
