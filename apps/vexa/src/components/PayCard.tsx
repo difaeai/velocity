@@ -126,7 +126,10 @@ export default function PayCard({
     work.run(async () => {
       setFault('');
       try {
-        signedIn(await signIn(email, password));
+        const account = await signIn(email, password);
+        signedIn(account);
+        // The app was showing a made-up address while charging a real account.
+        data.me.email = account.email;
         setPassword('');
       } catch (e) {
         setFault(says(e, 'Signing in did not work. Try again.'));

@@ -107,7 +107,8 @@ export default function NotificationsScreen({ onOpen }: { onOpen?: (title: strin
                 onPress={() => {
                   n.read = true;
                   commit();
-                  onOpen?.(WHERE[n.agent]);
+                  // What the notice is about, when it said; otherwise the team that raised it.
+                  onOpen?.(n.where ?? WHERE[n.agent]);
                 }}
               >
                 <View style={st.card}>

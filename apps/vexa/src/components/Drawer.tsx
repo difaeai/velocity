@@ -25,7 +25,7 @@ import {
 } from './Icons';
 import VexaProgress from './VexaProgress';
 import { creditsTotal, creditsUsed, useDb } from '../store';
-import { C, IS_PRO, R } from '../theme';
+import { C, R } from '../theme';
 
 const WIDTH = Math.min(332, Dimensions.get('window').width * 0.86);
 
@@ -101,6 +101,8 @@ function Row({ icon, label, sub, badge, right, highlight, index, open, onPress }
   );
 }
 
+const when = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
 export default function Drawer({
   open,
   onClose,
@@ -162,7 +164,9 @@ export default function Drawer({
           <Glass style={st.proPill} radius={R.pill} lit onPress={() => go('Vexa Pro')}>
             <View style={st.proInner}>
               <CrownIcon size={17} />
-              <Text style={st.proText}>Vexa Pro</Text>
+              <Text style={st.proText}>
+                {data.me.access === 'none' ? 'No plan yet' : data.me.access === 'trial' ? 'Free day' : `Vexa ${data.me.plan}`}
+              </Text>
               <ChevronRight size={16} color={C.lime} />
             </View>
           </Glass>
@@ -214,13 +218,23 @@ export default function Drawer({
           />
 
           <Text style={st.section}>ACCOUNT</Text>
-          {IS_PRO ? (
+          {data.me.access === 'paid' ? (
             <Row
               index={next()}
               open={open}
               icon={<CrownIcon size={19} />}
-              label="Vexa Pro Active"
-              sub="Unlocking full potential"
+              label={`Vexa ${data.me.plan} active`}
+              sub={`${data.me.renewing ? 'Renews' : 'Ends'} ${when(data.me.renews)}`}
+              right={<CheckCircleIcon size={20} />}
+              onPress={() => go('Vexa Pro')}
+            />
+          ) : data.me.access === 'trial' ? (
+            <Row
+              index={next()}
+              open={open}
+              icon={<CrownIcon size={19} />}
+              label="Free day running"
+              sub={`Ends ${when(data.me.renews)} · nothing charged`}
               right={<CheckCircleIcon size={20} />}
               onPress={() => go('Vexa Pro')}
             />
@@ -229,7 +243,8 @@ export default function Drawer({
               index={next()}
               open={open}
               icon={<ArrowUpIcon size={19} />}
-              label="Upgrade to Pro"
+              label={data.me.trialUsed ? 'Choose a plan' : 'Start your free day'}
+              sub={data.me.trialUsed ? 'No plan running' : 'One day, nothing charged'}
               right={<SparkleIcon size={17} />}
               highlight
               onPress={() => go('Upgrade to Pro')}

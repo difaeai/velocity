@@ -61,7 +61,6 @@ export function screenFor(title: string, ctx: Ctx): React.ReactNode {
     case 'Notifications':
       return <NotificationsScreen onOpen={ctx.onOpen} />;
     case 'Ask Vexa':
-    case 'Your plan':
       return <AskVexa goal={ctx.goal} onOpen={ctx.onOpen} />;
     case 'Outreach':
       return <Outreach onAsk={ctx.onAsk} onOpen={ctx.onOpen} />;

@@ -319,7 +319,16 @@ export type Payment = {
   /** What approving it turns on. Null for credits, which are added on the spot. */
   buys: { plan: Plan; yearly: boolean; days: number } | null;
 };
-export type Notice = { id: string; title: string; line: string; at: number; read: boolean; agent: Agent };
+export type Notice = {
+  id: string;
+  title: string;
+  line: string;
+  at: number;
+  read: boolean;
+  agent: Agent;
+  /** The screen this is about. Without it the bell falls back to the agent's own screen. */
+  where?: string;
+};
 export type Act = { id: string; agent: Agent; text: string; at: number };
 /** One line of the credit ledger: who spent what, on what. */
 export type Spend = { id: string; agent: Agent; credits: number; what: string; at: number };
@@ -339,7 +348,17 @@ export const db = {
     hours: '11:00 – 20:00, closed Sunday',
     plan: 'Pro' as Plan,
     yearly: false,
-    renews: firstOfNextMonth(),
+    /**
+     * What is running right now: nothing, the free day, or a plan that was
+     * paid for. The app opens where a real customer opens — signed up, with
+     * their last month lapsed — so the free day and the card are both in front
+     * of them. Everything that used to read a hardcoded `IS_PRO` reads this.
+     */
+    access: 'none' as 'none' | 'trial' | 'paid',
+    /** Cancelled, but still inside what was paid for: "Ends" rather than "Renews". */
+    renewing: true,
+    /** When what is running runs out. In the past when nothing is running. */
+    renews: ago(5 * DAY),
     notify: { posts: true, leads: true, ads: true, weekly: false },
     autoPost: true,
     autoTopUp: false,
@@ -908,20 +927,49 @@ export function record(opts: {
   text: string;
   credits?: number;
   what?: string;
-  notice?: { title: string; line: string };
+  notice?: { title: string; line: string; where?: string };
 }) {
   const at = Date.now();
   db.acts.unshift({ id: uid(), agent: opts.agent, text: opts.text, at });
   if (opts.credits) {
     db.usage.unshift({ id: uid(), agent: opts.agent, credits: opts.credits, what: opts.what ?? opts.text, at });
+    // Running out used to happen in silence: the meter read zero and the team
+    // carried on as if nothing had changed. Said once, at the figure the Usage
+    // screen promises, and pointing at the screen that fixes it.
+    if (creditsLeft() < LOW_CREDITS && !db.notices.some((n) => n.title === OUT_OF_CREDITS)) {
+      db.notices.unshift({
+        id: uid(),
+        title: OUT_OF_CREDITS,
+        line: db.me.autoTopUp
+          ? 'Auto top-up is on, so the 1,500 pack is lined up — open Usage and confirm it.'
+          : 'Vexa is down to the essentials until you top up.',
+        at,
+        read: false,
+        agent: 'Vexa',
+        where: 'Usage',
+      });
+    }
   }
   if (opts.notice) {
-    db.notices.unshift({ id: uid(), title: opts.notice.title, line: opts.notice.line, at, read: false, agent: opts.agent });
+    db.notices.unshift({
+      id: uid(),
+      title: opts.notice.title,
+      line: opts.notice.line,
+      at,
+      read: false,
+      agent: opts.agent,
+      where: opts.notice.where,
+    });
   }
   commit();
 }
 
 /* ───────────────────────────── money ───────────────────────────── */
+
+/** The one out-of-credits alert, by title, so it is raised once and not every spend. */
+export const OUT_OF_CREDITS = 'Your credits have run low';
+/** The figure the Usage screen promises to act on, and the one the alert uses. */
+export const LOW_CREDITS = 200;
 
 /** What paying for a year takes off the monthly rate. */
 export const YEAR_SAVING = 3;
@@ -1039,6 +1087,16 @@ export function startPayment(p: Pick<Payment, 'what' | 'amount' | 'method' | 'bu
   return pay;
 }
 
+/**
+ * Cancelled: it still runs to the end of what was paid for, so access stays and
+ * only the renewal stops. Saying "cancelled" while every screen still reads
+ * Active was the old behaviour, and it was a lie.
+ */
+export function cancelPlan() {
+  db.me.renewing = false;
+  commit();
+}
+
 /** The gateway said no: the row keeps the reason, and nothing is turned on. */
 export function refusePayment(id: string, reason: string) {
   const pay = db.payments.find((p) => p.id === id);
@@ -1061,6 +1119,10 @@ export function approvePayment(id: string) {
     db.me.yearly = pay.buys.yearly;
     // Paying early never loses days already paid for, and paying late is not back-dated.
     db.me.renews = Math.max(db.me.renews, Date.now()) + pay.buys.days * DAY;
+    // A payment of nothing is the free day; anything else was bought.
+    db.me.access = pay.amount > 0 ? 'paid' : 'trial';
+    db.me.renewing = true;
+    if (pay.amount === 0) db.me.trialUsed = true;
   }
   commit();
 }

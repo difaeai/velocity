@@ -28,6 +28,7 @@ import {
   COST,
   COST_LIST,
   DAY,
+  LOW_CREDITS,
   TEAM,
   commit,
   creditsLeft,
@@ -90,6 +91,23 @@ export default function UsageScreen() {
           <SkeletonList rows={2} />
         ) : (
           <>
+            {/* The alert where it can be acted on, not only in the bell. */}
+            {left < LOW_CREDITS ? (
+              <Stagger>
+                <Glass style={{ alignSelf: 'stretch', marginBottom: 12 }} radius={R.lg} lit>
+                  <View style={st.low}>
+                    <CoinIcon size={20} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={st.lowTitle}>{left === 0 ? 'Your credits are finished' : `Only ${left} credits left`}</Text>
+                      <Text style={st.lowLine}>
+                        Vexa is down to the essentials. Top up and she picks everything back up at once.
+                      </Text>
+                    </View>
+                  </View>
+                </Glass>
+              </Stagger>
+            ) : null}
+
             <Stagger>
               <Glass style={{ alignSelf: 'stretch' }} radius={R.xl} lit>
                 <View style={st.hero}>
@@ -99,8 +117,10 @@ export default function UsageScreen() {
                       {used.toLocaleString('en-US')} of {total.toLocaleString('en-US')}
                     </Text>
                     <Text style={st.heroSub}>
-                      {left.toLocaleString('en-US')} left · refills{' '}
-                      {new Date(data.me.renews).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                      {left.toLocaleString('en-US')} left ·{' '}
+                      {data.me.access === 'none'
+                        ? 'they refill when your plan starts'
+                        : `refills ${new Date(data.me.renews).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`}
                     </Text>
                     <Meter pct={share} />
                     <Text style={st.heroNote}>
@@ -183,7 +203,7 @@ export default function UsageScreen() {
               <ToggleRow
                 icon={<ActivityIcon size={19} color={C.green} />}
                 label="Top up on its own"
-                sub="Buy 1,500 credits whenever fewer than 200 are left"
+                sub="Line up the 1,500 pack when fewer than 200 are left — Vexa always asks before charging"
                 value={data.me.autoTopUp}
                 onChange={(v) => {
                   data.me.autoTopUp = v;
@@ -261,6 +281,10 @@ export default function UsageScreen() {
 }
 
 const st = StyleSheet.create({
+  low: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 15 },
+  lowTitle: { color: C.text, fontSize: 14, fontWeight: '900' },
+  lowLine: { color: C.textDim, fontSize: 11.5, marginTop: 3, lineHeight: 16.5 },
+
   hero: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16 },
   heroTitle: { color: C.text, fontSize: 19, fontWeight: '900' },
   heroSub: { color: C.textDim, fontSize: 11.5 },

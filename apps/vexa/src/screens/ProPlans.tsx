@@ -15,14 +15,16 @@ import {
   useToast,
 } from '../components/kit';
 import PayCard from '../components/PayCard';
-import { PLANS, planPrice, record, useDb, type Plan } from '../store';
+import { cancelPlan, PLANS, planPrice, record, useDb, type Plan } from '../store';
 import { C, R } from '../theme';
 
 const FAQ = [
   ['Can I stop whenever I like?', 'Yes. It runs to the end of the month you have paid for, then stops.'],
   ['What happens to my posts if I stop?', 'Anything already scheduled still goes out. Nothing new is written.'],
-  ['Do you bill in rupees?', 'In Pakistan, yes — the card is charged in PKR at the day’s rate.'],
+  ['Do you bill in rupees?', 'In Pakistan, yes — the card is charged in PKR, at 280 to the dollar.'],
 ];
+
+const ends = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 export default function ProPlans() {
   const data = useDb();
@@ -45,7 +47,7 @@ export default function ProPlans() {
       <Page bottom={30}>
         <Lede text="One price, everything included, no per-post charges. Change or stop it from this screen whenever you like." />
 
-        {data.me.trialUsed ? null : (
+        {data.me.trialUsed || data.me.access !== 'none' ? null : (
           <Stagger>
             <Glass style={{ alignSelf: 'stretch', marginBottom: 12 }} radius={R.xl} lit>
               <View style={st.free}>
@@ -70,13 +72,29 @@ export default function ProPlans() {
             <View style={st.now}>
               <CrownIcon size={24} />
               <View style={{ flex: 1 }}>
-                <Text style={st.nowTitle}>You are on Vexa {data.me.plan}</Text>
+                <Text style={st.nowTitle}>
+                  {data.me.access === 'none'
+                    ? 'No plan running'
+                    : data.me.access === 'trial'
+                      ? 'Your free day is running'
+                      : `You are on Vexa ${data.me.plan}`}
+                </Text>
                 <Text style={st.nowSub}>
-                  ${planPrice(data.me.plan, data.me.yearly).month} a month · renews{' '}
-                  {new Date(data.me.renews).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                  {data.me.access === 'none'
+                    ? 'Pick one below, or start with the free day.'
+                    : data.me.access === 'trial'
+                      ? `The whole team until ${ends(data.me.renews)} · nothing charged`
+                      : `$${planPrice(data.me.plan, data.me.yearly).month} a month · ${
+                          data.me.renewing ? 'renews' : 'ends'
+                        } ${ends(data.me.renews)}`}
                 </Text>
               </View>
-              <Tag text="Active" tone="green" />
+              <Tag
+                text={
+                  data.me.access === 'none' ? 'None' : data.me.access === 'trial' ? 'Free day' : data.me.renewing ? 'Active' : 'Ending'
+                }
+                tone={data.me.access === 'none' ? 'dim' : data.me.access === 'trial' ? 'lime' : data.me.renewing ? 'green' : 'warn'}
+              />
             </View>
           </Glass>
         </Stagger>
@@ -95,7 +113,7 @@ export default function ProPlans() {
         <SectionTitle text="PLANS" />
 
         {PLANS.map((p, i) => {
-          const mine = p.key === data.me.plan;
+          const mine = p.key === data.me.plan && data.me.access !== 'none';
           return (
             <Stagger key={p.key} index={i} style={{ marginBottom: 11 }}>
               <Glass style={{ alignSelf: 'stretch' }} radius={R.xl} lit={p.key === 'Pro'}>
@@ -158,7 +176,10 @@ export default function ProPlans() {
           </Stagger>
         ))}
 
-        <Btn label="Cancel my plan" kind="danger" onPress={() => setCancel(true)} full style={{ marginTop: 14 }} />
+        {/* Nothing to cancel when nothing is running, or when it is already ending. */}
+        {data.me.access === 'paid' && data.me.renewing ? (
+          <Btn label="Cancel my plan" kind="danger" onPress={() => setCancel(true)} full style={{ marginTop: 14 }} />
+        ) : null}
       </Page>
 
       <Confirm
@@ -192,7 +213,11 @@ export default function ProPlans() {
           record({
             agent: 'Vexa',
             text: 'Your free day has started — the whole team, 24 hours, nothing charged.',
-            notice: { title: 'Your free day is on', line: 'Vexa Business for 24 hours. Your card was checked, not charged.' },
+            notice: {
+              title: 'Your free day is on',
+              line: 'Vexa Business for 24 hours. Your card was checked, not charged.',
+              where: 'Vexa Pro',
+            },
           });
           say('Your free day has started');
           setFreeDay(false);
@@ -210,6 +235,11 @@ export default function ProPlans() {
           record({
             agent: 'Vexa',
             text: `You paid $${price.charged} and moved to Vexa ${paying}${yearly ? ', billed yearly' : ''}.`,
+            notice: {
+              title: 'Payment taken',
+              line: `Vexa ${paying} is on, paid to ${ends(data.me.renews)}.`,
+              where: 'Billing',
+            },
           });
           say(`You are on Vexa ${paying}`);
           setPaying(null);
@@ -224,9 +254,18 @@ export default function ProPlans() {
         danger
         onCancel={() => setCancel(false)}
         onConfirm={() => {
+          cancelPlan();
           setCancel(false);
-          record({ agent: 'Vexa', text: 'You cancelled the plan — she works to the end of the month you paid for.' });
-          say('Cancelled — she works to the end of the month');
+          record({
+            agent: 'Vexa',
+            text: 'You cancelled the plan — she works to the end of what you have paid for.',
+            notice: {
+              title: 'Your plan will not renew',
+              line: `Vexa works until ${ends(data.me.renews)}, then stops. You can turn it back on any time.`,
+              where: 'Billing',
+            },
+          });
+          say(`Cancelled — she works until ${ends(data.me.renews)}`);
         }}
       />
 

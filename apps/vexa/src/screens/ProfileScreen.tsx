@@ -252,7 +252,8 @@ export default function ProfileScreen({
       <Sheet open={who} onClose={() => setWho(false)} title="Your details">
         <Field label="NAME" value={myName} onChangeText={setMyName} />
         <Field label="PHONE" value={phone} onChangeText={setPhone} keyboard="phone-pad" />
-        <Field label="EMAIL" value={data.me.email} onChangeText={() => {}} />
+        {/* The address the account is on: changing it is not a profile edit. */}
+        <Field label="EMAIL" value={data.me.email} onChangeText={() => {}} locked />
         <Btn
           label="Save"
           onPress={() => {

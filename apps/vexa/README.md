@@ -229,6 +229,20 @@ A **credit pack** is still the pretend answer (`chargeCard`), because the app's
 packs — 500/1,500/5,000 credits — are not the server's credit days at $1 each.
 There is nothing to charge them against until they exist in `studio/plans.ts`.
 
+### What the customer has, in one place
+
+`db.me.access` is `'none' | 'trial' | 'paid'`, with `renewing` beside it and
+`renews` saying when it ends. Everything that used to claim the customer was on
+Pro — a hardcoded `IS_PRO` in `theme.ts` — now reads it: the drawer's pill and
+account row, the Billing plan card, the Plans header, and whether the free day
+is offered at all. `approvePayment` is the only thing that sets it (a payment of
+nothing is the free day; anything else was bought), and `cancelPlan` stops the
+renewal without taking away what was paid for.
+
+The app opens where a real customer opens: **signed up, last month lapsed**, so
+the free day and the card are both in front of them. Change `access` in
+`store.ts` to walk in as a paying customer instead.
+
 ### The free day
 
 The first day is free and takes no money, but it does take a real card (owner,

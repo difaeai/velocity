@@ -89,7 +89,23 @@ for (const [text, want] of cases) {
 }
 
 /* ── the money: the card, what a plan costs, and what a cleared payment turns on ── */
-const { db, DAY, planPrice, pkr, startPayment, approvePayment, refusePayment, luhn, cardBrand, cardFault, chargeCard } = money;
+const {
+  db,
+  DAY,
+  planPrice,
+  pkr,
+  startPayment,
+  approvePayment,
+  refusePayment,
+  cancelPlan,
+  record,
+  creditsLeft,
+  OUT_OF_CREDITS,
+  luhn,
+  cardBrand,
+  cardFault,
+  chargeCard,
+} = money;
 const rules = [];
 const ok = (cond, what) => {
   rules.push(what);
@@ -163,6 +179,23 @@ approvePayment(free.id);
 ok(db.payments.find((p) => p.id === free.id).receipt === null, 'a payment of nothing gets no receipt number');
 ok(Math.round((db.me.renews - Date.now()) / 3600_000) === 24, 'the free day is 24 hours');
 ok(db.me.plan === 'Business', 'the free day is the whole team');
+ok(db.me.access === 'trial' && db.me.trialUsed === true, 'the free day puts the account on trial and uses the one day up');
+
+// What is running, and what cancelling does to it — every screen reads this.
+const paid = startPayment({ what: 'A month', amount: 26, method: 'card', buys: { plan: 'Pro', yearly: false, days: 30 } });
+approvePayment(paid.id);
+ok(db.me.access === 'paid' && db.me.renewing === true, 'paying puts the account on a paid plan');
+cancelPlan();
+ok(db.me.access === 'paid' && db.me.renewing === false, 'cancelling stops the renewal and keeps what was paid for');
+
+// Running out of credits says so, once, and points at the screen that fixes it.
+db.notices.length = 0;
+record({ agent: 'Content', text: 'A month of posts', credits: 99_999, what: 'check' });
+const alert = db.notices.find((n) => n.title === OUT_OF_CREDITS);
+ok(creditsLeft() === 0, 'spending more than the plan allows leaves nothing');
+ok(!!alert && alert.where === 'Usage', 'running out raises one alert, pointing at Usage');
+record({ agent: 'Content', text: 'More posts', credits: 10, what: 'check' });
+ok(db.notices.filter((n) => n.title === OUT_OF_CREDITS).length === 1, 'it is raised once, not on every spend after');
 
 
 rmSync(out, { recursive: true, force: true });

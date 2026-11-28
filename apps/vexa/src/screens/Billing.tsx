@@ -71,17 +71,40 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
               <View style={st.planHead}>
                 <CrownIcon size={22} />
                 <View style={{ flex: 1 }}>
-                  <Text style={st.planName}>Vexa {data.me.plan}</Text>
+                  <Text style={st.planName}>
+                    {data.me.access === 'none' ? 'No plan running' : data.me.access === 'trial' ? 'Free day' : `Vexa ${data.me.plan}`}
+                  </Text>
                   <Text style={st.planSub}>
-                    ${price.month} a month · {data.me.yearly ? 'billed yearly' : 'billed monthly'}
+                    {data.me.access === 'none'
+                      ? 'Nothing is being billed'
+                      : data.me.access === 'trial'
+                        ? 'The whole team · nothing charged'
+                        : `$${price.month} a month · ${data.me.yearly ? 'billed yearly' : 'billed monthly'}`}
                   </Text>
                 </View>
-                <Tag text="Active" tone="green" />
+                <Tag
+                  text={
+                    data.me.access === 'none' ? 'None' : data.me.access === 'trial' ? 'Free day' : data.me.renewing ? 'Active' : 'Ending'
+                  }
+                  tone={data.me.access === 'none' ? 'dim' : data.me.access === 'trial' ? 'lime' : data.me.renewing ? 'green' : 'warn'}
+                />
               </View>
               <Text style={st.planNote}>
-                Renews {date(data.me.renews)}. Cancel any time; it runs to the end of what you have paid for.
+                {data.me.access === 'none'
+                  ? 'Your last plan ended ' + date(data.me.renews) + '. Pay below and Vexa starts again at once.'
+                  : data.me.access === 'trial'
+                    ? `Your free day ends ${date(data.me.renews)}. Nothing is charged when it does — choose a plan to carry on.`
+                    : data.me.renewing
+                      ? `Renews ${date(data.me.renews)}. Cancel any time; it runs to the end of what you have paid for.`
+                      : `Ends ${date(data.me.renews)} and will not renew. Pay again any time to keep her working.`}
               </Text>
-              <Btn label="Change plan" kind="ghost" small onPress={() => onOpen?.('Vexa Pro')} full />
+              <Btn
+                label={data.me.access === 'paid' ? 'Change plan' : 'See the plans'}
+                kind="ghost"
+                small
+                onPress={() => onOpen?.('Vexa Pro')}
+                full
+              />
             </View>
           </Glass>
         </Stagger>
@@ -216,7 +239,11 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
           record({
             agent: 'Vexa',
             text: `You paid $${price.charged} for ${what}.`,
-            notice: { title: 'Payment taken', line: `Vexa ${data.me.plan} is paid to ${date(data.me.renews)}.` },
+            notice: {
+              title: 'Payment taken',
+              line: `Vexa ${data.me.plan} is paid to ${date(data.me.renews)}.`,
+              where: 'Billing',
+            },
           });
           say('Paid — your plan is on');
         }}
@@ -224,7 +251,7 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
 
       {/* the transfer, told */}
       <Sheet open={bank} onClose={() => setBank(false)} title="Tell us about the transfer">
-        <Field label="AMOUNT" value={pkr(price.charged).toLocaleString('en-US')} onChangeText={() => {}} prefix="PKR" />
+        <Field label="AMOUNT" value={pkr(price.charged).toLocaleString('en-US')} onChangeText={() => {}} prefix="PKR" locked />
         <Field
           label="REFERENCE / TRANSACTION ID"
           value={ref}
