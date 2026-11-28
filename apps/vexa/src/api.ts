@@ -17,7 +17,7 @@ const PROJECT = 'velocity-fe379';
 /** Must match the backend's region (`FUNCTIONS_REGION`). */
 const REGION = 'asia-south1';
 
-export type Account = { uid: string; email: string; idToken: string; atMs: number };
+export type Account = { uid: string; email: string; idToken: string; refreshToken: string; atMs: number };
 
 /** A refusal with the words to put on the screen. */
 export class ApiError extends Error {}
@@ -72,7 +72,34 @@ export async function signIn(email: string, password: string): Promise<Account> 
   const idToken = typeof json.idToken === 'string' ? json.idToken : '';
   const uid = typeof json.localId === 'string' ? json.localId : '';
   if (!idToken || !uid) throw new ApiError('Signing in did not work. Try again.');
-  return { uid, email: typeof json.email === 'string' ? json.email : email.trim(), idToken, atMs: Date.now() };
+  return {
+    uid,
+    email: typeof json.email === 'string' ? json.email : email.trim(),
+    idToken,
+    refreshToken: typeof json.refreshToken === 'string' ? json.refreshToken : '',
+    atMs: Date.now(),
+  };
+}
+
+/**
+ * A fresh token for the same account. Needed twice: when the hour runs out
+ * mid-payment, and after the email is verified — a claim the backend has just
+ * set is not in the token already in hand, and the gate reads the token.
+ */
+export async function refresh(account: Account): Promise<Account> {
+  if (!account.refreshToken) throw new ApiError('Sign in again to carry on.');
+  const json = await post(`https://securetoken.googleapis.com/v1/token?key=${API_KEY}`, {
+    grant_type: 'refresh_token',
+    refresh_token: account.refreshToken,
+  });
+  const idToken = typeof json.id_token === 'string' ? json.id_token : '';
+  if (!idToken) throw new ApiError('Sign in again to carry on.');
+  return {
+    ...account,
+    idToken,
+    refreshToken: typeof json.refresh_token === 'string' ? json.refresh_token : account.refreshToken,
+    atMs: Date.now(),
+  };
 }
 
 /** Call one of Velocity's callables as the signed-in customer. */

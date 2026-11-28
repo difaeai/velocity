@@ -345,6 +345,8 @@ export const db = {
     autoTopUp: false,
     /** Bought credits on top of the plan's monthly allowance. */
     extraCredits: 0,
+    /** The one free day has been taken. The server keeps the real count; this only hides the offer. */
+    trialUsed: false,
   },
 
   posts: [
@@ -1052,7 +1054,8 @@ export function approvePayment(id: string) {
   // Only a payment still waiting on its answer can be cleared: never one refused, never twice.
   if (!pay || pay.status !== 'pending') return;
   pay.status = 'approved';
-  pay.receipt = `VX-${new Date().getFullYear()}-${String(db.payments.filter((p) => p.receipt).length + 1).padStart(4, '0')}`;
+  // A free day's card check moved no money, so there is nothing to invoice.
+  if (pay.amount > 0) pay.receipt = `VX-${new Date().getFullYear()}-${String(db.payments.filter((p) => p.receipt).length + 1).padStart(4, '0')}`;
   if (pay.buys) {
     db.me.plan = pay.buys.plan;
     db.me.yearly = pay.buys.yearly;

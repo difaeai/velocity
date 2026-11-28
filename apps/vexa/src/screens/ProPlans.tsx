@@ -32,6 +32,8 @@ export default function ProPlans() {
   const [pick, setPick] = useState<Plan | null>(null);
   /** The plan the card screen is open for: a plan is paid for before it starts. */
   const [paying, setPaying] = useState<Plan | null>(null);
+  /** The free day, which charges nothing but checks the card. */
+  const [freeDay, setFreeDay] = useState(false);
   const [cancel, setCancel] = useState(false);
   const [why, setWhy] = useState<string[] | null>(null);
 
@@ -42,6 +44,26 @@ export default function ProPlans() {
     <>
       <Page bottom={30}>
         <Lede text="One price, everything included, no per-post charges. Change or stop it from this screen whenever you like." />
+
+        {data.me.trialUsed ? null : (
+          <Stagger>
+            <Glass style={{ alignSelf: 'stretch', marginBottom: 12 }} radius={R.xl} lit>
+              <View style={st.free}>
+                <View style={st.freeHead}>
+                  <SparkleIcon size={20} color={C.lime} />
+                  <Text style={st.freeTitle}>Your first day is free</Text>
+                  <Tag text="No charge" tone="green" />
+                </View>
+                <Text style={st.freeLine}>
+                  The whole team for 24 hours. Put in a real card so we know you are a real business — we hold half a
+                  dollar in front of your bank for a second and give it straight back. Nothing is charged, and nothing
+                  is charged when the day ends either.
+                </Text>
+                <Btn label="Start my free day" onPress={() => setFreeDay(true)} full />
+              </View>
+            </Glass>
+          </Stagger>
+        )}
 
         <Stagger>
           <Glass style={{ alignSelf: 'stretch' }} radius={R.xl} lit>
@@ -158,6 +180,26 @@ export default function ProPlans() {
       />
 
       <PayCard
+        open={freeDay}
+        what="One day free — the whole team"
+        plan={null}
+        trial
+        amount={0}
+        buys={{ plan: 'Business', yearly: false, days: 1 }}
+        onClose={() => setFreeDay(false)}
+        onPaid={() => {
+          data.me.trialUsed = true;
+          record({
+            agent: 'Vexa',
+            text: 'Your free day has started — the whole team, 24 hours, nothing charged.',
+            notice: { title: 'Your free day is on', line: 'Vexa Business for 24 hours. Your card was checked, not charged.' },
+          });
+          say('Your free day has started');
+          setFreeDay(false);
+        }}
+      />
+
+      <PayCard
         open={!!paying}
         what={`Vexa ${paying ?? ''} — ${yearly ? 'one year' : '30 days'}`}
         plan={PLANS.find((p) => p.key === paying)?.id ?? null}
@@ -209,6 +251,11 @@ export default function ProPlans() {
 }
 
 const st = StyleSheet.create({
+  free: { padding: 16, gap: 11 },
+  freeHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  freeTitle: { color: C.text, fontSize: 16, fontWeight: '900', flex: 1 },
+  freeLine: { color: C.textDim, fontSize: 12, lineHeight: 17.5 },
+
   now: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
   nowTitle: { color: C.text, fontSize: 16, fontWeight: '900' },
   nowSub: { color: C.textDim, fontSize: 12, marginTop: 3 },

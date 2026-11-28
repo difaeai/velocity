@@ -204,7 +204,7 @@ All of it is in `store.ts` — `cardBrand`, `luhn`, `cardFault`, `chargeCard`,
 `YEAR_SAVING_USD`), `pkr`, `startPayment`, `approvePayment`, `refusePayment`.
 `approvePayment` writes the receipt and turns on what was bought: a month on
 top of days still owed, never back-dated once the plan has lapsed, never twice,
-and never on a payment that was refused. `npm run check` asserts all 29 of
+and never on a payment that was refused. `npm run check` asserts all 32 of
 those rules. One history, `db.payments`, is what Billing lists — card and
 transfer, approved, refused, and still being checked.
 
@@ -229,6 +229,23 @@ A **credit pack** is still the pretend answer (`chargeCard`), because the app's
 packs — 500/1,500/5,000 credits — are not the server's credit days at $1 each.
 There is nothing to charge them against until they exist in `studio/plans.ts`.
 
+### The free day
+
+The first day is free and takes no money, but it does take a real card (owner,
+2026-11-27 — it replaces the dollar the trial used to cost). `studioTrialVerify`
+makes a **manual-capture** PaymentIntent, the app confirms it with the card, and
+the card comes back `requires_capture`: an authorisation sitting on it. That one
+answer proves more than a dollar did — the number is real, the issuer will let
+it pay, and there is something on it. `studioTrialStart` then reads the hold
+back from Stripe with our own key, **cancels it**, and starts 24 hours of the
+whole team. Nothing is captured, so no statement ever shows a payment.
+
+Two things worth knowing: the hold is **$0.50**, because that is Stripe's floor
+for a USD authorisation — a rupee, or a cent, is not an amount it will accept —
+and one free day per account, ever, kept by `trialUsedAtMs` written in the same
+transaction as the record of it. A card check is never a purchase: the webhook
+ignores any intent marked `kind: verify`, whatever became of the hold.
+
 Before the first real rupee:
 
 - `STRIPE_ENV` needs `STRIPE_PUBLISHABLE_KEY` beside the secret and webhook
@@ -247,6 +264,11 @@ Before the first real rupee:
   comes back `requires_action`; the sheet says so and suggests another card or
   a transfer. That is the common case in Europe and will become common in
   Pakistan, so it is the next thing to build.
+- An unverified email stops a payment, and now has its own step: the backend
+  refuses to park a plan on an unproved address, so the sheet sends a 6-digit
+  code (`studioSendEmailCode`), takes it back (`studioVerifyEmailCode`) and
+  then refreshes the ID token, because the claim it just set is not in the
+  token already in hand.
 - The app's own plan state is still local: a real payment turns the plan on in
   `db` and on the server, but the app does not yet read `workspaces/{wid}`, so
   it cannot tell the customer what the server thinks they have.

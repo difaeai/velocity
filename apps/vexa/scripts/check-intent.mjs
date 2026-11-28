@@ -156,6 +156,15 @@ ok(
   'every receipt has its own number',
 );
 
+// The free day's card check: a day bought, no money, so nothing to invoice.
+db.me.renews = Date.now();
+const free = startPayment({ what: 'One day free', amount: 0, method: 'card', buys: { plan: 'Business', yearly: false, days: 1 } });
+approvePayment(free.id);
+ok(db.payments.find((p) => p.id === free.id).receipt === null, 'a payment of nothing gets no receipt number');
+ok(Math.round((db.me.renews - Date.now()) / 3600_000) === 24, 'the free day is 24 hours');
+ok(db.me.plan === 'Business', 'the free day is the whole team');
+
+
 rmSync(out, { recursive: true, force: true });
 console.log(wrong ? `\n${wrong} wrong` : `all ${cases.length} asks understood correctly, and ${rules.length} money rules hold`);
 process.exit(wrong ? 1 : 0);

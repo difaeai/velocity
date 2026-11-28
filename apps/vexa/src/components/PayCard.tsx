@@ -1,20 +1,34 @@
 /**
- * The payment screen: a card typed in the app and charged there and then.
+ * The payment screen: a card typed in the app, answered there and then.
  *
- * Nobody is sent to a web page. What happens on Submit, for a plan, is real:
- * `studioCardPay` prices it on the server and hands back a PaymentIntent, the
- * card goes from this phone straight to Stripe (`src/stripe.ts`), and what the
- * gateway says decides whether the plan goes on. Velocity's own backend never
- * sees the number, and neither does this app past the moment it is sent.
+ * Nobody is sent to a web page. For a plan it is real money: `studioCardPay`
+ * prices it on the server and makes a PaymentIntent, the card goes from this
+ * phone straight to Stripe (`src/stripe.ts`), and the gateway's answer decides
+ * the screen. For the **free day** the same card is put in front of its issuer
+ * for fifty cents and the hold is given straight back — proof the card is real,
+ * will pay, and has something on it, with nothing charged.
  *
- * The card is checked here first — the checksum, the expiry, the CVC — so an
- * obvious typo is answered at once instead of by the bank.
+ * Velocity's own backend never sees the number, and nor does this app past the
+ * moment it is sent. The card is checked here first — checksum, expiry, CVC —
+ * so an obvious typo is answered in the field rather than by the bank.
  */
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { ApiError, call, signIn, tokenStale } from '../api';
+import { ApiError, call, refresh, signIn, tokenStale, type Account } from '../api';
 import { useWork } from '../net';
-import { approvePayment, cardBrand, cardFault, chargeCard, pkr, refusePayment, signedIn, startPayment, useDb, type Payment, type PlanId } from '../store';
+import {
+  approvePayment,
+  cardBrand,
+  cardFault,
+  chargeCard,
+  pkr,
+  refusePayment,
+  signedIn,
+  startPayment,
+  useDb,
+  type Payment,
+  type PlanId,
+} from '../store';
 import { payWithCard } from '../stripe';
 import { C } from '../theme';
 import { CardIcon, PersonIcon, ShieldIcon } from './Icons';
@@ -26,12 +40,15 @@ function group(digits: string): string {
   return digits.replace(/(\d{4})(?=\d)/g, '$1 ').trim();
 }
 
+const says = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+
 export default function PayCard({
   open,
   what,
   amount,
   plan,
   buys,
+  trial,
   onClose,
   onPaid,
 }: {
@@ -42,28 +59,35 @@ export default function PayCard({
   amount: number;
   /** The server's id for the plan being bought, or null for anything it does not sell yet. */
   plan: PlanId | null;
-  /** The plan this buys locally, or null for credits. */
+  /** What this buys locally, or null for credits. */
   buys: Payment['buys'];
+  /** The free day: the card is checked and released, never charged. */
+  trial?: boolean;
   onClose: () => void;
-  /** The money is in: switch on what was paid for. */
+  /** The money is in — or the card passed: switch on what was paid for. */
   onPaid: (pay: Payment) => void;
 }) {
   const data = useDb();
   const work = useWork();
   const [email, setEmail] = useState(data.me.email);
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [codeSent, setCodeSent] = useState(false);
   const [number, setNumber] = useState('');
   const [name, setName] = useState('');
   const [exp, setExp] = useState('');
   const [cvc, setCvc] = useState('');
   const [fault, setFault] = useState('');
+  const [note, setNote] = useState('');
 
   const digits = number.replace(/\D/g, '');
   const brand = cardBrand(digits);
   const amex = brand === 'Amex';
-  /** A plan is charged for real, so it needs the account the charge belongs to. */
-  const payer = data.account && !tokenStale(data.account) ? data.account : null;
-  const needsAccount = plan !== null && !payer;
+  /** Anything that touches the server needs the account the card belongs to. */
+  const server = plan !== null || trial === true;
+  const payer = data.account;
+  const needsAccount = server && !payer;
+  const hold = 0.5;
 
   const clear = () => {
     setNumber('');
@@ -71,12 +95,31 @@ export default function PayCard({
     setExp('');
     setCvc('');
     setPassword('');
+    setCode('');
+    setCodeSent(false);
     setFault('');
+    setNote('');
   };
 
   const close = () => {
     clear();
     onClose();
+  };
+
+  /** A token is good for an hour; this keeps one rather than asking again. */
+  const fresh = async (account: Account): Promise<Account> => {
+    if (!tokenStale(account)) return account;
+    const next = await refresh(account);
+    signedIn(next);
+    return next;
+  };
+
+  /** The backend will not park a plan on an unproved address, so prove it here. */
+  const sendCode = async (account: Account) => {
+    await call('studioSendEmailCode', {}, account);
+    setCodeSent(true);
+    setFault('');
+    setNote(`We sent a 6-digit code to ${account.email}. Type it in and your card is next.`);
   };
 
   const enter = () =>
@@ -86,7 +129,25 @@ export default function PayCard({
         signedIn(await signIn(email, password));
         setPassword('');
       } catch (e) {
-        setFault(e instanceof ApiError ? e.message : 'Signing in did not work. Try again.');
+        setFault(says(e, 'Signing in did not work. Try again.'));
+      }
+    });
+
+  const confirmCode = () =>
+    work.run(async () => {
+      const account = data.account;
+      if (!account) return;
+      try {
+        await call('studioVerifyEmailCode', { code: code.trim() }, await fresh(account));
+        // The gate reads the token, and the claim it has just set is not in the
+        // one we are holding — so take a new one before carrying on.
+        signedIn(await refresh(account));
+        setCodeSent(false);
+        setCode('');
+        setNote('');
+        setFault('');
+      } catch (e) {
+        setFault(says(e, 'That code did not work.'));
       }
     });
 
@@ -96,9 +157,10 @@ export default function PayCard({
       const wrong = cardFault(card);
       if (wrong) return setFault(wrong);
       setFault('');
+      setNote('');
 
-      // Credits are not on the server yet, so they keep the pretend answer.
-      if (!plan) {
+      // Credits are not sold on the server yet, so they keep the pretend answer.
+      if (!server) {
         const answer = chargeCard(card);
         const pay = startPayment({ what, amount, method: 'card', buys, ref: answer.ref, card: answer.card });
         if (!answer.ok) {
@@ -110,28 +172,41 @@ export default function PayCard({
         onClose();
         return onPaid(pay);
       }
-      // A plan is never answered locally: if the hour ran out while this sheet
-      // was open, sign in again rather than pretending the money arrived.
       if (!payer) {
         signedIn(null);
-        return setFault('Your sign-in timed out. Sign in again to pay.');
+        return setFault('Your sign-in timed out. Sign in again to carry on.');
       }
 
+      const masked = `${brand} •••• ${digits.slice(-4)}`;
       try {
+        const account = await fresh(payer);
+
+        if (trial) {
+          const check = await call<{ clientSecret: string; publishableKey: string; holdUsd: number }>('studioTrialVerify', {}, account);
+          const pay = startPayment({ what, amount: 0, method: 'card', buys, card: masked });
+          const held = await payWithCard(check.clientSecret, check.publishableKey, card);
+          if (!held.ok) {
+            refusePayment(pay.id, held.reason);
+            return setFault(held.reason);
+          }
+          // The server reads the hold back from Stripe, releases it and starts
+          // the day; this app saying the card passed buys nothing.
+          await call('studioTrialStart', { paymentIntentId: held.ref }, account);
+          pay.ref = held.ref;
+          approvePayment(pay.id);
+          clear();
+          onClose();
+          return onPaid(pay);
+        }
+
         // The price is the server's, never this screen's: it holds the customer's
         // own price clock, and a client that names its own price is a free plan.
         const quote = await call<{ clientSecret: string; publishableKey: string; amountUsd: number }>(
           'studioCardPay',
           { plan, billing: buys?.yearly ? 'year' : 'month' },
-          payer,
+          account,
         );
-        const pay = startPayment({
-          what,
-          amount: quote.amountUsd,
-          method: 'card',
-          buys,
-          card: `${brand} •••• ${digits.slice(-4)}`,
-        });
+        const pay = startPayment({ what, amount: quote.amountUsd, method: 'card', buys, card: masked });
         const paid = await payWithCard(quote.clientSecret, quote.publishableKey, card);
         if (!paid.ok) {
           refusePayment(pay.id, paid.reason);
@@ -143,41 +218,74 @@ export default function PayCard({
         onClose();
         onPaid(pay);
       } catch (e) {
-        // An hour-old token is the one failure worth fixing for them.
-        if (e instanceof ApiError && /unauthenticated/i.test(e.message)) signedIn(null);
-        setFault(e instanceof Error ? e.message : 'The payment did not go through.');
+        const said = says(e, 'That did not go through.');
+        if (e instanceof ApiError && /verify your email/i.test(said)) {
+          try {
+            return await sendCode(payer);
+          } catch (sending) {
+            return setFault(says(sending, said));
+          }
+        }
+        if (e instanceof ApiError && /unauthenticated|sign in again/i.test(said)) signedIn(null);
+        setFault(said);
       }
     });
 
   return (
-    <Sheet open={open} onClose={close} title={`Pay $${amount}`}>
+    <Sheet open={open} onClose={close} title={trial ? 'Start your free day' : `Pay $${amount}`}>
       <View style={st.head}>
         <CardIcon size={20} />
         <View style={{ flex: 1 }}>
           <Text style={st.what}>{what}</Text>
           <Text style={st.sub}>
-            ${amount} · PKR {pkr(amount).toLocaleString('en-US')}
+            {trial ? 'Nothing to pay — your card is only checked' : `$${amount} · PKR ${pkr(amount).toLocaleString('en-US')}`}
           </Text>
         </View>
-        {digits.length >= 2 && brand !== 'Card' ? <Tag text={brand} tone="lime" /> : null}
+        {trial ? <Tag text="Free" tone="green" /> : digits.length >= 2 && brand !== 'Card' ? <Tag text={brand} tone="lime" /> : null}
       </View>
 
       {needsAccount ? (
         <>
-          <Text style={st.why}>The payment goes on your Velocity account. Sign in with the email and password you use on the web.</Text>
+          <Text style={st.why}>This goes on your Velocity account. Sign in with the email and password you use on the web.</Text>
           <Field label="EMAIL" value={email} onChangeText={setEmail} keyboard="email-address" placeholder="you@yourbusiness.com" />
           <Field label="PASSWORD" value={password} onChangeText={setPassword} placeholder="••••••••" secure />
           {fault ? <Text style={st.fault}>{fault}</Text> : null}
           {work.slow ? <Text style={st.slow}>Slow connection — still signing in.</Text> : null}
-          <Btn label={work.busy ? 'Signing in…' : 'Sign in to pay'} busy={work.busy} onPress={enter} full />
+          <Btn label={work.busy ? 'Signing in…' : 'Sign in'} busy={work.busy} onPress={enter} full />
+        </>
+      ) : codeSent ? (
+        <>
+          <Text style={st.why}>{note}</Text>
+          <Field
+            label="6-DIGIT CODE"
+            value={code}
+            onChangeText={(v) => {
+              setCode(v.replace(/\D/g, '').slice(0, 6));
+              setFault('');
+            }}
+            keyboard="number-pad"
+            placeholder="123456"
+          />
+          {fault ? <Text style={st.fault}>{fault}</Text> : null}
+          <Btn label={work.busy ? 'Checking…' : 'Confirm the code'} busy={work.busy} onPress={confirmCode} full />
         </>
       ) : (
         <>
           {payer ? (
             <View style={st.who}>
               <PersonIcon size={14} />
-              <Text style={st.whoText}>Paying as {payer.email}</Text>
+              <Text style={st.whoText}>
+                {trial ? 'Free day for' : 'Paying as'} {payer.email}
+              </Text>
             </View>
+          ) : null}
+
+          {trial ? (
+            <Text style={st.why}>
+              A real card tells us you are a real business. We put ${hold} in front of your bank for a second — PKR{' '}
+              {pkr(hold).toLocaleString('en-US')} — and give it straight back. It is never taken, and nothing is charged
+              when the day ends unless you choose a plan.
+            </Text>
           ) : null}
 
           <Field
@@ -226,9 +334,16 @@ export default function PayCard({
           </View>
 
           {fault ? <Text style={st.fault}>{fault}</Text> : null}
-          {work.slow ? <Text style={st.slow}>The bank is slow to answer — still taking the payment.</Text> : null}
+          {work.slow ? (
+            <Text style={st.slow}>{trial ? 'The bank is slow to answer — still checking the card.' : 'The bank is slow to answer — still taking the payment.'}</Text>
+          ) : null}
 
-          <Btn label={work.busy ? 'Taking the payment…' : `Pay $${amount}`} busy={work.busy} onPress={submit} full />
+          <Btn
+            label={work.busy ? (trial ? 'Checking your card…' : 'Taking the payment…') : trial ? 'Check my card and start' : `Pay $${amount}`}
+            busy={work.busy}
+            onPress={submit}
+            full
+          />
 
           <View style={st.safe}>
             <ShieldIcon size={15} />

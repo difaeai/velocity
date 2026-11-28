@@ -161,9 +161,12 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
                   {p.status === 'approved' ? (
                     <>
                       <CheckCircleIcon size={18} />
-                      <IconBtn size={32} onPress={() => say(`${p.receipt} downloaded`)}>
-                        <DownloadIcon size={15} />
-                      </IconBtn>
+                      {/* A free day's card check has no receipt: no money changed hands. */}
+                      {p.receipt ? (
+                        <IconBtn size={32} onPress={() => say(`${p.receipt} downloaded`)}>
+                          <DownloadIcon size={15} />
+                        </IconBtn>
+                      ) : null}
                     </>
                   ) : (
                     <Tag text={p.status === 'refused' ? 'Refused' : 'Being checked'} tone={p.status === 'refused' ? 'bad' : 'warn'} />

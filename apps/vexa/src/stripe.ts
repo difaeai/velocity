@@ -18,7 +18,12 @@
 const TIMEOUT_MS = 25_000;
 
 export type Card = { number: string; name: string; exp: string; cvc: string };
-export type Paid = { ok: true; ref: string } | { ok: false; reason: string };
+/**
+ * `held` is the free day's answer: the card was accepted and an authorisation
+ * is sitting on it, waiting to be given back. A plan's intent captures itself,
+ * so a plan only ever comes back `held: false`.
+ */
+export type Paid = { ok: true; ref: string; held: boolean } | { ok: false; reason: string };
 
 async function stripe(path: string, form: Record<string, string>, publishableKey: string): Promise<Record<string, unknown>> {
   const stop = new AbortController();
@@ -85,6 +90,8 @@ export async function payWithCard(clientSecret: string, publishableKey: string, 
     { client_secret: clientSecret, payment_method: pm },
     publishableKey,
   );
-  if (paid.status === 'succeeded') return { ok: true, ref: typeof paid.id === 'string' ? paid.id : pm };
+  if (paid.status === 'succeeded' || paid.status === 'requires_capture') {
+    return { ok: true, ref: typeof paid.id === 'string' ? paid.id : pm, held: paid.status === 'requires_capture' };
+  }
   return { ok: false, reason: reason(paid) };
 }
