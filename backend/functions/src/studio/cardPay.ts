@@ -43,7 +43,7 @@ import { z } from 'zod';
 import { db } from '../lib/firebase';
 import { requireAuth } from '../lib/guards';
 import { decideStudioPayment } from './index';
-import { PLANS, PLAN_IDS, TRIAL_USD, priceUsd, type Billing, type PlanId } from './plans';
+import { CREDIT_DAY_USD, CREDIT_PACKS, PLANS, PLAN_IDS, TRIAL_USD, priceUsd, type Billing, type PlanId } from './plans';
 import { customerPriceRaised } from './priceClock';
 import { verifyStripeEvent } from './stripeSignature';
 
@@ -166,14 +166,23 @@ export const studioCardPay = onCall(async (req) => {
       plan: z.enum(PLAN_IDS as [PlanId, ...PlanId[]]),
       billing: z.enum(['month', 'year']).optional().default('month'),
       trial: z.literal(true).optional(),
+      /** Days of the team's work on top of a plan, instead of a month of it. */
+      credits: z
+        .number()
+        .int()
+        .refine((n) => (CREDIT_PACKS as readonly number[]).includes(n), 'Not a pack we sell')
+        .optional(),
     })
     .safeParse(req.data ?? {});
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Choose a plan.');
-  const { plan, billing, trial } = parsed.data;
+  const { plan, billing, trial, credits } = parsed.data;
   if (trial && wid) throw new HttpsError('failed-precondition', 'The one-day trial is only for a new workspace.');
+  // Credit days are days of a workspace's work: there has to be one to add them to.
+  if (credits && !wid) throw new HttpsError('failed-precondition', 'Credit days are for a workspace that is already running.');
+  if (credits && trial) throw new HttpsError('invalid-argument', 'A trial day and credit days are not bought together.');
 
-  const raised = trial ? false : await customerPriceRaised(ctx.uid, Date.now());
-  const usd = trial ? TRIAL_USD : priceUsd(plan, billing, raised);
+  const raised = trial || credits ? false : await customerPriceRaised(ctx.uid, Date.now());
+  const usd = credits ? credits * CREDIT_DAY_USD : trial ? TRIAL_USD : priceUsd(plan, billing, raised);
   const email = typeof ctx.token.email === 'string' ? ctx.token.email : '';
 
   const intent = await stripe(
@@ -184,13 +193,18 @@ export const studioCardPay = onCall(async (req) => {
       // Cards only, and nothing that would send the customer out of the app.
       'automatic_payment_methods[enabled]': 'true',
       'automatic_payment_methods[allow_redirects]': 'never',
-      description: trial ? `${PLANS[plan].name} — one day` : `${PLANS[plan].name} — ${billing === 'year' ? 'one year' : '30 days'}`,
+      description: credits
+        ? `${credits} credit days`
+        : trial
+          ? `${PLANS[plan].name} — one day`
+          : `${PLANS[plan].name} — ${billing === 'year' ? 'one year' : '30 days'}`,
       ...(email ? { receipt_email: email } : {}),
       'metadata[uid]': ctx.uid,
       'metadata[wid]': wid ?? '',
       'metadata[plan]': plan,
       'metadata[billing]': trial ? 'month' : billing,
       'metadata[amountUsd]': String(usd),
+      ...(credits ? { 'metadata[kind]': 'credits', 'metadata[credits]': String(credits) } : {}),
       // What tells this intent from the one Checkout makes for itself: a
       // completed session raises BOTH events, and crediting each would sell one
       // month twice. Only an intent marked here is ours to record.
@@ -368,7 +382,16 @@ interface Session {
   payment_intent?: unknown;
   customer_email?: unknown;
   customer_details?: { email?: unknown };
-  metadata?: { uid?: unknown; wid?: unknown; plan?: unknown; billing?: unknown; amountUsd?: unknown; kind?: unknown; via?: unknown };
+  metadata?: {
+    uid?: unknown;
+    wid?: unknown;
+    plan?: unknown;
+    billing?: unknown;
+    amountUsd?: unknown;
+    kind?: unknown;
+    credits?: unknown;
+    via?: unknown;
+  };
 }
 
 /**
@@ -399,6 +422,8 @@ export async function recordCardPayment(session: Session): Promise<'approved' | 
   }
   // A day of that plan rather than a month of it; `decideStudioPayment` reads this and parks a trial.
   const trial = meta.kind === 'trial';
+  // Days of work on top of a plan: the same path adds them to the workspace.
+  const days = meta.kind === 'credits' ? Number(meta.credits) || 0 : 0;
   const billing: Billing = !trial && meta.billing === 'year' ? 'year' : 'month';
   const wid = typeof meta.wid === 'string' && meta.wid ? meta.wid : null;
   const cents = typeof session.amount_total === 'number' ? session.amount_total : 0;
@@ -424,6 +449,7 @@ export async function recordCardPayment(session: Session): Promise<'approved' | 
       billing,
       amountUsd,
       ...(trial ? { kind: 'trial' } : {}),
+      ...(days ? { kind: 'credits', credits: days } : {}),
       // What the owner searches for in Stripe; there is no receipt to read, so none is kept.
       txnId: typeof session.payment_intent === 'string' ? session.payment_intent : id,
       txnKey: null,

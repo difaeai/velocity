@@ -46,7 +46,7 @@ export function screenFor(title: string, ctx: Ctx): React.ReactNode {
     case 'Make me Learn':
       return <MakeMeLearn />;
     case 'Usage':
-      return <UsageScreen />;
+      return <UsageScreen onOpen={ctx.onOpen} />;
     case 'Billing':
       return <Billing onOpen={ctx.onOpen} />;
     case 'Vexa Pro':

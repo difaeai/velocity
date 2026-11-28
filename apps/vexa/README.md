@@ -181,8 +181,44 @@ Still owed before a store will take it: an EAS project (`eas init`), an App
 Store Connect app record and a Play Console listing, and the privacy policy URL
 both stores ask for.
 
-## Paying
+## Real, and not yet real
 
+Vexa is the same product as the web console, on the same project, accounts and
+documents: an account made in the app signs in on the web, and a payment made
+here shows up on that Billing page. `src/api.ts` is the whole back end and
+carries no library — a callable is a POST with an ID token, an ID token is a
+POST, a document is a GET and a query is a POST — so nothing native has to be
+rebuilt to change any of it.
+
+**Real now.** Sign-in and sign-up (Firebase email and password, the web
+console's own accounts); the email code that proves an address
+(`studioSendEmailCode` / `studioVerifyEmailCode`); the three plans and their
+prices, mirrored in `src/plans.ts` from the server, with this customer's own
+price clock (`studioPriceClock`); the free day, which holds half a dollar on a
+real card and gives it back (`studioTrialVerify` / `studioTrialStart`); paying
+by card (`studioCardPay` prices it, the card goes phone-to-Stripe, the webhook
+turns it on); credit days, bought the same way at a dollar a day; the workspace
+that a first payment opens (`studioCreateWorkspace`); the brief Vexa works from
+(`studioSaveBusiness`); the payment history, read back from `studioPayments`;
+and this month's work as a share of the allowance (`studioUsage`).
+
+**Not real yet, and not pretending to be.** The desk screens — Content, Ads,
+Sales, Research, Outreach, Make me Learn, Activity, the bell, Connected
+Accounts — still keep their work in `src/store.ts`. What changed is that the
+invented *data* is gone: no Berreto Studio, no Hassan Zahir, no 18,400
+followers, no winter-drop reel, no market reading. Those lists start empty, so
+an empty screen means the feature is unfinished rather than that a demo
+business is being shown. Every one of them is marked `shortcut:` with the
+collection it should read. The local credit ledger is the same: the server
+counts a month as a percentage and sells days, so that meter went with it.
+
+Two things to know: the session lives in memory only, so closing the app signs
+out (`expo-secure-store` is the fix, and it needs a native rebuild); and
+Google and phone sign-in were removed from the sign-in screen because neither
+worked — Google needs OAuth client ids for this bundle id and phone needs Play
+Integrity and an APNs key.
+
+## Paying
 The card is typed **in the app** and charged there and then — nobody is sent to
 a web page (owner, 2026-11-27). `components/PayCard.tsx` is the one payment
 screen, opened by Billing to renew, by Plans to change plan and by Usage to buy
