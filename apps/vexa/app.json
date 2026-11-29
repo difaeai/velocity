@@ -2,7 +2,8 @@
   "expo": {
     "name": "Vexa",
     "slug": "vexa",
-    "version": "0.1.0",
+    "owner": "berreto",
+    "version": "1.0.0",
     "orientation": "portrait",
     "scheme": "vexa",
     "userInterfaceStyle": "dark",
@@ -49,6 +50,11 @@
         }
       ],
       "expo-iap"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "ca258fde-f26a-48f7-8827-ac6c3e0be74b"
+      }
+    }
   }
 }
