@@ -84,8 +84,8 @@ WHO IT IS FOR
 Small businesses, studios, shops and founders who need a social media team and
 do not have one. Ten minutes a week is enough; Vexa runs the rest.
 
-Terms of use: velocityrides.app/terms
-Privacy policy: velocityrides.app/privacy
+Terms of use: velocityrides.app/vexa/terms
+Privacy policy: velocityrides.app/vexa/privacy
 ```
 
 ## Keywords  (100 max, commas, no spaces)
@@ -117,9 +117,9 @@ The first Vexa for iPhone.
 | Secondary category | Productivity |
 | Age rating | 4+ (no objectionable content; answer **None** to every question) |
 | Copyright | 2026 Berreto (Private) Limited |
-| Support URL | https://velocityrides.app/vexa |
-| Marketing URL | https://velocityrides.app/vexa |
-| Privacy Policy URL | https://velocityrides.app/privacy |
+| Support URL | https://velocityrides.app/vexa/support |
+| Marketing URL | https://velocityrides.app/vexa/support |
+| Privacy Policy URL | https://velocityrides.app/vexa/privacy |
 | Contact email | **OWNER TO SET** — the business@ mailbox is not live yet |
 
 ## Screenshots (in `images/ios/`)

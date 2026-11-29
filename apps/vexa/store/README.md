@@ -31,6 +31,47 @@ Sign in when asked, and EAS registers `com.vexavelocity.com`, makes the
 distribution certificate and the provisioning profile, and keeps them for every
 build after.
 
+## Where the two consoles actually stand (2026-11-29)
+
+### Google Play — app created, listing in, build uploaded
+
+https://play.google.com/console/u/0/developers/8843956065978183476/app/4974376325446153494
+
+Done: the app itself (**Vexa: Social Media Assistant**, `com.vexavelocity.com`,
+App, Free); the default store listing with the name, short and full
+description from this kit, the icon, the feature graphic and all six phone
+screenshots — saved and *Ready to send for review*; the internal-testing
+release holding `vexa-1.0.0-vc2.aab`, saved as a draft; and five of the content
+declarations — privacy policy (`/vexa/privacy`), ads (none), government apps
+(no), health (none), financial features (none). Data safety is answered and
+saved: email, name, user id and purchase history, collected and never shared,
+encrypted in transit, with `/vexa/delete-account` as the deletion link.
+
+Setup went from 1 of 11 to **6 of 11**.
+
+Left, and all of it waits on one thing — **a reviewer account**:
+Google states plainly that it will not create an account to review an app, so
+*Sign in details* needs a real Vexa login with full access. That section gates
+*Target audience* and *Content rating*, and **Data safety cannot be submitted
+until Target audience is answered**. Make one account, tell it to Play, and the
+rest unlocks in minutes.
+
+Two small ones left over: the app **category** (Business) under Store settings,
+and the **contact email** Play publishes, which is still the open question
+because business@velocityrides.app is not a live mailbox.
+
+### App Store — bundle id registered, everything else waits on Apple's forms
+
+Done: `com.vexavelocity.com` registered as an App ID on team Z7P2PTLM8H, and
+the DSA trader declaration submitted with the address and phone from the Apple
+account.
+
+Blocked: Apple emailed a **6-digit code** to hassanzahir93@icloud.com to verify
+the trader contact details, and nothing else proceeds until it is entered. Then
+**Edit Legal Entity**, which is what unlocks the **Paid Apps Agreement** — and
+until that agreement is active no in-app purchase can exist on iOS, so the nine
+products cannot be created. It needs bank account and tax forms.
+
 ## What is still owed by a human
 
 1. **The nine in-app products**, created in both consoles with the exact ids in

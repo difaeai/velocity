@@ -75,7 +75,7 @@ Small businesses, studios, shops and founders who need a social media team and
 do not have one. If you have ten minutes a week, Vexa can run the rest.
 
 Support: velocityrides.app/vexa
-Privacy: velocityrides.app/privacy
+Privacy: velocityrides.app/vexa/privacy
 ```
 
 ## What's new  (500 max)
@@ -99,9 +99,9 @@ The first Vexa for Android.
 | Category | Business |
 | Tags | Social media, Marketing, Small business |
 | Email address | **OWNER TO SET** — the business@ mailbox is not live yet |
-| Website | https://velocityrides.app/vexa |
+| Website | https://velocityrides.app/vexa/support |
 | Phone | optional, leave empty |
-| Privacy policy | https://velocityrides.app/privacy |
+| Privacy policy | https://velocityrides.app/vexa/privacy |
 
 ## Graphics (in `images/play/`)
 
