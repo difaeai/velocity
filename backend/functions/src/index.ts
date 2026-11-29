@@ -671,6 +671,7 @@ export { studioLookUpBusiness } from './studio/lookUp';
 // Velocity Studio paid by card, from any country: Stripe Checkout out, its signed webhook back.
 export { studioCardCheckout, studioStripeWebhook } from './studio/cardPay';
 export { studioAppTrial, studioIapConfirm } from './studio/iap';
+export { studioDeleteAccount } from './studio/deleteAccount';
 
 // The sales agent — find businesses, write to each, follow up twice, and draft an answer to every reply;
 // its calling agents write a call script per business for the person who dials

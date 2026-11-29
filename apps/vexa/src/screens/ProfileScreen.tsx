@@ -291,7 +291,7 @@ export default function ProfileScreen({
                 <Text style={st.helpTitle}>What Vexa keeps</Text>
                 <Text style={st.helpSub}>
                   Your posts, your customers{'’'} messages and what you teach her. Nothing is sold, nothing trains
-                  anyone else{'’'}s Vexa. Delete your account and it all goes within 30 days.
+                  anyone else{'’'}s Vexa. Delete your account and it all goes, there and then.
                 </Text>
               </View>
             </View>
@@ -317,14 +317,26 @@ export default function ProfileScreen({
       <Confirm
         open={wipe}
         title="Delete your account?"
-        line="Everything goes: posts, enquiries, what she learned. It cannot be undone."
+        line="Everything goes: your workspace, your posts, your enquiries and what she learned. It happens now, and it cannot be undone."
         cta="Delete it all"
         danger
         onCancel={() => setWipe(false)}
-        onConfirm={() => {
-          setWipe(false);
-          say('Request sent — a person will call you first');
-        }}
+        onConfirm={() =>
+          void saving.run(async () => {
+            setWipe(false);
+            const a = data.account;
+            if (!a) return;
+            try {
+              // The server does the deleting — the workspace, the work under it
+              // and the sign-in itself — and this app only stops holding them.
+              await call('studioDeleteAccount', {}, a);
+              forget();
+              onLogout?.();
+            } catch (e) {
+              say(e instanceof Error && e.message ? e.message : 'That did not work. Try again.');
+            }
+          })
+        }
       />
 
       {toast}

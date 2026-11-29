@@ -218,7 +218,7 @@ export default function Drawer({
             open={open}
             icon={<CardIcon size={21} />}
             label="Billing"
-            sub="Card, transfers and receipts"
+            sub="Your plan, payments and receipts"
             onPress={() => go('Billing')}
           />
 
