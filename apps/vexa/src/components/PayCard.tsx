@@ -1,37 +1,31 @@
 /**
- * The payment screen: a card typed in the app, charged there and then.
+ * The buying screen: the store's own payment sheet, opened from inside the app.
  *
- * All of it is real. `studioCardPay` prices what is being bought on the server
- * and makes a PaymentIntent; the card goes from this phone straight to Stripe
- * (`src/stripe.ts`); and what the gateway says decides the screen. The plan
- * itself is turned on by Stripe's webhook, not by this app, so a charge that
- * goes through ends with the workspace being read again.
+ * Apple and Google both require their billing for a plan used in the app, so
+ * there is no card to type here — the phone already holds the customer's
+ * payment method, and tapping through opens the sheet it knows. No page is
+ * left and no browser is opened.
  *
- * The free day is the same card put in front of its issuer for fifty cents and
- * released — proof it is real, will pay, and has something on it, with nothing
- * charged.
+ * What makes it real is the other end: `studioIapConfirm` takes the store's
+ * receipt, verifies it with Apple's root certificate or Google's own API, and
+ * turns the plan on (`src/iap.ts`). This app saying a purchase worked buys
+ * nothing, so the sheet closes only once the backend has granted it and the
+ * workspace has been read again.
  *
- * Velocity's own backend never sees the number, and nor does this app past the
- * moment it is sent. The card is checked here first — checksum, expiry, CVC —
- * so an obvious typo is answered in the field rather than by the bank.
+ * The first day is free and asks for nothing at all: the stores sell no
+ * one-day trial, so it is given on the account — once, ever.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ApiError, call, refresh as newToken, signIn, signUp, tokenStale, type Account } from '../api';
-import { cardBrand, cardFault, hydrate, refresh } from '../money';
+import { buy, canBuyInApp, storeName, storePrices, syncOwned } from '../iap';
+import { hydrate, refresh } from '../money';
 import { useWork } from '../net';
-import { pkr, usd, type Billing, type PlanId } from '../plans';
+import { creditsProductId, pkr, productIdFor, usd, type Billing, type PlanId } from '../plans';
 import { useDb } from '../store';
-import { payWithCard } from '../stripe';
 import { C } from '../theme';
 import { CardIcon, PersonIcon, ShieldIcon } from './Icons';
 import { Btn, Field, Sheet, Tag } from './kit';
-
-/** The number in fours as it is typed; Amex is 4-6-5 on the card itself. */
-function group(digits: string): string {
-  if (cardBrand(digits) === 'Amex') return digits.replace(/^(\d{4})(\d{0,6})(\d{0,5}).*$/, (_, a, b, c) => [a, b, c].filter(Boolean).join(' '));
-  return digits.replace(/(\d{4})(?=\d)/g, '$1 ').trim();
-}
 
 const says = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
@@ -40,6 +34,10 @@ export type Buying =
   | { kind: 'plan'; plan: PlanId; billing: Billing }
   | { kind: 'trial' }
   | { kind: 'credits'; days: number };
+
+/** The store product that sells it. The free day is nobody's product. */
+export const skuFor = (buying: Buying): string | null =>
+  buying.kind === 'plan' ? productIdFor(buying.plan, buying.billing) : buying.kind === 'credits' ? creditsProductId(buying.days) : null;
 
 export default function PayCard({
   open,
@@ -53,7 +51,7 @@ export default function PayCard({
   buying: Buying;
   /** What is being bought, in the words the sheet shows. */
   what: string;
-  /** What the screen quoted, in dollars. The server's own figure is what is charged. */
+  /** What the screen quoted, in dollars. The store's own figure is shown when it answers. */
   amount: number;
   onClose: () => void;
   /** Through: the workspace has been read again by then. */
@@ -66,26 +64,29 @@ export default function PayCard({
   const [joining, setJoining] = useState(false);
   const [code, setCode] = useState('');
   const [codeSent, setCodeSent] = useState(false);
-  const [number, setNumber] = useState('');
-  const [name, setName] = useState('');
-  const [exp, setExp] = useState('');
-  const [cvc, setCvc] = useState('');
   const [fault, setFault] = useState('');
   const [note, setNote] = useState('');
+  const [listed, setListed] = useState('');
 
-  const digits = number.replace(/\D/g, '');
-  const brand = cardBrand(digits);
-  const amex = brand === 'Amex';
   const payer = data.account;
   const trial = buying.kind === 'trial';
-  /** Stripe's floor for a USD authorisation: the smallest it will put in front of a bank. */
-  const hold = 0.5;
+  const sku = skuFor(buying);
+  const inApp = canBuyInApp();
+
+  // What the store will actually charge, in the customer's own currency. Ours
+  // is a fallback for a phone that cannot reach the store.
+  useEffect(() => {
+    if (!open || !sku) return;
+    let gone = false;
+    storePrices([sku]).then((found) => {
+      if (!gone) setListed(found[sku] ?? '');
+    });
+    return () => {
+      gone = true;
+    };
+  }, [open, sku]);
 
   const clear = () => {
-    setNumber('');
-    setName('');
-    setExp('');
-    setCvc('');
     setPassword('');
     setCode('');
     setCodeSent(false);
@@ -123,7 +124,7 @@ export default function PayCard({
     await call('studioSendEmailCode', {}, a);
     setCodeSent(true);
     setFault('');
-    setNote(`We sent a 6-digit code to ${a.email}. Type it in and your card is next.`);
+    setNote(`We sent a 6-digit code to ${a.email}. Type it in and your plan is next.`);
   };
 
   const confirmCode = () =>
@@ -145,14 +146,14 @@ export default function PayCard({
     });
 
   /**
-   * The money is in. A first payment is parked on the person until a workspace
-   * is opened on it — until then there is nothing for a Facebook Page to
-   * connect to and nothing for the desk to write into — so the app opens one
+   * The purchase is granted. A first one is parked on the person until a
+   * workspace is opened on it — until then there is nothing for a Facebook Page
+   * to connect to and nothing for the desk to write into — so the app opens one
    * and takes a new token, since `ws` is a claim.
    */
   const opened = async (a: Account) => {
     if (!a.wid) {
-      // The payment it opens on is the one that was just taken; a second call
+      // The payment it opens on is the one that was just made; a second call
       // with a workspace already open is refused by the server, not by us.
       await call('studioCreateWorkspace', {}, a).catch(() => undefined);
       await hydrate(await newToken(a));
@@ -161,11 +162,15 @@ export default function PayCard({
     await refresh();
   };
 
+  const through = async (a: Account) => {
+    await opened(a);
+    clear();
+    onClose();
+    onPaid();
+  };
+
   const submit = () =>
     work.run(async () => {
-      const card = { number, name, exp, cvc };
-      const wrong = cardFault(card);
-      if (wrong) return setFault(wrong);
       setFault('');
       setNote('');
       if (!payer) return setFault('Sign in first.');
@@ -174,33 +179,19 @@ export default function PayCard({
         const a = await fresh(payer);
 
         if (trial) {
-          const check = await call<{ clientSecret: string; publishableKey: string; holdUsd: number }>('studioTrialVerify', {}, a);
-          const held = await payWithCard(check.clientSecret, check.publishableKey, card);
-          if (!held.ok) return setFault(held.reason);
-          // The server reads the hold back from Stripe, releases it and starts
-          // the day; this app saying the card passed buys nothing.
-          await call('studioTrialStart', { paymentIntentId: held.ref }, a);
-          await opened(a);
-          clear();
-          onClose();
-          return onPaid();
+          // Nothing is charged and nothing is held: the day is given on the
+          // account, and the server is what refuses a second one.
+          await call('studioAppTrial', {}, a);
+          return await through(a);
         }
+        if (!sku) return setFault('There is nothing to buy here.');
 
-        // The price is the server's, never this screen's: it holds the
-        // customer's own price clock, and a client that names its own price is
-        // a free plan.
-        const asked =
-          buying.kind === 'credits' ? { plan: 'all', credits: buying.days } : { plan: buying.plan, billing: buying.billing };
-        const quote = await call<{ clientSecret: string; publishableKey: string; amountUsd: number }>('studioCardPay', asked, a);
-        const paid = await payWithCard(quote.clientSecret, quote.publishableKey, card);
-        if (!paid.ok) return setFault(paid.reason);
-
-        // Stripe's webhook is what turns it on, a second or two behind the
-        // charge, so the app reads the workspace again rather than assuming.
-        await opened(a);
-        clear();
-        onClose();
-        onPaid();
+        const bought = await buy(sku, a);
+        if (!bought.ok) {
+          // An empty reason is the customer closing the store's own sheet.
+          return bought.reason ? setFault(bought.reason) : undefined;
+        }
+        await through(a);
       } catch (e) {
         const said = says(e, 'That did not go through.');
         if (e instanceof ApiError && /verify your email/i.test(said)) {
@@ -214,17 +205,28 @@ export default function PayCard({
       }
     });
 
+  /** Bought on another phone, or charged by the store while the app was away. */
+  const restore = () =>
+    work.run(async () => {
+      setFault('');
+      if (!payer) return setFault('Sign in first.');
+      const a = await fresh(payer);
+      await syncOwned(a);
+      await refresh();
+      setNote(data.me.access === 'none' ? `${storeName()} has no purchase of ours on this account.` : 'Found it — your plan is on.');
+    });
+
+  const price = listed || `${usd(amount)} · PKR ${pkr(amount).toLocaleString('en-US')}`;
+
   return (
-    <Sheet open={open} onClose={close} title={trial ? 'Start your free day' : `Pay ${usd(amount)}`}>
+    <Sheet open={open} onClose={close} title={trial ? 'Start your free day' : what}>
       <View style={st.head}>
         <CardIcon size={20} />
         <View style={{ flex: 1 }}>
           <Text style={st.what}>{what}</Text>
-          <Text style={st.sub}>
-            {trial ? 'Nothing to pay — your card is only checked' : `${usd(amount)} · PKR ${pkr(amount).toLocaleString('en-US')}`}
-          </Text>
+          <Text style={st.sub}>{trial ? 'Nothing to pay, and no card asked for' : price}</Text>
         </View>
-        {trial ? <Tag text="Free" tone="green" /> : digits.length >= 2 && brand !== 'Card' ? <Tag text={brand} tone="lime" /> : null}
+        {trial ? <Tag text="Free" tone="green" /> : listed ? <Tag text="Store price" tone="lime" /> : null}
       </View>
 
       {!payer ? (
@@ -272,80 +274,51 @@ export default function PayCard({
           <View style={st.who}>
             <PersonIcon size={14} />
             <Text style={st.whoText}>
-              {trial ? 'Free day for' : 'Paying as'} {payer.email}
+              {trial ? 'Free day for' : 'Buying as'} {payer.email}
             </Text>
           </View>
 
-          {trial ? (
-            <Text style={st.why}>
-              A real card tells us you are a real business. We put {usd(hold)} in front of your bank for a second — PKR{' '}
-              {pkr(hold).toLocaleString('en-US')} — and give it straight back. It is never taken, and nothing is charged
-              when the day ends unless you choose a plan.
-            </Text>
-          ) : null}
-
-          <Field
-            label="CARD NUMBER"
-            value={group(digits)}
-            onChangeText={(v) => {
-              setNumber(v.replace(/\D/g, '').slice(0, amex ? 15 : 19));
-              setFault('');
-            }}
-            keyboard="number-pad"
-            placeholder="4242 4242 4242 4242"
-          />
-          <Field
-            label="NAME ON CARD"
-            value={name}
-            onChangeText={(v) => {
-              setName(v);
-              setFault('');
-            }}
-            placeholder="As printed on the card"
-          />
-          <View style={st.twoUp}>
-            <Field
-              label="EXPIRY"
-              value={exp}
-              onChangeText={(v) => {
-                const d = v.replace(/\D/g, '').slice(0, 4);
-                setExp(d.length > 2 ? `${d.slice(0, 2)} / ${d.slice(2)}` : d);
-                setFault('');
-              }}
-              keyboard="number-pad"
-              placeholder="09 / 29"
-              style={{ flex: 1 }}
-            />
-            <Field
-              label="CVC"
-              value={cvc}
-              onChangeText={(v) => {
-                setCvc(v.replace(/\D/g, '').slice(0, amex ? 4 : 3));
-                setFault('');
-              }}
-              keyboard="number-pad"
-              placeholder={amex ? '1234' : '123'}
-              style={{ flex: 1 }}
-            />
-          </View>
+          <Text style={st.why}>
+            {trial
+              ? 'One day of the whole team, on the house. No card, no payment method, nothing to cancel — when the day ends, Vexa simply stops until you choose a plan.'
+              : `${storeName()} takes the payment with the method already on your phone, and it is where you cancel or change it later. Your plan turns on here the moment the store confirms it.`}
+          </Text>
 
           {fault ? <Text style={st.fault}>{fault}</Text> : null}
-          {work.slow ? (
-            <Text style={st.slow}>{trial ? 'The bank is slow to answer — still checking the card.' : 'The bank is slow to answer — still taking the payment.'}</Text>
+          {note ? <Text style={st.note}>{note}</Text> : null}
+          {work.slow ? <Text style={st.slow}>Still going — the store can be slow to answer.</Text> : null}
+          {!trial && !inApp ? (
+            <Text style={st.slow}>
+              This copy of Vexa was not installed from a store, so it cannot take a payment. Use the app from the App
+              Store or Google Play, or pay on the web.
+            </Text>
           ) : null}
 
           <Btn
-            label={work.busy ? (trial ? 'Checking your card…' : 'Taking the payment…') : trial ? 'Check my card and start' : `Pay ${usd(amount)}`}
+            label={
+              work.busy
+                ? trial
+                  ? 'Starting your day…'
+                  : 'Waiting for the store…'
+                : trial
+                  ? 'Start my free day'
+                  : `Continue with ${storeName()}`
+            }
             busy={work.busy}
             onPress={submit}
             full
           />
 
+          {!trial ? (
+            <Btn label="I already bought this — restore it" kind="ghost" small onPress={restore} full style={{ marginTop: 8 }} />
+          ) : null}
+
           <View style={st.safe}>
             <ShieldIcon size={15} />
             <Text style={st.safeText}>
-              The number goes from this phone straight to the payment provider. Vexa never sees it and keeps nothing of
-              the card.
+              {trial
+                ? 'Nothing is charged today and no payment method is taken. You can stop any time by doing nothing.'
+                : `Your payment stays with ${storeName()}. Vexa never sees your card and keeps nothing of it.`}
             </Text>
           </View>
         </>
@@ -363,9 +336,9 @@ const st = StyleSheet.create({
   who: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 12 },
   whoText: { color: C.textFaint, fontSize: 11 },
 
-  twoUp: { flexDirection: 'row', gap: 10 },
   fault: { color: '#FF7A7A', fontSize: 12.5, fontWeight: '700', marginBottom: 8, lineHeight: 17 },
-  slow: { color: '#FFC24B', fontSize: 11.5, fontWeight: '700', marginBottom: 8 },
+  note: { color: C.textDim, fontSize: 12, fontWeight: '700', marginBottom: 8, lineHeight: 17 },
+  slow: { color: '#FFC24B', fontSize: 11.5, fontWeight: '700', marginBottom: 8, lineHeight: 16 },
 
   safe: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 12 },
   safeText: { color: C.textFaint, fontSize: 10.5, flex: 1, lineHeight: 15 },

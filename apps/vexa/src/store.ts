@@ -299,11 +299,11 @@ export type Report = {
 };
 
 /**
- * One payment, card or transfer, and the whole history of them.
+ * One payment — a store purchase, a card on the web, or a transfer — and the
+ * whole history of them.
  *
- * The card is typed in the app and charged there and then — no page to be sent
- * off to. What is kept of it is the brand and the last four digits: the number
- * itself goes to the gateway and is never stored, logged or put on a row.
+ * In the app the store takes the payment, so there is nothing of a card to
+ * keep: the row carries which store it came from and the order it was given.
  * A transfer is the same row with a reference the customer typed on it.
  */
 export type Payment = {
@@ -312,7 +312,7 @@ export type Payment = {
   what: string;
   /** In dollars; inside Pakistan the same figure is asked for in rupees. */
   amount: number;
-  method: 'card' | 'bank';
+  method: 'card' | 'bank' | 'app-store' | 'play-store' | 'app';
   status: 'pending' | 'approved' | 'refused';
   at: number;
   /** The gateway's payment reference, or the transfer id the customer typed. */
@@ -471,7 +471,8 @@ export const db = {
   /** Raised by what happens in the app. Nothing is seeded: an empty bell means nothing has happened. */
   notices: [] as Notice[],
 
-  /** The activity line, written by ecord() as things happen. */
+  /** The activity line, written by 
+ecord() as things happen. */
   acts: [] as Act[],
 
   /** The credit ledger. Usage is worked out from this and nothing else. */

@@ -5,7 +5,9 @@
  * Assistant, Content, and the whole team. The words under each are hers, from
  * the pricing page. The price is the server's too — `studioPriceClock` says
  * whether this customer's own three days at today's price are over, so the
- * figure on the screen is the figure the card is charged.
+ * figure on the screen is the figure the store is asked for. Where the store
+ * answers with its own price — the one it will really charge, in the
+ * customer's own currency — that is what is shown instead of ours.
  *
  * Nothing renews by itself: each payment buys one month or one year, which is
  * why there is no subscription here to cancel.
@@ -17,16 +19,21 @@ import { CheckIcon, CrownIcon, SparkleIcon, StarIcon } from '../components/Icons
 import PayCard, { type Buying } from '../components/PayCard';
 import { Btn, Lede, Page, SectionTitle, Segment, Sheet, Stagger, Tag, useToast } from '../components/kit';
 import { call } from '../api';
+import { storeName, storePrices } from '../iap';
 import { refresh } from '../money';
 import { useWork } from '../net';
-import { PLANS, PLAN_IDS, pkr, planPrice, usd, type PlanId } from '../plans';
+import { IAP_PRODUCT_IDS, PLANS, PLAN_IDS, pkr, planPrice, productIdFor, usd, type PlanId } from '../plans';
 import { useDb } from '../store';
 import { C, R } from '../theme';
 
 const FAQ: Array<[string, string]> = [
   ['Does it renew by itself?', 'No. Each payment buys one month, or one year. Nothing is charged again unless you pay again.'],
   ['What happens when it runs out?', 'Vexa stops working and nothing is deleted. Pay again and she picks up where she left off.'],
-  ['Do you bill in rupees?', 'In Pakistan, yes — the card is charged in PKR, at 280 to the dollar.'],
+  ['Do you bill in rupees?', 'In Pakistan, yes — the store charges in rupees, at about 280 to the dollar.'],
+  [
+    'Who takes the payment?',
+    'Apple or Google, with the payment method already on your phone. Your receipt comes from them, and nothing is ever charged again on its own.',
+  ],
 ];
 
 const ends = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -41,8 +48,21 @@ export default function ProPlans() {
   const [raised, setRaised] = useState(false);
   const [buying, setBuying] = useState<Buying | null>(null);
   const [why, setWhy] = useState<PlanId | null>(null);
+  /** What the stores say these cost, by product id. Empty until they answer. */
+  const [listed, setListed] = useState<Record<string, string>>({});
 
   const billing = yearly ? 'year' : 'month';
+
+  // What the store will charge, which is the figure a customer must be shown.
+  useEffect(() => {
+    let gone = false;
+    void storePrices(IAP_PRODUCT_IDS).then((found) => {
+      if (!gone) setListed(found);
+    });
+    return () => {
+      gone = true;
+    };
+  }, []);
 
   // The price clock is the customer's own, kept on the server.
   useEffect(() => {
@@ -71,9 +91,8 @@ export default function ProPlans() {
                   <Tag text="No charge" tone="green" />
                 </View>
                 <Text style={st.freeLine}>
-                  The whole team for 24 hours. Put in a real card so we know you are a real business — we hold half a
-                  dollar in front of your bank for a second and give it straight back. Nothing is charged, and nothing
-                  is charged when the day ends either.
+                  The whole team for 24 hours. No card, no payment method, nothing to cancel — when the day is over
+                  Vexa simply stops until you choose a plan. One free day per account.
                 </Text>
                 <Btn label="Start my free day" onPress={() => setBuying({ kind: 'trial' })} full />
               </View>
@@ -144,7 +163,11 @@ export default function ProPlans() {
                     <Text style={st.per}>/ month</Text>
                     {yearly ? <Tag text={`billed ${usd(price.charged)} a year`} /> : null}
                   </View>
-                  <Text style={st.pkr}>PKR {pkr(price.charged).toLocaleString('en-US')} in Pakistan</Text>
+                  <Text style={st.pkr}>
+                    {listed[productIdFor(id, billing)]
+                      ? `${listed[productIdFor(id, billing)]} charged by ${storeName()}`
+                      : `PKR ${pkr(price.charged).toLocaleString('en-US')} in Pakistan`}
+                  </Text>
 
                   <View style={{ gap: 7 }}>
                     {p.includes.slice(0, 4).map((h) => (
