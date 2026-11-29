@@ -156,6 +156,8 @@ export default function StudioUsersPage() {
         />
       </div>
 
+      <OpenAccount />
+
       <Card style={{ padding: 14 }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
           {(['all', 'trial', 'paid', 'lapsed', 'paused', 'unfinished'] as const).map((s) => (
@@ -294,6 +296,85 @@ function Unfinished({ user }: { user: StudioUserDoc }) {
       {user.emailVerified ? ' and verified the address' : ' but has not typed the emailed code yet'}, and has not described a
       business. Nothing to manage until they do — write to {user.email ?? 'them'} if they need a hand.
     </p>
+  );
+}
+
+/**
+ * Open an account for somebody who cannot finish sign-up on their own.
+ *
+ * The reason this exists: neither app store will create an account to review
+ * an app ("We can't create new accounts... to review your app"), and sign-up
+ * needs an emailed code and a cleared payment. This asks the backend to vouch
+ * for the address and open a workspace already paid for, which is the only
+ * supported way to hand a reviewer a working login.
+ */
+function OpenAccount() {
+  const [email, setEmail] = useState('');
+  const [days, setDays] = useState(60);
+  const [plan, setPlan] = useState<StudioPlanId>('all');
+  const [reason, setReason] = useState('App store review account');
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+
+  async function open() {
+    setBusy(true);
+    setSaid(null);
+    try {
+      const out = await studioApi.startAccount({ email: email.trim(), days, plan, reason });
+      setSaid(`Open: workspace ${out.workspaceId}, ${STUDIO_PLANS[out.plan].name}, paid to ${new Date(out.paidUntilMs).toLocaleDateString('en-GB')}.`);
+      setEmail('');
+    } catch (e) {
+      setSaid(e instanceof Error ? e.message : 'That did not work.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card style={{ padding: 14, marginBottom: 14 }}>
+      <h3 style={h3}>Open an account</h3>
+      <p style={{ color: colors.muted, fontSize: 12.5, lineHeight: 1.5, margin: '6px 0 12px' }}>
+        For a login that has to work without sign-up — an app store reviewer, or a demo. They must have signed up
+        first (any email and password); this verifies the address and opens a workspace already paid for.
+      </p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        <input
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="their@email.com"
+          style={{ flex: '1 1 220px', padding: '8px 10px', borderRadius: 8, border: `1px solid ${colors.border}`, background: colors.bg, color: colors.text }}
+        />
+        <select
+          value={plan}
+          onChange={(e) => setPlan(e.target.value as StudioPlanId)}
+          style={{ padding: '8px 10px', borderRadius: 8, border: `1px solid ${colors.border}`, background: colors.bg, color: colors.text }}
+        >
+          {STUDIO_PLAN_IDS.map((id) => (
+            <option key={id} value={id}>
+              {STUDIO_PLANS[id].name}
+            </option>
+          ))}
+        </select>
+        <input
+          type="number"
+          min={1}
+          max={365}
+          value={days}
+          onChange={(e) => setDays(Number(e.target.value))}
+          style={{ width: 90, padding: '8px 10px', borderRadius: 8, border: `1px solid ${colors.border}`, background: colors.bg, color: colors.text }}
+        />
+        <input
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="Why"
+          style={{ flex: '1 1 180px', padding: '8px 10px', borderRadius: 8, border: `1px solid ${colors.border}`, background: colors.bg, color: colors.text }}
+        />
+        <Button disabled={busy || email.trim().length < 5} onClick={open}>
+          {busy ? 'Opening…' : 'Open it'}
+        </Button>
+      </div>
+      {said ? <p style={{ color: colors.muted, fontSize: 12.5, marginTop: 10 }}>{said}</p> : null}
+    </Card>
   );
 }
 
