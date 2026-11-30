@@ -3,8 +3,9 @@
  * reads a sentence the way a person means it, and that the money is right.
  *
  * The intent reader's words overlap ("research" contains "search", "boost my
- * post" is an ad, not a post). The money has arithmetic and a renewal that must
- * neither throw away days nor back-date them. Run both with `npm run check`.
+ * post" is an ad, not a post). The money has arithmetic, store product ids the
+ * backend reads a purchase off, and access that must come off the workspace's
+ * own dates. Run both with `npm run check`.
  */
 import { execFileSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
@@ -23,8 +24,6 @@ try {
       join('node_modules', 'typescript', 'bin', 'tsc'),
       'src/intent.ts',
       'src/store.ts',
-      'src/stripe.ts',
-      'src/money.ts',
       'src/plans.ts',
       '--ignoreConfig',
       '--outDir',
@@ -48,13 +47,11 @@ try {
   }
 }
 
-let read, money, gateway, store, plans;
+let read, store, plans;
 try {
   ({ read } = await import(pathToFileURL(join(out, 'intent.js')).href));
   store = await import(pathToFileURL(join(out, 'store.js')).href);
-  money = await import(pathToFileURL(join(out, 'money.js')).href);
   plans = await import(pathToFileURL(join(out, 'plans.js')).href);
-  gateway = await import(pathToFileURL(join(out, 'stripe.js')).href);
 } catch (e) {
   rmSync(out, { recursive: true, force: true });
   throw e;
@@ -92,10 +89,9 @@ for (const [text, want] of cases) {
   }
 }
 
-/* -- what the app still decides for itself: the card in the hand, and the prices it quotes -- */
-const { luhn, cardBrand, cardFault } = money;
+/* -- what the app still decides for itself: the prices it quotes and the products it asks the stores for -- */
 const { accessOf } = store;
-const { PLANS, PLAN_IDS, planPrice, pkr, usd, CREDIT_DAY_USD } = plans;
+const { PLANS, PLAN_IDS, planPrice, pkr, usd, CREDIT_DAY_USD, CREDIT_PACKS, IAP_PRODUCT_IDS, productIdFor, creditsProductId } = plans;
 const rules = [];
 const ok = (cond, what) => {
   rules.push(what);
@@ -105,17 +101,18 @@ const ok = (cond, what) => {
   }
 };
 
-// A card typed in the app: the checksum catches a typo before the bank is asked.
-const good = { number: '4242 4242 4242 4242', name: 'A Name', exp: '09 / 31', cvc: '123' };
-ok(luhn('4242424242424242') && !luhn('4242424242424243'), 'the checksum tells a real number from a typo');
-ok(cardBrand('4242') === 'Visa' && cardBrand('5555 5555') === 'Mastercard' && cardBrand('3782 8') === 'Amex', 'the brand comes off the first digits');
-ok(cardFault(good) === null, 'a good card passes');
-ok(cardFault({ ...good, number: '4242 4242 4242 4241' }) !== null, 'a mistyped number is refused here, not at the bank');
-ok(cardFault({ ...good, exp: '09 / 20' }) !== null, 'a card that expired in 2020 is refused');
-ok(cardFault({ ...good, exp: '13 / 31' }) !== null, 'there is no thirteenth month');
-ok(cardFault({ ...good, cvc: '12' }) !== null, 'a 2-digit CVC is refused');
-ok(cardFault({ ...good, name: '  ' }) !== null, 'the name on the card is asked for');
-ok(cardFault({ number: '3782 822463 10005', name: 'A', exp: '09 / 31', cvc: '1234' }) === null, 'an Amex is 15 digits with a 4-digit CVC');
+// The store products: their ids are what the backend reads a purchase off, so a
+// typo here sells nothing and an id we do not list cannot be bought at all.
+ok(IAP_PRODUCT_IDS.length === 9, 'nine products: three plans on two cycles, and three credit packs');
+ok(new Set(IAP_PRODUCT_IDS).size === 9, 'no product is listed twice');
+ok(productIdFor('all', 'month') === 'vexa.all.month' && productIdFor('research', 'year') === 'vexa.research.year', 'a plan id is vexa.<plan>.<cycle>');
+ok(creditsProductId(10) === 'vexa.credits.10', 'a pack id is vexa.credits.<days>');
+ok(
+  PLAN_IDS.every((p) => IAP_PRODUCT_IDS.includes(productIdFor(p, 'month')) && IAP_PRODUCT_IDS.includes(productIdFor(p, 'year'))),
+  'every plan we sell can be bought by the month and by the year',
+);
+ok(CREDIT_PACKS.every((n) => IAP_PRODUCT_IDS.includes(creditsProductId(n))), 'every credit pack we sell is a product');
+ok(!IAP_PRODUCT_IDS.some((id) => /sales|ads/.test(id)), 'the retired plans are not on sale in the app');
 
 // The prices are a mirror of the server's, so the figure quoted is the figure charged.
 ok(PLAN_IDS.length === 3 && PLANS.research.usd === 20 && PLANS.content.usd === 26 && PLANS.all.usd === 32, 'the three plans are $20, $26 and $32');
@@ -135,12 +132,6 @@ ok(accessOf({ plan: 'all', trialEndsAtMs: now + 3600000 }, now) === 'trial', 'a 
 ok(accessOf({ plan: 'all', paidUntilMs: now - 1 }, now) === 'none', 'a month that has run out is not running');
 ok(accessOf({ plan: 'all', paidUntilMs: now + 86400000, suspended: true }, now) === 'none', 'a suspended workspace is not running whatever it paid');
 
-// What the gateway says, turned into what the screen shows.
-ok(gateway.intentId('pi_3SomeIntent_secret_abc123') === 'pi_3SomeIntent', 'the intent id comes out of its client secret');
-ok(gateway.reason({ error: { message: 'Your card has insufficient funds.' } }) === 'Your card has insufficient funds.', "Stripe's own decline wording is used as it comes");
-ok(/bank wants to check/.test(gateway.reason({ status: 'requires_action' })), '3-D Secure is explained rather than shown as a failure');
-ok(/not accepted/.test(gateway.reason({ status: 'requires_payment_method' })), 'a card the gateway would not take says so');
-ok(gateway.reason({}).length > 20, 'an answer we cannot read still says something useful');
 rmSync(out, { recursive: true, force: true });
 console.log(wrong ? `\n${wrong} wrong` : `all ${cases.length} asks understood correctly, and ${rules.length} money rules hold`);
 process.exit(wrong ? 1 : 0);

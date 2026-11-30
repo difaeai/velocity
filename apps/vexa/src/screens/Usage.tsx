@@ -7,8 +7,9 @@
  * days left. The app used to show a credit meter of its own invention — 3,500 a
  * month, spent per post — which nothing could have charged for or counted.
  *
- * Credit days are real and buyable here: a dollar a day, through the same card
- * screen as a plan, and the webhook adds them to the workspace.
+ * Credit days are real and buyable here: a dollar a day, bought through the
+ * store the same way a plan is, and the backend adds them to the workspace once
+ * the store's receipt has been verified.
  */
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -16,6 +17,7 @@ import { call } from '../api';
 import Glass from '../components/Glass';
 import { ActivityIcon, CoinIcon } from '../components/Icons';
 import PayCard from '../components/PayCard';
+import { storeName } from '../iap';
 import {
   Btn,
   Empty,
@@ -165,8 +167,8 @@ export default function UsageScreen({ onOpen }: { onOpen?: (title: string) => vo
             </Stagger>
           ))}
           <Text style={st.packNote}>
-            A dollar a day — PKR {pkr(CREDIT_DAY_USD).toLocaleString('en-US')} each. Taken on the card you type next, and
-            the days are on your workspace the moment it goes through.
+            A dollar a day — about PKR {pkr(CREDIT_DAY_USD).toLocaleString('en-US')} each, charged by {storeName()}. The
+            days are on your workspace the moment the store confirms it.
           </Text>
         </View>
       </Sheet>

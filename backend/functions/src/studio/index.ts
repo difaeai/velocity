@@ -131,6 +131,31 @@ export function aboutFrom(s: z.infer<typeof businessSchema>): string {
     .join('\n');
 }
 
+/**
+ * What a brand-new workspace starts with: the desk's settings, its team, and
+ * the launch sequence queued from the first minute. Sign-up calls it, and so
+ * does an admin opening an account for somebody (`reviewerAccess.ts`), so the
+ * two cannot drift into making different workspaces.
+ */
+export async function seedNewWorkspace(wid: string, ownerUid: string, now: number): Promise<void> {
+  await inWorkspace(wid, async () => {
+    await sdb.doc('system/socialAutomation').set({
+      angles: STUDIO_ANGLES,
+      competitors: [],
+      brief: { ...EMPTY_BRIEF },
+      // Studio sells comment replies as fully automatic; safety comments still wait for a person.
+      engagementEnabled: true,
+      autoReply: true,
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy: ownerUid,
+    });
+    await seedTeam(ownerUid);
+    // The console starts the market read the moment the owner lands, and the
+    // sweep if they do not.
+    await stateRef().set(freshLaunch(now));
+  });
+}
+
 export const studioCreateWorkspace = onCall(async (req) => {
   const ctx = requireAuth(req);
   if (ctx.token.ws) throw new HttpsError('already-exists', 'This account already has a Vexa workspace.');
@@ -181,22 +206,7 @@ export const studioCreateWorkspace = onCall(async (req) => {
   // Now the payment has a workspace: the customer's Billing page and the admin's list show it.
   await db.doc(`studioPayments/${prepaid.paymentId}`).update({ wid: ref.id, business: workspace.name });
 
-  await inWorkspace(ref.id, async () => {
-    await sdb.doc('system/socialAutomation').set({
-      angles: STUDIO_ANGLES,
-      competitors: [],
-      brief: { ...EMPTY_BRIEF },
-      // Studio sells comment replies as fully automatic; safety comments still wait for a person.
-      engagementEnabled: true,
-      autoReply: true,
-      updatedAt: FieldValue.serverTimestamp(),
-      updatedBy: ctx.uid,
-    });
-    await seedTeam(ctx.uid);
-    // The launch sequence is queued from the first minute: the console starts
-    // the market read the moment the owner lands, and the sweep if they do not.
-    await stateRef().set(freshLaunch(now));
-  });
+  await seedNewWorkspace(ref.id, ctx.uid, now);
 
   // Merged, never replaced: a person may also hold a role claim from the ride app.
   const user = await auth.getUser(ctx.uid);

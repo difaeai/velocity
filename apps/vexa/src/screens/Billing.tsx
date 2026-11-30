@@ -2,9 +2,9 @@
  * Billing: what is running, what it cost, and every payment the server has.
  *
  * Nothing on this screen is made up. The plan and its dates come from the
- * customer's own workspace, the history is `studioPayments` read back, and the
- * card takes real money. A payment the webhook has not landed yet shows as
- * being checked, because that is what it is.
+ * customer's own workspace, the history is `studioPayments` read back, and
+ * buying opens the store's own payment sheet. A purchase the backend has not
+ * confirmed yet shows as being checked, because that is what it is.
  */
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -14,12 +14,17 @@ import PayCard from '../components/PayCard';
 import { Btn, Empty, Lede, LoadingBar, Page, SectionTitle, SkeletonList, SlowNote, Stagger, Tag, useToast } from '../components/kit';
 import { refresh } from '../money';
 import { useWork } from '../net';
+import { storeName } from '../iap';
 import { PLANS, PLAN_IDS, pkr, planPrice, usd, type PlanId } from '../plans';
 import { useDb } from '../store';
 import { C, R } from '../theme';
 
 const date = (at: number) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const day = (at: number) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+/** Where a payment came from, in the words the customer would use. */
+const how = (method: string): string =>
+  method === 'app-store' ? 'App Store' : method === 'play-store' ? 'Google Play' : method === 'card' ? 'Card' : method === 'app' ? 'Free day' : 'Bank transfer';
 
 export default function Billing({ onOpen }: { onOpen?: (title: string) => void }) {
   const data = useDb();
@@ -38,7 +43,7 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
   const sellable = plan && PLAN_IDS.includes(plan as PlanId) ? (plan as PlanId) : null;
   const price = plan ? planPrice(plan, data.me.yearly ? 'year' : 'month') : null;
   const what = plan ? `${PLANS[plan].short} — ${data.me.yearly ? 'one year' : '30 days'}` : '';
-  const waiting = data.payments.find((p) => p.status === 'pending' && p.method === 'card');
+  const waiting = data.payments.find((p) => p.status === 'pending' && p.method !== 'bank');
 
   return (
     <>
@@ -72,7 +77,7 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
               </View>
               <Text style={st.planNote}>
                 {data.me.access === 'none'
-                  ? 'Choose a plan and Vexa starts the moment the card goes through.'
+                  ? 'Choose a plan and Vexa starts the moment the store confirms it.'
                   : data.me.access === 'trial'
                     ? `Your free day ends ${date(data.me.renews)}. Nothing is charged when it does — pay for a month to carry on.`
                     : `Paid to ${date(data.me.renews)}. Nothing renews by itself: pay again whenever you want another month.`}
@@ -88,7 +93,7 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
           </Glass>
         </Stagger>
 
-        <SectionTitle text="PAY BY CARD" />
+        <SectionTitle text="BUY A MONTH" />
         <Stagger>
           <Glass style={{ alignSelf: 'stretch' }} radius={R.lg} lit>
             {waiting ? (
@@ -107,14 +112,14 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
                 <View style={st.payHead}>
                   <CardIcon size={20} />
                   <Text style={st.payTitle}>
-                    Pay {usd(price.charged)} for {data.me.yearly ? 'a year' : '30 days'}
+                    {usd(price.charged)} for {data.me.yearly ? 'a year' : '30 days'}
                   </Text>
                 </View>
                 <Text style={st.payLine}>
-                  Visa, Mastercard or Amex from any country, typed here and taken at once. {what}. In Pakistan the card
-                  is charged PKR {pkr(price.charged).toLocaleString('en-US')}.
+                  {what}. {storeName()} takes the payment with the method already on your phone — about PKR{' '}
+                  {pkr(price.charged).toLocaleString('en-US')} — and it is where you cancel or change it.
                 </Text>
-                <Btn label={`Pay ${usd(price.charged)} by card`} onPress={() => setPay(true)} full />
+                <Btn label={`Continue with ${storeName()}`} onPress={() => setPay(true)} full />
               </View>
             ) : (
               <View style={st.pay}>
@@ -122,7 +127,7 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
                   <CardIcon size={20} />
                   <Text style={st.payTitle}>Choose a plan first</Text>
                 </View>
-                <Text style={st.payLine}>Pick what Vexa should do for you, and the card comes next.</Text>
+                <Text style={st.payLine}>Pick what Vexa should do for you, and paying comes next.</Text>
                 <Btn label="See the plans" onPress={() => onOpen?.('Subscription')} full />
               </View>
             )}
@@ -142,7 +147,7 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
                   <View style={{ flex: 1 }}>
                     <Text style={st.pmtWhat}>{p.what}</Text>
                     <Text style={st.pmtSub}>
-                      {day(p.at)} · {p.method === 'card' ? 'Card' : 'Bank transfer'}
+                      {day(p.at)} · {how(p.method)}
                       {p.ref ? ` · ${p.ref}` : ''}
                     </Text>
                     {p.note ? <Text style={p.status === 'refused' ? st.pmtBad : st.pmtNote}>{p.note}</Text> : null}
@@ -177,8 +182,8 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
             <View style={st.safe}>
               <ShieldIcon size={19} />
               <Text style={st.safeText}>
-                Your card number goes from this phone straight to the payment provider. Vexa never sees it and keeps
-                nothing of the card.
+                Payments made in the app stay with {storeName()}, where your subscriptions are managed. Vexa never sees
+                your card and keeps nothing of it.
               </Text>
             </View>
           </Glass>

@@ -16,6 +16,7 @@
     "babel-preset-expo": "~56.0.0",
     "expo": "~56.0.12",
     "expo-blur": "~56.0.0",
+    "expo-iap": "^6.7.0",
     "expo-linear-gradient": "~56.0.0",
     "expo-speech": "~56.0.0",
     "expo-splash-screen": "~56.0.16",

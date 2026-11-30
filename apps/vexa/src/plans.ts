@@ -77,6 +77,23 @@ export const TRIAL_PLAN: PlanId = 'all';
 export const CREDIT_DAY_USD = 1;
 export const CREDIT_PACKS = [5, 10, 20] as const;
 
+/* ───────────────── what the app stores call these, product by product ───────────────── */
+
+/**
+ * Apple and Google sell each plan and each credit pack as a product of its own,
+ * and the ids must match `backend/functions/src/studio/iap.ts` exactly — the
+ * backend reads what was bought off the id the store hands back. The owner
+ * creates these same nine in App Store Connect and Play Console.
+ */
+export const productIdFor = (plan: PlanId, billing: Billing): string => `vexa.${plan}.${billing}`;
+export const creditsProductId = (days: number): string => `vexa.credits.${days}`;
+
+/** Every product the app may ask a store about. */
+export const IAP_PRODUCT_IDS: string[] = [
+  ...PLAN_IDS.flatMap((plan) => (['month', 'year'] as Billing[]).map((billing) => productIdFor(plan, billing))),
+  ...CREDIT_PACKS.map(creditsProductId),
+];
+
 /** The monthly rate of a plan on this cycle, what one payment charges, and the days it buys. */
 export function planPrice(plan: AnyPlanId, billing: Billing, raised = false) {
   const month = Math.max(1, PLANS[plan].usd + (raised ? PRICE_RISE : 0) - (billing === 'year' ? YEAR_SAVING : 0));

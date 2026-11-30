@@ -2655,6 +2655,16 @@ export const studioApi = {
     ),
     { ok: boolean }
   >('adminManageStudioCustomer'),
+  /**
+   * Opens a ready-made account for somebody who cannot finish sign-up the
+   * normal way — an app store reviewer above all, since neither store will
+   * create an account to review an app. It verifies the address, opens a
+   * workspace already paid for, and is written to the audit log.
+   */
+  startAccount: callable<
+    { email: string; days?: number; plan?: StudioPlanId; reason?: string },
+    { ok: boolean; workspaceId: string; paidUntilMs: number; plan: StudioPlanId }
+  >('adminStartStudioAccount'),
   setMailer: callable<
     { host: string; port: number; user: string; pass?: string; from: string; fromName: string; testTo: string },
     { ok: boolean }
