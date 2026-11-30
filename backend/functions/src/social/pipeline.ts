@@ -234,22 +234,6 @@ export function shouldAutoPublish(autoPublish: boolean, modelReady: boolean): bo
   return autoPublish && modelReady;
 }
 
-/**
- * YouTube is the one network a piece may never reach without a person saying so
- * for that piece.
- *
- * Not our rule: the YouTube API Services Developer Policies (III.C.3, III.E.3.d
- * and III.I) require the user's prior specific and express consent for every
- * upload, and final control over what ends up on their channel. "Post
- * everything automatically" is exactly what they forbid there, so a piece going
- * to YouTube waits in the queue with Approve enabled however the desk is run.
- *
- * Everything else keeps working as before: a desk on autopilot still posts to
- * Facebook, Instagram and TikTok by itself.
- */
-export function needsExpressApproval(targets: Platform[] | null | undefined): boolean {
-  return (targets ?? []).includes('youtube');
-}
 
 // ── the run ─────────────────────────────────────────────────────────────────
 
@@ -713,7 +697,7 @@ async function runTeam(params: {
   // which beats the desk-wide setting for that one piece.
   const finished = (await postRef(params.id).get()).data() as (SocialPost & { autoPublish?: boolean | null }) | undefined;
   const publishWhenDone = finished?.autoPublish ?? settings.autoPublish;
-  if (!shouldAutoPublish(publishWhenDone, modelReady()) || needsExpressApproval(finished?.targets)) {
+  if (!shouldAutoPublish(publishWhenDone, modelReady())) {
     // Deliberately not written to `error`: the queue renders that in red, and
     // a finished piece waiting to be read is not a failure. The `engine` stamp
     // is already on the document and the queue says what it means.
@@ -1181,10 +1165,22 @@ export async function claimForPublish(id: string, only?: Platform[]): Promise<{ 
 
     const format = post.format ?? 'reel';
     const live = (p: Platform) => post.results?.[p]?.ok === true;
-    // The last gate before anything leaves, so YouTube is checked here too and
-    // not only where the automatic paths begin: nothing reaches a channel on an
-    // approval a person did not give. `approvedBy` is the uid of whoever
-    // pressed Approve, and the literal 'auto' on every automatic path.
+    // YouTube only ever goes out on a person's say-so for this piece.
+    //
+    // Not our rule: the YouTube API Services Developer Policies (III.C.3,
+    // III.E.3.d, III.I) require the user's prior specific and express consent
+    // for every upload, and final control over what ends up on their channel.
+    // "Post everything automatically" is exactly what they forbid there.
+    //
+    // One line here rather than a hold at each automatic path, because this is
+    // the last gate before anything leaves: a path nobody has thought of yet
+    // cannot get round it. A desk on autopilot still posts the piece to
+    // Facebook, Instagram and TikTok and lands it as `partial`; pressing
+    // Approve afterwards stamps the piece with that person's uid and this same
+    // call then carries it to YouTube, skipping the networks already live.
+    //
+    // `approvedBy` is a uid when somebody approved, and the literal 'auto' on
+    // every automatic path.
     const consented = post.approvedBy && post.approvedBy !== 'auto';
     const targets = (only ?? post.targets ?? []).filter(
       (p) => postsOnItsOwn(p) && supports(p, format) && !live(p) && (p !== 'youtube' || consented),
@@ -1538,7 +1534,6 @@ export async function scheduleWaiting(settings: SocialSettings): Promise<number>
   for (const doc of snap.docs) {
     const post = doc.data() as SocialPost & { heldByChoice?: boolean };
     if (post.date < today || post.error || post.engine === 'local' || post.heldByChoice) continue;
-    if (needsExpressApproval(post.targets)) continue;
     if (needsMedia(post) || !postMedia(post).length) continue;
     await patch(doc.id, {
       status: 'ready' as PostStatus,

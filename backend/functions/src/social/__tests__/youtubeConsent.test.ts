@@ -7,7 +7,9 @@
  * there. A desk on autopilot is exactly what that forbids, so "post everything
  * automatically" and "send those replies without me reading them" both stop at
  * YouTube — and nowhere else, because the other networks are not under these
- * rules and the owner chose autopilot for them deliberately.
+ * rules and the owner chose autopilot for them deliberately. A piece on
+ * autopilot still reaches the others and lands as `partial`; pressing Approve
+ * afterwards is the consent, and carries it to YouTube.
  *
  * Google raised this on 2026-11-29, having read the homepage and our privacy
  * policy against each other.
@@ -15,7 +17,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { clearFirestore, db } from '../../travelMate/__tests__/helpers';
-import { claimForPublish, needsExpressApproval } from '../pipeline';
+import { claimForPublish } from '../pipeline';
 
 const ID = '2026-11-30-reel';
 
@@ -48,20 +50,6 @@ const seed = (over: Record<string, unknown> = {}) =>
       ...over,
     });
 
-describe('needsExpressApproval', () => {
-  it('holds a piece bound for YouTube', () => {
-    expect(needsExpressApproval(['youtube'])).toBe(true);
-    expect(needsExpressApproval(['facebook', 'youtube'])).toBe(true);
-  });
-
-  it('leaves every other piece alone', () => {
-    expect(needsExpressApproval(['facebook', 'instagram', 'tiktok'])).toBe(false);
-    expect(needsExpressApproval([])).toBe(false);
-    expect(needsExpressApproval(null)).toBe(false);
-    expect(needsExpressApproval(undefined)).toBe(false);
-  });
-});
-
 describe('claimForPublish, the last gate before anything leaves', () => {
   beforeEach(clearFirestore);
 
@@ -88,6 +76,24 @@ describe('claimForPublish, the last gate before anything leaves', () => {
     await expect(claimForPublish(ID)).rejects.toMatchObject({ code: 'failed-precondition' });
     // Still waiting, not lost: a person can approve it afterwards.
     expect((await db().doc(`socialPosts/${ID}`).get()).get('status')).toBe('ready');
+  });
+
+  it('carries a piece the desk already posted elsewhere to YouTube, once approved', async () => {
+    // What a desk on autopilot leaves behind: live on the others, `partial`,
+    // YouTube still to go.
+    await seed({
+      status: 'partial',
+      approvedBy: 'uid-of-whoever-pressed-approve',
+      results: {
+        facebook: { ok: true, id: '1789', url: 'https://facebook.com/p/x', error: null, atMs: 1 },
+        instagram: { ok: true, id: '4242', url: 'https://instagram.com/p/y', error: null, atMs: 1 },
+      },
+    });
+
+    const { targets } = await claimForPublish(ID);
+
+    // Only the one still owed — never a second copy on a network that has it.
+    expect(targets).toEqual(['youtube']);
   });
 
   it('asked for YouTube explicitly, it still needs the approval', async () => {
