@@ -33,32 +33,30 @@ build after.
 
 ## Where the two consoles actually stand (2026-11-29)
 
-### Google Play — app created, listing in, build uploaded
+### Google Play — 10 of 11, and the last one needs a signature
 
 https://play.google.com/console/u/0/developers/8843956065978183476/app/4974376325446153494
 
-Done: the app itself (**Vexa: Social Media Assistant**, `com.vexavelocity.com`,
-App, Free); the default store listing with the name, short and full
-description from this kit, the icon, the feature graphic and all six phone
-screenshots — saved and *Ready to send for review*; the internal-testing
-release holding `vexa-1.0.0-vc2.aab`, saved as a draft; and five of the content
-declarations — privacy policy (`/vexa/privacy`), ads (none), government apps
-(no), health (none), financial features (none). Data safety is answered and
-saved: email, name, user id and purchase history, collected and never shared,
-encrypted in transit, with `/vexa/delete-account` as the deletion link.
+Done: the app (**Vexa: Social Media Assistant**, `com.vexavelocity.com`, App,
+Free, category **Business**); the store listing with the copy from this kit,
+the icon, the feature graphic and six screenshots, saved and *Ready to send for
+review*; the internal-testing release holding `vexa-1.0.0-vc2.aab` as a draft;
+contact details (business@velocityrides.app, velocityrides.app/vexa/support);
+and the content declarations — privacy policy, **sign in details**, ads,
+**target audience (18 and over)**, **data safety (submitted)**, government
+apps, financial features, health.
 
-Setup went from 1 of 11 to **6 of 11**.
+**The reviewer account is live**: `playreview@velocityrides.app`, opened with
+the admin tool on 2026-11-30 — verified, workspace `KLtf11ZnjIbf3b5lltty`, plan
+*all*, paid to **29 January 2027**, marked comped. Signed into and confirmed
+working before it was declared to Play.
 
-Left, and all of it waits on one thing — **a reviewer account**:
-Google states plainly that it will not create an account to review an app, so
-*Sign in details* needs a real Vexa login with full access. That section gates
-*Target audience* and *Content rating*, and **Data safety cannot be submitted
-until Target audience is answered**. Make one account, tell it to Play, and the
-rest unlocks in minutes.
-
-Two small ones left over: the app **category** (Business) under Store settings,
-and the **contact email** Play publishes, which is still the open question
-because business@velocityrides.app is not a live mailbox.
+Left: **Content rating**. The questionnaire opens with Google's own form asking
+you to agree to the **IARC Terms of Use** — a legal acceptance, so it is yours
+to make, not an assistant's. It is five minutes: Content rating → Start
+questionnaire → email `business@velocityrides.app` → category **All Other App
+Types** (Vexa posts to the customer's own accounts; it is not a social network)
+→ tick the IARC terms → answer **No** to every content question → Submit.
 
 ### App Store — bundle id registered, everything else waits on Apple's forms
 
