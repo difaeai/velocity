@@ -234,6 +234,23 @@ export function shouldAutoPublish(autoPublish: boolean, modelReady: boolean): bo
   return autoPublish && modelReady;
 }
 
+/**
+ * YouTube is the one network a piece may never reach without a person saying so
+ * for that piece.
+ *
+ * Not our rule: the YouTube API Services Developer Policies (III.C.3, III.E.3.d
+ * and III.I) require the user's prior specific and express consent for every
+ * upload, and final control over what ends up on their channel. "Post
+ * everything automatically" is exactly what they forbid there, so a piece going
+ * to YouTube waits in the queue with Approve enabled however the desk is run.
+ *
+ * Everything else keeps working as before: a desk on autopilot still posts to
+ * Facebook, Instagram and TikTok by itself.
+ */
+export function needsExpressApproval(targets: Platform[] | null | undefined): boolean {
+  return (targets ?? []).includes('youtube');
+}
+
 // ── the run ─────────────────────────────────────────────────────────────────
 
 const ALL_STAGES: Stage[] = ['research', 'seo', 'script', 'search', 'design', 'video', 'ads', 'distribute'];
@@ -696,7 +713,7 @@ async function runTeam(params: {
   // which beats the desk-wide setting for that one piece.
   const finished = (await postRef(params.id).get()).data() as (SocialPost & { autoPublish?: boolean | null }) | undefined;
   const publishWhenDone = finished?.autoPublish ?? settings.autoPublish;
-  if (!shouldAutoPublish(publishWhenDone, modelReady())) {
+  if (!shouldAutoPublish(publishWhenDone, modelReady()) || needsExpressApproval(finished?.targets)) {
     // Deliberately not written to `error`: the queue renders that in red, and
     // a finished piece waiting to be read is not a failure. The `engine` stamp
     // is already on the document and the queue says what it means.
@@ -1164,7 +1181,14 @@ export async function claimForPublish(id: string, only?: Platform[]): Promise<{ 
 
     const format = post.format ?? 'reel';
     const live = (p: Platform) => post.results?.[p]?.ok === true;
-    const targets = (only ?? post.targets ?? []).filter((p) => postsOnItsOwn(p) && supports(p, format) && !live(p));
+    // The last gate before anything leaves, so YouTube is checked here too and
+    // not only where the automatic paths begin: nothing reaches a channel on an
+    // approval a person did not give. `approvedBy` is the uid of whoever
+    // pressed Approve, and the literal 'auto' on every automatic path.
+    const consented = post.approvedBy && post.approvedBy !== 'auto';
+    const targets = (only ?? post.targets ?? []).filter(
+      (p) => postsOnItsOwn(p) && supports(p, format) && !live(p) && (p !== 'youtube' || consented),
+    );
     if (!targets.length) {
       throw new HttpsError(
         'failed-precondition',
@@ -1514,6 +1538,7 @@ export async function scheduleWaiting(settings: SocialSettings): Promise<number>
   for (const doc of snap.docs) {
     const post = doc.data() as SocialPost & { heldByChoice?: boolean };
     if (post.date < today || post.error || post.engine === 'local' || post.heldByChoice) continue;
+    if (needsExpressApproval(post.targets)) continue;
     if (needsMedia(post) || !postMedia(post).length) continue;
     await patch(doc.id, {
       status: 'ready' as PostStatus,

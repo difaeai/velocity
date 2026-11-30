@@ -330,7 +330,18 @@ export async function draftReplies(
       let status: CommentStatus = 'drafted';
       if (intent === 'spam' || !reply) status = 'ignored';
       else if (intent === 'safety') status = 'escalated';
-      const held = status === 'drafted' ? holdReason(reply, whatsapp) : null;
+      // A YouTube reply is always held, whatever the desk's setting says. The
+      // YouTube API Services Developer Policies (III.C.3, III.E.3.d, III.I)
+      // require the user's prior specific and express consent for every comment
+      // posted to their channel, so "send those replies without me reading
+      // them" may not reach YouTube. The draft is still written: all that
+      // changes is who presses send.
+      const held =
+        status !== 'drafted'
+          ? null
+          : row.platform === 'youtube'
+            ? 'YouTube replies are only ever sent by you'
+            : holdReason(reply, whatsapp);
 
       await commentRef(row.platform, row.commentId).set(
         {
