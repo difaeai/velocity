@@ -77,7 +77,14 @@ const nextConfig: NextConfig = {
     return [
       {
         source: '/:path*',
-        has: [{ type: 'host', value: `www\\.${apex}` }],
+        // Matched on `x-forwarded-host`, not `host`. App Hosting terminates the
+        // request in front of the Next server, so by the time `host` reaches it
+        // the visitor's hostname is gone and `type: 'host'` never matched — which
+        // is why www kept answering 200 after this redirect shipped. The original
+        // survives in `x-forwarded-host`, and where nothing sets that header Next
+        // fills it in from `host` itself (base-server.js), so this one rule covers
+        // the proxied and the direct case both.
+        has: [{ type: 'header', key: 'x-forwarded-host', value: `www\\.${apex}` }],
         destination: `${SITE_URL}/:path*`,
         permanent: true,
       },
