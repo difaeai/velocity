@@ -58,8 +58,14 @@ const DOOR_METADATA: Metadata = {
  */
 export async function generateMetadata(): Promise<Metadata> {
   const template = await readSiteTemplate();
-  if (template === 'vexa') return vexaMetadata;
-  if (template === 'rides') return ridesMetadata;
+  // The head is that site's; the canonical is this address's. Each site's own
+  // metadata names its own URL — /vexa, /rides — and returning the object
+  // whole made the front page say it was not the canonical one. Google does
+  // not take that from a homepage: it kept the homepage and dropped the named
+  // page as the duplicate instead, which is the "Duplicate, Google chose
+  // different canonical than user" Search Console reports against /vexa.
+  if (template === 'vexa') return { ...vexaMetadata, alternates: { canonical: '/' } };
+  if (template === 'rides') return { ...ridesMetadata, alternates: { canonical: '/' } };
   return DOOR_METADATA;
 }
 
