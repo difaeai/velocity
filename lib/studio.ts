@@ -47,6 +47,7 @@ export const STUDIO_PLANS: Record<
       'I make your reels, posts and stories',
       'I post them at your time every day',
       'I answer your comments',
+      'On YouTube you approve each video and each reply yourself',
     ],
   },
   all: {
@@ -63,7 +64,7 @@ export const STUDIO_PLANS: Record<
       'I read your Google ads beside them',
       'I reply to the comments on your posts',
       'I find new buyers, email each one from your own mailbox, and follow up',
-      'All on my own, with no human intervention',
+      'All on my own — except YouTube, where every video and every reply waits for your approval',
     ],
   },
   // No longer sold: kept so a workspace already on one keeps working.

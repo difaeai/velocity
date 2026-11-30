@@ -316,7 +316,9 @@ export default function AutomationPage() {
             <span style={{ display: 'block', fontSize: 12, color: colors.muted, marginTop: 2 }}>
               Published under your own name to the connected networks. A post can be deleted
               afterwards; a screenshot of it cannot. This switch is the only thing that stops it — turn it off
-              and the next run waits for you again.
+              and the next run waits for you again. YouTube is the exception, whatever this says: anything
+              going to your channel waits for your Approve, because YouTube's rules require your consent
+              piece by piece.
             </span>
           </span>
         </label>
@@ -416,7 +418,7 @@ export default function AutomationPage() {
             onChange={(v) => edit({ autoReply: v })}
             disabled={!settings.engagementEnabled}
             label="Send those replies without me reading them"
-            hint="Leave this off until you have read a few dozen drafts. Safety comments and spam are never auto-sent either way."
+            hint="Leave this off until you have read a few dozen drafts. Safety comments and spam are never auto-sent either way, and nor are YouTube replies — YouTube requires your consent on each one, so those always wait for your Send."
           />
         </div>
         {settings.lastEngagementAtMs ? (

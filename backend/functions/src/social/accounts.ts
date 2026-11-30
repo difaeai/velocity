@@ -289,11 +289,28 @@ export async function forgetYouTubeData(): Promise<void> {
     for (const doc of comments.docs.slice(i, i + 400)) batch.delete(doc.ref);
     await batch.commit();
   }
+  // The video id a publish returned is YouTube API Data too — Google said so
+  // explicitly on 2026-11-29, after we had tried to keep it as the business's
+  // own record of what it posted. So the whole YouTube result goes with it; the
+  // piece, its words and its picture stay, because those were never YouTube's.
+  const posts = await sdb.collection('socialPosts').get();
+  const withVideo = posts.docs.filter((d) => d.get('results.youtube') !== undefined);
+  for (let i = 0; i < withVideo.length; i += 400) {
+    const batch = db.batch();
+    for (const doc of withVideo.slice(i, i + 400)) {
+      batch.update(doc.ref, { 'results.youtube': FieldValue.delete() });
+    }
+    await batch.commit();
+  }
+
   await accountRef('youtube').set(
     { displayName: '', handle: null, externalId: '', followers: null, avatarUrl: null },
     { merge: true },
   );
-  logger.info('social: youtube data forgotten on disconnect', { comments: comments.size });
+  logger.info('social: youtube data forgotten on disconnect', {
+    comments: comments.size,
+    videos: withVideo.length,
+  });
 }
 
 /** Forget a credential entirely. The profile row stays, marked disconnected. */

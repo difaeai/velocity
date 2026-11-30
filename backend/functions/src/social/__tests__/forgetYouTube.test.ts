@@ -79,6 +79,29 @@ describe('forgetYouTubeData', () => {
     expect((await db().doc('socialAccounts/facebook').get()).get('displayName')).toBe('Velocity Rides');
   });
 
+  it('deletes the video id a publish returned, and keeps the piece itself', async () => {
+    await db().doc('socialPosts/2026-11-30-reel').set({
+      id: '2026-11-30-reel',
+      date: '2026-11-30',
+      format: 'reel',
+      status: 'published',
+      caption: 'Three seats, one route.',
+      targets: ['youtube', 'facebook'],
+      results: {
+        youtube: { ok: true, id: 'ZGDAd949XL0', url: 'https://youtu.be/ZGDAd949XL0', error: null, atMs: 1 },
+        facebook: { ok: true, id: '1789', url: 'https://facebook.com/p/x', error: null, atMs: 1 },
+      },
+    });
+
+    await forgetYouTubeData();
+
+    const post = (await db().doc('socialPosts/2026-11-30-reel').get()).data();
+    expect(post?.results?.youtube).toBeUndefined();
+    // The business's own work is not YouTube's to take away.
+    expect(post?.caption).toBe('Three seats, one route.');
+    expect(post?.results?.facebook?.id).toBe('1789');
+  });
+
   it('is safe to run when there is nothing to forget', async () => {
     await expect(forgetYouTubeData()).resolves.toBeUndefined();
   });

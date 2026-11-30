@@ -30,7 +30,7 @@ import {
  */
 
 /** The day these last changed. One date for all three, so a reader can tell at a glance. */
-export const VEXA_LEGAL_EFFECTIVE = '27 November 2026';
+export const VEXA_LEGAL_EFFECTIVE = '30 November 2026';
 
 export interface Clause {
   t: string;
@@ -115,8 +115,12 @@ export const VEXA_PRIVACY: Clause[] = [
     d: 'Disconnect an account at any time from Connected accounts, which deletes its stored token; the account’s name and picture stay in your workspace until the workspace is deleted. You can also remove our app from Facebook at Settings → Business Integrations, and from the connected apps in your TikTok settings.',
   },
   {
+    t: 'YouTube waits for you',
+    d: 'Nothing reaches your YouTube channel unless you approved that item. Every video is approved in your workspace before it is uploaded — the file, the title, the description and whether it is public — and every reply to a YouTube comment is sent by you pressing Send on that reply. The setting that lets the rest of the desk post and reply on its own does not apply to YouTube: those always wait, whatever it says. You keep final control of what is on your channel.',
+  },
+  {
     t: 'YouTube, and the seven days',
-    d: 'Everything we hold that came from the YouTube API is deleted within 7 calendar days of you disconnecting YouTube in Connected accounts, asking us to delete your data, or deleting your account or workspace, whichever comes first — in practice the moment you disconnect: the channel’s name, handle, id, followers and picture are cleared, and every comment read from it is deleted. What stays is your own: the videos on your channel, and our record that we published them. You can also withdraw our access yourself at myaccount.google.com/permissions, which stops it at once.',
+    d: 'Everything we hold that came from the YouTube API is deleted within 7 calendar days of you disconnecting YouTube in Connected accounts, asking us to delete your data, or deleting your account or workspace, whichever comes first — in practice the moment you disconnect: the channel’s name, handle, id, followers and picture are cleared, every comment read from it is deleted, and the video id and link are removed from every piece in your workspace. What stays is your own work — the piece, its picture or video file and its date — and the video itself on your own channel, which only you can take down. You can also withdraw our access yourself at myaccount.google.com/permissions, which stops it at once.',
   },
   {
     t: 'Deleting everything',
@@ -159,7 +163,7 @@ export const VEXA_TERMS: Clause[] = [
   },
   {
     t: 'YouTube',
-    d: 'Vexa publishes to your own YouTube channel and answers the comments left on those videos using YouTube API Services. By using Vexa you agree to be bound by the YouTube Terms of Service, and Google’s own handling of your information is governed by the Google Privacy Policy at policies.google.com/privacy. You can withdraw our access at any time at myaccount.google.com/permissions.',
+    d: 'Vexa publishes to your own YouTube channel and answers the comments left on those videos using YouTube API Services, and only ever on your express approval of each video and each reply — autopilot does not apply to YouTube, and you keep final control of what is on your channel. By using Vexa you agree to be bound by the YouTube Terms of Service, and Google’s own handling of your information is governed by the Google Privacy Policy at policies.google.com/privacy. You can withdraw our access at any time at myaccount.google.com/permissions.',
     link: { href: 'https://www.youtube.com/t/terms', label: 'YouTube Terms of Service' },
   },
   {
