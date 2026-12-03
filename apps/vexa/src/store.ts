@@ -366,6 +366,7 @@ export const db = {
     renews: 0,
     /** Server-side: `studioUsers/{uid}.trialUsedAtMs`. One free day per account, ever. */
     trialUsed: false,
+    houseAdmin: false,
     /* ── settings with no home on the server yet; this device remembers them ── */
     notify: { posts: true, leads: true, ads: true, weekly: false },
     autoPost: true,
@@ -571,6 +572,12 @@ export function todayProgress() {
 
 /* ───────────────────────────── writing ───────────────────────────── */
 
+const initialStore = JSON.stringify(db);
+export function clearStore() {
+  Object.assign(db, JSON.parse(initialStore));
+  commit();
+}
+
 const subs = new Set<() => void>();
 
 /** Re-render this screen whenever anything in the store changes. */
@@ -686,7 +693,7 @@ export function costPerLead() {
 }
 
 /** The app's own version, shown in the drawer and on Profile. */
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = require('../app.json').expo.version as string;
 export const OWNER = 'Berreto (Private) Limited';
 
 /** Where a bank transfer should go. */

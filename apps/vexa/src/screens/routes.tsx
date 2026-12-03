@@ -1,18 +1,12 @@
 import React from 'react';
+import LiveDesk from './LiveDesk';
 import ActivityScreen from './ActivityScreen';
-import AdsAgent from './AdsAgent';
 import Billing from './Billing';
 import ConnectedAccounts from './ConnectedAccounts';
-import ContentAgent from './ContentAgent';
 import AskVexa from './AskVexa';
-import MakeMeLearn from './MakeMeLearn';
-import NotificationsScreen from './NotificationsScreen';
-import Outreach from './Outreach';
 import Pane from './Pane';
 import ProfileScreen from './ProfileScreen';
 import ProPlans from './ProPlans';
-import ResearchAgent from './ResearchAgent';
-import SalesAgent from './SalesAgent';
 import UsageScreen from './Usage';
 
 export type Ctx = {
@@ -33,18 +27,18 @@ export type Ctx = {
 export function screenFor(title: string, ctx: Ctx): React.ReactNode {
   switch (title) {
     case 'Research Team':
-      return <ResearchAgent />;
+      return <LiveDesk path="research" description="Review market research and briefs for your business." />;
     case 'Content Team':
     case 'Content':
-      return <ContentAgent />;
+      return <LiveDesk path="calendar" description="Manage real drafts, approvals and scheduled posts in your content calendar." />;
     case 'Ads Expert':
-      return <AdsAgent />;
+      return <LiveDesk path="ads" description="Plan campaigns, set your budget and review ad performance." />;
     case 'Sales Team':
-      return <SalesAgent />;
+      return <LiveDesk path="sales" description="Review leads and work with your sales team." />;
     case 'Connected Accounts':
       return <ConnectedAccounts />;
     case 'Make me Learn':
-      return <MakeMeLearn />;
+      return <LiveDesk path="automation" description="Save the instructions your team uses when creating work." />;
     case 'Usage':
       return <UsageScreen onOpen={ctx.onOpen} />;
     case 'Billing':
@@ -59,11 +53,11 @@ export function screenFor(title: string, ctx: Ctx): React.ReactNode {
     case 'Your business':
       return <ProfileScreen onOpen={ctx.onOpen} onLogout={ctx.onLogout} />;
     case 'Notifications':
-      return <NotificationsScreen onOpen={ctx.onOpen} />;
+      return <ActivityScreen attention />;
     case 'Ask Vexa':
-      return <AskVexa goal={ctx.goal} onOpen={ctx.onOpen} />;
+      return <AskVexa goal={ctx.goal} />;
     case 'Outreach':
-      return <Outreach onAsk={ctx.onAsk} onOpen={ctx.onOpen} />;
+      return <LiveDesk path="sales" description="Review prospects and approve outreach in your sales workspace." />;
     default:
       return <Pane title={title} line="This screen is next — the drawer already takes you here." />;
   }

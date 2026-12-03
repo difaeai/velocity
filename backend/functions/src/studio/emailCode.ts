@@ -26,6 +26,11 @@ const RESEND_AFTER_MS = 45_000;
 const MAX_TRIES = 5;
 
 const codeRef = (uid: string) => db.doc(`studioEmailCodes/${uid}`);
+export const vexaAccountStatus = onCall({ invoker: 'public' }, async (req) => {
+  const { uid, role, token } = requireAuth(req);
+  const user = await db.doc(`studioUsers/${uid}`).get();
+  return { trialUsed: Boolean(user.get('trialUsedAtMs')), houseAdmin: role === 'admin' && token.ws === undefined };
+});
 export const studioUserRef = (uid: string) => db.doc(`studioUsers/${uid}`);
 
 /** Keyed, and bound to the account and the address, so a leaked row is not a live code. */

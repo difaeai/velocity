@@ -504,6 +504,7 @@ export interface MediaAsset {
 }
 
 export interface PublishResult {
+  accountId?: string;
   ok: boolean;
   /** Post/media id at the network. */
   id: string | null;
@@ -718,6 +719,7 @@ export interface SocialPost {
   revisions: Revision[];
   error: string | null;
   approvedBy: string | null;
+  approvedYouTubeId?: string | null;
   createdAtMs: number;
   publishedAtMs: number | null;
 }
@@ -789,6 +791,7 @@ export type CommentStatus = 'new' | 'drafted' | 'replied' | 'ignored' | 'escalat
 export type CommentIntent = 'lead' | 'praise' | 'question' | 'complaint' | 'safety' | 'spam' | 'other';
 
 export interface SocialComment {
+  accountId?: string;
   id: string;
   platform: Platform;
   /** The network's id for the media the comment sits under. */

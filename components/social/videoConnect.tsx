@@ -188,7 +188,7 @@ export function VideoConnect({
     setError(null);
     try {
       if (provider === 'tiktok-ads') await videoConnectApi.disconnect();
-      else await socialApi.disconnect({ platform: provider });
+      else await socialApi.disconnect({ platform: provider, externalId: account?.externalId ?? undefined });
       setNote('Disconnected. The stored access has been deleted.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not disconnect.');

@@ -46,6 +46,7 @@ import { readBlockers } from '@/components/social/blockers';
 import { localHourLabel } from '@/components/social/launch';
 import { ApprovalBox, readDesk } from '@/components/social/dashboard';
 import { SEARCH_CSS } from '@/components/social/search';
+import { ChatSessions } from '@/components/social/chatSessions';
 import { BRAIN_CSS, Brain } from '@/components/social/brain';
 import { FX_CSS } from '@/components/social/fx';
 import { publishDeskStatus } from '@/lib/deskStatus';
@@ -88,10 +89,10 @@ export default function SocialOverview() {
   const [notice, setNotice] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
   const [want, setWant] = useState<SocialFormat>('reel');
-  const { workspaceId } = useAuth();
+  const { workspaceId, user } = useAuth();
   // Held here so "Make one like this" on the content page can fill the box — and kept in
   // this browser until the piece is made, so a reload or a sign-in that ended loses nothing.
-  const [brief, setBrief] = useDraft(`composer.brief.${workspaceId ?? 'house'}`);
+  const [brief, setBrief] = useDraft(`composer.brief.${workspaceId ?? user?.uid ?? 'signed-out'}`);
   const [refLink, setRefLink] = useState('');
   const showAds = includes('ads');
   const showSales = includes('sales');
@@ -364,6 +365,7 @@ export default function SocialOverview() {
         </p>
       ) : null}
 
+      <ChatSessions key={user?.uid} onBrief={setBrief} />
       {settings ? (
         <div id="make" style={{ scrollMarginTop: 16 }} data-tour="area-brain">
           <Brain

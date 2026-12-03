@@ -24,13 +24,14 @@
  * robots.txt and sitemap.xml. It is not a crawler for hire: the URL is checked
  * to be http(s) and public, and nothing follows a link off the host.
  */
-import { onCall } from 'firebase-functions/v2/https';
+import { fetchPage } from '../sales/site';
+import { rateLimit } from '../lib/ratelimit';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 
 import { FieldValue } from '../lib/firebase';
 import { invalid, requireAuth } from '../lib/guards';
-import { sdb } from './workspace';
+import { accountCall, sdb } from './workspace';
 
 export type SeoSeverity = 'critical' | 'important' | 'polish';
 
@@ -80,21 +81,10 @@ function publicHttpUrl(raw: string): URL {
 }
 
 /** One fetch, with a ceiling on both time and size. */
-async function get(url: string): Promise<{ status: number; body: string; headers: Headers } | null> {
+async function get(url: string): Promise<{ status: number; body: string } | null> {
   try {
-    const res = await fetch(url, {
-      redirect: 'follow',
-      headers: {
-        // A plain, honest client name. Never the customer's own details.
-        'User-Agent': 'VelocitySEOBot/1.0 (+https://velocityrides.app)',
-        Accept: 'text/html,application/xhtml+xml,text/plain,*/*',
-      },
-      signal: AbortSignal.timeout(12_000),
-    });
-    const raw = await res.text();
-    // A megabyte is far more HTML than any page needs, and keeps a hostile
-    // response from filling the function's memory.
-    return { status: res.status, body: raw.slice(0, 1_000_000), headers: res.headers };
+    const page = await fetchPage(url, true);
+    return { status: page.status, body: page.html };
   } catch {
     return null;
   }
@@ -396,7 +386,7 @@ const RANK: Record<SeoSeverity, number> = { critical: 0, important: 1, polish: 2
 const siteSchema = z.object({ url: z.string().trim().min(4).max(300) });
 
 /** The customer's website, stored on their workspace. One site, theirs. */
-export const setSeoSite = onCall(async (req) => {
+export const setSeoSite = accountCall(async (req) => {
   requireAuth(req);
   const parsed = siteSchema.safeParse(req.data);
   if (!parsed.success) invalid(parsed.error.issues[0]?.message ?? 'Enter your website address.');
@@ -410,8 +400,8 @@ export const setSeoSite = onCall(async (req) => {
 });
 
 /** Fetch the site and write the findings. Run on demand from the SEO page. */
-export const runSeoAudit = onCall(async (req) => {
-  requireAuth(req);
+export const runSeoAudit = accountCall(async (req) => {
+  await rateLimit(requireAuth(req).uid, 'studioSeoAudit', 12, 3600);
   const stored = await sdb.doc('socialConfig/seo').get();
   const raw = (req.data as { url?: string } | undefined)?.url ?? (stored.get('url') as string | undefined);
   if (!raw) invalid('Add your website address first.');
@@ -452,7 +442,7 @@ export const runSeoAudit = onCall(async (req) => {
 });
 
 /** What the SEO page shows when it opens. */
-export const getSeoReport = onCall(async (req) => {
+export const getSeoReport = accountCall(async (req) => {
   requireAuth(req);
   const snap = await sdb.doc('socialConfig/seo').get();
   const ranAt = snap.get('ranAt') as { toMillis?: () => number } | undefined;

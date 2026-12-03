@@ -61,6 +61,42 @@ import { SkeletonRows } from '@/components/states';
 import { AREA_CSS, Area } from '@/components/social/dashboard';
 import { HowLink, SETUP_CSS, SetupGuide, type GuideKey } from '@/components/social/setupGuide';
 
+function SavedProfiles({ platforms, accounts }: { platforms: ConnectSchema['platforms']; accounts: Record<string, SocialAccountDoc> }) {
+  const [rows, setRows] = useState<Record<string, (SocialAccountDoc & { key: string })[]>>({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const stops = platforms.map(({ platform }) => onSnapshot(collection(db, 'socialAccountAlternates', platform, 'profiles'), (snap) => {
+      setRows((previous) => ({ ...previous, [platform]: snap.docs.map((d) => ({ ...d.data() as SocialAccountDoc, key: d.id })) }));
+    }, (e) => setError(e.message)));
+    return () => stops.forEach((stop) => stop());
+  }, [platforms]);
+  async function change(platform: SocialPlatform, key: string, action: 'activate' | 'remove', name: string) {
+    if (!window.confirm(action === 'activate' ? `Use ${name} for upcoming ${platform} work, including scheduled posts?` : `Disconnect ${name} from Vexa?`)) return;
+    setBusy(true); setError('');
+    try { await socialApi.manageProfile({ platform, key, action }); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not change the account.'); }
+    finally { setBusy(false); }
+  }
+  return <Card style={{ marginBottom: 16 }}>
+    <h2>Admin accounts</h2>
+    <p>Connect another profile below to make it active. Your previous profile stays connected. The active profile receives upcoming work for that platform.</p>
+    {platforms.map(({ platform, label }) => {
+      const saved = rows[platform] ?? [];
+      const active = accounts[platform];
+      if (!saved.length && (!active || active.status === 'disconnected')) return null;
+      return <section key={platform}><strong>{label} · {active?.status === 'connected' ? active.displayName : 'No working active profile'}</strong>
+        {saved.map((r) => <div key={r.key} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+          <span>{r.displayName} {r.handle}</span>
+          <Button variant="ghost" disabled={busy} onClick={() => change(platform, r.key, 'activate', r.displayName ?? label)}>Use this account</Button>
+          <Button variant="danger" disabled={busy} onClick={() => change(platform, r.key, 'remove', r.displayName ?? label)}>Disconnect</Button>
+        </div>)}
+      </section>;
+    })}
+    {error && <p role="alert">{error}</p>}
+  </Card>;
+}
+
 export default function AccountsPage() {
   const { path, includes, house } = useWorkspace();
   const [schema, setSchema] = useState<ConnectSchema | null>(null);
@@ -188,6 +224,7 @@ export default function AccountsPage() {
           reads. It lives at the top because it needs no sign-in and no token —
           it is an address — so it is the fastest thing on the page to finish. */}
       <WebsiteCard />
+      {house && schema && <SavedProfiles platforms={schema.platforms} accounts={accounts} />}
 
 
       {schema && !schema.vaultReady ? (
@@ -227,7 +264,7 @@ export default function AccountsPage() {
               says="One Facebook sign-in connects both. Reels, posts, stories and carousels go out here, and comments come back to your Comments page."
               onHow={() => setGuide('instagram')}
             >
-              <InstagramConnect account={accounts.instagram} />
+              <InstagramConnect account={accounts.instagram} multiple={house} />
             </Tool>
 
             {includes('content') ? (
@@ -749,7 +786,7 @@ function AccountCard({
         await socialApi.verify({ platform: meta.platform });
         setMessage({ kind: 'ok', text: 'Still working.' });
       } else {
-        await socialApi.disconnect({ platform: meta.platform });
+        await socialApi.disconnect({ platform: meta.platform, externalId: account?.externalId ?? undefined });
         setMessage({ kind: 'ok', text: 'Disconnected. The stored token has been deleted.' });
       }
     } catch (e) {

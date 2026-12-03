@@ -430,7 +430,7 @@ export const adminChooseMetaPage = deskCall('any', async (req) => {
 
   const snap = await stateRef(parsed.data.state).get();
   const data = snap.data();
-  if (!snap.exists || data?.uid !== ctx.uid || data?.stage !== 'granted' || (data?.wid ?? 'velocity') !== currentWorkspace()) {
+  if (!snap.exists || data?.uid !== ctx.uid || data?.stage !== 'granted' || (data.expiresAt?.toMillis() ?? 0) <= Date.now() || (data?.wid ?? 'velocity') !== currentWorkspace()) {
     throw new HttpsError('permission-denied', 'That sign-in is no longer valid. Press Connect again.');
   }
 

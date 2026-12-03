@@ -33,13 +33,12 @@ import {
   Stagger,
   Stat,
   Tag,
-  ToggleRow,
   useToast,
 } from '../components/kit';
 import { refresh } from '../money';
 import { useWork } from '../net';
 import { CREDIT_DAY_USD, CREDIT_PACKS, PLANS, pkr, usd } from '../plans';
-import { commit, useDb } from '../store';
+import { useDb } from '../store';
 import { C, R } from '../theme';
 
 export default function UsageScreen({ onOpen }: { onOpen?: (title: string) => void }) {
@@ -84,6 +83,8 @@ export default function UsageScreen({ onOpen }: { onOpen?: (title: string) => vo
           />
         ) : work.busy && !usage ? (
           <SkeletonList rows={2} />
+        ) : !usage ? (
+          <Empty icon={<ActivityIcon size={24} />} title="Usage is unavailable" line="Try again to read this month’s balance." cta="Retry" onCta={() => void work.run(read)} />
         ) : (
           <>
             <Stagger>
@@ -125,19 +126,6 @@ export default function UsageScreen({ onOpen }: { onOpen?: (title: string) => vo
                 </Glass>
               </Stagger>
             ) : null}
-
-            <SectionTitle text="SETTINGS" />
-            <ToggleRow
-              icon={<ActivityIcon size={19} color={C.green} />}
-              label="Tell me when a month is nearly used"
-              sub="A note on this phone when Vexa is close to the end of the month’s work"
-              value={data.me.autoTopUp}
-              onChange={(v) => {
-                data.me.autoTopUp = v;
-                commit();
-                say(v ? 'You will be told' : 'You will not be told');
-              }}
-            />
 
             <Btn
               label="Buy credit days"

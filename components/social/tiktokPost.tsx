@@ -152,7 +152,7 @@ export function TikTokForm({
     setBusy(true);
     setError(null);
     try {
-      await videoConnectApi.postToTikTok({ postId, title: title.trim(), privacy, allowComment, allowDuet, allowStitch, yourBrand: brand, brandedContent: branded });
+      await videoConnectApi.postToTikTok({ postId, accountId: creator.accountId, title: title.trim(), privacy, allowComment, allowDuet, allowStitch, yourBrand: brand, brandedContent: branded });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'TikTok did not take it.');
     } finally {

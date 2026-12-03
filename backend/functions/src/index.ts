@@ -570,6 +570,8 @@ export { adminGetAnalytics } from './analytics';
 // Social desk — the staff, the accounts they post to, and the inbox
 export {
   adminConnectSocialAccount,
+  vexaListSocialProfiles,
+  adminManageSocialProfile,
   adminDisconnectSocialAccount,
   adminVerifySocialAccount,
   adminGetSocialConnectSchema,
@@ -601,6 +603,7 @@ export {
   socialLaunchSweep,
   socialDailyContent,
   socialPublishSweep,
+  vexaDraftFromChat,
   adminGenerateSocialPost,
   adminRequestSocialChanges,
   adminReviewSocialPost,
@@ -671,6 +674,8 @@ export { studioLookUpBusiness } from './studio/lookUp';
 // Velocity Studio paid by card, from any country: Stripe Checkout out, its signed webhook back.
 export { studioCardCheckout, studioStripeWebhook } from './studio/cardPay';
 export { studioAppTrial, studioIapConfirm } from './studio/iap';
+export { vexaChatHistory, vexaChatSend } from './studio/chat';
+export { vexaAccountStatus } from './studio/emailCode';
 export { studioDeleteAccount } from './studio/deleteAccount';
 export { adminStartStudioAccount } from './studio/reviewerAccess';
 

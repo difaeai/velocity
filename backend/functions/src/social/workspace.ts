@@ -50,7 +50,7 @@ export async function inWorkspace<T>(wid: string, fn: () => Promise<T>): Promise
   await warmAi(wid);
   if (wid === HOUSE) return scope.run({ wid, brand: null }, fn);
   const ws = (await workspaceRef(wid).get()).data() as Workspace | undefined;
-  if (!ws) throw new HttpsError('not-found', 'That Vexa workspace no longer exists.');
+  if (!ws || ws.deleting) throw new HttpsError('not-found', 'That Vexa workspace no longer exists.');
   return scope.run({ wid, brand: ws.brand }, fn);
 }
 
@@ -61,15 +61,31 @@ export async function inWorkspace<T>(wid: string, fn: () => Promise<T>): Promise
  * workspace in their `ws` claim (set by the backend when they sign up), and only
  * for what their plan includes, and only while the trial or a paid month runs.
  */
-export async function deskWorkspace(req: CallableRequest, need: Needs): Promise<string> {
+async function ownedDesk(req: CallableRequest): Promise<{ wid: string; ws?: Workspace }> {
   const ctx = requireAuth(req);
   const wid = ctx.token.ws;
-  if (ctx.role === 'admin' && wid === undefined) return HOUSE;
+  if (ctx.role === 'admin' && wid === undefined) return { wid: HOUSE };
   if (typeof wid !== 'string' || !isDocId(wid) || wid === HOUSE) {
     throw new HttpsError('permission-denied', 'This account has no Vexa workspace. Sign up at /studio.');
   }
-  let ws = (await workspaceRef(wid).get()).data() as Workspace | undefined;
-  if (!ws || ws.ownerUid !== ctx.uid) throw new HttpsError('permission-denied', 'This workspace is not yours.');
+  const ws = (await workspaceRef(wid).get()).data() as Workspace | undefined;
+  if (!ws || ws.deleting || ws.ownerUid !== ctx.uid) throw new HttpsError('permission-denied', 'This workspace is not yours.');
+  return { wid, ws };
+}
+
+/** Read or disconnect accounts even when the model is offline or a subscription expired. */
+export function accountCall<T>(handler: Handler<T>) {
+  return onCall({ invoker: 'public' }, async (req) => {
+    const { wid, ws } = await ownedDesk(req);
+    return scope.run({ wid, brand: ws?.brand ?? null }, () => handler(req));
+  });
+}
+
+export async function deskWorkspace(req: CallableRequest, need: Needs): Promise<string> {
+  const owned = await ownedDesk(req);
+  const { wid } = owned;
+  if (wid === HOUSE) return wid;
+  let ws = owned.ws!;
   await warmAi(wid);
   // A plan run out, or a month's AI used up, with credits left: today goes on credit now, not at the next sweep.
   if (creditDue(ws, Date.now(), overBudget(wid)) && (await spendCreditDay(wid))) {

@@ -37,9 +37,9 @@ export class ApiError extends Error {}
 
 const TIMEOUT_MS = 25_000;
 
-async function send(url: string, init: RequestInit): Promise<Record<string, unknown>> {
+async function send(url: string, init: RequestInit, timeout = TIMEOUT_MS): Promise<Record<string, unknown>> {
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => stop.abort(), timeout);
   let res: Response;
   try {
     res = await fetch(url, { ...init, signal: stop.signal });
@@ -53,12 +53,12 @@ async function send(url: string, init: RequestInit): Promise<Record<string, unkn
   return json;
 }
 
-const post = (url: string, body: unknown, token?: string) =>
+const post = (url: string, body: unknown, token?: string, timeout?: number) =>
   send(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(body),
-  });
+  }, timeout);
 
 /** What went wrong, in words a customer can act on. */
 function said(json: Record<string, unknown>): string {
@@ -163,7 +163,9 @@ export const tokenStale = (a: Account) => Date.now() - a.atMs > 55 * 60_000;
 
 /** Call one of Velocity's callables as the signed-in customer. */
 export async function call<T>(name: string, data: unknown, a: Account): Promise<T> {
-  const json = await post(`https://${REGION}-${PROJECT}.cloudfunctions.net/${name}`, { data }, a.idToken);
+  const signed = tokenStale(a) ? await refresh(a) : a;
+  const timeout = name === 'vexaDraftFromChat' ? 915_000 : name === 'vexaChatSend' || name === 'studioDeleteAccount' ? 135_000 : TIMEOUT_MS;
+  const json = await post(`https://${REGION}-${PROJECT}.cloudfunctions.net/${name}`, { data }, signed.idToken, timeout);
   return json.result as T;
 }
 
@@ -207,23 +209,27 @@ export async function getDoc<T>(path: string, a: Account): Promise<T | null> {
  */
 export async function queryDocs<T>(
   collection: string,
-  where: { field: string; value: string },
+  where: { field: string; value: string } | null,
   a: Account,
   opts: { orderBy?: string; limit?: number } = {},
 ): Promise<Array<T & { docId: string }>> {
+  const parts = collection.split('/');
+  const collectionId = parts.pop()!;
+  const parent = parts.length ? '/' + parts.map(encodeURIComponent).join('/') : '';
+  const signed = tokenStale(a) ? await refresh(a) : a;
   const json = await post(
-    `${DOCS}:runQuery`,
+    `${DOCS}${parent}:runQuery`,
     {
       structuredQuery: {
-        from: [{ collectionId: collection }],
-        where: {
+        from: [{ collectionId }],
+        ...(where ? { where: {
           fieldFilter: { field: { fieldPath: where.field }, op: 'EQUAL', value: { stringValue: where.value } },
-        },
+        } } : {}),
         ...(opts.orderBy ? { orderBy: [{ field: { fieldPath: opts.orderBy }, direction: 'DESCENDING' }] } : {}),
         limit: opts.limit ?? 50,
       },
     },
-    a.idToken,
+    signed.idToken,
   );
   const rows = (json as unknown as Array<{ document?: { name?: string; fields?: Record<string, Record<string, unknown>> } }>) ?? [];
   return rows

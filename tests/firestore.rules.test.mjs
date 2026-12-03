@@ -553,6 +553,12 @@ test('social access tokens are unreadable by everyone, admins included', async (
   await assertFails(getDoc(doc(passenger, 'socialAccounts/facebook')));
   await assertFails(getDoc(doc(anon, 'socialAccounts/facebook')));
 
+  const saved = 'socialAccountAlternates/instagram/profiles/second';
+  await assertSucceeds(getDoc(doc(admin, saved)));
+  await assertFails(getDoc(doc(passenger, saved)));
+  await assertFails(setDoc(doc(admin, saved), { status: 'connected' }));
+  await assertFails(getDoc(doc(admin, saved + '/secret/credentials')));
+  await assertFails(getDoc(doc(passenger, 'studioUsers/another/desks/ws/sessions/private/turns/one')));
   // The token half is a password that can post to the whole audience. An admin
   // session is exactly the thing an attacker would be holding, so it is shut to
   // admins too — subcollections don't inherit the parent's read rule, which is
