@@ -11,8 +11,9 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { clearFirestore, db } from '../../travelMate/__tests__/helpers';
-import { flagIfDead, healAccounts } from '../accounts';
+import { adminManageSocialProfile, connectVerifiedAccount, flagIfDead, healAccounts, loadCredentials } from '../accounts';
 import { ADAPTERS, PlatformError } from '../platforms';
+import { scope } from '../scope';
 import { seal } from '../secrets';
 import type { PlatformCredentials, PlatformProfile } from '../types';
 
@@ -101,6 +102,35 @@ describe('the hourly re-check', () => {
     };
     await healAccounts();
     expect(await status()).toBe('error');
+  });
+});
+
+describe('multiple social profiles', () => {
+  const run = (req: unknown) => (adminManageSocialProfile as unknown as {run: (r: unknown) => Promise<unknown>}).run(req);
+  it('switches and removes verified admin profiles while retaining the matching credentials', async () => {
+    await connectVerifiedAccount('instagram', CREDS, 'admin-1');
+    verifyAnswer = async () => ({ ...PROFILE, externalId: 'second-profile' });
+    await connectVerifiedAccount('instagram', { accessToken: 'second-valid-token' }, 'admin-1');
+    const saved = db().collection('socialAccountAlternates/instagram/profiles');
+    const key = (await saved.get()).docs[0].id;
+    const auth = { uid: 'admin-1', token: { role: 'admin' } };
+    await run({ data: { action: 'activate', platform: 'instagram', key }, auth });
+    expect((await loadCredentials('instagram'))?.accessToken).toBe(CREDS.accessToken);
+    const second = (await saved.get()).docs[0];
+    expect(second.get('externalId')).toBe('second-profile');
+    await run({ data: { action: 'remove', platform: 'instagram', key: second.id }, auth });
+    expect((await second.ref.collection('secret').doc('credentials').get()).exists).toBe(false);
+    expect((await saved.get()).empty).toBe(true);
+  });
+  it('keeps only one identity in the customer workspace and refuses profile management', async () => {
+    await scope.run({ wid: 'shop', brand: null }, async () => {
+      await connectVerifiedAccount('instagram', CREDS, 'customer');
+      verifyAnswer = async () => ({ ...PROFILE, externalId: 'next-profile' });
+      await connectVerifiedAccount('instagram', { accessToken: 'different-token' }, 'customer');
+      expect((await db().collection('workspaces/shop/socialAccountAlternates/instagram/profiles').get()).empty).toBe(true);
+      expect((await loadCredentials('instagram'))?.externalId).toBe('next-profile');
+    });
+    await expect(run({ data: {}, auth: { uid: 'customer', token: {} } })).rejects.toMatchObject({ code: 'permission-denied' });
   });
 });
 

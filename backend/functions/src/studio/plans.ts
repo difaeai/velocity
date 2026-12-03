@@ -145,6 +145,8 @@ export interface Workspace {
   brand: Brand;
   /** Paused by a Velocity admin: no desk, no schedules, whatever is paid. */
   suspended?: boolean;
+  /** Account deletion is in progress. New desk jobs must stop. */
+  deleting?: boolean;
   /** Credit days bought and not yet used (`studio/credits.ts`). */
   creditDays?: number;
   /** The Pakistan day (`YYYY-MM-DD`) the last credit day was spent: one a day at most. */

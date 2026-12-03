@@ -17,6 +17,7 @@ import {
 } from '../components/Icons';
 import HomeScreen from './HomeScreen';
 import { screenFor, type Ctx } from './routes';
+import { forget } from '../money';
 import { useDb } from '../store';
 import { C, R } from '../theme';
 
@@ -119,10 +120,14 @@ export default function AppShell({ onLogout }: { onLogout?: () => void }) {
     setRoute('Ask Vexa');
   };
 
+  const open = (title: string) => { setGoal(undefined); setRoute(title); };
+  const logout = () => { forget(); onLogout?.(); };
+
   const ctx: Ctx = {
-    onOpen: (title) => setRoute(title),
-    onLogout: () => onLogout?.(),
+    onOpen: open,
+    onLogout: logout,
     onAsk: ask,
+    onMeet: (text) => { setGoal(text); setRoute('Start Meeting with Vexa'); },
     goal,
   };
 
@@ -161,7 +166,7 @@ export default function AppShell({ onLogout }: { onLogout?: () => void }) {
         <Swap key={tab}>
           {tab === 'home' ? (
             <HomeScreen
-              onOpen={setRoute}
+              onOpen={open}
               onGoal={ask}
             />
           ) : (
@@ -196,8 +201,8 @@ export default function AppShell({ onLogout }: { onLogout?: () => void }) {
       <Drawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        onNavigate={setRoute}
-        onLogout={() => onLogout?.()}
+        onNavigate={open}
+        onLogout={logout}
       />
     </View>
   );

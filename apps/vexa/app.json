@@ -49,6 +49,7 @@
           }
         }
       ],
+      ["expo-speech-recognition", { "microphonePermission": "Use your microphone to speak in Vexa meetings.", "speechRecognitionPermission": "Turn your speech into a meeting message for your team." }],
       "expo-iap"
     ],
     "extra": {

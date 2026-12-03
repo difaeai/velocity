@@ -46,7 +46,7 @@ export default function ProPlans() {
   const [yearly, setYearly] = useState(false);
   /** True once this customer's own three days at today's price are over. */
   const [raised, setRaised] = useState(false);
-  const [buying, setBuying] = useState<Buying | null>(null);
+  const [buying, setBuying] = useState<Exclude<Buying, { kind: 'viral' }> | null>(null);
   const [why, setWhy] = useState<PlanId | null>(null);
   /** What the stores say these cost, by product id. Empty until they answer. */
   const [listed, setListed] = useState<Record<string, string>>({});
@@ -152,7 +152,7 @@ export default function ProPlans() {
               <Glass style={{ alignSelf: 'stretch' }} radius={R.xl} lit={id === 'all'}>
                 <View style={st.plan}>
                   <View style={st.nameRow}>
-                    <Text style={st.planName}>{p.short}</Text>
+                    <Text style={st.planName}>{id === 'all' ? 'The whole team subscription' : p.short}</Text>
                     {id === 'all' ? <Tag text="Most taken" tone="lime" /> : null}
                     {mine ? <Tag text="Your plan" tone="green" /> : null}
                   </View>

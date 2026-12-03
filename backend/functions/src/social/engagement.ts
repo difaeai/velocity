@@ -60,11 +60,11 @@ const commentId = (platform: Platform, id: string) => `${platform}_${id.replace(
 const commentRef = (platform: Platform, id: string) => sdb.doc(`socialComments/${commentId(platform, id)}`);
 
 /** Everything this desk has published lately, as network media ids per network. */
-async function recentlyPublished(): Promise<Map<Platform, { mediaId: string; postId: string }[]>> {
+async function recentlyPublished(): Promise<Map<Platform, { mediaId: string; postId: string; accountId?: string }[]>> {
   const since = new Date(Date.now() - LOOKBACK_DAYS * 24 * 3600_000).toISOString().slice(0, 10);
   const snap = await sdb.collection('socialPosts').where('date', '>=', since).get();
 
-  const byPlatform = new Map<Platform, { mediaId: string; postId: string }[]>();
+  const byPlatform = new Map<Platform, { mediaId: string; postId: string; accountId?: string }[]>();
   for (const doc of snap.docs) {
     const post = doc.data() as SocialPost;
     // A story takes no comments on any network; asking is an error every pass.
@@ -73,7 +73,7 @@ async function recentlyPublished(): Promise<Map<Platform, { mediaId: string; pos
       const result = post.results?.[platform];
       if (!result?.ok || !result.id) continue;
       const list = byPlatform.get(platform) ?? [];
-      list.push({ mediaId: result.id, postId: doc.id });
+      list.push({ mediaId: result.id, postId: doc.id, accountId: result.accountId });
       byPlatform.set(platform, list);
     }
   }
@@ -93,10 +93,12 @@ export async function syncComments(): Promise<{ found: number; added: number; er
 
   for (const [platform, media] of published) {
     if (!canListComments(platform)) continue;
-    const credentials = await loadCredentials(platform);
-    if (!credentials) continue;
-
+    const accounts = new Map<string, Awaited<ReturnType<typeof loadCredentials>>>();
     for (const item of media.slice(0, 30)) {
+      const key = item.accountId ?? '';
+      if (!accounts.has(key)) accounts.set(key, await loadCredentials(platform, item.accountId));
+      const credentials = accounts.get(key);
+      if (!credentials) continue;
       let comments;
       try {
         comments = await listComments(platform, credentials, item.mediaId);
@@ -115,6 +117,7 @@ export async function syncComments(): Promise<{ found: number; added: number; er
         const row: SocialComment = {
           id: commentId(platform, comment.commentId),
           platform,
+          ...(credentials.externalId ? { accountId: credentials.externalId } : {}),
           mediaId: comment.mediaId,
           postId: item.postId,
           commentId: comment.commentId,
@@ -149,7 +152,7 @@ export async function syncComments(): Promise<{ found: number; added: number; er
  * same row `syncComments` writes and does nothing if the poll got there first,
  * so a comment is never stored twice or drafted twice.
  */
-export async function handlePageComment(value: PageFeedValue): Promise<boolean> {
+export async function handlePageComment(value: PageFeedValue, pageId?: string): Promise<boolean> {
   if (value.item !== 'comment' || value.verb !== 'add') return false;
   const id = value.comment_id;
   const text = (value.message ?? '').trim();
@@ -157,7 +160,8 @@ export async function handlePageComment(value: PageFeedValue): Promise<boolean> 
 
   // Our own replies come back down the same webhook. Answering ourselves is a
   // loop, and it bills for a model call on every turn of it.
-  const ours = (await loadCredentials('facebook'))?.externalId;
+  const ours = (await loadCredentials('facebook', pageId))?.externalId;
+  if (!ours || (pageId && ours !== pageId)) return false;
   if (ours && value.from?.id === ours) return false;
 
   const ref = commentRef('facebook', id);
@@ -166,6 +170,7 @@ export async function handlePageComment(value: PageFeedValue): Promise<boolean> 
   const row: SocialComment = {
     id: commentId('facebook', id),
     platform: 'facebook',
+    accountId: ours,
     mediaId: value.post_id ?? '',
     postId: null,
     commentId: id,
@@ -209,7 +214,7 @@ export interface PageFeedValue {
 export async function handlePageFeedEvent(pageId: string, value: PageFeedValue): Promise<boolean> {
   const wid = (await db.doc(`vexaPages/${pageId}`).get()).data()?.wid as string | undefined;
   if (!wid) return false;
-  await inWorkspace(wid, () => handlePageComment(value).then(() => undefined));
+  await inWorkspace(wid, () => handlePageComment(value, pageId).then(() => undefined));
   return true;
 }
 
@@ -389,15 +394,16 @@ export async function sendReply(
   // either finished.
   const claimed = await db.runTransaction(async (tx) => {
     const row = (await tx.get(ref)).data() as SocialComment | undefined;
-    if (row?.status === 'replied') return false;
+    if (!row) throw new HttpsError('not-found', 'Comment no longer exists.');
+    if (row.status === 'replied') return false;
     if (row?.sendingAtMs && Date.now() - row.sendingAtMs < SEND_LEASE_MS) return false;
     tx.set(ref, { sendingAtMs: Date.now() }, { merge: true });
-    return true;
+    return { accountId: row.accountId };
   });
   // Already answered is what the caller wanted, so it is not an error.
   if (!claimed) return { ok: true };
 
-  const credentials = await loadCredentials(platform);
+  const credentials = await loadCredentials(platform, claimed.accountId);
   if (!credentials) {
     await ref.set({ error: 'That account is not connected.', sendingAtMs: null }, { merge: true });
     return { ok: false, error: 'That account is not connected.' };

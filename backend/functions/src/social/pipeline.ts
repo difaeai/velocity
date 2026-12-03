@@ -1038,6 +1038,7 @@ async function downloadForRender(
 
 /** Create the document, then put the team on it. */
 async function createPost(opts: {
+  chatTurn?: FirebaseFirestore.DocumentReference;
   /** Defaults to the date-and-format id the scheduler relies on. */
   id?: string;
   date: string;
@@ -1061,7 +1062,7 @@ async function createPost(opts: {
     (p) => PLATFORMS.includes(p) && postsOnItsOwn(p) && supports(p, opts.format),
   );
 
-  await postRef(id).set({
+  const newPost = {
     id,
     date: opts.date,
     format: opts.format,
@@ -1115,7 +1116,21 @@ async function createPost(opts: {
     approvedBy: null,
     createdAt: FieldValue.serverTimestamp(),
     publishedAt: null,
-  });
+  };
+  if (opts.chatTurn) {
+    const turn = opts.chatTurn;
+    const created = await db.runTransaction(async (tx) => {
+      const source = await tx.get(turn);
+      if (!source.exists) throw new HttpsError('not-found', 'Reopen the saved reply.');
+      if (source.get('postId')) return false;
+      tx.create(postRef(id), newPost);
+      tx.update(turn, { postId: id });
+      return true;
+    });
+    if (!created) return id;
+  } else {
+    await postRef(id).set(newPost);
+  }
 
   const team = { id, date: opts.date, format: opts.format, angle, stages: ALL_STAGES, targets, standup: true };
   const engineAtStart = activeEngine();
@@ -1249,6 +1264,11 @@ async function publishPost(id: string, only?: Platform[]): Promise<{ published: 
       failed++;
       continue;
     }
+    if (platform === 'youtube' && (post.approvedYouTubeId !== undefined || (await sdb.doc('socialAccounts/youtube').get()).get('multipleProfiles')) && post.approvedYouTubeId !== credentials.externalId) {
+      results[platform] = { ok: false, id: null, url: null, error: 'The channel changed. Approve this upload for the new channel.', atMs: Date.now() };
+      failed++;
+      continue;
+    }
     try {
       const out = await publishTo(platform, credentials, {
         format,
@@ -1259,7 +1279,7 @@ async function publishPost(id: string, only?: Platform[]): Promise<{ published: 
         youtube: post.search?.youtube ?? null,
         cover: cover?.url ?? null,
       });
-      results[platform] = { ok: true, id: out.id, url: out.url, error: null, atMs: Date.now() };
+      results[platform] = { ok: true, ...(credentials.externalId ? { accountId: credentials.externalId } : {}), id: out.id, url: out.url, error: null, atMs: Date.now() };
       published++;
     } catch (e) {
       const message = e instanceof PlatformError ? e.message : (e as Error).message;
@@ -1532,8 +1552,8 @@ export async function scheduleWaiting(settings: SocialSettings): Promise<number>
   const snap = await sdb.collection('socialPosts').where('status', '==', 'awaiting_approval').limit(200).get();
   let scheduled = 0;
   for (const doc of snap.docs) {
-    const post = doc.data() as SocialPost & { heldByChoice?: boolean };
-    if (post.date < today || post.error || post.engine === 'local' || post.heldByChoice) continue;
+    const post = doc.data() as SocialPost & { heldByChoice?: boolean; autoPublish?: boolean };
+    if (post.autoPublish === false || post.date < today || post.error || post.engine === 'local' || post.heldByChoice) continue;
     if (needsMedia(post) || !postMedia(post).length) continue;
     await patch(doc.id, {
       status: 'ready' as PostStatus,
@@ -1765,6 +1785,31 @@ async function keepUpload(params: {
     alt,
   };
 }
+
+/** An explicitly requested draft. A turn can commission exactly one calendar piece. */
+export const vexaDraftFromChat = deskCall('content', { invoker: 'public', timeoutSeconds: RUN_TIMEOUT_SECONDS, memory: '2GiB' }, async (req) => {
+  const { uid } = requireAuth(req);
+  const idSchema = z.string().regex(/^[A-Za-z0-9_-]{8,80}$/);
+  const parsed = z.object({ sessionId: idSchema, turnId: idSchema }).safeParse(req.data);
+  if (!parsed.success) throw new HttpsError('invalid-argument', 'Choose a saved chat reply.');
+  const { sessionId, turnId } = parsed.data;
+  const turn = db.doc(`studioUsers/${uid}/desks/${currentWorkspace()}/sessions/${sessionId}/turns/${turnId}`);
+  const row = await turn.get();
+  if (!row.exists) throw new HttpsError('not-found', 'That reply is not in your chat.');
+  const id = 'chat-' + createHash('sha256').update(turn.path).digest('hex').slice(0, 32);
+  if (!row.get('postId')) {
+    await rateLimit(uid, 'socialMakeNow', 12, 3600);
+    try {
+      await createPost({ id, date: dayKey(Date.now()), format: 'post', publishWhenDone: false, chatTurn: turn,
+        brief: { text: (row.get('answer') as string).slice(0, 1500), by: uid } });
+    } catch (e) {
+      const saved = await postRef(id).get();
+      if (!saved.exists) throw e;
+      if (saved.get('status') !== 'failed') await saved.ref.update({ status: 'failed', error: 'The content team could not finish. Review the piece in the calendar.' });
+    }
+  }
+  return { id, status: (await postRef(id).get()).get('status') ?? 'removed' };
+});
 
 /** "Put the team on it" — the same run the scheduler does, on demand. */
 export const adminGenerateSocialPost = deskCall('content',
@@ -2013,6 +2058,7 @@ export const adminReviewSocialPost = deskCall('content',
     await patch(postId, {
       status: 'ready' as PostStatus,
       approvedBy: ctx.uid,
+      approvedYouTubeId: (await loadCredentials('youtube'))?.externalId ?? null,
       publishQueuedAtMs: Date.now(),
       scheduled: ahead,
       error: null,
@@ -2059,6 +2105,7 @@ export const adminPostToTikTok = deskCall('content', { timeoutSeconds: 300, memo
       postId: z.string().min(1).max(64),
       title: z.string().trim().min(1).max(2200),
       privacy: z.enum(['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY']),
+      accountId: z.string().max(200).optional(),
       allowComment: z.boolean(),
       allowDuet: z.boolean(),
       allowStitch: z.boolean(),
@@ -2067,7 +2114,7 @@ export const adminPostToTikTok = deskCall('content', { timeoutSeconds: 300, memo
     })
     .safeParse(req.data);
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Invalid request.');
-  const { postId, title, ...choices } = parsed.data;
+  const { postId, title, accountId, ...choices } = parsed.data;
 
   const post = await db.runTransaction(async (tx) => {
     const snap = await tx.get(postRef(postId));
@@ -2083,6 +2130,10 @@ export const adminPostToTikTok = deskCall('content', { timeoutSeconds: 300, memo
     postRef(postId).set({ results: { tiktok: { ...result, atMs: Date.now() } }, tiktokClaimMs: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
 
   const credentials = await loadCredentials('tiktok');
+  if (credentials && (accountId ? accountId !== credentials.externalId : (await sdb.doc('socialAccounts/tiktok').get()).get('multipleProfiles'))) {
+    await postRef(postId).set({ tiktokClaimMs: null }, { merge: true });
+    throw new HttpsError('failed-precondition', 'The TikTok account changed. Reopen the posting screen to confirm the creator.');
+  }
   if (!credentials) {
     await postRef(postId).set({ tiktokClaimMs: null }, { merge: true });
     throw new HttpsError('failed-precondition', 'Connect TikTok first, on Connected accounts.');

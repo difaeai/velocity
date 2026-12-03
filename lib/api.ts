@@ -2689,6 +2689,15 @@ export interface SeoReport {
   ranAtMs?: number | null;
 }
 
+export type VexaSession = { id: string; title: string };
+export type VexaTurn = { id: string; question: string; answer: string; sequence: number; work?: string };
+export const vexaChat = {
+  draft: callable<{ sessionId: string; turnId: string }, { id: string; status: string }>('vexaDraftFromChat', 915000),
+  sessions: callable<{ after?: string }, { rows: VexaSession[]; next: string | null }>('vexaChatHistory'),
+  turns: callable<{ sessionId: string; after?: string }, { rows: VexaTurn[]; next: string | null }>('vexaChatHistory'),
+  send: callable<{ sessionId: string; requestId: string; text: string }, Omit<VexaTurn, 'id'>>('vexaChatSend', 130000),
+};
+
 export const socialApi = {
   connectSchema: callable<Record<string, never>, ConnectSchema>('adminGetSocialConnectSchema'),
 
@@ -2728,8 +2737,9 @@ export const socialApi = {
     },
     { ok: boolean }
   >('adminConnectSocialAccount'),
+  manageProfile: callable<{ platform: SocialPlatform; key: string; action: 'activate' | 'remove' }, { ok: boolean }>('adminManageSocialProfile'),
   verify: callable<{ platform: SocialPlatform }, { ok: boolean }>('adminVerifySocialAccount'),
-  disconnect: callable<{ platform: SocialPlatform }, { ok: boolean }>('adminDisconnectSocialAccount'),
+  disconnect: callable<{ platform: SocialPlatform; externalId?: string }, { ok: boolean }>('adminDisconnectSocialAccount'),
 
   readOwnPage: callable<Record<string, never>, SocialPageRead>('adminReadOwnPage'),
   auditProfile: callable<Record<string, never>, SocialProfileAudit>('adminAuditProfile'),
@@ -3018,6 +3028,7 @@ export interface YouTubeChannelChoice {
 }
 
 export interface TikTokCreatorInfo {
+  accountId?: string;
   creator_username?: string;
   creator_nickname?: string;
   creator_avatar_url?: string;
@@ -3029,6 +3040,7 @@ export interface TikTokCreatorInfo {
 }
 
 export interface TikTokPostRequest {
+  accountId?: string;
   postId: string;
   title: string;
   privacy: string;

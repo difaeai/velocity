@@ -50,7 +50,7 @@ export async function assertPublicUrl(raw: string): Promise<URL> {
 }
 
 /** GET a public page as text, size- and time-capped, redirects checked one by one. */
-export async function fetchPage(raw: string): Promise<{ url: string; html: string }> {
+export async function fetchPage(raw: string, includeErrorPage = false): Promise<{ url: string; html: string; status: number }> {
   let url = await assertPublicUrl(raw);
   for (let hop = 0; hop < 4; hop++) {
     const res = await fetch(url, {
@@ -59,24 +59,25 @@ export async function fetchPage(raw: string): Promise<{ url: string; html: strin
       headers: { 'user-agent': 'Mozilla/5.0 (compatible; VelocityStudioBot/1.0; +https://velocityrides.app/studio)' },
     });
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+      await res.body?.cancel();
       url = await assertPublicUrl(new URL(res.headers.get('location') as string, url).toString());
       continue;
     }
-    if (!res.ok) throw new Error(`The site answered ${res.status}.`);
+    if (!res.ok && !includeErrorPage) throw new Error(`The site answered ${res.status}.`);
     const reader = res.body?.getReader();
     const chunks: Uint8Array[] = [];
     let size = 0;
     while (reader) {
       const { done, value } = await reader.read();
       if (done || !value) break;
-      chunks.push(value);
+      chunks.push(value.subarray(0, MAX_BYTES - size));
       size += value.length;
       if (size > MAX_BYTES) {
         await reader.cancel();
         break;
       }
     }
-    return { url: url.toString(), html: Buffer.concat(chunks).toString('utf8') };
+    return { status: res.status, url: url.toString(), html: Buffer.concat(chunks).toString('utf8') };
   }
   throw new Error('Too many redirects.');
 }

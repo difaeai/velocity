@@ -186,7 +186,7 @@ the desk — works as it will in a build. `npx expo start` is still the cheapest
 way to see the app.
 
 Still owed before a store will take it: an EAS project (`eas init`), an App
-Store Connect app record and a Play Console listing, the nine in-app products
+Store Connect app record and a Play Console listing, the ten in-app products
 (see *Before the first real rupee*), and the privacy policy URL both stores
 ask for.
 
@@ -231,7 +231,7 @@ another month, by Plans to take a plan and by Usage to buy credit days. It
 signs the customer in if needed, then hands over to `src/iap.ts`.
 
 **Nothing auto-renews**, because nothing in Studio does: each purchase buys one
-month, one year, or a pack of days, and then stops. So all nine products are
+month, one year, or a pack of days, and then stops. So all ten products are
 one-time purchases — Apple non-renewing subscriptions and Play one-time
 products — consumed once granted so the next month can be bought the same way.
 That also means there is no store subscription to keep in step with, no renewal
@@ -245,6 +245,7 @@ The ids are built in `src/plans.ts` and mirrored in
 | A plan, monthly | `vexa.research.month`, `vexa.content.month`, `vexa.all.month` |
 | A plan, yearly | `vexa.research.year`, `vexa.content.year`, `vexa.all.year` |
 | Credit days | `vexa.credits.5`, `vexa.credits.10`, `vexa.credits.20` |
+| One reel campaign ($50 credit) | `vexa.viral.50` |
 
 The price shown is the **store's** own (`fetchProducts`, `displayPrice`) in the
 customer's currency, falling back to our USD and PKR figures only when the
@@ -288,7 +289,7 @@ web keeps its own card-checked trial.
 1. **App Store Connect** — the six non-renewing subscriptions and three
    consumables above, under `com.vexavelocity.com`, submitted with the first
    build. A product that is not approved cannot be bought, and review will try.
-2. **Play Console** — the same nine as one-time products, plus Setup, API
+2. **Play Console** — the same ten as one-time products, plus Setup, API
    access: link this GCP project and invite the functions' runtime service
    account with *View financial data*. Until that is done `studioIapConfirm`
    refuses with "We cannot reach Google Play" and logs why — it never tells a

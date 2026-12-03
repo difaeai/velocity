@@ -16,7 +16,7 @@ export default function VexaDeletePage() {
   return (
     <LegalDoc
       title="Delete your workspace"
-      lede="How to disconnect your accounts and have your Vexa workspace — and everything in it — deleted, in two steps."
+      lede="Delete your Vexa account from Profile or send a deletion request if you no longer have the app."
       clauses={VEXA_DELETION}
       current="/vexa/delete-account"
     />

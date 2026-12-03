@@ -1,0 +1,55 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearFirestore, db } from '../../travelMate/__tests__/helpers';
+import { vexaChatHistory, vexaChatSend } from '../chat';
+import { vexaDraftFromChat } from '../../social/pipeline';
+import { generateText } from '../../social/engine';
+
+vi.mock('../../social/engine', async (original) => ({
+  ...await original<typeof import('../../social/engine')>(), modelReady: () => true,
+  generateText: vi.fn(async () => ({ text: 'A draft', sources: [], searches: [] })),
+}));
+const request = (uid: string, data: object, claims: object = { role: 'admin' }) => ({ data, auth: { uid, token: claims } });
+const run = (fn: unknown, req: unknown) => (fn as { run: (r: unknown) => Promise<any> }).run(req);
+const input = { sessionId: 'session-a', requestId: 'request-a', text: 'Draft a launch post.' };
+beforeEach(async () => { await clearFirestore(); vi.clearAllMocks(); });
+describe('Vexa sessions', () => {
+  it('saves a reply once and includes the selected chat in follow-ups', async () => {
+    await run(vexaChatSend, request('owner', input));
+    await run(vexaChatSend, request('owner', input));
+    expect(generateText).toHaveBeenCalledTimes(1);
+    await run(vexaChatSend, request('owner', { ...input, requestId: 'request-b', text: 'Shorten it' }));
+    expect(vi.mocked(generateText).mock.lastCall?.[0].prompt).toContain('Draft a launch post.');
+    await run(vexaChatSend, request('owner', { ...input, sessionId: 'session-b', text: 'New topic' }));
+    expect(vi.mocked(generateText).mock.lastCall?.[0].prompt).not.toContain('Draft a launch post.');
+    expect((await run(vexaChatHistory, request('owner', {}))).rows).toHaveLength(2);
+    expect((await run(vexaChatHistory, request('another-admin', { sessionId: input.sessionId }))).rows).toEqual([]);
+  });
+  it('keeps earlier decisions in long conversations after the recent-turn window', async () => {
+    const chat = db().doc('studioUsers/owner/desks/velocity/sessions/session-a');
+    await chat.set({ count: 20, title: 'Old project', updatedAtMs: 1 });
+    const batch = db().batch();
+    for (let n = 1; n <= 20; n++) batch.set(chat.collection('turns').doc('earlier-' + n), { sequence: n, question: 'Task ' + n, answer: 'Decision ' + n });
+    await batch.commit();
+    vi.mocked(generateText).mockResolvedValueOnce({ text: 'Earlier launch decisions', searches: [], sources: [] });
+    await run(vexaChatSend, request('owner', input));
+    expect((await chat.get()).get('summarizedThrough')).toBe(8);
+    expect(vi.mocked(generateText).mock.lastCall?.[0].prompt).toContain('Earlier launch decisions');
+  });
+  it('attaches one real calendar record to the selected reply, including when creation fails', async () => {
+    await run(vexaChatSend, request('owner', input));
+    const job = { sessionId: input.sessionId, turnId: input.requestId };
+    await expect(run(vexaDraftFromChat, request('other', job))).rejects.toMatchObject({ code: 'not-found' });
+    const first = await run(vexaDraftFromChat, request('owner', job));
+    expect(first.status).toBe('failed'); // no employees have been hired in this workspace
+    expect((await run(vexaDraftFromChat, request('owner', job))).id).toBe(first.id);
+    expect((await db().collection('socialPosts').get()).size).toBe(1);
+    expect((await db().doc(`socialPosts/${first.id}`).get()).get('autoPublish')).toBe(false);
+    expect((await run(vexaChatHistory, request('owner', { sessionId: job.sessionId }))).rows[0].work).toBe('failed');
+  });
+  it('lets customers resume their own chat and checks workspace ownership', async () => {
+    await db().doc('workspaces/shop').set({ ownerUid: 'customer', plan: 'all', paidUntilMs: Date.now() + 100000, brand: { name: 'Shop' } });
+    await run(vexaChatSend, request('customer', input, { ws: 'shop' }));
+    expect((await run(vexaChatHistory, request('customer', { sessionId: input.sessionId }, { ws: 'shop' }))).rows[0].answer).toBe('A draft');
+    await expect(run(vexaChatHistory, request('other', {}, { ws: 'shop' }))).rejects.toMatchObject({ code: 'permission-denied' });
+  });
+});

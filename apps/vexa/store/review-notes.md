@@ -21,12 +21,12 @@ once per account. This is our own trial on our own servers, not an
 introductory offer on a product.
 
 IN-APP PURCHASES
-All nine products are one-time purchases (six non-renewing subscriptions and
-three consumables) because nothing in this app renews by itself: each purchase
+All ten products are one-time purchases (six non-renewing subscriptions and
+four consumables) because nothing in this app renews by itself: each purchase
 buys one month, one year, or a pack of days, and the customer buys again when
 it runs out. There is no subscription for a customer to cancel.
 
-Subscription → any plan → Continue with the App Store opens the StoreKit sheet.
+Usage & Billing → Billing → See the plans → any plan → Continue with the App Store opens the StoreKit sheet.
 In the sandbox the purchase completes, our server verifies the signed
 transaction against Apple's root certificate, and the plan turns on in the app.
 "I already bought this — restore it" restores a purchase on a new device.
@@ -36,7 +36,9 @@ Profile → Delete my account, in the app, with no email or phone call needed. I
 deletes the account, its workspace and its content.
 
 WHAT NEEDS NO PERMISSIONS
-The app asks for no camera, microphone, location, contacts or photo access.
+Meetings offer optional speech recognition. The microphone is used when the owner taps Speak. Owners can also type. Team replies and notes are saved to the signed-in account.
+
+Go Viral uses the consumable product `vexa.viral.50` (US base price $50). A verified sandbox receipt funds test previews only. Production distribution requires a verified live purchase and per-profile admin approval.
 ```
 
 ## Play Console → App content → App access

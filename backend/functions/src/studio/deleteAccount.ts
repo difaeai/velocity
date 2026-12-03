@@ -1,63 +1,90 @@
-/**
- * Velocity Studio — a customer deleting their own account.
- *
- * Both app stores require this to be possible from inside the app, without an
- * email or a phone call, and to actually delete rather than open a request
- * (App Store 5.1.1(v), Play's Data safety). The Vexa app's Profile screen
- * offered the button and did nothing at all; this is what it calls.
- *
- * What goes: the workspace this person owns and everything under it (their
- * content, leads, campaigns, what the desk learned), their `studioUsers`
- * record, and the sign-in itself.
- *
- * What stays: the `studioPayments` rows, because money that changed hands is a
- * record the business has to keep — but the person is taken out of them, so
- * what is left is an amount, a date and a plan under an id that no longer
- * belongs to anybody.
- *
- * A workspace somebody else owns is never touched: this deletes the caller.
- */
 import { getAuth } from 'firebase-admin/auth';
 import { logger } from 'firebase-functions';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
-import { db } from '../lib/firebase';
+import { db, storage } from '../lib/firebase';
 import { requireAuth } from '../lib/guards';
-import { workspaceRef } from '../social/workspace';
+import { HOUSE } from '../social/scope';
 
-export const studioDeleteAccount = onCall(async (req) => {
-  const ctx = requireAuth(req);
-  const { uid } = ctx;
+async function removeMatching(collection: string, field: string, value: string) {
+  const query = db.collection(collection).where(field, '==', value).limit(300);
+  for (;;) {
+    const page = await query.get();
+    if (page.empty) return;
+    const batch = db.batch();
+    for (const row of page.docs) batch.delete(row.ref, { lastUpdateTime: row.updateTime });
+    await batch.commit();
+  }
+}
 
-  // The workspace, found the way the rest of Studio finds it: owned by this
-  // person, whatever `studioUsers.wid` happens to say.
-  const owned = await db.collection('workspaces').where('ownerUid', '==', uid).get();
-  for (const ws of owned.docs) {
-    // Everything under it goes with it: the desk's own collections are
-    // subcollections, so a recursive delete is the only thing that empties them.
-    await db.recursiveDelete(workspaceRef(ws.id));
+export const studioDeleteAccount = onCall({ invoker: 'public', timeoutSeconds: 120 }, async (req) => {
+  const { uid, token } = requireAuth(req);
+  const age = Date.now() / 1000 - Number(token.auth_time);
+  if (!Number.isFinite(age) || age > 300 || age < -60) {
+    throw new HttpsError('failed-precondition', 'Sign in again to confirm account deletion.');
   }
 
-  await db.recursiveDelete(db.doc(`studioUsers/${uid}`));
+  const identity = getAuth();
+  const user = await identity.getUser(uid).catch((error) => {
+    if (error.code === 'auth/user-not-found') return null;
+    throw error;
+  });
+  if (!user) return { ok: true, workspaces: 0 };
+  const ride = await db.doc(`users/${uid}`).get();
+  // Auth provisions a passenger stub for every Vexa signup. A phone or an explicit
+  // ride role, unlike that stub, belongs to a separate Velocity identity.
+  const shared = Boolean(user.phoneNumber || user.customClaims?.role || ride.get('phoneNumber') || ride.get('onboardingComplete') || ride.get('role') === 'driver' || ride.get('role') === 'admin');
+  const owned = await db.collection('workspaces').where('ownerUid', '==', uid).get();
+  const bucket = storage.bucket();
+  for (const ws of owned.docs) {
+    if (ws.id === HOUSE) throw new HttpsError('failed-precondition', 'The shared admin desk belongs to the organization.');
+    // Keep ownership discoverable until the external files and routing records
+    // have gone, so a failed attempt can safely resume on the next request.
+    await ws.ref.update({ suspended: true, accessUntilMs: 0, deleting: true });
+    await Promise.all([
+      bucket.deleteFiles({ prefix: `workspaces/${ws.id}/` }),
+      removeMatching('vexaPages', 'wid', ws.id),
+      removeMatching('vexaNumbers', 'wid', ws.id),
+      removeMatching('socialOAuthStates', 'wid', ws.id),
+    ]);
+    // recursiveDelete(document) may remove the parent even when some children
+    // fail. Keep the ownership row until every child collection is empty.
+    for (const collection of await ws.ref.listCollections()) await db.recursiveDelete(collection);
+    await ws.ref.delete();
+  }
 
-  // The payments stay as figures; the person comes out of them.
+  await Promise.all([
+    bucket.deleteFiles({ prefix: `studioSignup/${uid}/` }),
+    removeMatching('socialOAuthStates', 'uid', uid),
+    db.doc(`studioEmailCodes/${uid}`).delete(),
+    db.doc(`studioPriceClocks/u_${uid}`).delete(),
+    db.recursiveDelete(db.doc(`studioUsers/${uid}`)),
+  ]);
+
   const paid = await db.collection('studioPayments').where('uid', '==', uid).get();
-  for (let i = 0; i < paid.docs.length; i += 400) {
+  for (let i = 0; i < paid.size; i += 300) {
     const batch = db.batch();
-    for (const row of paid.docs.slice(i, i + 400)) {
-      batch.update(row.ref, { email: null, business: null, uid: `deleted:${row.id}`, accountDeletedAtMs: Date.now() });
+    for (const row of paid.docs.slice(i, i + 300)) {
+      // Keep accounting fields only. Receipt paths, payment notes and receipt
+      // analysis can each identify the person even after removing the email.
+      const financial: Record<string, unknown> = {};
+      for (const field of ['plan','billing','method','kind','amountUsd','amountPkr','credits','status','createdAtMs','decidedAtMs']) {
+        if (row.get(field) !== undefined) financial[field] = row.get(field);
+      }
+      batch.set(row.ref, { ...financial, status: financial.status === 'pending' ? 'rejected' : (financial.status ?? null),
+        uid: `deleted:${row.id}`, email: null, business: null, accountDeletedAtMs: Date.now() });
     }
     await batch.commit();
   }
 
-  // Last, because everything above needs the caller to still exist if it fails.
-  try {
-    await getAuth().deleteUser(uid);
-  } catch (e) {
-    logger.error('studio: account data deleted but the sign-in remains', { uid, error: e instanceof Error ? e.message : String(e) });
-    throw new HttpsError('internal', 'Your work is deleted, but the sign-in could not be removed. Write to us and we will finish it.');
+  if (shared) {
+    const { ws: _removed, ...claims } = user.customClaims ?? {};
+    await identity.setCustomUserClaims(uid, claims);
+    // Removing the ws claim and its workspace is sufficient. Revoking every
+    // refresh token here would also sign the person out of Velocity Rides.
+  } else {
+    await identity.deleteUser(uid);
   }
-
-  logger.info('studio: account deleted by its owner', { uid, workspaces: owned.size, payments: paid.size });
+  logger.info('studio: owner completed account deletion', { workspaces: owned.size });
   return { ok: true, workspaces: owned.size };
 });

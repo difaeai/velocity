@@ -285,7 +285,7 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
       case 'creator': {
         const credentials = await loadCredentials('tiktok');
         if (!credentials) throw new HttpsError('failed-precondition', 'Connect TikTok first, on Connected accounts.');
-        return await tiktokCreatorInfo(credentials);
+        return { ...await tiktokCreatorInfo(credentials), accountId: credentials.externalId };
       }
       case 'disconnect':
         await db.batch().set(sdb.doc(CONFIG_PATH), { tiktok: null }, { merge: true }).delete(sdb.doc(TIKTOK_SECRET_PATH)).commit();

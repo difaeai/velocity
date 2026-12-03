@@ -95,6 +95,10 @@ export const VEXA_PRIVACY: Clause[] = [
     d: 'If you use it, we store the businesses it finds (from public maps and websites) and the emails it writes. If you connect a mailbox, its app password is stored encrypted and used only to send the emails you approved and the follow-ups you allowed, and to read replies from the businesses it wrote to. The inbox is opened read-only: only messages from those businesses are read, nothing is marked read, moved or deleted, and we keep the text of their reply so an answer can be drafted for you.',
   },
   {
+    t: 'Your private chats',
+    d: 'We store your questions, Vexa’s replies and the work you request from a chat so you can resume it. Recent messages in the selected chat and your business brief are used to answer follow-ups. Team meetings also save transcripts, replies and each agent’s notes so they can refer to earlier decisions. If you dictate a message, your device’s speech service transcribes it. For Go Viral campaigns, our distribution team can review the submitted public reel, brand brief and generated versions before posting. Vexa account deletion includes the private meeting and campaign records.',
+  },
+  {
     t: 'Market analysis',
     d: 'Anything you type about your business, and the public pages you give us links to, are read to analyse your market and are kept in your workspace.',
   },
@@ -218,16 +222,17 @@ export const VEXA_TERMS: Clause[] = [
 
 export const VEXA_DELETION: Clause[] = [
   {
-    t: 'Disconnect the accounts first',
-    d: 'In your workspace, open Connected accounts and disconnect each one. That deletes the stored access token at once, and from that moment nothing can be read from or posted to that account. You can also remove our app yourself: on Facebook at Settings → Business Integrations, and in TikTok under your connected apps.',
+    t: 'Delete in the Vexa app',
+    d: 'Open Profile, choose Delete my account, enter your password and confirm permanent deletion. This removes your private chats, connected credentials, uploaded files and workspace. A separate Velocity Rides account can continue to use its own sign-in.',
   },
   {
-    t: 'Ask for the workspace to be deleted',
+    t: 'Request deletion without the app',
+    link: { href: 'mailto:business@velocityrides.app?subject=Delete%20my%20Vexa%20workspace', label: 'Request Vexa account deletion by email' },
     d: 'Email business@velocityrides.app from the address you signed up with, with “Delete my Vexa workspace” as the subject. That address is how we know it is you; if you cannot write from it, tell us the business name and the last payment you made and we will verify it another way.',
   },
   {
     t: 'What is deleted',
-    d: 'Everything in the workspace: your business brief and market analysis, every planned, made and posted piece and how it did, the comments and replies drafted for you, the leads the sales agent found and the emails it wrote, your connected accounts’ names and pictures, any stored mailbox password, and your log-in. It is deleted within 30 days of the request, and anything that came from the YouTube API within 7 calendar days.',
+    d: 'Your saved Vexa chat sessions and everything in the workspace: your business brief and market analysis, every planned, made and posted piece and how it did, the comments and replies drafted for you, the leads the sales agent found and the emails it wrote, your connected accounts’ names and pictures, any stored mailbox password, and your log-in. It is deleted within 30 days of the request, and anything that came from the YouTube API within 7 calendar days.',
   },
   {
     t: 'What stays, and why',

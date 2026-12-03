@@ -3,23 +3,16 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import Avatar from '../components/Avatar';
 import Glass from '../components/Glass';
 import {
-  BellIcon,
   CapIcon,
   CardIcon,
   ChevronRight,
-  ClockIcon,
   GlobeIcon,
-  ImageIcon,
   LogoutIcon,
-  MegaphoneIcon,
   PencilIcon,
-  PersonIcon,
-  PhoneIcon,
   PlugIcon,
   ShieldIcon,
   SparkleIcon,
   TrashIcon,
-  UsersIcon,
 } from '../components/Icons';
 import {
   Btn,
@@ -30,22 +23,19 @@ import {
   Page,
   Row,
   SectionTitle,
-  Segment,
   Sheet,
   Stagger,
   Tag,
-  ToggleRow,
   useToast,
 } from '../components/kit';
-import { call } from '../api';
-import { forget, refresh } from '../money';
-import { useAction, useWork } from '../net';
-import { APP_VERSION, commit, OWNER, useDb } from '../store';
+import { openVexa } from './LiveDesk';
+import { call, signIn } from '../api';
+import { refresh } from '../money';
+import { useWork } from '../net';
+import { APP_VERSION, OWNER, useDb } from '../store';
 import { C, R } from '../theme';
 
 const FIGURE = require('../../assets/vexa.png');
-
-const TRADES = ['Clothing brand', 'Restaurant', 'Salon', 'Gym', 'Property', 'Shop'];
 
 export default function ProfileScreen({
   onOpen,
@@ -55,7 +45,6 @@ export default function ProfileScreen({
   onLogout?: () => void;
 }) {
   const data = useDb();
-  const save = useAction();
   const saving = useWork();
   const [toast, say] = useToast();
 
@@ -69,21 +58,10 @@ export default function ProfileScreen({
   const [site, setSite] = useState(data.workspace?.brand?.website ?? '');
   const [bizFault, setBizFault] = useState('');
 
-  const [who, setWho] = useState(false);
-  const [myName, setMyName] = useState(data.me.name);
-  const [phone, setPhone] = useState(data.me.phone);
-
-  const [lang, setLang] = useState<'en' | 'ur'>('en');
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-  const [help, setHelp] = useState(false);
   const [bye, setBye] = useState(false);
   const [wipe, setWipe] = useState(false);
-
-  const notify = data.me.notify;
-  const flip = (k: keyof typeof notify) => (v: boolean) => {
-    notify[k] = v;
-    commit();
-  };
+  const [password, setPassword] = useState('');
+  const [deleteError, setDeleteError] = useState('');
 
   return (
     <>
@@ -97,13 +75,10 @@ export default function ProfileScreen({
                 <Text style={st.name}>{data.me.name}</Text>
                 <Text style={st.email}>{data.me.email}</Text>
                 <View style={st.tagRow}>
-                  <Tag text={`Vexa ${data.me.plan}`} tone="lime" />
-                  <Tag text={`${data.accounts.filter((a) => a.state === 'connected').length} accounts`} tone="green" />
+                  <Tag text={data.me.plan ? `Vexa ${data.me.plan}` : 'Vexa'} tone="lime" />
                 </View>
               </View>
-              <IconBtn size={34} onPress={() => setWho(true)}>
-                <PencilIcon size={15} />
-              </IconBtn>
+
             </View>
           </Glass>
         </Stagger>
@@ -124,14 +99,7 @@ export default function ProfileScreen({
                 </View>
               </View>
               <Text style={st.bizAbout}>{data.me.about}</Text>
-              <View style={st.bizRow}>
-                <ClockIcon size={15} color={C.textDim} />
-                <Text style={st.bizMeta}>{data.me.hours}</Text>
-              </View>
-              <View style={st.bizRow}>
-                <PhoneIcon size={15} color={C.textDim} />
-                <Text style={st.bizMeta}>{data.me.phone}</Text>
-              </View>
+
             </View>
           </Glass>
         </Stagger>
@@ -150,63 +118,17 @@ export default function ProfileScreen({
           </Glass>
         </Stagger>
 
-        <SectionTitle text="WHAT SHE MAY DO ON HER OWN" />
-        <View style={{ gap: 8 }}>
-          <ToggleRow
-            icon={<SparkleIcon size={18} />}
-            label="Post without asking"
-            sub="Off means everything waits for your approval"
-            value={data.me.autoPost}
-            onChange={(v) => {
-              data.me.autoPost = v;
-              commit();
-              say(v ? 'She posts on her own' : 'Everything waits for you');
-            }}
-          />
-          <ToggleRow icon={<UsersIcon size={18} />} label="Answer customers" sub="Simple questions only; the rest come to you" value={notify.leads} onChange={flip('leads')} />
-          <ToggleRow icon={<MegaphoneIcon size={18} />} label="Adjust ad budgets" sub="Inside the daily budget you set" value={notify.ads} onChange={flip('ads')} />
-        </View>
-
-        <SectionTitle text="TELL ME ABOUT" />
-        <View style={{ gap: 8 }}>
-          <ToggleRow icon={<BellIcon size={18} />} label="Posts going out" value={notify.posts} onChange={flip('posts')} />
-          <ToggleRow icon={<BellIcon size={18} />} label="A weekly summary" sub="Sunday evening, one message" value={notify.weekly} onChange={flip('weekly')} />
-        </View>
-
-        <SectionTitle text="LANGUAGE" />
-        <Segment
-          items={[
-            { key: 'en', label: 'English' },
-            { key: 'ur', label: 'اردو' },
-          ]}
-          value={lang}
-          onChange={(k) => {
-            setLang(k);
-            say(k === 'ur' ? 'Urdu is coming next' : 'English');
-          }}
-        />
-
-        <SectionTitle text="LOOK" />
-        <Segment
-          items={[
-            { key: 'dark', label: 'Dark' },
-            { key: 'light', label: 'Light — soon' },
-          ]}
-          value={theme}
-          onChange={(k) => {
-            setTheme(k);
-            if (k === 'light') say('The light theme is being drawn');
-          }}
-        />
-
+        <SectionTitle text="WORKSPACE" />
+        <Row icon={<ShieldIcon size={19} />} label="Approval and posting settings" right={<ChevronRight size={18} />} onPress={() => openVexa('/dashboard/social/automation')} />
+        <Row icon={<SparkleIcon size={19} />} label="My chats" right={<ChevronRight size={18} />} onPress={() => onOpen?.('Ask Vexa')} />
         <SectionTitle text="ACCOUNT" />
-        <Row icon={<PlugIcon size={19} />} label="Connected accounts" sub={`${data.accounts.filter((a) => a.state === 'connected').length} of ${data.accounts.length} live`} right={<ChevronRight size={18} />} onPress={() => onOpen?.('Connected Accounts')} index={0} />
+        <Row icon={<PlugIcon size={19} />} label="Connected accounts" sub="Manage your social profiles" right={<ChevronRight size={18} />} onPress={() => onOpen?.('Connected Accounts')} index={0} />
         <Row icon={<CardIcon size={19} />} label="Billing & invoices" sub="Card, bank transfer, receipts" right={<ChevronRight size={18} />} onPress={() => onOpen?.('Billing')} index={1} />
-        <Row icon={<GlobeIcon size={19} />} label="Help & support" sub="A human answers inside a day" right={<ChevronRight size={18} />} onPress={() => setHelp(true)} index={2} />
-        <Row icon={<ShieldIcon size={19} />} label="Privacy" sub="What Vexa keeps, and for how long" right={<ChevronRight size={18} />} onPress={() => setHelp(true)} index={3} />
+        <Row icon={<GlobeIcon size={19} />} label="Help & support" sub="Contact Vexa support" right={<ChevronRight size={18} />} onPress={() => openVexa('/vexa/support')} index={2} />
+        <Row icon={<ShieldIcon size={19} />} label="Privacy" sub="What Vexa keeps, and for how long" right={<ChevronRight size={18} />} onPress={() => openVexa('/vexa/privacy')} index={3} />
         <Row icon={<LogoutIcon size={19} />} label="Log out" right={null} onPress={() => setBye(true)} index={4} />
 
-        <Btn label="Delete my account" kind="danger" icon={<TrashIcon size={16} />} onPress={() => setWipe(true)} full style={{ marginTop: 14 }} />
+        <Btn label="Delete my account" kind="danger" icon={<TrashIcon size={16} />} onPress={() => { setDeleteError(''); setPassword(''); setWipe(true); }} full style={{ marginTop: 14 }} />
         <Text style={st.version}>
           Vexa v{APP_VERSION} · {OWNER}
         </Text>
@@ -254,52 +176,6 @@ export default function ProfileScreen({
         />
       </Sheet>
 
-      {/* update me */}
-      <Sheet open={who} onClose={() => setWho(false)} title="Your details">
-        <Field label="NAME" value={myName} onChangeText={setMyName} />
-        <Field label="PHONE" value={phone} onChangeText={setPhone} keyboard="phone-pad" />
-        {/* The address the account is on: changing it is not a profile edit. */}
-        <Field label="EMAIL" value={data.me.email} onChangeText={() => {}} locked />
-        <Btn
-          label="Save"
-          onPress={() => {
-            data.me.name = myName.trim() || data.me.name;
-            data.me.phone = phone.trim() || data.me.phone;
-            commit();
-            setWho(false);
-            say('Saved');
-          }}
-          full
-        />
-      </Sheet>
-
-      <Sheet open={help} onClose={() => setHelp(false)} title="Help & privacy">
-        <View style={{ gap: 12 }}>
-          <Glass style={{ alignSelf: 'stretch' }} radius={R.md}>
-            <View style={st.helpRow}>
-              <PhoneIcon size={18} />
-              <View style={{ flex: 1 }}>
-                <Text style={st.helpTitle}>Talk to a person</Text>
-                <Text style={st.helpSub}>business@velocityrides.app · answered inside a day</Text>
-              </View>
-            </View>
-          </Glass>
-          <Glass style={{ alignSelf: 'stretch' }} radius={R.md}>
-            <View style={st.helpRow}>
-              <ShieldIcon size={18} />
-              <View style={{ flex: 1 }}>
-                <Text style={st.helpTitle}>What Vexa keeps</Text>
-                <Text style={st.helpSub}>
-                  Your posts, your customers{'’'} messages and what you teach her. Nothing is sold, nothing trains
-                  anyone else{'’'}s Vexa. Delete your account and it all goes, there and then.
-                </Text>
-              </View>
-            </View>
-          </Glass>
-          <Btn label="Close" kind="ghost" onPress={() => setHelp(false)} full />
-        </View>
-      </Sheet>
-
       <Confirm
         open={bye}
         title="Log out?"
@@ -309,35 +185,28 @@ export default function ProfileScreen({
         onConfirm={() => {
           setBye(false);
           // Nothing of theirs stays behind: the token was only ever in memory.
-          forget();
           onLogout?.();
         }}
       />
 
-      <Confirm
-        open={wipe}
-        title="Delete your account?"
-        line="Everything goes: your workspace, your posts, your enquiries and what she learned. It happens now, and it cannot be undone."
-        cta="Delete it all"
-        danger
-        onCancel={() => setWipe(false)}
-        onConfirm={() =>
-          void saving.run(async () => {
-            setWipe(false);
-            const a = data.account;
-            if (!a) return;
-            try {
-              // The server does the deleting — the workspace, the work under it
-              // and the sign-in itself — and this app only stops holding them.
-              await call('studioDeleteAccount', {}, a);
-              forget();
-              onLogout?.();
-            } catch (e) {
-              say(e instanceof Error && e.message ? e.message : 'That did not work. Try again.');
-            }
-          })
-        }
-      />
+      <Sheet open={wipe} onClose={() => { if (!saving.busy) { setWipe(false); setPassword(''); } }} title="Delete your Vexa account?">
+        <Lede text="This permanently deletes your Vexa workspace, chats, uploads and connections. Financial records are retained. Posts already published on your platforms stay there. Any separate Velocity Rides access stays with you." />
+        <Field label="Confirm your password" secure value={password} onChangeText={setPassword} />
+        {deleteError ? <Text accessibilityRole="alert" style={st.fault}>{deleteError}</Text> : null}
+        <Btn kind="danger" label={saving.busy ? 'Deleting…' : 'Permanently delete my account'} busy={saving.busy} disabled={!password} onPress={() => void saving.run(async () => {
+          const a = data.account;
+          if (!a) return setDeleteError('Sign in again to delete your account.');
+          setDeleteError('');
+          try {
+            const verified = await signIn(a.email, password);
+            if (verified.uid !== a.uid) throw new Error('Sign in again to confirm your identity.');
+            await call('studioDeleteAccount', {}, verified);
+            setPassword(''); setWipe(false); onLogout?.();
+          } catch (e) {
+            setDeleteError(e instanceof Error ? e.message : 'Could not finish deleting the account. Try again.');
+          }
+        })} />
+      </Sheet>
 
       {toast}
     </>

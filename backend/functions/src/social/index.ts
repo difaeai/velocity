@@ -16,6 +16,8 @@ export { setSeoSite, runSeoAudit, getSeoReport } from './seoAgent';
 
 export {
   adminConnectSocialAccount,
+  vexaListSocialProfiles,
+  adminManageSocialProfile,
   adminDisconnectSocialAccount,
   adminVerifySocialAccount,
   adminGetSocialConnectSchema,
@@ -64,6 +66,7 @@ export { adminLaunchMarket, socialLaunchSweep } from './launch';
 export {
   socialDailyContent,
   socialPublishSweep,
+  vexaDraftFromChat,
   adminGenerateSocialPost,
   adminRequestSocialChanges,
   adminReviewSocialPost,

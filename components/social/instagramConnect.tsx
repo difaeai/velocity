@@ -65,9 +65,11 @@ export function autoPick(
  */
 export function InstagramConnect({
   account,
+  multiple = false,
   ads,
 }: {
   account?: SocialAccountDoc;
+  multiple?: boolean;
   ads?: { connectedName: string | null; adAccountId?: string | null; pageId?: string | null };
 }) {
   const [state, setState] = useState<MetaConnectState | null>(null);
@@ -87,7 +89,7 @@ export function InstagramConnect({
   const isAds = Boolean(ads);
   const preferPage = ads?.pageId ?? null;
   const preferAd = ads?.adAccountId ?? null;
-  const preferIg = ads ? null : (account?.externalId ?? null);
+  const preferIg = ads || multiple ? null : (account?.externalId ?? null);
 
   const refresh = useCallback(() => {
     socialApi
@@ -314,7 +316,7 @@ export function InstagramConnect({
                     ? // Says Facebook because that is the window that opens. "Reconnect"
                       // on an Instagram card and then a Facebook login is the moment
                       // people think something went wrong.
-                      'Reconnect with Facebook'
+                      multiple ? 'Connect another Facebook or Instagram account' : 'Reconnect with Facebook'
                     : 'Continue with Facebook'}
           </Button>
         ) : null}

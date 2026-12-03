@@ -13,13 +13,14 @@
  * `socialAccounts/{platform}/secret/credentials`, encrypted, and the security
  * rules deny every client read of it — see firestore.rules.
  */
+import { createHash } from 'node:crypto';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 
 import { db, FieldValue, Timestamp } from '../lib/firebase';
-import { requireAuth } from '../lib/guards';
-import { deskCall, sdb } from './workspace';
+import { requireAuth, requireRole } from '../lib/guards';
+import { accountCall, deskCall, isHouse, sdb } from './workspace';
 import { ADAPTERS, PlatformError } from './platforms';
 import { fingerprint, open, seal, tokenVaultReady, type SealedSecret } from './secrets';
 import {
@@ -46,10 +47,42 @@ const connectSchema = z.object({
 const accountRef = (platform: Platform) => sdb.doc(`socialAccounts/${platform}`);
 const credentialRef = (platform: Platform) => sdb.doc(`socialAccounts/${platform}/secret/credentials`);
 
+// Additional profiles exist only on the admin desk. Existing workers keep reading
+// the active profile at the original path, including accounts connected before this feature.
+const savedProfiles = (platform: Platform) => sdb.collection(`socialAccountAlternates/${platform}/profiles`);
+const profileKey = (id: string) => createHash('sha256').update(id).digest('hex');
+
+async function storeConnection(platform: Platform, profile: FirebaseFirestore.DocumentData, secret: FirebaseFirestore.DocumentData) {
+  await db.runTransaction(async (tx) => {
+    const active = accountRef(platform);
+    const credential = credentialRef(platform);
+    if (isHouse()) {
+      const [old, token] = await tx.getAll(active, credential);
+      const oldId = (old.get('externalId') || token.get('externalId')) as string | undefined;
+      if (old.get('multipleProfiles') || (oldId && token.exists && oldId !== profile.externalId)) profile = { ...profile, multipleProfiles: true };
+      if (oldId && token.exists && oldId !== profile.externalId) {
+        const saved = savedProfiles(platform).doc(profileKey(oldId));
+        tx.set(saved, old.data()!);
+        tx.set(saved.collection('secret').doc('credentials'), token.data()!);
+      }
+      // Re-authorising an already saved identity moves it back to active.
+      const returning = savedProfiles(platform).doc(profileKey(profile.externalId));
+      tx.delete(returning);
+      tx.delete(returning.collection('secret').doc('credentials'));
+    }
+    tx.set(active, profile);
+    tx.set(credential, secret);
+  });
+}
+
 /** Read back the sealed credential for a connected account. */
-export async function loadCredentials(platform: Platform): Promise<PlatformCredentials | null> {
+export async function loadCredentials(platform: Platform, externalId?: string): Promise<PlatformCredentials | null> {
   if (!tokenVaultReady()) return null;
-  const snap = await credentialRef(platform).get();
+  let snap = await credentialRef(platform).get();
+  if (externalId && snap.get('externalId') !== externalId) {
+    if (!isHouse()) return null;
+    snap = await savedProfiles(platform).doc(profileKey(externalId)).collection('secret').doc('credentials').get();
+  }
   if (!snap.exists) return null;
   const data = snap.data() as {
     accessToken: SealedSecret;
@@ -64,7 +97,17 @@ export async function loadCredentials(platform: Platform): Promise<PlatformCrede
       clientId: data.clientId,
       clientSecret: data.clientSecret ? open(data.clientSecret) : undefined,
       rotate: async (refreshToken) => {
-        await credentialRef(platform).set({ accessToken: seal(refreshToken), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        await db.runTransaction(async (tx) => {
+          const active = credentialRef(platform);
+          const current = await tx.get(active);
+          const target = current.get('externalId') === data.externalId ? active
+            : isHouse() && data.externalId ? savedProfiles(platform).doc(profileKey(data.externalId)).collection('secret').doc('credentials') : null;
+          if (!target) return;
+          const existing = target === active ? current : await tx.get(target);
+          if (existing.exists && open(existing.get('accessToken')) === open(data.accessToken)) {
+            tx.update(target, { accessToken: seal(refreshToken), updatedAt: FieldValue.serverTimestamp() });
+          }
+        });
       },
     };
   } catch (e) {
@@ -75,6 +118,21 @@ export async function loadCredentials(platform: Platform): Promise<PlatformCrede
     return null;
   }
 }
+
+export const vexaListSocialProfiles = accountCall(async (req) => {
+  const multiple = isHouse() && requireAuth(req).role === 'admin';
+  const active = await sdb.collection('socialAccounts').get();
+  const platforms = await Promise.all(PLATFORMS.map(async (platform) => {
+    const record = active.docs.find((d) => d.id === platform);
+    const saved = multiple ? (await savedProfiles(platform).get()).docs : [];
+    return {
+      platform, label: ADAPTERS[platform].label,
+      active: record && record.get('status') !== 'disconnected' ? { name: record.get('displayName') || platform, status: record.get('status') } : null,
+      saved: saved.map((d) => ({ key: d.id, name: d.get('displayName') || platform })),
+    };
+  }));
+  return { multiple, platforms };
+});
 
 /** Every platform with a working credential right now. */
 export async function connectedPlatforms(): Promise<Platform[]> {
@@ -90,10 +148,14 @@ export async function publishableAccounts(format?: ContentFormat): Promise<Platf
 }
 
 /** Record a failure on the account so the console stops claiming it works. */
-export async function markAccountError(platform: Platform, message: string): Promise<void> {
-  await accountRef(platform)
-    .set({ status: 'error', lastError: message.slice(0, 500), updatedAt: FieldValue.serverTimestamp() }, { merge: true })
-    .catch(() => undefined);
+async function markAccountError(platform: Platform, message: string, credentials: PlatformCredentials): Promise<void> {
+  await db.runTransaction(async (tx) => {
+    const ref = accountRef(platform);
+    const secret = await tx.get(credentialRef(platform));
+    if (secret.exists && open(secret.get('accessToken')) === credentials.accessToken) {
+      tx.set(ref, { status: 'error', lastError: message.slice(0, 500), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    }
+  });
 }
 
 /**
@@ -111,7 +173,7 @@ export async function flagIfDead(platform: Platform, credentials: PlatformCreden
   try {
     await ADAPTERS[platform].verify(credentials);
   } catch (e) {
-    if (e instanceof PlatformError && !e.message.startsWith('Network error')) await markAccountError(platform, e.message);
+    if (e instanceof PlatformError && !e.message.startsWith('Network error')) await markAccountError(platform, e.message, credentials);
   }
 }
 
@@ -170,13 +232,12 @@ async function verifyAndStore(
     updatedAt: FieldValue.serverTimestamp(),
   };
 
-  const batch = db.batch();
-  batch.set(accountRef(platform), publicRecord, { merge: true });
+
   if (opts.persist) {
     // A full overwrite, not a merge: reconnecting with fewer fields (say a
     // YouTube refresh token without the client secret) must not silently keep
     // the previous run's values around.
-    batch.set(credentialRef(platform), {
+    await storeConnection(platform, publicRecord, {
       accessToken: seal(credentials.accessToken),
       ...(credentials.clientSecret ? { clientSecret: seal(credentials.clientSecret) } : {}),
       ...(credentials.clientId ? { clientId: credentials.clientId } : {}),
@@ -185,9 +246,15 @@ async function verifyAndStore(
       externalId: profile.externalId,
       updatedAt: FieldValue.serverTimestamp(),
     });
+  } else {
+    await db.runTransaction(async (tx) => {
+      const active = accountRef(platform);
+      const [current, token] = await tx.getAll(active, credentialRef(platform));
+      if (token.get('externalId') === profile.externalId && current.get('status') !== 'disconnected') {
+        tx.set(active, { ...publicRecord, tokenExpiresAt: current.get('tokenExpiresAt') ?? null }, { merge: true });
+      }
+    });
   }
-  await batch.commit();
-
   return publicRecord;
 }
 
@@ -248,6 +315,38 @@ export const adminConnectSocialAccount = deskCall('any', async (req) => {
   return { ok: true, account: { ...record, lastVerifiedAt: Date.now(), updatedAt: Date.now() } };
 });
 
+/** Swap or remove one saved profile. Never accept a workspace or document path from the client. */
+export const adminManageSocialProfile = accountCall(async (req) => {
+  requireRole(req, 'admin');
+  if (!isHouse()) throw new HttpsError('permission-denied', 'Additional accounts belong to the admin desk.');
+  const parsed = z.object({ platform: platformSchema, key: z.string().regex(/^[a-f0-9]{64}$/), action: z.enum(['activate', 'remove']) }).safeParse(req.data);
+  if (!parsed.success) throw new HttpsError('invalid-argument', 'Choose a saved account.');
+  const { platform, key, action } = parsed.data;
+  const saved = savedProfiles(platform).doc(key);
+  const savedToken = saved.collection('secret').doc('credentials');
+  if (action === 'remove' && platform === 'youtube' && (await saved.get()).exists) {
+    await forgetYouTubeData(false, key);
+  }
+  await db.runTransaction(async (tx) => {
+    const active = accountRef(platform);
+    const token = credentialRef(platform);
+    const [next, nextToken, previous, previousToken] = await tx.getAll(saved, savedToken, active, token);
+    if (!next.exists || !nextToken.exists) throw new HttpsError('not-found', 'That saved account has changed. Refresh the list.');
+    if (action === 'activate') {
+      if (previousToken.exists && previous.get('externalId')) {
+        const backup = savedProfiles(platform).doc(profileKey(previous.get('externalId')));
+        tx.set(backup, previous.data()!);
+        tx.set(backup.collection('secret').doc('credentials'), previousToken.data()!);
+      }
+      tx.set(active, { ...next.data(), multipleProfiles: true });
+      tx.set(token, nextToken.data()!);
+    }
+    tx.delete(saved);
+    tx.delete(savedToken);
+  });
+  return { ok: true };
+});
+
 /** Re-check a stored credential — the console's "is this still good?" button. */
 export const adminVerifySocialAccount = deskCall('any', async (req) => {
   const ctx = requireAuth(req);
@@ -263,7 +362,7 @@ export const adminVerifySocialAccount = deskCall('any', async (req) => {
     return { ok: true };
   } catch (e) {
     const message = e instanceof PlatformError ? e.message : (e as Error).message;
-    await markAccountError(platform, message);
+    await markAccountError(platform, message, credentials);
     throw new HttpsError('failed-precondition', message);
   }
 });
@@ -281,12 +380,15 @@ export const adminVerifySocialAccount = deskCall('any', async (req) => {
  * because that is the business's own content on its own channel — the privacy
  * policy says so in the same breath.
  */
-export async function forgetYouTubeData(): Promise<void> {
+export async function forgetYouTubeData(clearProfile = true, removedKey?: string): Promise<void> {
   const comments = await sdb.collection('socialComments').where('platform', '==', 'youtube').get();
+  // Older records have no channel attribution and are included in the purge.
+  const belongs = (id: unknown) => !removedKey || typeof id !== 'string' || profileKey(id) === removedKey;
+  const removedComments = comments.docs.filter((d) => belongs(d.get('accountId')));
   // 500 writes is a batch's ceiling, and a busy channel can pass it.
-  for (let i = 0; i < comments.docs.length; i += 400) {
+  for (let i = 0; i < removedComments.length; i += 400) {
     const batch = db.batch();
-    for (const doc of comments.docs.slice(i, i + 400)) batch.delete(doc.ref);
+    for (const doc of removedComments.slice(i, i + 400)) batch.delete(doc.ref);
     await batch.commit();
   }
   // The video id a publish returned is YouTube API Data too — Google said so
@@ -294,7 +396,7 @@ export async function forgetYouTubeData(): Promise<void> {
   // own record of what it posted. So the whole YouTube result goes with it; the
   // piece, its words and its picture stay, because those were never YouTube's.
   const posts = await sdb.collection('socialPosts').get();
-  const withVideo = posts.docs.filter((d) => d.get('results.youtube') !== undefined);
+  const withVideo = posts.docs.filter((d) => d.get('results.youtube') !== undefined && belongs(d.get('results.youtube.accountId')));
   for (let i = 0; i < withVideo.length; i += 400) {
     const batch = db.batch();
     for (const doc of withVideo.slice(i, i + 400)) {
@@ -303,7 +405,7 @@ export async function forgetYouTubeData(): Promise<void> {
     await batch.commit();
   }
 
-  await accountRef('youtube').set(
+  if (clearProfile) await accountRef('youtube').set(
     { displayName: '', handle: null, externalId: '', followers: null, avatarUrl: null },
     { merge: true },
   );
@@ -314,18 +416,25 @@ export async function forgetYouTubeData(): Promise<void> {
 }
 
 /** Forget a credential entirely. The profile row stays, marked disconnected. */
-export const adminDisconnectSocialAccount = deskCall('any', async (req) => {
+export const adminDisconnectSocialAccount = accountCall(async (req) => {
   const ctx = requireAuth(req);
-  const parsed = z.object({ platform: platformSchema }).safeParse(req.data);
+  const parsed = z.object({ platform: platformSchema, externalId: z.string().max(200).optional() }).safeParse(req.data);
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Invalid request.');
   const { platform } = parsed.data;
 
+  const credential = credentialRef(platform);
+  const previous = await credential.get();
+  const externalId = previous.get('externalId') as string | undefined;
+  if (parsed.data.externalId && externalId !== parsed.data.externalId) throw new HttpsError('aborted', 'The active profile changed. Refresh and choose again.');
+  if (platform === 'youtube' && previous.exists) await forgetYouTubeData(false, externalId ? profileKey(externalId) : undefined);
   const batch = db.batch();
-  batch.delete(credentialRef(platform));
+  if (previous.exists) batch.delete(credential, { lastUpdateTime: previous.updateTime });
+  else return { ok: true };
   batch.set(
     accountRef(platform),
     {
       status: 'disconnected',
+      ...(platform === 'youtube' ? { displayName: '', handle: null, externalId: '', followers: null, avatarUrl: null } : {}),
       tokenHint: null,
       tokenExpiresAt: null,
       lastError: null,
@@ -334,7 +443,6 @@ export const adminDisconnectSocialAccount = deskCall('any', async (req) => {
     { merge: true },
   );
   await batch.commit();
-  if (platform === 'youtube') await forgetYouTubeData();
 
   await db.collection('auditLogs').add({
     type: 'social.disconnected',
@@ -349,7 +457,7 @@ export const adminDisconnectSocialAccount = deskCall('any', async (req) => {
  * What the connect form should ask for, per network — kept on the backend so
  * the console never gets out of step with what the adapters actually need.
  */
-export const adminGetSocialConnectSchema = deskCall('any', async () => {
+export const adminGetSocialConnectSchema = accountCall(async () => {
   return {
     vaultReady: tokenVaultReady(),
     platforms: PLATFORMS.map((p) => ({

@@ -9,7 +9,6 @@ import {
   ActivityIcon,
   ArrowUpIcon,
   CapIcon,
-  CardIcon,
   ChartUpIcon,
   CheckCircleIcon,
   ChevronRight,
@@ -23,7 +22,6 @@ import {
   SparkleIcon,
   UsersIcon,
 } from './Icons';
-import VexaProgress from './VexaProgress';
 import { PLANS } from '../plans';
 import { useDb } from '../store';
 import { C, R } from '../theme';
@@ -166,7 +164,7 @@ export default function Drawer({
             <View style={st.proInner}>
               <CrownIcon size={17} />
               <Text style={st.proText}>
-                {data.me.access === 'none' ? 'No plan yet' : data.me.access === 'trial' ? 'Free day' : data.me.plan ? PLANS[data.me.plan].short : 'Running'}
+                {data.me.houseAdmin ? 'Admin desk' : data.me.access === 'none' ? 'No plan yet' : data.me.access === 'trial' ? 'Free day' : data.me.plan ? PLANS[data.me.plan].short : 'Running'}
               </Text>
               <ChevronRight size={16} color={C.lime} />
             </View>
@@ -174,7 +172,7 @@ export default function Drawer({
 
           <View style={st.divider} />
 
-          <VexaProgress open={open} />
+          <Row index={next()} open={open} icon={<ActivityIcon size={21} />} label="Chat history" onPress={() => go('Ask Vexa')} />
 
           <Text style={st.section}>MAIN FEATURES</Text>
           <Row index={next()} open={open} icon={<SearchIcon size={21} />} label={'Research\nTeam'} onPress={() => go('Research Team')} />
@@ -205,21 +203,13 @@ export default function Drawer({
             index={next()}
             open={open}
             icon={<ActivityIcon size={21} color={C.green} />}
-            label="Usage"
+            label="Usage & Billing"
             sub={
               data.workspace
                 ? `${data.workspace.creditDays ?? 0} credit ${(data.workspace.creditDays ?? 0) === 1 ? 'day' : 'days'} left`
                 : 'This month’s work'
             }
-            onPress={() => go('Usage')}
-          />
-          <Row
-            index={next()}
-            open={open}
-            icon={<CardIcon size={21} />}
-            label="Billing"
-            sub="Your plan, payments and receipts"
-            onPress={() => go('Billing')}
+            onPress={() => go('Usage & Billing')}
           />
 
           <Text style={st.section}>ACCOUNT</Text>
@@ -228,7 +218,7 @@ export default function Drawer({
               index={next()}
               open={open}
               icon={<CrownIcon size={19} />}
-              label={data.me.plan ? PLANS[data.me.plan].short : 'Running'}
+              label={data.me.plan ? PLANS[data.me.plan].short + ' subscription' : 'Subscription'}
               sub={`Paid to ${when(data.me.renews)}`}
               right={<CheckCircleIcon size={20} />}
               onPress={() => go('Vexa Pro')}
@@ -238,7 +228,7 @@ export default function Drawer({
               index={next()}
               open={open}
               icon={<CrownIcon size={19} />}
-              label="Free day running"
+              label="Whole team subscription trial"
               sub={`Ends ${when(data.me.renews)} · nothing charged`}
               right={<CheckCircleIcon size={20} />}
               onPress={() => go('Vexa Pro')}

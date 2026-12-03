@@ -135,7 +135,7 @@ const APP_NAV: NavGroup[] = [
 const SOCIAL_NAV: NavGroup[] = [
   {
     title: '',
-    items: [{ href: '/dashboard/social', label: 'Home', icon: 'home' }],
+    items: [{ href: '/dashboard/social', label: 'Home', icon: 'home' }, { href: '/dashboard/social/chats', label: 'Chats', icon: 'comments' }],
   },
   {
     title: 'Content',
@@ -216,7 +216,9 @@ const NEED_OF: Record<string, StudioNeeds> = {
   '/dashboard/social/whatsapp': 'sales',
   '/dashboard/social/performance': ['content', 'research'],
   '/dashboard/social/research': 'research',
+  '/dashboard/social/seo': 'any',
   '/dashboard/social/accounts': 'any',
+  '/dashboard/social/chats': 'any',
   '/dashboard/social/employees': 'content',
   '/dashboard/social/crew': 'content',
   '/dashboard/social/automation': 'content',
@@ -231,7 +233,7 @@ const BILLING = '/dashboard/social/billing';
 const UPGRADE = '/dashboard/social/upgrade';
 const USAGE = '/dashboard/social/usage';
 /** What a customer can still open with nothing paid for: the ways to pay. */
-const ACCOUNT_PAGES = [UPGRADE, BILLING, USAGE];
+const ACCOUNT_PAGES = [UPGRADE, BILLING, USAGE, '/dashboard/social/chats', '/dashboard/social/accounts'];
 const ACCOUNT_NAV: NavGroup = {
   title: 'Account',
   caption: 'What you pay, and what you have used.',
@@ -307,8 +309,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // The social desk is where Studio customers live, so a signed-out visit there goes to their own log-in.
   const loginPage = pathname.startsWith('/dashboard/social') ? '/studio/login' : '/login';
   useEffect(() => {
-    if (!initializing && !user) router.replace(loginPage);
-  }, [initializing, user, router, loginPage]);
+    if (!initializing && !user) router.replace(pathname.startsWith('/dashboard/social') ? loginPage + '?next=' + encodeURIComponent(pathname + window.location.search) : loginPage);
+  }, [initializing, user, router, loginPage, pathname]);
 
   if (initializing) return <Center>Loading…</Center>;
   if (!user) return <Center>Redirecting…</Center>;

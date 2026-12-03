@@ -60,10 +60,14 @@ async function choose(): Promise<Pick> {
   return pick;
 }
 
+let speechGeneration = 0;
+
 /** Say it out loud in Vexa's voice. */
 export async function speak(text: string, onDone?: () => void) {
   try {
+    const generation = speechGeneration;
     const pick = picked ?? (await choose());
+    if (generation !== speechGeneration) { onDone?.(); return; }
     Speech.speak(text, {
       ...(pick.id ? { voice: pick.id } : {}),
       language: 'en-US',
@@ -80,6 +84,7 @@ export async function speak(text: string, onDone?: () => void) {
 }
 
 export function hush() {
+  speechGeneration++;
   try {
     Speech.stop();
   } catch {

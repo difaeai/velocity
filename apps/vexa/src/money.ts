@@ -8,10 +8,10 @@
  * after a purchase, because the plan is turned on by the backend verifying the
  * store's receipt rather than by this phone.
  */
-import { getDoc, queryDocs, type Account } from './api';
+import { call, getDoc, queryDocs, type Account } from './api';
 import { forgetStoreAccount, syncOwnedOnce } from './iap';
 import { PLANS, type AnyPlanId } from './plans';
-import { accessOf, commit, db, type Payment, type Workspace } from './store';
+import { accessOf, clearStore, commit, db, type Payment, type Workspace } from './store';
 
 /* ───────────────────────────── the customer ───────────────────────────── */
 
@@ -31,6 +31,7 @@ type ServerPayment = {
 
 /** What a payment bought, in the words the history reads. */
 function bought(p: ServerPayment): string {
+  if (p.kind === 'viral') return 'Go Viral with Vexa campaign credits';
   if (p.kind === 'trial') return 'One day free — nothing charged';
   if (p.kind === 'credits') return `${p.credits ?? 0} credit days`;
   if (p.kind === 'agents') return 'AI calling agents';
@@ -40,14 +41,18 @@ function bought(p: ServerPayment): string {
 
 /** Everything the app knows about this customer, read fresh. */
 export async function hydrate(a: Account): Promise<void> {
+  if (db.account?.uid !== a.uid) clearStore();
   db.account = a;
   db.me.email = a.email;
 
   // `trialUsedAtMs` is the server's own one-free-day-ever marker.
-  const user = await getDoc<{ trialUsedAtMs?: number }>(`studioUsers/${a.uid}`, a).catch(() => null);
-  db.me.trialUsed = !!user?.trialUsedAtMs;
+  const user = await call<{ trialUsed: boolean; houseAdmin: boolean }>('vexaAccountStatus', {}, a).catch(() => null);
+  if (db.account !== a) return;
+  db.me.trialUsed = !!user?.trialUsed;
+  db.me.houseAdmin = !!user?.houseAdmin;
 
   const ws = a.wid ? await getDoc<Workspace>(`workspaces/${a.wid}`, a).catch(() => null) : null;
+  if (db.account !== a) return;
   db.workspace = ws;
   if (ws) {
     db.me.business = ws.brand?.name ?? ws.name ?? '';
@@ -60,6 +65,7 @@ export async function hydrate(a: Account): Promise<void> {
     db.me.access = accessOf(ws);
     db.me.renews = Math.max(ws.trialEndsAtMs ?? 0, ws.paidUntilMs ?? 0);
   } else {
+    db.me.name = a.email.split('@')[0];
     db.me.plan = null;
     db.me.access = 'none';
     db.me.renews = 0;
@@ -70,6 +76,7 @@ export async function hydrate(a: Account): Promise<void> {
 
   // Anything the store charged for and nobody granted — the app closed on the
   // store's own sheet, a connection that died — is settled here, once.
+  if (db.account !== a) return;
   void syncOwnedOnce(a).then(() => loadPayments(a).then(commit));
 }
 
@@ -79,6 +86,7 @@ export async function loadPayments(a: Account): Promise<void> {
     orderBy: 'createdAtMs',
     limit: 30,
   }).catch(() => []);
+  if (db.account !== a) return;
   db.payments = rows.map((r) => ({
     id: r.docId,
     what: bought(r),
@@ -106,19 +114,5 @@ export async function refresh(): Promise<void> {
 /** Nobody is signed in any more: the app must know nothing about them. */
 export function forget(): void {
   forgetStoreAccount();
-  db.account = null;
-  db.workspace = null;
-  db.payments = [];
-  db.me.email = '';
-  db.me.name = '';
-  db.me.business = '';
-  db.me.trade = '';
-  db.me.about = '';
-  db.me.city = '';
-  db.me.voice = '';
-  db.me.plan = null;
-  db.me.access = 'none';
-  db.me.renews = 0;
-  db.me.trialUsed = false;
-  commit();
+  clearStore();
 }

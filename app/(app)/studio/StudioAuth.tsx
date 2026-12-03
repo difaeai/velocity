@@ -63,6 +63,8 @@ function AuthForm({ mode }: { mode: AuthMode }) {
   const router = useRouter();
   const params = useSearchParams();
   const keep = carried(params);
+  const next = params.get('next') ?? '';
+  const deskDestination = /^\/dashboard\/social(?:\/[a-z-]+)?(?:\?chat=[A-Za-z0-9_-]{8,80})?$/.test(next) ? next : null;
   const plan = params.get('plan') as StudioPlanId | null;
   const signup = mode === 'signup';
 
@@ -81,8 +83,8 @@ function AuthForm({ mode }: { mode: AuthMode }) {
   const [tried, setTried] = useState(false);
 
   useEffect(() => {
-    if (!initializing && user) router.replace(homeFor({ isAdmin, workspaceId }, keep));
-  }, [initializing, user, isAdmin, workspaceId, keep, router]);
+    if (!initializing && user) router.replace(((isAdmin || workspaceId) && deskDestination) || homeFor({ isAdmin, workspaceId }, keep));
+  }, [initializing, user, isAdmin, workspaceId, keep, deskDestination, router]);
 
   async function run(fn: () => Promise<unknown>) {
     setBusy(true);

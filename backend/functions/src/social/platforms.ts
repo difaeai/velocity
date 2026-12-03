@@ -796,6 +796,20 @@ export async function tiktokCreatorInfo(c: PlatformCredentials): Promise<TikTokC
   return tiktokCreator(await tiktokAccessToken(c));
 }
 
+/** Check a previously accepted upload without submitting the video a second time. */
+export async function tiktokDelivery(c: PlatformCredentials, publishId: string) {
+  const token = await tiktokAccessToken(c);
+  const info = await tiktokPost<{ status?:string; publicaly_available_post_id?: (string | number)[] }>(
+    token, '/post/publish/status/fetch/', { publish_id: publishId },
+  );
+  if (info.status === 'FAILED') return { state: 'ready' };
+  if (info.status !== 'PUBLISH_COMPLETE') return { state: 'submitted' };
+  const id = info.publicaly_available_post_id?.[0];
+  const creator = id ? await tiktokCreator(token) : null;
+  const link = id && creator?.creator_username ? `https://www.tiktok.com/@${creator.creator_username}/video/${id}` : undefined;
+  return { state: 'published', ...(link ? { link } : {}) };
+}
+
 /**
  * A person's choices as TikTok's `post_info`, or why they cannot go. Anything the
  * creator has switched off at TikTok stays off whatever was ticked. Pure.

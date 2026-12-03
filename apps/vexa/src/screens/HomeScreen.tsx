@@ -6,7 +6,6 @@ import Glass from '../components/Glass';
 import {
   BarsIcon,
   BoltIcon,
-  CardIcon,
   ChartUpIcon,
   ChevronRight,
   DocPenIcon,
@@ -17,7 +16,7 @@ import {
   UsersIcon,
 } from '../components/Icons';
 import VexaStage from '../components/VexaStage';
-import { connected, useDb } from '../store';
+import { useDb } from '../store';
 import { C, R } from '../theme';
 
 /** A loop of its own length, so no two tiles bob together. */
@@ -173,9 +172,9 @@ export default function HomeScreen({
               <SparkleIcon size={20} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={st.welcomeTitle}>Welcome back, {data.me.name}!</Text>
+              <Text style={st.welcomeTitle}>Welcome back, {data.me.name || data.me.email.split('@')[0]}!</Text>
               <Text style={st.welcomeSub}>
-                {data.me.business} · {connected().length} accounts connected
+                {data.me.business || data.me.email}
               </Text>
             </View>
             <ChevronRight size={20} />
@@ -231,15 +230,18 @@ export default function HomeScreen({
         </Animated.View>
 
         <Tile
-          icon={<CardIcon size={26} />}
-          label="Subscription"
+          icon={<UsersIcon size={26} />}
+          label="Start Meeting with Vexa"
           style={{ right: '1%', top: '66%' }}
           delay={540}
           drift={2450}
-          onPress={() => onOpen('Subscription')}
+          onPress={() => onOpen('Start Meeting with Vexa')}
         />
       </View>
 
+      <Pressable accessibilityRole="button" onPress={() => onOpen('Ask Vexa')} style={{ paddingVertical: 12 }}>
+        <Text style={{ color: C.lime, fontWeight: '700' }}>Open chat history</Text>
+      </Pressable>
       <Animated.View style={goal}>
         <Glass style={st.goalCard} radius={R.xl} lit>
           <View style={st.goalInner}>
@@ -269,17 +271,18 @@ export default function HomeScreen({
       </Animated.View>
 
       <View style={st.chipRow}>
+        <Chip icon={<SparkleIcon size={15} />} label="Go Viral with Vexa" delay={680} onPress={() => onOpen('Go Viral with Vexa')} />
         <Chip
           icon={<UsersIcon size={15} />}
-          label="Find investors"
+          label="Plan outreach"
           delay={700}
-          onPress={() => setGoalText('Find me 50 investors on Instagram and email them from Gmail.')}
+          onPress={() => setGoalText('Draft an investor outreach plan and an introductory email for my business.')}
         />
         <Chip
           icon={<SendIcon size={15} />}
           label="Write to customers"
           delay={760}
-          onPress={() => setGoalText('Write to 100 customers in Lahore on WhatsApp about the winter drop.')}
+          onPress={() => setGoalText('Draft a WhatsApp message for my customers in Lahore about the winter drop.')}
         />
         <Chip
           icon={<BarsIcon size={15} />}
@@ -291,7 +294,7 @@ export default function HomeScreen({
           icon={<BoltIcon size={15} />}
           label="Run my ads"
           delay={880}
-          onPress={() => setGoalText('Run ads in Lahore on Facebook and Instagram for the winter drop.')}
+          onPress={() => setGoalText('Help me plan a Facebook and Instagram campaign in Lahore for the winter drop.')}
         />
       </View>
     </ScrollView>

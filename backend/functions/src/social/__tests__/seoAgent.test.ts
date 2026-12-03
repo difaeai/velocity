@@ -8,7 +8,8 @@
  */
 import { describe, it, expect } from 'vitest';
 
-import { auditHtml } from '../seoAgent';
+import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { auditHtml, getSeoReport, setSeoSite } from '../seoAgent';
 
 const GOOD = `<!doctype html>
 <html lang="en">
@@ -150,4 +151,15 @@ describe('the ordinary checks', () => {
     expect(ids(f)).toContain('robots-sitemap');
     expect(ids(f)).not.toContain('robots');
   });
+});
+
+it('keeps each SEO site and report on its owner’s desk', async () => {
+  await clearFirestore();
+  await db().doc('workspaces/seo-shop').set({ ownerUid: 'seo-owner' });
+  await db().doc('socialConfig/seo').set({ url: 'https://house.example' });
+  const req = makeReq({ url: 'https://shop.example' }, 'seo-owner');
+  Object.assign(req.auth!.token, { ws: 'seo-shop' });
+  await setSeoSite.run(req);
+  expect((await getSeoReport.run(req)).url).toBe('https://shop.example/');
+  expect((await db().doc('socialConfig/seo').get()).get('url')).toBe('https://house.example');
 });
