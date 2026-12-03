@@ -74,8 +74,8 @@ async function ownedDesk(req: CallableRequest): Promise<{ wid: string; ws?: Work
 }
 
 /** Read or disconnect accounts even when the model is offline or a subscription expired. */
-export function accountCall<T>(handler: Handler<T>) {
-  return onCall({ invoker: 'public' }, async (req) => {
+export function accountCall<T>(handler: Handler<T>, options: Pick<CallableOptions, 'memory' | 'timeoutSeconds'> = {}) {
+  return onCall({ invoker: 'public', ...options }, async (req) => {
     const { wid, ws } = await ownedDesk(req);
     return scope.run({ wid, brand: ws?.brand ?? null }, () => handler(req));
   });

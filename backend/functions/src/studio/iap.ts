@@ -15,7 +15,7 @@
  *           is Google's, not the app's.
  *
  * Nothing here auto-renews, because nothing in Studio does: a payment buys one
- * month or one year and then stops. So all nine products are one-time
+ * month or one year and then stops. So all ten products are one-time
  * purchases — Apple non-renewing subscriptions and Play one-time products,
  * consumed after they are granted so the same customer can buy the next month
  * — and there are no renewals to be told about and no subscription state to
@@ -30,7 +30,7 @@
  * What the owner must create before any of this can answer:
  *   • App Store Connect — six non-renewing subscriptions and three
  *     consumables, with the ids `productIdFor`/`creditsProductId` build.
- *   • Play Console — the same nine products, and the Google Play Android
+ *   • Play Console — the same ten products, and the Google Play Android
  *     Developer API linked to this GCP project with the functions' service
  *     account invited as a user with "View financial data".
  * Until then `studioIapConfirm` refuses every purchase, and refuses it loudly.
@@ -46,7 +46,7 @@ import { logger } from 'firebase-functions';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { z } from 'zod';
 
-import { db } from '../lib/firebase';
+import { db, FieldValue } from '../lib/firebase';
 import { requireAuth } from '../lib/guards';
 import { decideStudioPayment } from './index';
 import { CREDIT_PACKS, PLAN_IDS, priceUsd, type Billing, type PlanId } from './plans';
@@ -84,18 +84,22 @@ export const productIdFor = (plan: PlanId, billing: Billing): string => `vexa.${
 export const creditsProductId = (days: number): string => `vexa.credits.${days}`;
 
 /** Every id the app may ask the stores about, and the only ones we honour. */
+export const VIRAL_PRODUCT = 'vexa.viral.50';
+export const VIRAL_PRICE = 50;
 export const IAP_PRODUCT_IDS: string[] = [
+  VIRAL_PRODUCT,
   ...PLAN_IDS.flatMap((plan) => (['month', 'year'] as Billing[]).map((billing) => productIdFor(plan, billing))),
   ...CREDIT_PACKS.map(creditsProductId),
 ];
 
-export type Sold = { kind: 'plan'; plan: PlanId; billing: Billing } | { kind: 'credits'; credits: number };
+export type Sold = { kind: 'viral' } | { kind: 'plan'; plan: PlanId; billing: Billing } | { kind: 'credits'; credits: number };
 
 /**
  * What a store product sells, read off its id rather than a table that could
  * drift from the one the app shows. Anything unknown sells nothing.
  */
 export function sold(productId: string): Sold | null {
+  if (productId === VIRAL_PRODUCT) return { kind: 'viral' };
   const credits = /^vexa\.credits\.(\d+)$/.exec(productId);
   if (credits) {
     const days = Number(credits[1]);
@@ -254,7 +258,7 @@ type Confirmation =
  * renewal next month is its own row in the customer's history.
  */
 async function grant(
-  args: { uid: string; email: string | null; id: string; store: 'apple' | 'google'; productId: string; sandbox: boolean; what: Sold },
+  args: { uid: string; email: string | null; id: string; store: 'apple' | 'google'; productId: string; sandbox: boolean; what: Exclude<Sold, { kind: 'viral' }> },
 ): Promise<Confirmation> {
   const { uid, id, store, productId, sandbox, what } = args;
   const payRef = db.doc(`studioPayments/${id}`);
@@ -357,6 +361,19 @@ export const studioIapConfirm = onCall(async (req) => {
   if (!what) {
     logger.error('iap: a store sold a product we do not know', { store, productId, uid: ctx.uid });
     return { status: 'invalid', reason: 'We do not sell that any more.' } satisfies Confirmation;
+  }
+  if (what.kind === 'viral') {
+    const wallet = db.doc(`studioUsers/${ctx.uid}`);
+    const receipt = db.doc(`studioPayments/${id}`);
+    return db.runTransaction(async tx => {
+      const prior = await tx.get(receipt);
+      if (prior.exists) return { status: prior.get('uid') === ctx.uid ? 'entitled' : 'ownership_conflict', alreadyGranted: true };
+      const amountUsd = VIRAL_PRICE * quantity;
+      tx.create(receipt, { uid: ctx.uid, kind: 'viral', status: 'approved', amountUsd, method: store === 'apple' ? 'app-store' : 'play-store',
+        createdAtMs: Date.now(), sandbox, productId });
+      tx.set(wallet, { [sandbox ? 'viralTestCredits' : 'viralCredits']: FieldValue.increment(amountUsd) }, { merge: true });
+      return { status: 'entitled', alreadyGranted: false };
+    });
   }
   // Credit packs can be bought several at a time; a plan cannot.
   const bought: Sold = what.kind === 'credits' ? { kind: 'credits', credits: what.credits * quantity } : what;

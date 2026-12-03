@@ -674,6 +674,8 @@ export { studioLookUpBusiness } from './studio/lookUp';
 // Velocity Studio paid by card, from any country: Stripe Checkout out, its signed webhook back.
 export { studioCardCheckout, studioStripeWebhook } from './studio/cardPay';
 export { studioAppTrial, studioIapConfirm } from './studio/iap';
+export { vexaMeetingHistory, vexaMeetingTurn, vexaMeetingReply, vexaMeetingEnd } from './studio/meeting';
+export { vexaViralDesk, vexaViralPreview, vexaViralSubmit, vexaViralRender, vexaViralReview, vexaViralCancel, vexaViralInsights } from './studio/viral';
 export { vexaChatHistory, vexaChatSend } from './studio/chat';
 export { vexaAccountStatus } from './studio/emailCode';
 export { studioDeleteAccount } from './studio/deleteAccount';

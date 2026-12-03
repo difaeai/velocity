@@ -96,7 +96,7 @@ export const VEXA_PRIVACY: Clause[] = [
   },
   {
     t: 'Your private chats',
-    d: 'We store your questions, Vexa’s replies and the work you request from a chat so you can resume it. Recent messages in the selected chat and your business brief are used to answer follow-ups. Your Vexa account deletion includes these sessions.',
+    d: 'We store your questions, Vexa’s replies and the work you request from a chat so you can resume it. Recent messages in the selected chat and your business brief are used to answer follow-ups. Team meetings also save transcripts, replies and each agent’s notes so they can refer to earlier decisions. If you dictate a message, your device’s speech service transcribes it. For Go Viral campaigns, our distribution team can review the submitted public reel, brand brief and generated versions before posting. Vexa account deletion includes the private meeting and campaign records.',
   },
   {
     t: 'Market analysis',

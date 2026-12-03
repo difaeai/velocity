@@ -4,6 +4,9 @@ import ActivityScreen from './ActivityScreen';
 import Billing from './Billing';
 import ConnectedAccounts from './ConnectedAccounts';
 import AskVexa from './AskVexa';
+import Meeting from './Meeting';
+import Viral from './Viral';
+import UsageBilling from './UsageBilling';
 import Pane from './Pane';
 import ProfileScreen from './ProfileScreen';
 import ProPlans from './ProPlans';
@@ -15,6 +18,7 @@ export type Ctx = {
   onLogout: () => void;
   /** Hand her a new sentence and open Ask Vexa on it. */
   onAsk: (text: string) => void;
+  onMeet: (text: string) => void;
   /** What the home box was asked for, when the destination is Ask Vexa. */
   goal?: string;
 };
@@ -26,6 +30,9 @@ export type Ctx = {
  */
 export function screenFor(title: string, ctx: Ctx): React.ReactNode {
   switch (title) {
+    case 'Start Meeting with Vexa': return <Meeting kickoff={ctx.goal} />;
+    case 'Go Viral with Vexa': return <Viral onMeet={ctx.onMeet} />;
+    case 'Usage & Billing': return <UsageBilling onOpen={ctx.onOpen} />;
     case 'Research Team':
       return <LiveDesk path="research" description="Review market research and briefs for your business." />;
     case 'Content Team':

@@ -21,7 +21,7 @@ import { ApiError, call, refresh as newToken, signIn, signUp, tokenStale, type A
 import { buy, canBuyInApp, storeName, storePrices, syncOwned } from '../iap';
 import { hydrate, refresh } from '../money';
 import { useWork } from '../net';
-import { creditsProductId, pkr, productIdFor, usd, type Billing, type PlanId } from '../plans';
+import { VIRAL_PRODUCT, creditsProductId, pkr, productIdFor, usd, type Billing, type PlanId } from '../plans';
 import { useDb } from '../store';
 import { C } from '../theme';
 import { CardIcon, PersonIcon, ShieldIcon } from './Icons';
@@ -32,12 +32,13 @@ const says = (e: unknown, fallback: string) => (e instanceof Error && e.message 
 /** What this payment is for. One of the three things the server sells. */
 export type Buying =
   | { kind: 'plan'; plan: PlanId; billing: Billing }
+  | { kind: 'viral' }
   | { kind: 'trial' }
   | { kind: 'credits'; days: number };
 
 /** The store product that sells it. The free day is nobody's product. */
 export const skuFor = (buying: Buying): string | null =>
-  buying.kind === 'plan' ? productIdFor(buying.plan, buying.billing) : buying.kind === 'credits' ? creditsProductId(buying.days) : null;
+  buying.kind === 'viral' ? VIRAL_PRODUCT : buying.kind === 'plan' ? productIdFor(buying.plan, buying.billing) : buying.kind === 'credits' ? creditsProductId(buying.days) : null;
 
 export default function PayCard({
   open,
@@ -77,6 +78,7 @@ export default function PayCard({
   // is a fallback for a phone that cannot reach the store.
   useEffect(() => {
     if (!open || !sku) return;
+    setListed('');
     let gone = false;
     storePrices([sku]).then((found) => {
       if (!gone) setListed(found[sku] ?? '');
@@ -152,6 +154,7 @@ export default function PayCard({
    * and takes a new token, since `ws` is a claim.
    */
   const opened = async (a: Account) => {
+    if (buying.kind === 'viral') { await refresh(); return; }
     if (!a.wid) {
       // The payment it opens on is the one that was just made; a second call
       // with a workspace already open is refused by the server, not by us.
@@ -213,6 +216,7 @@ export default function PayCard({
       const a = await fresh(payer);
       await syncOwned(a);
       await refresh();
+      if (buying.kind === 'viral') { onPaid(); return; }
       setNote(data.me.access === 'none' ? `${storeName()} has no purchase of ours on this account.` : 'Found it — your plan is on.');
     });
 
@@ -281,6 +285,7 @@ export default function PayCard({
           <Text style={st.why}>
             {trial
               ? 'One day of the whole team, on the house. No card, no payment method, nothing to cancel — when the day ends, Vexa simply stops until you choose a plan.'
+              : buying.kind === 'viral' ? 'One consumable purchase adds $50 in campaign credits. Submit a public reel to spend them.'
               : `${storeName()} takes the payment with the method already on your phone, and it is where you cancel or change it later. Your plan turns on here the moment the store confirms it.`}
           </Text>
 

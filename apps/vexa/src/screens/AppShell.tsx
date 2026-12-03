@@ -127,6 +127,7 @@ export default function AppShell({ onLogout }: { onLogout?: () => void }) {
     onOpen: open,
     onLogout: logout,
     onAsk: ask,
+    onMeet: (text) => { setGoal(text); setRoute('Start Meeting with Vexa'); },
     goal,
   };
 

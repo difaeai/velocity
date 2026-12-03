@@ -164,7 +164,7 @@ export const tokenStale = (a: Account) => Date.now() - a.atMs > 55 * 60_000;
 /** Call one of Velocity's callables as the signed-in customer. */
 export async function call<T>(name: string, data: unknown, a: Account): Promise<T> {
   const signed = tokenStale(a) ? await refresh(a) : a;
-  const timeout = name === 'vexaDraftFromChat' ? 915_000 : name === 'vexaChatSend' || name === 'studioDeleteAccount' ? 135_000 : TIMEOUT_MS;
+  const timeout = name === 'vexaDraftFromChat' ? 915_000 : name === 'vexaViralSubmit' ? 310_000 : name === 'vexaViralReview' ? 545_000 : name === 'vexaMeetingReply' || name === 'vexaChatSend' || name === 'studioDeleteAccount' ? 135_000 : TIMEOUT_MS;
   const json = await post(`https://${REGION}-${PROJECT}.cloudfunctions.net/${name}`, { data }, signed.idToken, timeout);
   return json.result as T;
 }

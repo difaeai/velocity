@@ -31,6 +31,7 @@ type ServerPayment = {
 
 /** What a payment bought, in the words the history reads. */
 function bought(p: ServerPayment): string {
+  if (p.kind === 'viral') return 'Go Viral with Vexa campaign credits';
   if (p.kind === 'trial') return 'One day free — nothing charged';
   if (p.kind === 'credits') return `${p.credits ?? 0} credit days`;
   if (p.kind === 'agents') return 'AI calling agents';

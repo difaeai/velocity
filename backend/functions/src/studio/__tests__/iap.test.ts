@@ -82,8 +82,8 @@ describe('what a store product sells', () => {
   });
 
   it('is nine products, each one named once', () => {
-    expect(IAP_PRODUCT_IDS).toHaveLength(9);
-    expect(new Set(IAP_PRODUCT_IDS).size).toBe(9);
+    expect(IAP_PRODUCT_IDS).toHaveLength(10);
+    expect(new Set(IAP_PRODUCT_IDS).size).toBe(10);
     expect(IAP_PRODUCT_IDS).toContain(productIdFor('content', 'year'));
     expect(IAP_PRODUCT_IDS.every((id) => sold(id) !== null)).toBe(true);
   });
@@ -245,6 +245,17 @@ describe('a purchase made in the app', () => {
   it('refuses a purchase Google has never heard of', async () => {
     playSays({ error: { message: 'Invalid Value' } }, 404);
     expect(await refused(confirm(asBuyer()))).toMatch(/INVALID_ARGUMENT|does not know/i);
+  });
+
+  it('credits each viral receipt once and keeps sandbox funds separate', async () => {
+    playSays(bought({ quantity: 2, purchaseType: 0 }));
+    const req = asBuyer({ productId: 'vexa.viral.50' });
+    await confirm(req);
+    await confirm(req);
+    const wallet = await db().doc(`studioUsers/${UID}`).get();
+    expect(wallet.get('viralTestCredits')).toBe(100);
+    expect(wallet.get('viralCredits')).toBeUndefined();
+    expect(await confirm(asBuyer({ productId:'vexa.viral.50' }, 'another-account'))).toMatchObject({ status:'ownership_conflict' });
   });
 
   it('adds the credit days a pack holds, however many packs were bought', async () => {

@@ -6,7 +6,6 @@ import Glass from '../components/Glass';
 import {
   BarsIcon,
   BoltIcon,
-  CardIcon,
   ChartUpIcon,
   ChevronRight,
   DocPenIcon,
@@ -231,12 +230,12 @@ export default function HomeScreen({
         </Animated.View>
 
         <Tile
-          icon={<CardIcon size={26} />}
-          label="Subscription"
+          icon={<UsersIcon size={26} />}
+          label="Start Meeting with Vexa"
           style={{ right: '1%', top: '66%' }}
           delay={540}
           drift={2450}
-          onPress={() => onOpen('Subscription')}
+          onPress={() => onOpen('Start Meeting with Vexa')}
         />
       </View>
 
@@ -272,6 +271,7 @@ export default function HomeScreen({
       </Animated.View>
 
       <View style={st.chipRow}>
+        <Chip icon={<SparkleIcon size={15} />} label="Go Viral with Vexa" delay={680} onPress={() => onOpen('Go Viral with Vexa')} />
         <Chip
           icon={<UsersIcon size={15} />}
           label="Plan outreach"
