@@ -98,7 +98,12 @@ export function consentUrl(provider: VideoProvider, appId: string, state: string
     return `https://www.tiktok.com/v2/auth/authorize/?${q({
       client_key: appId,
       response_type: 'code',
-      scope: 'user.info.basic,video.publish',
+      // All three the portal lists, because the portal will not let any of them
+      // go and TikTok reads a scope declared but never requested as a mismatch
+      // — which is what the app was turned down for on 2026-12-04. video.upload
+      // is the drafts destination on the Post to TikTok screen; without it the
+      // inbox call comes back `scope_not_authorized`.
+      scope: 'user.info.basic,video.publish,video.upload',
       redirect_uri: redirect,
       state,
     })}`;
