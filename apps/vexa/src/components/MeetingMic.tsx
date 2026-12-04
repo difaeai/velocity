@@ -1,13 +1,15 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { Btn } from './kit';
 
 export default function MeetingMic({
   disabled,
+  label = 'Speak',
   onText,
   onError,
   onStart,
 }: {
+  label?: string;
   disabled: boolean;
   onText: (s: string) => void;
   onError: (s: string) => void;
@@ -79,7 +81,7 @@ export default function MeetingMic({
   }
   return (
     <Btn
-      label={active ? 'Finish speaking' : 'Speak'}
+      label={active ? 'Finish speaking' : label}
       small
       kind="ghost"
       disabled={disabled}
