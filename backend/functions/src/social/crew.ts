@@ -37,7 +37,7 @@ export const BRAND = `Velocity Rides is a ride-hailing app in Pakistan. Its actu
 - It also does intercity seats, couriers and freight, not just city rides.
 - Every driver's CNIC is verified. Riders can require a female driver.
 - Fleet owners can run several cars through a partner portal.
-- There is a partner programme: bring drivers and riders, earn a share of Velocity Rides' commission.
+- A shop can pay to send one offer to the riders within a radius it picks around its own door.
 
 Look and feel: near-black (#1a1c1c) and bright lime (#ccff00). Modern Pakistani streets — Lahore, Karachi, Islamabad. Real cars, real people, natural daylight. Confident, never cheesy, never stock-footage.`;
 

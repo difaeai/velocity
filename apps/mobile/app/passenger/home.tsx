@@ -25,7 +25,7 @@ import { useDriverEntry } from '../../src/hooks/useDriverEntry';
 import { useActiveTrip } from '../../src/hooks/useActiveTrip';
 import { useOutstanding, useWalletComingSoon, useWalletLabel } from '../../src/hooks/driver';
 import { FeeOnNextRide, OutstandingFees } from '../../src/ui/OutstandingFees';
-import { claimStashedReferral } from '../../src/hooks/partner';
+import { claimStashedReferral } from '../../src/hooks/referralCode';
 import { useNearbyBusinessAdCheck } from '../../src/hooks/businessAds';
 import { useMessagesUnreadTotal } from '../../src/hooks/messages';
 import { useSupportUnread } from '../../src/hooks/support';
@@ -44,7 +44,7 @@ import {
 import { TravelAreasPill, TravelAreasSheet } from '../../src/ui/TravelAreas';
 import { PassengerDrawer } from '../../src/ui/PassengerDrawer';
 import { TravelMateCard } from '../../src/ui/TravelMateCard';
-import { EarnCard } from '../../src/ui/EarnCard';
+import { ShowBrandCard } from '../../src/ui/ShowBrandCard';
 import { ArrowIcon, SearchIcon } from '../../src/ui/ServiceIcons';
 import { MotoIcon, PoolIcon } from '../../src/ui/RideIcons';
 
@@ -487,7 +487,7 @@ export default function PassengerHome() {
         </Rise>
 
         <Rise progress={sheetIn} index={3}>
-          <EarnCard onPress={() => router.push('/passenger/earn')} />
+          <ShowBrandCard onPress={() => router.push('/passenger/business-ads')} />
         </Rise>
 
         <View style={{ height: 20 }} />

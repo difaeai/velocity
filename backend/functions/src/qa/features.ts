@@ -550,25 +550,6 @@ export const FEATURE_CONTRACTS: readonly FeatureContract[] = [
       },
     ],
   },
-  {
-    id: 'money.partner.commission',
-    area: 'Money',
-    title: 'Earn with Velocity',
-    designedTo:
-      'Pay a partner a percentage of the platform commission their referrals generated — never a percentage of the fare.',
-    criticality: 'normal',
-    budgetMs: 12_000,
-    code: ['backend/functions/src/partners/commission.ts'],
-    knownCauses: [
-      {
-        signal: /wrong_result/,
-        because:
-          'A partner earning larger than the commission it was cut from means the basis was the fare, not the commission.',
-        fix: 'Check the basis in partners/commission.ts, and run the agent check partners.basis.',
-      },
-    ],
-  },
-
   // ── Safety ─────────────────────────────────────────────────────────────────
   {
     id: 'safety.sos',

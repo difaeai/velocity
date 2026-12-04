@@ -11,6 +11,7 @@
 import { describe, it, expect } from 'vitest';
 
 import {
+  adExtraKmPkr,
   adPrice,
   adPricing,
   clampPlanDays,
@@ -19,7 +20,7 @@ import {
 } from '../adPricing';
 
 describe('adPrice', () => {
-  it('is the owner’s ladder: Rs 300 for the first km, Rs 60 after it', () => {
+  it('is the owner’s ladder: Rs 300 a day at the first km, Rs 60 after it', () => {
     expect(adPrice(P, 1)).toBe(300);
     expect(adPrice(P, 2)).toBe(360);
     expect(adPrice(P, 6)).toBe(600);
@@ -34,15 +35,22 @@ describe('adPrice', () => {
     expect(Number.isInteger(adPrice(P, 2.5))).toBe(true);
   });
 
-  it('leaves the standard run priced exactly as the ladder', () => {
-    expect(adPrice(P, 1, P.planDays)).toBe(adPrice(P, 1));
-    expect(adPrice(P, 50, P.planDays)).toBe(adPrice(P, 50));
+  it('quotes one day when the days are not given', () => {
+    expect(adPrice(P, 1)).toBe(adPrice(P, 1, 1));
+    expect(adPrice(P, 50)).toBe(adPrice(P, 50, 1));
   });
 
-  it('charges by the day: half the days, half the money', () => {
-    expect(adPrice(P, 1, 15)).toBe(150);
-    expect(adPrice(P, 1, 60)).toBe(600);
-    expect(adPrice(P, 2, 15)).toBe(180);
+  it('multiplies the day rate by the days (owner, 2026-12-03)', () => {
+    expect(adPrice(P, 1, 1)).toBe(300);
+    expect(adPrice(P, 1, 2)).toBe(600);
+    expect(adPrice(P, 1, 30)).toBe(9000);
+  });
+
+  it('charges the reach once, not once a day', () => {
+    expect(adPrice(P, 2, 30)).toBe(9060);
+    expect(adPrice(P, 10, 30)).toBe(9540);
+    expect(adExtraKmPkr(P, 10)).toBe(540);
+    expect(adExtraKmPkr(P, 1)).toBe(0);
   });
 
   it('cannot be talked below a day or past a year', () => {

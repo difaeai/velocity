@@ -23,6 +23,7 @@ import { collection, getDocs, query as fsQuery, where } from 'firebase/firestore
 
 import { db } from '../../../src/firebase';
 
+import { useInterstitial } from '../../../src/ads';
 import { api } from '../../../src/api/client';
 import { useTrip } from '../../../src/hooks/useTrip';
 import { poolLeaveFee, poolLeaveRate } from '../../../src/lib/poolLeave';
@@ -189,10 +190,19 @@ export default function TripScreen() {
     }
   }
 
+  const showRideEndAd = useInterstitial('ride-complete');
+
   async function handleRate(stars: number, comment: string) {
     if (!tripId) return;
     await api.submitRating({ tripId, stars, comment: comment || undefined, targetRole: 'driver' });
     setShowRating(false);
+    // The one moment on this screen where an interstitial is allowed: the ride
+    // is over and the rating is sent, so nothing is interrupted and nothing is
+    // waiting on the rider. Never on arrival at this screen (a rider opening a
+    // live trip needs the trip), and never before the rating — `maybeShow`
+    // returns at once when no ad is preloaded, and caps itself at once per
+    // session with a four-minute floor between any two (src/ads).
+    void showRideEndAd();
   }
 
   /**

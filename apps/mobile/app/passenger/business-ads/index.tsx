@@ -242,8 +242,8 @@ const STEPS = [
 ];
 
 /**
- * What it costs, the owner's way (2026-11-14): Rs 300 for one offer at one
- * kilometre, Rs 60 a kilometre after that. The numbers come from the
+ * What it costs, the owner's way (2026-12-03): Rs 300 a day for one offer at
+ * one kilometre, Rs 60 a kilometre after that, once. The numbers come from the
  * same cached price list the subscribe screen reads — under the same key, so
  * this paints from cache and agrees with the screen it leads to — and from this
  * build's own ladder until that lands.
@@ -258,12 +258,14 @@ function PriceLadder() {
   return (
     <Glass radius={20} style={styles.ladder}>
       <View style={styles.ladderTop}>
-        <Text style={styles.ladderPrice}>{formatPKR(adPrice(p, p.includedKm))}</Text>
+        <Text style={styles.ladderPrice}>{formatPKR(p.basePkr)}</Text>
         <View style={{ flex: 1 }}>
-          <Text style={styles.ladderTitle}>One offer, {p.includedKm} km around your door</Text>
+          <Text style={styles.ladderTitle}>
+            A day. One offer, {p.includedKm} km around your door
+          </Text>
           <Text style={styles.ladderBody}>
-            Every extra kilometre adds {formatPKR(p.perKmPkr)}. You pick the radius — the
-            price follows it.
+            Every extra kilometre adds {formatPKR(p.perKmPkr)} once. You pick the radius —
+            the price follows it.
           </Text>
         </View>
       </View>
@@ -277,8 +279,8 @@ function PriceLadder() {
         ))}
       </View>
       <Text style={styles.ladderNote}>
-        Those are {p.planDays}-day prices. You pick the days on the next screen — fewer
-        days cost less, and any radius up to {p.maxRadiusKm} km can be typed in.
+        Those are one day. You pick how many days on the next screen — {formatPKR(p.basePkr)}{' '}
+        for each — and any radius up to {p.maxRadiusKm} km can be typed in.
       </Text>
     </Glass>
   );

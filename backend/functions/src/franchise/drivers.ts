@@ -30,8 +30,21 @@ import { auth, db, FieldValue } from '../lib/firebase';
 import { docId, invalid, requireAdmin } from '../lib/guards';
 import { rateLimit } from '../lib/ratelimit';
 import { notifyUser } from '../lib/fcm';
-import { normalizePhone } from '../partners/applications';
 import { requirePortalOwner } from './portal';
+
+/**
+ * Whatever a portal owner typed into the phone field, in E.164.
+ *
+ * Moved here from the Partner Program's application form when that was removed
+ * (2026-12-03); this is now its only caller.
+ */
+function normalizePhone(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.startsWith('92')) return `+${digits}`;
+  if (digits.startsWith('0')) return `+92${digits.slice(1)}`;
+  if (digits.length === 10) return `+92${digits}`;
+  return `+${digits}`;
+}
 
 const VEHICLE_TYPES = ['mini', 'ac', 'comfort', 'xl', 'bike', 'auto'] as const;
 

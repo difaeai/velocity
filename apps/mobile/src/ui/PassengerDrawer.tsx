@@ -217,9 +217,9 @@ export function PassengerDrawer({
 
     /* Ordered by how often a row is opened, not by how the features were
        built: an unread message is the only thing here somebody is waiting on.
-       "Earn with Velocity Rides" is NOT in this list — it is a full card on
-       the home screen, and a drawer row for something already on the screen
-       behind the drawer is a second door to one room. */
+       "Show Your Brand" is NOT in this list under that name — it is a full
+       card on the home screen, and the row below ("Find my Customers") is the
+       same screen for somebody who came looking for it by name. */
     const community: Row[] = [
       {
         key: 'messages',

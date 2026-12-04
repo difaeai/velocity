@@ -8,14 +8,19 @@
  *
  * The number that matters on this page is "remaining". The owner described the
  * desk in exactly those terms — a count that goes 99, 98, 97 as users come in
- * and 14, 13 as Earn with Velocity sales land — because it is the only figure
- * that answers the question an admin actually has, which is whether this person
- * is going to earn their salary.
+ * and 14, 13 as sales land — because it is the only figure that answers the
+ * question an admin actually has, which is whether this person is going to earn
+ * their salary.
+ *
+ * The second target counted recruits who bought an Earn with Velocity plan, and
+ * that program was removed from the app on 2026-12-03, so nothing advances it
+ * any more: it reads "on hold" in the app and its counter stays where it is
+ * until the owner names a replacement target.
  *
  * The commission rate lives in the settings tab and ships at zero, deliberately
- * (backend ambassadors/config.ts): until somebody decides what one Earn with
- * Velocity sale pays, an ambassador who misses the targets is shown "to be
- * confirmed" rather than a figure the code invented.
+ * (backend ambassadors/config.ts): until somebody decides what one sale pays, an
+ * ambassador who misses the targets is shown "to be confirmed" rather than a
+ * figure the code invented.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -254,7 +259,7 @@ export default function AmbassadorsPage() {
                     </div>
                     <div>
                       <p className="text-xs uppercase tracking-wide text-muted">
-                        Earn with Velocity
+                        Second target (on hold)
                       </p>
                       <p className="text-xl font-bold">{a.progress.partnersSold}</p>
                       <p className="text-sm text-muted">
@@ -342,12 +347,12 @@ function SettingsPanel({ settings, onSaved }: { settings: Settings; onSaved: () 
     <Card>
       <div className="grid gap-4 md:grid-cols-2">
         {field('userTarget', 'Users target', 'App installs that put the code in their profile. Compulsory — the salary does not unlock without it.')}
-        {field('partnerTarget', 'Earn with Velocity target', 'Of those users, how many must buy a Starter or Pro plan.')}
+        {field('partnerTarget', 'Second target (on hold)', 'Counted users who bought an Earn with Velocity plan. That program was removed from the app on 2026-12-03, so this counter can no longer move — set a replacement target before relying on it.')}
         {field('salaryPkr', 'Salary (PKR)', 'Paid in full only when BOTH targets are met.')}
         {field(
           'commissionPerPartnerPkr',
           'Commission per sale (PKR)',
-          'What one Earn with Velocity sale pays an ambassador who misses the targets. Zero means "not decided yet" — they are shown "to be confirmed" rather than PKR 0.',
+          'What one sale pays an ambassador who misses the targets. Zero means "not decided yet" — they are shown "to be confirmed" rather than PKR 0.',
         )}
       </div>
       <div className="mt-4">

@@ -9,6 +9,7 @@ import { colors } from '../../src/config';
 import { themed } from '../../src/theme';
 import { RIDE_TYPE_LABELS, type TripStatus } from '../../src/domain/types';
 import { SkeletonRows } from '../../src/ui/states';
+import { ListAd } from '../../src/ui/ListAd';
 
 const STATUS_META: Record<TripStatus, { label: string; color: string }> = {
   requested: { label: 'Finding driver', color: '#ccff00' },
@@ -59,10 +60,10 @@ export default function Activity() {
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.list}>
-          {trips.map((t) => {
+          {trips.map((t, i) => {
             const meta = STATUS_META[t.status];
             const live = ACTIVE.has(t.status);
-            return (
+            const card = (
               <Pressable key={t.id} style={styles.card} onPress={() => router.push(`/passenger/trip/${t.id}`)}>
                 <View style={styles.cardTop}>
                   <Text style={styles.rideType}>{RIDE_TYPE_LABELS[t.rideType]}</Text>
@@ -87,6 +88,18 @@ export default function Activity() {
                   {live ? <Text style={styles.resume}>Tap to resume →</Text> : null}
                 </View>
               </Pressable>
+            );
+            // One card, after the third trip: far enough down that the screen
+            // opens on the rider's own history, and only on a list long enough
+            // to have scrolled. A second one lower down would be two ads in a
+            // list of maybe six real rows.
+            return i === 2 && trips.length > 3 ? (
+              <View key={`${t.id}-with-ad`}>
+                {card}
+                <ListAd />
+              </View>
+            ) : (
+              card
             );
           })}
         </ScrollView>

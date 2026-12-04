@@ -26,7 +26,7 @@ import {
   notifyMyFleet,
   setAmbassadorPayout,
 } from '../index';
-import { claimPartnerReferral } from '../../partners/referrals';
+import { claimPartnerReferral } from '../referrals';
 
 const AMB = 'amb1';
 const ADMIN = 'admin1';
@@ -199,52 +199,26 @@ describe('the 100-user target', () => {
 });
 
 describe('the 15-partner target', () => {
-  /** Approving a partner application is what makes a sale a sale. */
-  async function approvePartnerFor(uid: string) {
-    const { adminReviewPartnerApplication } = await import('../../partners/applications');
-    await db().doc(`partner_applications/${uid}`).set({
-      uid,
-      status: 'pending',
-      tier: 'free',
-      fullName: 'Ayesha Khan',
-      mobile: '+923009999999',
-      proMonths: 3,
-    });
-    await call(adminReviewPartnerApplication, { uid, decision: 'approve' }, ADMIN, true);
-  }
-
-  it('counts when an ambassador’s recruit buys an Earn with Velocity plan', async () => {
+  /**
+   * NOTHING CAN MOVE THIS COUNTER ANY MORE.
+   *
+   * The sales leg counted an ambassador's recruits who went on to buy a
+   * Starter or Pro plan, and Earn with Velocity was removed from the app on
+   * 2026-12-03 — there is no plan left to sell. The target is pinned here
+   * rather than deleted because the owner has not said what replaces it: until
+   * they do, an ambassador who finishes the compulsory 100 users is shown the
+   * commission branch (rate "to be confirmed"), never the PKR 50,000 salary.
+   */
+  it('cannot be advanced now that no plan is on sale', async () => {
     const code = await approvedAmbassador();
     await call(claimPartnerReferral, { code }, RECRUIT);
-    await approvePartnerFor(RECRUIT);
 
-    const me = await call<{ progress: { partnersSold: number; partnersRemaining: number } }>(
-      getMyAmbassador,
-      {},
-      AMB,
-    );
-    expect(me.progress.partnersSold).toBe(1);
-    expect(me.progress.partnersRemaining).toBe(14);
-  });
-
-  it('counts that sale once, even if the application is approved again', async () => {
-    const code = await approvedAmbassador();
-    await call(claimPartnerReferral, { code }, RECRUIT);
-    await approvePartnerFor(RECRUIT);
-    // An admin re-opening and re-approving must not pay for the same sale twice.
-    await db().doc(`partner_applications/${RECRUIT}`).set({ status: 'pending' }, { merge: true });
-    await db().doc(`partners/${RECRUIT}`).delete();
-    await approvePartnerFor(RECRUIT);
-
-    const me = await call<{ progress: { partnersSold: number } }>(getMyAmbassador, {}, AMB);
-    expect(me.progress.partnersSold).toBe(1);
-  });
-
-  it('counts nothing for a partner nobody referred', async () => {
-    await approvedAmbassador();
-    await approvePartnerFor(RECRUIT);
-    const me = await call<{ progress: { partnersSold: number } }>(getMyAmbassador, {}, AMB);
+    const me = await call<{
+      progress: { usersOnboarded: number; partnersSold: number; partnersRemaining: number };
+    }>(getMyAmbassador, {}, AMB);
+    expect(me.progress.usersOnboarded).toBe(1);
     expect(me.progress.partnersSold).toBe(0);
+    expect(me.progress.partnersRemaining).toBe(15);
   });
 });
 

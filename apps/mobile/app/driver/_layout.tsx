@@ -1,6 +1,10 @@
 import { useEffect } from 'react';
 import { Redirect, Stack, usePathname, useRouter } from 'expo-router';
+import { View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AdBanner } from '../../src/ads';
+import { colors } from '../../src/config';
 import { useAuth } from '../../src/auth/AuthContext';
 import { useDriverAppHeartbeat } from '../../src/hooks/appHeartbeat';
 import { faceCheckInStatus, useDriverActiveTrip, useDriverProfile } from '../../src/hooks/driver';
@@ -18,6 +22,20 @@ const FACE_CHECK_ROUTE = '/driver/face-check-in';
  * leaving the referral screen landed on Add vehicle.
  */
 export const unstable_settings = { anchor: 'home', initialRouteName: 'home' };
+
+/**
+ * The driver screens that carry a banner — an ALLOWLIST, like the passenger
+ * group's. Drivers see ads too (owner, 2026-12-03), but only where they are
+ * reading their own numbers after the fact.
+ *
+ * Everything to do with driving is absent on purpose: home, demand,
+ * pool-requests, request-detail, en-route, pool-pickup and pool-ride-offer are
+ * all screens a driver uses while moving or while deciding on work in seconds.
+ * So are the verification screens — car-verification and face-check-in gate
+ * their shift, and an ad beside that reads as Velocity selling their day back
+ * to them.
+ */
+const ADS_ON = ['/driver/earnings', '/driver/ride-history', '/driver/wallet'];
 
 export default function DriverLayout() {
   const { user, role, initializing } = useAuth();
@@ -67,5 +85,16 @@ export default function DriverLayout() {
   if (!user) return <Redirect href="/auth/sign-in" />;
   // Only verified drivers (role granted by admin approval) see this experience.
   if (role !== 'driver') return <Redirect href="/passenger/home" />;
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <View style={{ flex: 1 }}>
+        <Stack screenOptions={{ headerShown: false }} />
+      </View>
+      {ADS_ON.includes(pathname) && (
+        <SafeAreaView edges={['bottom']} style={{ backgroundColor: colors.background }}>
+          <AdBanner />
+        </SafeAreaView>
+      )}
+    </View>
+  );
 }

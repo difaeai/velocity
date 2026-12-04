@@ -973,14 +973,16 @@ function Settings() {
       <Card>
         <h3 style={{ margin: 0, color: colors.text, fontSize: 16 }}>Price ladder</h3>
         <p style={{ color: colors.muted, fontSize: 13, marginTop: 6 }}>
-          The radius is the price: an ad costs the base at the included radius and
-          the per-km rate, in rupees, for every kilometre after it. The phone does
-          the same arithmetic as the server, so a change here moves both. Changing
-          these never re-prices an application already submitted.
+          An ad costs the base price <strong>for each day it runs</strong> at the included
+          radius, plus the per-km rate, in rupees, for every kilometre after it —
+          charged once for the whole run, not once a day. So Rs 300 a day at 2 km for
+          30 days is 300 × 30 + 60 = Rs 9,060. The phone does the same arithmetic as
+          the server, so a change here moves both. Changing these never re-prices an
+          application already submitted.
         </p>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 10 }}>
           <Field
-            label="Base price (PKR)"
+            label="Base price, per day (PKR)"
             value={ladder.basePkr}
             onChange={(v) => setLadder({ ...ladder, basePkr: v })}
           />
@@ -990,7 +992,7 @@ function Settings() {
             onChange={(v) => setLadder({ ...ladder, includedKm: v })}
           />
           <Field
-            label="Per extra km (PKR)"
+            label="Per extra km (PKR), once"
             value={ladder.perKmPkr}
             onChange={(v) => setLadder({ ...ladder, perKmPkr: v })}
           />
@@ -1000,7 +1002,7 @@ function Settings() {
             onChange={(v) => setLadder({ ...ladder, maxRadiusKm: v })}
           />
           <Field
-            label="Days one ad runs"
+            label="Days if the buyer sends none"
             value={ladder.planDays}
             onChange={(v) => setLadder({ ...ladder, planDays: v })}
           />

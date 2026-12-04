@@ -300,7 +300,7 @@ const URDU_TAGS: Record<string, string[]> = {
   pooling: ['ride share', 'seat share'],
   intercity: ['shehr se shehr', 'seat booking'],
   couriers: ['parcel bhejna', 'same day parcel'],
-  'partner-program': ['partner program', 'commission share'],
+  'partner-program': ['apna brand dikhaye', 'qareebi customer'],
   'city-spotlight': ['local driver', 'shehar ki sawari'],
 };
 

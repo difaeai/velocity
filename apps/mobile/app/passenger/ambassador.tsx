@@ -1,9 +1,11 @@
 /**
  * Velocity Ambassador Program — apply, and then your board.
  * ---------------------------------------------------------------------------
- * The third way into Earn with Velocity and the only one nobody buys (owner,
- * 2026-11-18). One screen, four states, because an ambassador taps the same
- * thing every time and should be shown whatever is true right now:
+ * The one way to earn with Velocity without driving, reached from the rider's
+ * profile. (It was the third option inside Earn with Velocity until the owner
+ * removed that feature from the app on 2026-12-03.) One screen, four states,
+ * because an ambassador taps the same thing every time and should be shown
+ * whatever is true right now:
  *
  *   none / rejected  → the deal, and one document to send
  *   pending          → waiting on a person
@@ -25,17 +27,17 @@ import { useCallback, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { api } from '../../../src/api/client';
-import type { FleetMember, MyAmbassador, MyAmbassadorFleet } from '../../../src/api/client';
-import { useAuth } from '../../../src/auth/AuthContext';
-import { colors } from '../../../src/config';
-import { useCachedResource } from '../../../src/lib/cachedResource';
-import { uploadAmbassadorDoc } from '../../../src/lib/uploadDoc';
-import { themed } from '../../../src/theme';
-import { Text, TextInput } from '../../../src/ui/Text';
-import { PrimaryButton } from '../../../src/ui/components';
-import { pickPhoto } from '../../../src/ui/onboarding';
-import { ErrorState, formatPKR, Skeleton } from '../../../src/ui/partner';
+import { api } from '../../src/api/client';
+import type { FleetMember, MyAmbassador, MyAmbassadorFleet } from '../../src/api/client';
+import { useAuth } from '../../src/auth/AuthContext';
+import { colors } from '../../src/config';
+import { useCachedResource } from '../../src/lib/cachedResource';
+import { uploadAmbassadorDoc } from '../../src/lib/uploadDoc';
+import { themed } from '../../src/theme';
+import { Text, TextInput } from '../../src/ui/Text';
+import { PrimaryButton } from '../../src/ui/components';
+import { pickPhoto } from '../../src/ui/onboarding';
+import { ErrorState, formatPKR, Skeleton } from '../../src/ui/partner';
 
 export default function AmbassadorScreen() {
   const router = useRouter();
@@ -49,7 +51,7 @@ export default function AmbassadorScreen() {
     <SafeAreaView style={s.safe}>
       <View style={s.header}>
         <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/passenger/earn'))}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/passenger/profile'))}
           hitSlop={12}
         >
           <Text style={s.back}>←</Text>
@@ -148,10 +150,14 @@ function Apply({ data, onApplied }: { data: MyAmbassador; onApplied: () => void 
           compulsory
         />
         <View style={s.divider} />
+        {/* The sales target counted recruits who bought an Earn with Velocity
+            plan. That feature left the app on 2026-12-03, so nothing can move
+            this number until Velocity says what replaces it — and an applicant
+            is told that rather than being set a target they cannot work. */}
         <TargetRow
           n={t.partnerTarget}
-          title="people on Earn with Velocity"
-          body="Of those, this many go on to buy a Starter or Pro plan on the same code."
+          title="a second target — on hold"
+          body="Velocity is deciding what this one is. Only the users above are being counted today."
         />
       </View>
 
@@ -163,7 +169,7 @@ function Apply({ data, onApplied }: { data: MyAmbassador; onApplied: () => void 
         </Text>
         <Text style={s.payNote}>
           Short of the targets you are paid commission instead, for as much of the work as you
-          did. Commission exists on Earn with Velocity only, on nothing else Velocity sells.
+          did, at a rate Velocity confirms with you.
         </Text>
       </View>
 
@@ -319,12 +325,12 @@ function Board({ data, onSaved }: { data: MyAmbassador; onSaved: () => void }) {
         done={p.partnersSold}
         target={t.partnerTarget}
         remaining={p.partnersRemaining}
-        title="People on Earn with Velocity"
-        unit="partners"
+        title="Second target — on hold"
+        unit="to be confirmed"
       />
 
       {/* Not a target: of the people who installed on this code, who rides. */}
-      {suspended ? null : <Fleet onboarded={p.usersOnboarded} sold={p.partnersSold} />}
+      {suspended ? null : <Fleet onboarded={p.usersOnboarded} />}
 
       <View style={[s.payCard, p.salaryUnlocked && s.payCardOn]}>
         <Text style={s.payLabel}>
@@ -337,17 +343,15 @@ function Board({ data, onSaved }: { data: MyAmbassador; onSaved: () => void }) {
           {p.salaryUnlocked
             ? `Both targets met — ${formatPKR(t.salaryPkr)} a month.`
             : p.rateUnset
-              ? `Your commission rate has not been set yet. Your ${p.partnersSold} Earn with Velocity ${
-                  p.partnersSold === 1 ? 'sale is' : 'sales are'
-                } recorded and will be paid once it is.`
-              : `Commission on ${p.partnersSold} Earn with Velocity ${
-                  p.partnersSold === 1 ? 'sale' : 'sales'
-                }. Meet both targets and this becomes ${formatPKR(t.salaryPkr)} a month instead.`}
+              ? 'Your commission rate has not been set yet. Everything you have done is recorded and will be paid once it is.'
+              : `Commission for the work recorded so far. Meet both targets and this becomes ${formatPKR(
+                  t.salaryPkr,
+                )} a month instead.`}
         </Text>
         {!p.salaryUnlocked ? (
           <Text style={s.payNote}>
             {p.userTargetMet
-              ? `The ${t.userTarget} users are done. ${p.partnersRemaining} more on Earn with Velocity unlocks the salary.`
+              ? `The ${t.userTarget} users are done — the compulsory one. The second target is on hold until Velocity confirms it.`
               : `${p.usersRemaining} more ${p.usersRemaining === 1 ? 'user' : 'users'} to go — that one is compulsory.`}
           </Text>
         ) : null}
@@ -373,7 +377,7 @@ function Board({ data, onSaved }: { data: MyAmbassador; onSaved: () => void }) {
  * fills a morning. The words are Velocity's, not theirs: a message box with a
  * hundred recipients is a spam channel with our name on the notification.
  */
-function Fleet({ onboarded, sold }: { onboarded: number; sold: number }) {
+function Fleet({ onboarded }: { onboarded: number }) {
   const { data, loading, error, reload } = useCachedResource<MyAmbassadorFleet>(
     'myAmbassadorFleet',
     () => api.getMyAmbassadorFleet({}),
@@ -409,7 +413,6 @@ function Fleet({ onboarded, sold }: { onboarded: number; sold: number }) {
 
       <View style={s.statsRow}>
         <Stat n={onboarded} label="On the app" />
-        <Stat n={sold} label="On Earn with Velocity" />
         <Stat n={data?.activeRiders ?? 0} label="Actually riding" dim={!data} />
       </View>
 
@@ -442,7 +445,6 @@ function Fleet({ onboarded, sold }: { onboarded: number; sold: number }) {
                   {m.active
                     ? `${m.trips} ${m.trips === 1 ? 'ride' : 'rides'}`
                     : 'Installed, no ride yet'}
-                  {m.boughtPartnerPlan ? ' · Earn with Velocity' : ''}
                 </Text>
               </View>
               <Pressable

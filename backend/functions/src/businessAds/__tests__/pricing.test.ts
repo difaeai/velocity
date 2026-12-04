@@ -1,10 +1,11 @@
 /**
  * "Find your Customers" — the radius price ladder (pure, no emulator).
  *
- * The owner's list (2026-11-14): Rs 300 buys one ad at one kilometre, and every
- * kilometre after it is Rs 60. These are the numbers a shopkeeper is quoted and
- * the numbers the server re-derives when the application lands, so they are
- * worth pinning down to the rupee.
+ * The owner's list (2026-12-03): Rs 300 buys one DAY of one ad at one
+ * kilometre, every kilometre after it is Rs 60 once, and the days multiply the
+ * Rs 300. These are the numbers a shopkeeper is quoted and the numbers the
+ * server re-derives when the application lands, so they are worth pinning down
+ * to the rupee.
  */
 import { describe, it, expect } from 'vitest';
 
@@ -58,20 +59,28 @@ describe('adPrice', () => {
   });
 
   /**
-   * The buyer picks days (owner, 2026-11-17). The ladder above still prices the
-   * standard run exactly, and anything else is pro-rata from it — so these must
-   * agree to the rupee with the phone's own copy in
-   * apps/mobile/src/lib/__tests__/adPricing.test.ts.
+   * The owner's own worked examples (2026-12-03). The bug these pin: 30 days
+   * used to cost the same Rs 300 as one. They must agree to the rupee with the
+   * phone's copy in apps/mobile/src/lib/__tests__/adPricing.test.ts.
    */
-  it('leaves the standard run priced exactly as the ladder', () => {
-    expect(adPrice(S, 1, S.planDays)).toBe(adPrice(S, 1));
-    expect(adPrice(S, 50, S.planDays)).toBe(adPrice(S, 50));
+  it('multiplies the day rate by the days', () => {
+    expect(adPrice(S, 1, 1)).toBe(300);
+    expect(adPrice(S, 1, 2)).toBe(600);
+    expect(adPrice(S, 1, 30)).toBe(9000);
+    expect(adPrice(S, 1, 365)).toBe(109_500);
   });
 
-  it('charges by the day', () => {
-    expect(adPrice(S, 1, 15)).toBe(150);
-    expect(adPrice(S, 1, 60)).toBe(600);
-    expect(adPrice(S, 2, 15)).toBe(180);
+  it('quotes one day when the days are not given', () => {
+    expect(adPrice(S, 1)).toBe(adPrice(S, 1, 1));
+    expect(adPrice(S, 50)).toBe(adPrice(S, 50, 1));
+  });
+
+  it('charges the reach once, not once a day', () => {
+    // 2 km for 30 days: 300 × 30 + 60, never 360 × 30.
+    expect(adPrice(S, 2, 30)).toBe(9060);
+    expect(adPrice(S, 10, 30)).toBe(9540);
+    // Widening the radius costs the same whatever the run.
+    expect(adPrice(S, 10, 30) - adPrice(S, 1, 30)).toBe(adPrice(S, 10, 1) - adPrice(S, 1, 1));
   });
 
   it('cannot be talked below a day or past a year', () => {

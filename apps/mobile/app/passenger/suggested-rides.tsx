@@ -79,6 +79,7 @@ import { useGenderPref } from '../../src/hooks/genderPref';
 import { BookingForPicker } from '../../src/ui/BookingForPicker';
 import { PoolIcon } from '../../src/ui/RideIcons';
 import { SkeletonRows } from '../../src/ui/states';
+import { ListAd } from '../../src/ui/ListAd';
 
 /** How far out to look, in the rider's own words. */
 const RADIUS_OPTIONS = [2, 5, 10, 25] as const;
@@ -831,6 +832,7 @@ export default function SuggestedRidesScreen() {
             </View>
           }
           ListEmptyComponent={emptyBody}
+          ListFooterComponent={<ListAd />}
         />
       )}
     </SafeAreaView>

@@ -527,27 +527,6 @@ export const adminApi = {
     { deleted: boolean; postsDetached: number }
   >('adminDeleteTravelMateCommunity'),
 
-  // ── Earn with Velocity — the Partner Program ──────────────────────────────
-  adminReviewPartnerApplication: callable<
-    {
-      uid: string;
-      decision: 'approve' | 'reject' | 'resubmit';
-      reason?: string;
-      /** Approve onto a tier — lets an admin let a Pro applicant in as Free when
-       * the registration fee never actually landed. */
-      tier?: 'free' | 'pro';
-    },
-    { ok: boolean; status: string; code: string | null }
-  >('adminReviewPartnerApplication'),
-  adminReviewWithdrawal: callable<
-    { requestId: string; decision: 'approve' | 'reject' | 'paid'; reason?: string },
-    { ok: boolean }
-  >('adminReviewWithdrawal'),
-  adminSuspendPartner: callable<
-    { partnerId: string; suspended: boolean; reason?: string },
-    { ok: boolean }
-  >('adminSuspendPartner'),
-
   // ── Special Rides (rent-a-car) ──────────────────────────────────────────
   // The console used to POST these to /api/admin/special-rides/{approve,reject}.
   // There is no `app/api` directory in this project and never has been, so both
@@ -568,33 +547,11 @@ export const adminApi = {
     { uid: string; suspended: boolean; reason?: string },
     { ok: boolean; message: string }
   >('adminSuspendHost'),
-  adminUpdatePartner: callable<
-    {
-      partnerId: string;
-      fullName?: string;
-      city?: string;
-      mobile?: string;
-      tier?: 'free' | 'pro';
-    },
-    { ok: boolean }
-  >('adminUpdatePartner'),
-  adminDeletePartner: callable<
-    { partnerId: string; reason?: string },
-    { ok: boolean; unboundDrivers: number; unboundPassengers: number }
-  >('adminDeletePartner'),
-  adminMarkRideStatus: callable<
-    { tripId: string; status: 'completed' | 'cancelled' | 'scam' | 'fraud'; reason?: string },
-    { ok: boolean; status: string; rows: number }
-  >('adminMarkRideStatus'),
-  adminReassignReferral: callable<
-    { uid: string; type: 'driver' | 'passenger'; fleetId?: string | null; reason?: string },
-    { ok: boolean }
-  >('adminReassignReferral'),
-
   // ── Velocity Ambassador Program ────────────────────────────────────────────
-  // The third way into Earn with Velocity, and the only one nobody buys: a
-  // campus ambassador applies with one document, an admin approves them here,
-  // and they then work two targets for a salary (backend ambassadors/config.ts).
+  // The one way left to earn with Velocity without driving (Earn with Velocity
+  // itself was removed on 2026-12-03): a campus ambassador applies with one
+  // document, an admin approves them here, and they then work their targets
+  // (backend ambassadors/config.ts).
   adminListAmbassadors: callable<
     Record<string, never>,
     {

@@ -19,7 +19,6 @@ import { assertVehicleConfirmed } from '../domain/vehicleCheck';
 import { assertFaceCheckedIn } from '../domain/faceCheckIn';
 import { computeSettlement } from '../domain/fares';
 import { DEFAULT_FRANCHISE_RATE, franchiseCutFor, franchiseRateFor } from '../domain/franchise';
-import { applyPartnerCredit, preparePartnerCredit } from '../partners/commission';
 import {
   DRIVER_END_RIDE_SLACK_M,
   distanceM,
@@ -247,28 +246,6 @@ export const completePoolRide = onCall(async (req) => {
   }
   const pickedUp = prePassengers.docs.filter((d) => d.get('status') === 'picked_up');
   const preRiders = pickedUp.map((d) => d.id);
-  const prePickup  = preRide.get('pickup')  as { lat?: number; lng?: number } | undefined;
-  const preDropoff = preRide.get('dropoff') as { lat?: number; lng?: number } | undefined;
-  const partnerPlan = preRiders.length
-    ? await preparePartnerCredit({
-        tripId: rideId,
-        driverId: ctx.uid,
-        passengerId: preRiders[0],
-        coRiderIds: preRiders.slice(1),
-        pickup: hasRealCoords(prePickup?.lat, prePickup?.lng)
-          ? { lat: prePickup!.lat!, lng: prePickup!.lng! }
-          : null,
-        dropoff: hasRealCoords(preDropoff?.lat, preDropoff?.lng)
-          ? { lat: preDropoff!.lat!, lng: preDropoff!.lng! }
-          : null,
-        startedAt:
-          (preRide.get('allBoardedAt') as FirebaseFirestore.Timestamp | undefined)?.toDate() ??
-          null,
-        // The window a driver cannot shrink by boarding people late. See fraud.ts.
-        requestedAt:
-          (preRide.get('createdAt') as FirebaseFirestore.Timestamp | undefined)?.toDate() ?? null,
-      })
-    : null;
 
   // The franchise's own rate — read here because the transaction below writes
   // before it gets to the franchise. It is admin config, like the commission.
@@ -405,39 +382,15 @@ export const completePoolRide = onCall(async (req) => {
       );
     }
 
-    // Partner Program: fleet owners are paid out of the platform commission on
-    // this ride — never out of the fare, so the driver's cash take is untouched.
-    // Every rider aboard is credited to their own recruiter at their own seat's
-    // share of the commission.
-    let partnerRideStatus: string | null = null;
-    if (partnerPlan && grossFare > 0) {
-      const commission = computeSettlement(
-        grossFare,
-        Math.max(1, pickedUp.length),
-        commissionSettings.rate,
-      ).commission;
-      const credit = applyPartnerCredit(tx, partnerPlan, {
-        tripId: rideId,
-        driverId: ctx.uid,
-        passengerId: preRiders[0],
-        grossFare,
-        platformCommission: commission,
-        // The franchise is senior to the fleets, capped at the commission so
-        // partner math can never push Velocity's net below zero.
-        franchiseCut: Math.min(franchiseCut, commission),
-        paymentMethod: 'cash',
-        passengerFare: perSeatFare,
-        coRiderFares: Object.fromEntries(preRiders.slice(1).map((uid) => [uid, perSeatFare])),
-      });
-      partnerRideStatus = credit.rideStatus;
-    }
+    // Fleet owners used to take a slice of this ride's commission here. Earn
+    // with Velocity was removed from the app (owner, 2026-12-03); the
+    // franchise's cut above is the only claim left on it.
 
     tx.set(
       rideRef,
       {
         status:      'completed',
         grossFare,
-        ...(partnerRideStatus ? { partnerRideStatus } : {}),
         completedAt: FieldValue.serverTimestamp(),
         updatedAt:   FieldValue.serverTimestamp(),
       },

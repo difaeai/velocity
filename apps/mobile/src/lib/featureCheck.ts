@@ -77,7 +77,6 @@ export const FEATURE = {
   tripProgress: 'driver.trip.progress',
   driverEarnings: 'driver.earnings',
   manualTopup: 'money.topup.manual',
-  partnerCommission: 'money.partner.commission',
   sos: 'safety.sos',
   support: 'safety.support',
   push: 'platform.push',
@@ -113,7 +112,6 @@ const BUDGET_MS: Record<FeatureId, number> = {
   'driver.trip.progress': 12_000,
   'driver.earnings': 12_000,
   'money.topup.manual': 30_000,
-  'money.partner.commission': 12_000,
   'safety.sos': 10_000,
   'safety.support': 20_000,
   'platform.push': 15_000,
@@ -170,8 +168,6 @@ const CALLABLE_FEATURE: Record<string, FeatureId> = {
   submitCommissionSettlement: FEATURE.driverEarnings,
 
   submitManualTopup: FEATURE.manualTopup,
-  getPartnerDashboard: FEATURE.partnerCommission,
-  requestPartnerWithdrawal: FEATURE.partnerCommission,
 
   raiseSafetyEvent: FEATURE.sos,
   openSupportTicket: FEATURE.support,

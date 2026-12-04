@@ -149,7 +149,23 @@ export default function ProfileScreen() {
               <Text style={styles.itemIcon}>🎁</Text>
               <View>
                 <Text style={styles.itemTitle}>Referral code</Text>
-                <Text style={styles.itemSubtitle}>Enter a partner&apos;s 5-digit code</Text>
+                <Text style={styles.itemSubtitle}>Enter an ambassador&apos;s 5-digit code</Text>
+              </View>
+            </View>
+            <Text style={styles.chevron}>➔</Text>
+          </Pressable>
+
+          <View style={styles.divider} />
+
+          {/* The Ambassador Program's only door since Earn with Velocity left
+              the app (owner, 2026-12-03). One row, beside the code box it is
+              the other half of: this is where you APPLY to hand codes out. */}
+          <Pressable style={styles.listItem} onPress={() => router.push('/passenger/ambassador')}>
+            <View style={styles.itemLeftRow}>
+              <Text style={styles.itemIcon}>🎓</Text>
+              <View>
+                <Text style={styles.itemTitle}>Ambassador Program</Text>
+                <Text style={styles.itemSubtitle}>Apply, share your code, earn a salary</Text>
               </View>
             </View>
             <Text style={styles.chevron}>➔</Text>

@@ -3,12 +3,16 @@
  * ----------------------------------------------------------------------------
  * THE PRICE IS THE RADIUS (owner, 2026-11-14)
  * -------------------------------------------
- * One ad costs Rs 300 and reaches one kilometre. Every kilometre past that is
- * Rs 60, so a shop that wants the whole sector pays for the whole sector and
- * the shop on the corner pays three hundred:
+ * One ad costs Rs 300 A DAY and reaches one kilometre. Every kilometre past
+ * that is Rs 60, charged once for the run, so a shop that wants the whole
+ * sector pays for the whole sector and the shop on the corner pays three
+ * hundred a day. A day at each radius:
  *
  *     1 km → Rs 300      6 km → Rs 600      26 km → Rs 1,800
  *     2 km → Rs 360     11 km → Rs 900      50 km → Rs 3,240
+ *
+ * Then the days multiply the Rs 300 only: 2 km for 30 days is
+ * 300 × 30 + 60 = Rs 9,060 (owner, 2026-12-03).
  *
  * The bands this replaced (3 km / 5 km, 5,500 and 7,000 a month, 3/6/12-month
  * plans) are gone: nobody could tell which band they were in, and the cheapest
@@ -36,9 +40,9 @@
 import { db } from '../lib/firebase';
 
 export interface BusinessAdSettings {
-  /** What one ad costs at `includedKm`, in rupees. */
+  /** What one ad costs for ONE DAY at `includedKm`, in rupees. */
   basePkr: number;
-  /** Every kilometre past `includedKm`, in rupees. */
+  /** Every kilometre past `includedKm`, in rupees, charged once for the run. */
   perKmPkr: number;
   /** The radius the base price already covers. */
   includedKm: number;
@@ -47,7 +51,11 @@ export interface BusinessAdSettings {
    * there is no screen left — and the box under it types up to this.
    */
   maxRadiusKm: number;
-  /** How long one paid ad runs from the day it is approved. */
+  /**
+   * How long an ad runs when the buyer's own choice is missing — the days are
+   * picked on the phone and travel with the application. It no longer divides
+   * the price: `basePkr` is a day.
+   */
   planDays: number;
   /** How many offers one paid ad may have running at a time. */
   adSlots: number;
@@ -110,11 +118,13 @@ export function clampPlanDays(days: number | undefined, fallback: number): numbe
 /**
  * What one ad at this radius costs for this many days, in whole rupees.
  *
- * `basePkr`/`perKmPkr` are the ladder for `planDays` days (30, today), and the
- * run is priced pro-rata by the day from it — so the owner's list is untouched
- * at 30 days (1 km is still Rs 300) and a fortnight is half of it. Days are
- * what a shopkeeper actually asks for ("chalao ek hafta"), and a per-day rate
- * is the only one they can check in their head.
+ * `basePkr` is ONE DAY (owner, 2026-12-03): the days multiply it, so two days
+ * are Rs 600 and thirty are Rs 9,000. It used to price the whole `planDays`
+ * run, with the days picker dividing it back down — which meant a shopkeeper
+ * could pick a month and be charged for a day.
+ *
+ * `perKmPkr` is charged ONCE for the run, not per day: the reach is the same
+ * map on day thirty as on day one.
  *
  * The radius is clamped to what we sell: a client asking for 10,000 km is
  * answered with the ceiling's price, and the caller refuses the radius
@@ -124,15 +134,16 @@ export function clampPlanDays(days: number | undefined, fallback: number): numbe
 export function adPrice(
   settings: BusinessAdSettings,
   radiusKm: number,
-  days?: number,
+  days: number = MIN_PLAN_DAYS,
 ): number {
+  const ran = clampPlanDays(days, MIN_PLAN_DAYS);
+  return Math.max(0, Math.round(settings.basePkr * ran + adExtraKmPkr(settings, radiusKm)));
+}
+
+/** The one-off charge for the reach past `includedKm`, in whole rupees. */
+export function adExtraKmPkr(settings: BusinessAdSettings, radiusKm: number): number {
   const km = Math.min(Math.max(radiusKm, 0.5), settings.maxRadiusKm);
-  const extra = Math.max(0, km - settings.includedKm);
-  const forPlan = settings.basePkr + settings.perKmPkr * extra;
-  const ran = clampPlanDays(days, settings.planDays);
-  // planDays is admin-set and floored at 1 by getBusinessAdSettings, so this
-  // cannot divide by zero.
-  return Math.max(0, Math.round((forPlan * ran) / settings.planDays));
+  return Math.max(0, Math.round(settings.perKmPkr * Math.max(0, km - settings.includedKm)));
 }
 
 function str(value: unknown): string | null {
