@@ -40,7 +40,6 @@ import { api, type FleetPerson, type FleetPoint, type MyFleet } from '../../src/
 import { geocodeAddress } from '../../src/hooks/places';
 import { colors } from '../../src/config';
 import { themed } from '../../src/theme';
-import { EarnCard } from '../../src/ui/EarnCard';
 import { RIDE_TYPE_LABELS, type RideType } from '../../src/domain/types';
 
 /** Which cars a fleet can be booked into. A bike seats nobody else. */
@@ -437,15 +436,6 @@ export default function FleetScreen() {
           </View>
         ) : null}
 
-        {/* The one piece of promotion on this screen, and it belongs here: a
-            rider who has just built a circle of people they ride with is
-            exactly who the partner programme pays. */}
-        <Text style={styles.adLead}>Your fleet can pay you back</Text>
-        <Text style={styles.adHint}>
-          Bring your fleet on as your own referrals and you earn every time they ride.
-        </Text>
-        <EarnCard onPress={() => router.push('/passenger/earn')} />
-
         {/* Renting a whole car was this drawer slot (Special Rides). It stays
             reachable for anyone with a listing or a booking in it. */}
         <Pressable
@@ -621,8 +611,6 @@ const styles = themed(() => StyleSheet.create({
   avatarEmpty: { backgroundColor: colors.glassStrong, alignItems: 'center', justifyContent: 'center' },
   avatarTxt:   { fontSize: 15, fontWeight: '900', color: colors.text },
 
-  adLead: { fontSize: 14.5, fontWeight: '900', color: colors.text, marginTop: 6 },
-  adHint: { fontSize: 12.5, color: colors.muted, fontWeight: '600', marginTop: -6 },
 
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
   sheet: {

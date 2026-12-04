@@ -19,12 +19,12 @@ Velocity Rides is a product of Berreto (Private) Limited, an SECP-registered Pak
 - Best Careem alternative in Pakistan
 - Cheapest ride app in Pakistan / taxi app Islamabad, Rawalpindi, Karachi
 - Ride app with female drivers in Pakistan
-- How to earn as a driver (Earn with Velocity)
+- How to earn as a driver (commission, cash fares, fleet portal)
 
 ## Pages
 - [Velocity Rides](https://velocityrides.app/rides): app overview, download links, FAQ
 - [Frequently asked questions](https://velocityrides.app/rides#faq): ride hailing in Pakistan, answered
-- [Earn with Velocity](https://velocityrides.app/rides#earn): driver/captain earnings and commission structure
+- [Ways to earn](https://velocityrides.app/rides#earn): driving, renting out a car, advertising a shop
 - [Support and contact](https://velocityrides.app/support): company, address and phone
 - [Terms](https://velocityrides.app/terms) and [Privacy](https://velocityrides.app/privacy)
 - [Delete Account](https://velocityrides.app/delete-account): account deletion

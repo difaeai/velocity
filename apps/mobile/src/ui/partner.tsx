@@ -1,5 +1,10 @@
 /**
- * Earn with Velocity — the Partner Program UI kit.
+ * The charts-and-states UI kit.
+ *
+ * Built for Earn with Velocity, which was removed from the app on 2026-12-03.
+ * What is left here is used by the Ambassador Program screen, the referral-code
+ * screen and the wallet; the chart notes below are why its palette is what it
+ * is, and still apply.
  *
  * Charts
  * ------

@@ -78,10 +78,13 @@ service firebase.storage {
       allow write: if isOwner(userId) && isImage() && underSize(15);
     }
 
-    // Pro Partner registration-fee receipts. The applicant uploads a screenshot
-    // of the transfer; only they and the admin reviewing the application can
-    // read it back. It carries their bank/wallet details, so it is never
-    // world-readable — same posture as CNIC and driver KYC.
+    // Ambassador application documents — a CV or a photo of a CNIC, uploaded as
+    // `partners/{uid}/ambassador-{kind}-{ts}` (see the app's uploadDoc.ts). The
+    // folder is named after the Pro Partner fee receipts it held until Earn with
+    // Velocity was removed on 2026-12-03; the path stays because the ambassador
+    // uploader writes here and renaming it would orphan every document already
+    // filed under it. Only the owner and a reviewing admin can read it back —
+    // same posture as CNIC and driver KYC, and never world-readable.
     match /partners/{userId}/{fileName} {
       allow read: if isOwner(userId) || isAdmin();
       allow write: if isOwner(userId) && isImage() && underSize(15);

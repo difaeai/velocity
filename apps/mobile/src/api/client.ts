@@ -2049,39 +2049,19 @@ export const api = {
     { ok: boolean; sent: number }
   >('adminSendPushNotification'),
 
-  // ── Earn with Velocity — the Partner Program ──────────────────────────────
-  getPartnerTiers: callable<Record<string, never>, PartnerTiers>('getPartnerTiers'),
-  submitPartnerApplication: callable<PartnerApplicationInput, { ok: boolean; status: 'pending' }>(
-    'submitPartnerApplication',
-  ),
+  // ── The referral code box ─────────────────────────────────────────────────
+  // Ambassadors' codes only since Earn with Velocity was removed from the app
+  // (owner, 2026-12-03). The three names are unchanged because every installed
+  // build already calls them — see backend ambassadors/referrals.ts.
   previewPartnerFleet: callable<
     { code: string },
-    { ok: boolean; code: string; partnerName: string; partnerLevel: PartnerLevel; partnerTier: PartnerTier }
+    { ok: boolean; code: string; partnerName: string }
   >('previewPartnerFleet'),
   claimPartnerReferral: callable<
     { code: string; deviceId?: string },
-    { ok: boolean; type: FleetType; fleetId: string; partnerName: string | null }
+    { ok: boolean; fleetId: null; partnerName: string | null }
   >('claimPartnerReferral'),
   getMyReferral: callable<Record<string, never>, MyReferral>('getMyReferral'),
-  getPartnerDashboard: callable<Record<string, never>, PartnerDashboard>('getPartnerDashboard'),
-  getPartnerFleetMembers: callable<
-    { type: FleetType; limit?: number },
-    { ok: boolean; members: FleetMember[] }
-  >('getPartnerFleetMembers'),
-  getPartnerMemberRides: callable<
-    { memberUid: string; limit?: number },
-    { ok: boolean; rides: PartnerRide[] }
-  >('getPartnerMemberRides'),
-  requestPartnerWithdrawal: callable<
-    {
-      amount: number;
-      method: WithdrawalMethod;
-      accountName: string;
-      accountNumber: string;
-      bankName?: string;
-    },
-    { ok: boolean; requestId: string }
-  >('requestPartnerWithdrawal'),
 
   // ── Find your Customers — business proximity advertising ──────────────────
   // ── Velocity Ambassador Program ──
@@ -2478,104 +2458,24 @@ export interface NearbyBusinessAd extends BusinessAdCreative {
   distanceM: number;
 }
 
-// ── Partner Program types ────────────────────────────────────────────────────
+// ── Referral + ambassador roster types ───────────────────────────────────────
+// What is left of the Partner Program's types after it was removed from the app
+// (2026-12-03). `PartnerLevel` and `PartnerRideStatus` stay because the shared
+// UI kit (src/ui/partner.tsx) still types its badges with them.
 
-export type FleetType = 'driver' | 'passenger';
 export type PartnerLevel = 'bronze' | 'silver' | 'gold' | 'platinum' | 'diamond';
-export type PartnerTier = 'free' | 'pro';
-export type WithdrawalMethod = 'easypaisa' | 'jazzcash' | 'bank';
 export type PartnerRideStatus = 'completed' | 'cancelled' | 'scam' | 'fraud';
-export type PartnerTxnStatus = 'pending' | 'available' | 'reversed';
 
-export interface TierRates {
-  driverFleetRate: number;
-  passengerFleetRate: number;
-}
-
-/** How long a Pro plan can be bought for, in months. */
-export type ProPlanMonths = 3 | 6 | 12;
-
-/** The tier menu + where a Pro applicant sends the fee. Admin-configurable. */
-export interface PartnerTiers {
-  ok: boolean;
-  free: TierRates;
-  pro: TierRates;
-  /** Pro price per month; the bill is this × the plan length (3, 6 or 12). */
-  proMonthlyFee: number;
-  /**
-   * Starter price per month, same arithmetic. The `free` tier id kept its name
-   * when it stopped being free (see the backend's partners/types.ts) — the UI
-   * calls it Starter, the data still says `free`, and nothing had to migrate.
-   * An older server that does not send this returns undefined, which the apply
-   * screen reads as "no price known" rather than as "free".
-   */
-  starterMonthlyFee?: number;
-  proFeeCurrency: string;
-  payment: {
-    bankName: string | null;
-    bankAccountTitle: string | null;
-    bankAccount: string | null;
-    easypaisaTitle: string | null;
-    easypaisaAccount: string | null;
-    jazzcashTitle: string | null;
-    jazzcashAccount: string | null;
-  };
-}
-
+/** The code this account is linked to, if any. */
 export interface MyReferral {
   ok: boolean;
   bound: boolean;
-  type: FleetType;
   code?: string;
   partnerName?: string;
-  completedRides?: number;
   boundAt?: number | null;
 }
 
-/** Which document the applicant's ID photos show. */
-export type IdDocType = 'cnic' | 'university_card' | 'driving_license' | 'passport' | 'other';
-
-export interface PartnerApplicationInput {
-  tier: PartnerTier;
-  /**
-   * Everything down to `city` is OPTIONAL since 2026-11-18 (owner: stop asking
-   * for details we already have). The server takes the name off the user's
-   * profile and the number off the verified auth record; the ID is not asked
-   * for at all. They stay in the type because an older build still sends them.
-   */
-  fullName?: string;
-  mobile?: string;
-  idType?: IdDocType;
-  /** The number printed on the ID — hyphenated 13 digits when it is a CNIC. */
-  cnicNumber?: string;
-  cnicFrontUrl?: string;
-  /** Required for a CNIC; other documents may not have a meaningful back. */
-  cnicBackUrl?: string;
-  city?: string;
-  /** Pro only — a screenshot of the registration-fee transfer. */
-  paymentProofUrl?: string;
-  paymentMethod?: WithdrawalMethod;
-  paymentReference?: string;
-  /** Pro only — plan length bought: 3, 6 or 12 months. */
-  proMonths?: ProPlanMonths;
-  acceptedTerms: true;
-}
-
-/** Today / week / month / lifetime, the four windows every revenue card shows. */
-export interface RevenueBuckets {
-  today: number;
-  week: number;
-  month: number;
-  lifetime: number;
-}
-
-export interface FleetSummary {
-  id: string;
-  code: string;
-  name: string;
-  members: number;
-}
-
+/** One person an ambassador brought in. */
 export interface FleetMember {
   uid: string;
   name: string;
@@ -2589,54 +2489,6 @@ export interface FleetMember {
   totalRideValue: number;
   platformCommissionGenerated: number;
   fleetCommissionGenerated: number;
-}
-
-export interface PartnerRide {
-  id: string;
-  tripId: string;
-  date: number | null;
-  pickup: string | null;
-  dropoff: string | null;
-  fare: number;
-  platformCommission: number;
-  fleetCommission: number;
-  rideStatus: PartnerRideStatus;
-  paymentStatus: PartnerTxnStatus;
-  fraudReason: string | null;
-}
-
-export interface PartnerDashboard {
-  ok: boolean;
-  partner: {
-    uid: string;
-    fullName: string;
-    city: string;
-    status: 'active' | 'suspended';
-    tier: PartnerTier;
-    /** The one 5-digit code both fleets share. */
-    referralCode: string | null;
-    level: PartnerLevel;
-    nextLevel: {
-      level: PartnerLevel;
-      minActiveMembers: number;
-      minCompletedRides: number;
-      minEarnings: number;
-    } | null;
-  };
-  fleets: { driver: FleetSummary | null; passenger: FleetSummary | null };
-  wallet: { balance: number; pending: number; withdrawn: number; lifetimeEarnings: number };
-  overview: {
-    totalDrivers: number;
-    totalPassengers: number;
-    completedRides: number;
-    flaggedRides: number;
-    lifetimeEarnings: number;
-    scamRate: number;
-    avgCommissionPerRide: number;
-  };
-  revenue: { combined: RevenueBuckets; driver: RevenueBuckets; passenger: RevenueBuckets };
-  rides: { combined: RevenueBuckets; driver: RevenueBuckets; passenger: RevenueBuckets };
-  series: { date: string; earnings: number; rides: number }[];
 }
 
 // ── CNIC verification ────────────────────────────────────────────────────────

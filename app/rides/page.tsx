@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 
 import { VelocityMark } from '@/components/BrandMark';
-import { ScreenEarn, ScreenTrip } from '@/components/site/AppScreens';
+import { ScreenTrip } from '@/components/site/AppScreens';
 import { Counter } from '@/components/site/Counter';
 import { FareSplit } from '@/components/site/FareSplit';
 import { Marquee } from '@/components/site/Marquee';
@@ -35,7 +35,6 @@ import {
   Route,
   Shield,
   Sparkle,
-  TrendingUp,
   Users,
   Wallet,
 } from '@/components/site/Icons';
@@ -884,122 +883,11 @@ export default function RidesPage() {
           </div>
         </section>
 
-        {/* ── Earn with Velocity Rides — the partner program ───────────────────── */}
-        <section className={`${styles.section} ${styles.deep}`} id="earn">
-          <div className={styles.wrap}>
-            <div className={`${styles.split} ${styles.splitReverse}`}>
-              <Reveal className={styles.splitCopy}>
-                <span className={styles.eyebrow}>
-                  <TrendingUp />
-                  Earn with Velocity Rides
-                </span>
-                <h2 className={styles.h2}>
-                  Build a transport business without <span className={styles.accent}>owning a car</span>
-                </h2>
-                <p className={styles.lead}>
-                  Recruit drivers and riders onto Velocity Rides, run them as your fleet, and take a share
-                  of what Velocity Rides earns from every ride they complete. One five-digit code builds
-                  both fleets — a driver who redeems it joins your driver fleet, a passenger joins
-                  your rider fleet.
-                </p>
-
-                <p className={styles.ruleNote}>
-                  <Shield />
-                  <span>
-                    <b>You earn a share of Velocity Rides&apos; commission, never of the fare.</b> On a
-                    Rs 2,000 ride with a 5% commission, a 2% Pro rate pays you Rs 2 — 2% of the
-                    Rs 100 commission, not of the fare. The fare belongs to the driver.
-                  </span>
-                </p>
-
-                <div className={styles.tiers}>
-                  <span className={styles.tierHead}>
-                    <b />
-                    <b>Free</b>
-                    <b className={styles.tierPro}>Pro</b>
-                  </span>
-                  <span className={styles.tierRow}>
-                    <small>Driver fleet</small>
-                    <em>0.5%</em>
-                    <em className={styles.tierPro}>2%</em>
-                  </span>
-                  <span className={styles.tierRow}>
-                    <small>Rider fleet</small>
-                    <em>0.5%</em>
-                    <em className={styles.tierPro}>1.3%</em>
-                  </span>
-                  <span className={styles.tierRow}>
-                    <small>Costs you</small>
-                    <em>Nothing</em>
-                    <em className={styles.tierPro}>Rs 4,500/mo</em>
-                  </span>
-                </div>
-
-                <div className={styles.checkList}>
-                  {[
-                    ['Installs pay you nothing', 'only rides that actually complete do'],
-                    ['Withdraw from Rs 500', 'after a 72-hour hold that catches fraud'],
-                    ['A dashboard, not a promise', 'fleet, revenue and analytics, live in the app'],
-                  ].map(([b, t]) => (
-                    <span key={b} className={styles.checkItem}>
-                      <Check />
-                      <span>
-                        <b>{b}</b> — <span>{t}</span>
-                      </span>
-                    </span>
-                  ))}
-                </div>
-
-                {/* The driver's own deal. The Earn section was entirely about
-                    fleet owners, and a driver reading it learned nothing about
-                    what THEY make. The figures are the launch settings and an
-                    admin can change them from the console, so the mechanism is
-                    the promise and the numbers are explicitly "right now" —
-                    this page is prerendered and deliberately ships no Firebase
-                    SDK, so it cannot read the live config. Keep these in step
-                    with DEFAULT_DAILY_TARGET if the launch numbers change. */}
-                <div className={styles.ruleNote}>
-                  <TrendingUp />
-                  <span>
-                    <b>Driving yourself? Hit your daily target and the day is yours.</b> Right
-                    now that is <b>16 pool rides in a day</b>, and that whole day costs you{' '}
-                    <b>no commission at all</b>. Fall short and the day owes 5% of the cash you
-                    took, due at midnight and cleared by transfer before you take more rides.
-                    Nothing is owed while the day is still running — you have the whole day to get
-                    there. Your app shows the live count and the current target, which we can
-                    change.
-                  </span>
-                </div>
-
-                <a
-                  className={`${styles.btn} ${styles.btnLime}`}
-                  href={PLAY_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <GooglePlay />
-                  Start earning
-                </a>
-              </Reveal>
-
-              <Reveal delay={120} className={styles.splitArt}>
-                <div
-                  className={styles.phone}
-                  role="img"
-                  aria-label="The Earn with Velocity Rides dashboard: 18,420 rupees earned this month, a fleet of 24 drivers and 186 riders, and the fleet code 48213."
-                >
-                  <span className={styles.notch} aria-hidden="true" />
-                  <div className={styles.phoneScreen}>
-                    <ScreenEarn />
-                  </div>
-                </div>
-              </Reveal>
-            </div>
-          </div>
-        </section>
-
         {/* ── the other routes to income ────────────────────────────────── */}
-        <section className={styles.section}>
+        {/* Carries id="earn" since the Partner Program section it used to sit
+            below was removed with the feature (owner, 2026-12-03) — the header
+            and footer links to #earn still have somewhere true to land. */}
+        <section className={styles.section} id="earn">
           <div className={styles.wrap}>
             <Reveal className={styles.sectionHead}>
               <span className={styles.eyebrow}>
@@ -1183,7 +1071,6 @@ export default function RidesPage() {
             <div className={styles.footerCol}>
               <h3>Earn</h3>
               <a href="#earn">Drive with Velocity Rides</a>
-              <a href="#earn">Partner Program</a>
               <a href="#earn">Rent out your car</a>
               <a href="#earn">Advertise your shop</a>
             </div>

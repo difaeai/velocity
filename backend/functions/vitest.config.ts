@@ -28,7 +28,6 @@ export default defineConfig({
       // run by `npm test`, which is the worst of both worlds.
       'src/ratings/__tests__/**/*.test.ts',
       'src/admin/__tests__/**/*.test.ts',
-      'src/partners/__tests__/**/*.test.ts',
       'src/dailyRoutes/__tests__/**/*.test.ts',
       'src/sharedPools/__tests__/**/*.test.ts',
       // The example rides a cold area is shown, and the five-and-stop rule.

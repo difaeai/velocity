@@ -103,7 +103,6 @@ const APP_NAV: NavGroup[] = [
   {
     title: 'Growth',
     items: [
-      { href: '/dashboard/partners', label: 'Partner Program', icon: 'people' },
       { href: '/dashboard/ambassadors', label: 'Ambassadors', icon: 'people' },
       { href: '/dashboard/fleet-submissions', label: 'Fleet submissions', icon: 'content' },
       { href: '/dashboard/advertise', label: 'Advertise', icon: 'ads' },

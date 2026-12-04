@@ -1,16 +1,14 @@
 'use client';
 
 /**
- * Legacy franchises, now a tab inside the Partner Program desk.
+ * Legacy franchises, a tab inside the fleets desk.
  *
- * Franchises predate the Partner Program and work differently: a franchise takes
- * 5% of the GROSS FARE (capped at the commission) on rides by drivers assigned
- * to it, and it is created by an admin rather than applied for. Partners take a
- * percentage of the COMMISSION and recruit themselves with a referral code.
+ * A franchise takes 5% of the GROSS FARE (capped at the commission) on rides by
+ * drivers assigned to it, and it is created by an admin rather than applied for.
  *
- * The two coexist deliberately — existing franchise contracts are still owed
- * what they were promised, and `trips/completeTrip` pays the franchise first,
- * then the fleets. Do not merge the two models without a migration.
+ * It outlived the Partner Program, which was removed from the app on 2026-12-03:
+ * existing franchise contracts are still owed what they were promised, and
+ * `trips/completeTrip` still pays the franchise cut before Velocity's own.
  */
 
 import { useEffect, useState } from 'react';

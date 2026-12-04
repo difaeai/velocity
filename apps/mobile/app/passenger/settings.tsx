@@ -140,7 +140,7 @@ export default function Settings() {
     }
   }
 
-  // Fleet referral state, re-fetched on focus so the row updates right after
+  // Referral-code state, re-fetched on focus so the row updates right after
   // the user comes back from applying a code.
   const [referral, setReferral] = useState<MyReferral | null>(null);
   useFocusEffect(
@@ -238,9 +238,9 @@ export default function Settings() {
           <Row icon="🎫" label="Account type" value={role ?? 'passenger'} />
         </View>
 
-        {/* Where someone recruited by a Velocity partner enters the fleet
-            owner's code. Its own section so nobody has to hunt for it. */}
-        <Text style={styles.sectionLabel}>PARTNER PROGRAM</Text>
+        {/* Where someone handed an ambassador's code enters it. Its own
+            section so nobody has to hunt for it. */}
+        <Text style={styles.sectionLabel}>REFERRAL</Text>
         <View style={styles.card}>
           <Row
             icon="🎁"
@@ -251,8 +251,8 @@ export default function Settings() {
         </View>
         <Text style={styles.hint}>
           {referral?.bound
-            ? `You're in ${referral.partnerName ?? 'a partner'}'s fleet — your fares never change because of it.`
-            : 'Got a 5-digit code from a Velocity Rides partner? Riders and drivers enter the same code here.'}
+            ? `You used ${referral.partnerName ?? 'someone'}'s code — your fares never change because of it.`
+            : 'Got a 5-digit code from a Velocity Rides ambassador? Riders and drivers enter it here.'}
         </Text>
 
         <Text style={styles.sectionLabel}>PREFERENCES</Text>

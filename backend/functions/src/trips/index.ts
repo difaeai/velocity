@@ -12,7 +12,6 @@ import { z } from 'zod';
 
 import { db, FieldValue, Timestamp } from '../lib/firebase';
 import { docId, invalid, requireAuth, requireRole } from '../lib/guards';
-import { applyPartnerCredit, preparePartnerCredit } from '../partners/commission';
 import { rateLimit } from '../lib/ratelimit';
 import { queryNearbyDriverDocs } from '../lib/nearbyDrivers';
 import { sendToUser, sendToUsers } from '../lib/fcm';
@@ -1466,30 +1465,6 @@ export const completeTrip = onCall(async (req) => {
   // Firestore forbids reading after writing inside a transaction, so the plan is
   // assembled here and only the writes happen under `tx` below.
   const preTrip = await tripRef.get();
-  // Cash pools carry riders beyond the primary passenger, and each may have a
-  // different partner behind them. Wallet pools settle solo (only the host's
-  // fare is held), so co-riders are only credited on cash pools.
-  const prePassengerId = preTrip.get('passengerId') as string;
-  // A rider the driver never picked up paid nothing, so earns their partner nothing.
-  const preNoShows = preTrip.get('pool') === true ? noShowsOf(ridersOf(preTrip).riders) : [];
-  const coRiderIds =
-    preTrip.get('pool') === true &&
-    ((preTrip.get('paymentMethod') as string | undefined) ?? 'cash') === 'cash'
-      ? ((preTrip.get('poolMembers') as string[] | undefined) ?? []).filter(
-          (uid) => uid !== prePassengerId && !preNoShows.includes(uid),
-        )
-      : [];
-  const partnerPlan = await preparePartnerCredit({
-    tripId,
-    driverId: ctx.uid,
-    passengerId: prePassengerId,
-    coRiderIds,
-    pickup: (preTrip.get('pickup') as { lat: number; lng: number } | undefined) ?? null,
-    dropoff: (preTrip.get('dropoff') as { lat: number; lng: number } | undefined) ?? null,
-    startedAt: (preTrip.get('startedAt') as Timestamp | undefined)?.toDate() ?? null,
-    // The window a driver cannot shrink by tapping Start late. See fraud.ts.
-    requestedAt: (preTrip.get('createdAt') as Timestamp | undefined)?.toDate() ?? null,
-  });
 
   const settlement = await db.runTransaction(async (tx) => {
     const [snap, driverSnap, daySnap, driverWalletSnap] = await Promise.all([
@@ -1562,31 +1537,13 @@ export const completeTrip = onCall(async (req) => {
     // rate can never make Velocity's net negative.
     const franchiseCut = franchiseId ? franchiseCutFor(grossFare, franchiseRate, s.commission) : 0;
 
-    // Fleet owners are paid out of the SAME commission, never out of the fare —
-    // the driver's payout above is already fixed and is not touched by any of
-    // this. `applyPartnerCredit` pays the franchise first, then each fleet, and
-    // hands back what is left, so Velocity's net can reach zero but never go
-    // below it however the admin sets the rates.
-    // Each rider's own fare, so a passenger-side partner is paid on the
-    // commission their recruit's seat produced — not on the whole car.
-    const perSeat =
-      isPool && paymentMethod === 'cash' && poolMembers.length > 1
-        ? poolPerSeatFare(lockedFare, poolMembers.length)
-        : null;
-    const fareFor = (uid: string): number => poolFares?.[uid] ?? perSeat ?? grossFare;
-
-    const partnerCredit = applyPartnerCredit(tx, partnerPlan, {
-      tripId,
-      driverId: ctx.uid,
-      passengerId,
-      grossFare,
-      platformCommission: s.commission,
-      franchiseCut,
-      paymentMethod,
-      passengerFare: noShows.includes(passengerId) ? 0 : fareFor(passengerId),
-      coRiderFares: Object.fromEntries(coRiderIds.map((uid) => [uid, fareFor(uid)])),
-    });
-    const velocityNet = partnerCredit.velocityNet;
+    // What Velocity keeps. The franchise is the only cut senior to it, and it
+    // is already capped at the commission, so this cannot go negative.
+    //
+    // Fleet owners used to be paid out of this same commission (never out of
+    // the fare). Earn with Velocity was removed from the app on 2026-12-03, so
+    // the only claim left on a ride's commission is the franchise's.
+    const velocityNet = Math.max(0, s.commission - Math.max(0, franchiseCut));
 
     const walletRef   = db.doc(`wallets/${ctx.uid}`);
     const txRef       = walletRef.collection('transactions').doc();
@@ -1606,15 +1563,9 @@ export const completeTrip = onCall(async (req) => {
           ...s,
           ...(poolFares ? { poolFares } : {}),
           franchiseCut,
-          driverFleetCut: partnerCredit.driverFleetCut,
-          passengerFleetCut: partnerCredit.passengerFleetCut,
           velocityNet,
           paymentMethod,
         },
-        // A ride the fraud engine rejected still completes and still pays the
-        // driver — the passenger really was carried. What it does not do is pay
-        // a partner. The verdict is recorded on the trip so support can see why.
-        partnerRideStatus: partnerCredit.rideStatus,
         ...(noShows.length > 0 ? { poolNoShows: noShows } : {}),
         walletHold: 0,
         walletSettled: paymentMethod === 'wallet',
@@ -1667,8 +1618,6 @@ export const completeTrip = onCall(async (req) => {
         passengerId,
         amount: s.commission,
         franchiseCut,
-        driverFleetCut: partnerCredit.driverFleetCut,
-        passengerFleetCut: partnerCredit.passengerFleetCut,
         velocityNet,
         createdAt: FieldValue.serverTimestamp(),
       });

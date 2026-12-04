@@ -59,8 +59,9 @@ import { colors } from '../../../src/config';
 import { useCurrentLocation } from '../../../src/hooks/location';
 import { useCachedResource } from '../../../src/lib/cachedResource';
 import {
+  adExtraKmPkr,
   adPrice,
-  adPricePerDay,
+  DEFAULT_PLAN_DAYS,
   adPricing,
   clampPlanDays,
   DAY_STEPS,
@@ -125,10 +126,10 @@ export default function BusinessAdSubscribe() {
   const [contactPhone, setContactPhone] = useState('');
   const [radiusKm, setRadiusKm] = useState(1);
   /**
-   * How long it runs. Null until they choose, so the screen shows the standard
-   * run (the ladder's own `planDays`) rather than a number we invented before
-   * the server's settings landed — and so a reprice of `planDays` moves the
-   * default instead of leaving it stuck on this build's 30.
+   * How long it runs. Null until they choose, and then one day — the price the
+   * owner quotes. It opened on the standard 30-day run while the days only
+   * divided a fixed price; now that a day is Rs 300, opening on a month would
+   * put Rs 9,000 on the screen before anybody had asked for a month.
    */
   const [daysPick, setDaysPick] = useState<number | null>(null);
 
@@ -138,7 +139,7 @@ export default function BusinessAdSubscribe() {
   const [proofUri, setProofUri] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const days = daysPick ?? pricing.planDays;
+  const days = daysPick ?? DEFAULT_PLAN_DAYS;
   const price = adPrice(pricing, radiusKm, days);
 
   // The step slides in rather than cutting: the screen is one flow, and a card
@@ -420,8 +421,8 @@ export default function BusinessAdSubscribe() {
               <View style={styles.termsCard}>
                 <Text style={styles.termsTxt}>
                   By submitting you agree that Velocity Rides reviews your offer before it
-                  goes out, and may take down an offer that misleads users. Your {pricing.planDays}{' '}
-                  days start the day it is approved.
+                  goes out, and may take down an offer that misleads users. Your {days}{' '}
+                  day{days === 1 ? '' : 's'} start the day it is approved.
                 </Text>
               </View>
 
@@ -486,7 +487,7 @@ export function ReachCard({
             </Text>
           </Animated.View>
           <Text style={styles.reachPkr}>
-            for {days ?? pricing.planDays} days, one offer
+            for {days ?? DEFAULT_PLAN_DAYS} day{days === 1 ? '' : 's'}, one offer
           </Text>
         </View>
         <View style={styles.reachKmBox}>
@@ -569,8 +570,8 @@ export function ReachCard({
       ) : null}
 
       <Text style={styles.reachNote}>
-        {pricing.includedKm} km is in the {formatPKR(adPrice(pricing, pricing.includedKm))} for{' '}
-        {pricing.planDays} days; every km after that adds {formatPKR(pricing.perKmPkr)}. Everyone
+        {pricing.includedKm} km is in the {formatPKR(pricing.basePkr)} a day; every km after
+        that adds {formatPKR(pricing.perKmPkr)} once, however long you run it. Everyone
         inside your radius gets your offer — again every {pricing.notifyCooldownHours} hours
         while it runs.
       </Text>
@@ -587,8 +588,9 @@ export function ReachCard({
  * Days, not months, because that is the unit a shop thinks in — "Sunday sale,
  * run it three days" — and because a month is just 30 of them on the chips.
  *
- * Priced pro-rata from the ladder, so the per-day rate under the buttons is the
- * number they can check against the total themselves.
+ * The day rate and the one-off reach are both named under the buttons, so the
+ * total is a sum the shopkeeper can do themselves: days × Rs 300, plus the
+ * kilometres once.
  */
 function RunCard({
   pricing,
@@ -604,7 +606,7 @@ function RunCard({
   price: number;
 }) {
   const [typed, setTyped] = useState<string | null>(null);
-  const perDay = adPricePerDay(pricing, radiusKm);
+  const extraKm = adExtraKmPkr(pricing, radiusKm);
   const custom = !DAY_STEPS.includes(days as (typeof DAY_STEPS)[number]);
 
   return (
@@ -615,7 +617,8 @@ function RunCard({
             {days} day{days === 1 ? '' : 's'}
           </Text>
           <Text style={styles.reachPkr}>
-            {formatPKR(Math.round(perDay))} a day at {radiusKm} km
+            {days} × {formatPKR(pricing.basePkr)} a day
+            {extraKm > 0 ? ` + ${formatPKR(extraKm)} for ${radiusKm} km, once` : ''}
           </Text>
         </View>
         <View style={styles.reachKmBox}>
@@ -655,7 +658,7 @@ function RunCard({
             const clean = t.replace(/[^0-9]/g, '').slice(0, 3);
             const n = Number(clean);
             if (clean !== '' && Number.isFinite(n) && n >= MIN_PLAN_DAYS) {
-              const sold = clampPlanDays(n, pricing.planDays);
+              const sold = clampPlanDays(n, DEFAULT_PLAN_DAYS);
               setTyped(sold === n ? clean : String(sold));
               onDays(sold);
             } else {

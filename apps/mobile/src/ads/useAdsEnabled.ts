@@ -1,20 +1,25 @@
 /**
  * "Should this user see ads?" — the single entitlement gate every placement asks.
  *
- * Paying users are ad-free. Two things buy that:
- *   • an active Travel Partner subscription (`travelMateSubscriptions`), and
- *   • the Pro partner tier (`partners/{uid}.tier === 'pro'`, until proExpiresAt).
+ * Paying users are ad-free: an active Travel Partner subscription
+ * (`travelMateSubscriptions`) clears ads across the WHOLE app, not just the
+ * section it was bought in. Someone paying for Travel Partner Pro who still
+ * gets banners in the booking sheet reads it as the payment not working, and
+ * that becomes a refund request.
  *
- * Either one clears ads across the WHOLE app, not just the section it was bought
- * in. Someone paying for Travel Partner Pro who still gets banners in the booking
- * sheet reads it as the payment not working, and that becomes a refund request.
+ * The Pro partner tier used to buy it too (`partners/{uid}.tier === 'pro'`).
+ * Earn with Velocity was removed from the app on 2026-12-03 and its documents
+ * are no longer client-readable, so that listener could only ever have failed
+ * closed — it is gone rather than left in to log a permission error on every
+ * launch. Nobody can buy that tier any more; anyone still inside a paid Pro
+ * window sees ads again, which is the one thing this removal costs.
  *
- * The listeners are a module-level singleton keyed by uid rather than per-hook,
+ * The listener is a module-level singleton keyed by uid rather than per-hook,
  * because up to three banners can be mounted at once and each additional
  * onSnapshot is a real cost on a low-end handset on mobile data.
  */
 import { useEffect, useState } from 'react';
-import { collection, doc, onSnapshot, query, where, type Timestamp } from 'firebase/firestore';
+import { collection, onSnapshot, query, where, type Timestamp } from 'firebase/firestore';
 
 import { db } from '../firebase';
 import { useAuth } from '../auth/AuthContext';
@@ -37,10 +42,7 @@ function stillValid(ts: Timestamp | null | undefined): boolean {
 }
 
 function open(uid: string): Store {
-  let isPro = false;
   let hasSub = false;
-  let proReady = false;
-  let subReady = false;
 
   const store: Store = {
     paid: undefined,
@@ -49,35 +51,10 @@ function open(uid: string): Store {
   };
 
   const publish = () => {
-    // Stay `undefined` until BOTH sources have reported. Resolving early would
-    // flash a banner at a subscriber for the moment before their sub loads.
-    const next = proReady && subReady ? isPro || hasSub : undefined;
-    if (next === store.paid) return;
-    store.paid = next;
+    if (store.paid === hasSub) return;
+    store.paid = hasSub;
     store.listeners.forEach((l) => l());
   };
-
-  const unsubPartner = onSnapshot(
-    doc(db, 'partners', uid),
-    (snap) => {
-      const data = snap.data();
-      isPro =
-        snap.exists() &&
-        data?.tier === 'pro' &&
-        // A lapsed Pro partner goes back to seeing ads, so an expired
-        // subscription cannot silently keep the app ad-free forever.
-        stillValid(data?.proExpiresAt as Timestamp | undefined);
-      proReady = true;
-      publish();
-    },
-    () => {
-      // A permission error or offline read must not grant free access, but it
-      // also must not hang the gate — report "not paid" and let ads show.
-      isPro = false;
-      proReady = true;
-      publish();
-    },
-  );
 
   const unsubSubs = onSnapshot(
     query(
@@ -87,20 +64,17 @@ function open(uid: string): Store {
     ),
     (snap) => {
       hasSub = snap.docs.some((d) => stillValid(d.data()?.endAt as Timestamp | undefined));
-      subReady = true;
       publish();
     },
     () => {
+      // A permission error or offline read must not grant free access, but it
+      // also must not hang the gate — report "not paid" and let ads show.
       hasSub = false;
-      subReady = true;
       publish();
     },
   );
 
-  store.stop = () => {
-    unsubPartner();
-    unsubSubs();
-  };
+  store.stop = unsubSubs;
   return store;
 }
 

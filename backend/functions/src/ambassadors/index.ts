@@ -52,11 +52,14 @@ export type AmbassadorStatus = 'pending' | 'approved' | 'rejected' | 'resubmit' 
 async function mintAmbassadorCode(): Promise<string> {
   for (let attempt = 0; attempt < 12; attempt++) {
     const code = String(Math.floor(10000 + Math.random() * 90000));
-    const [partnerClash, ambassadorClash] = await Promise.all([
-      db.collection('partners').where('referralCode', '==', code).limit(1).get(),
-      db.collection('ambassadors').where('referralCode', '==', code).limit(1).get(),
-    ]);
-    if (partnerClash.empty && ambassadorClash.empty) return code;
+    // Only ambassadors hold codes now: Earn with Velocity, the other kind of
+    // code-holder, was removed from the app (owner, 2026-12-03).
+    const clash = await db
+      .collection('ambassadors')
+      .where('referralCode', '==', code)
+      .limit(1)
+      .get();
+    if (clash.empty) return code;
   }
   throw new Error('Could not mint a unique ambassador code.');
 }

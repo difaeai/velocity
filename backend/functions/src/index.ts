@@ -527,27 +527,14 @@ export {
   adminSendWhatsAppTest,
 } from './whatsapp/admin';
 
-// Earn with Velocity — the Partner Program (fleets, referrals, commission)
+// The referral code box — ambassadors only since Earn with Velocity was
+// removed from the app (owner, 2026-12-03). The names are the ones installed
+// app builds already call; see ambassadors/referrals.ts.
 export {
-  submitPartnerApplication,
-  adminReviewPartnerApplication,
-  getPartnerTiers,
   previewPartnerFleet,
   claimPartnerReferral,
-  adminReassignReferral,
   getMyReferral,
-  maturePartnerEarnings,
-  adminMarkRideStatus,
-  requestPartnerWithdrawal,
-  adminReviewWithdrawal,
-  adminSuspendPartner,
-  adminUpdatePartner,
-  adminDeletePartner,
-  getPartnerDashboard,
-  getPartnerFleetMembers,
-  getPartnerMemberRides,
-  recomputePartnerLevels,
-} from './partners';
+} from './ambassadors/referrals';
 
 // Special Rides — daily vehicle rental with/without drivers
 export {

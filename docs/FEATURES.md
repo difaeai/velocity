@@ -22,7 +22,7 @@ Companion documents: [ARCHITECTURE](ARCHITECTURE.md) · [PAYMENTS](PAYMENTS.md) 
 7. [City to City (intercity seats)](#7-city-to-city-intercity-seats)
 8. [Couriers](#8-couriers)
 9. [Business — Business delivery and “Find your Customers”](#9-business--business-delivery-and-find-your-customers)
-10. [Earn with Velocity — the Partner Program](#10-earn-with-velocity--the-partner-program)
+10. [Earn — the Ambassador Program (the Partner Program was removed)](#10-earn--the-ambassador-program-the-partner-program-was-removed)
     - [10.11 The Pro fleet portal (web)](#1011-the-pro-fleet-portal-web)
 11. [Special Rides — rent your car out](#11-special-rides--rent-your-car-out)
 12. [Franchises](#12-franchises)
@@ -167,13 +167,14 @@ Admins can also fully CRUD accounts from the console:
   handsets with no speech recogniser (typically no-GMS devices).
 - **Services tiles** — only the things that are *not* a plain city ride:
   **City to City** and **Couriers**.
-- **Travel Partner** card and **Earn with Velocity** card.
-- **News ticker** promoting the Earn program.
+- **Travel Partner** card and **Show Your Brand** card (the business-ads
+  flow of [§9](#9-business--business-delivery-and-find-your-customers); it took
+  the slot Earn with Velocity held until 3 Dec 2026).
 - **Notifications** bell → `app/passenger/notifications.tsx`.
 - **Update gate** — `UpdateGate` / `src/lib/appUpdate.ts` prompts when a newer
   build is published (see [§21.4](#214-appversion)).
 - **Side drawer**: Wallet · Business · Special Rides · Ride History (rides, 24 h dash cam Records, routes, places) · Nearby
-  sharing rides · Travel Partner · Earn with Velocity · Matches & Groups ·
+  sharing rides · Travel Partner · Matches & Groups ·
   Safety · Payment methods · Profile · Settings · Support chat.
 
 ### 3.2 Booking — three stages
@@ -1204,230 +1205,37 @@ that doesn't throttle itself.
 
 ---
 
-## 10. Earn with Velocity — the Partner Program
+## 10. Earn — the Ambassador Program (the Partner Program was removed)
 
-**This is how an individual builds their own transport business on Velocity.**
-Not by owning cars: by recruiting and running a *fleet* of drivers and riders and
-earning a share of Velocity's revenue from everything they do.
+**Earn with Velocity — the Partner Program — was removed from the app and the
+backend on 3 Dec 2026** on the owner's instruction. There are no partner tiers,
+no fleets of recruited drivers and riders, no partner wallet or withdrawals, no
+Pro plan to buy, and no partner cut taken out of the platform commission. The
+admin desk (`/dashboard/partners`) and the screens (`app/passenger/earn/*`) are
+gone, and `completeTrip` no longer computes a partner credit.
 
-Code: `backend/functions/src/partners/*`. Screens: `app/passenger/earn/*`
-(landing, apply, dashboard, fleet, member/[uid], referral, revenue, analytics,
-wallet, withdraw, join/[code]). Admin page: **Partner Program**.
+The documents were **not** deleted — `partners/*`, `partner_fleets/*`,
+`partner_transactions/*`, `partner_wallets/*`, `withdraw_requests/*` and the rest
+are still in Firestore, with no client rules granting access, so a balance that
+was owed can still be read and settled through the Admin SDK.
 
-### 10.1 The one rule that must not be misunderstood
+What is left, and where it lives now:
 
-A partner earns a slice of the **platform commission** on rides run by people
-they recruited. **Never a slice of the fare.**
-
-> On a 2,000 PKR ride with a 5% platform commission (= 100 PKR), a 2% Pro
-> driver-fleet rate pays the partner **2 PKR** — 2% of 100, *not* 2% of 1,000.
-
-This distinction is the economic safety of the whole program: the fare belongs to
-the driver, the commission is Velocity's revenue, and the partner cut is Velocity
-choosing to share its own revenue with whoever brought that driver or passenger
-in. `partnerCut()` is only ever handed `settlement.commission`.
-
-The landing screen states this — plus the fact that **installs pay nothing, only
-completed rides do** — *before* anyone applies, because a partner who signs up
-believing otherwise becomes a support ticket and a one-star review.
-
-### 10.2 Tiers
-
-`config/partnerSettings` (admin-editable):
-
-| | Driver fleet rate | Passenger fleet rate | Cost |
-|---|---|---|---|
-| **Free** | 0.5% of commission | 0.5% of commission | nothing |
-| **Pro** | **2%** of commission | **1.3%** of commission | **4,500 PKR / month**, bought as 3, 6 or 12 months |
-
-Other settings: `minWithdrawal` **500 PKR**, `holdHours` **72**, the receiving
-accounts (each with its account title — wallets are often registered under
-different names, and an applicant who sees a name they don't recognise will
-rightly refuse to send money to it).
-
-The tier is **stamped on the partner document at approval and read at
-settlement**, so upgrading changes what the *next* ride pays and never
-retroactively re-prices settled rides.
-
-### 10.3 Applying
-
-`submitPartnerApplication`. Nobody self-serves into being a fleet owner.
-
-- **Free** needs an identity document and a verified mobile.
-- **Pro** additionally needs **proof the fee was paid** (screenshot + rail +
-  optional reference) and the plan length — because Pro earns roughly four times
-  what free earns, and the fee is the only thing between “a partner” and “anyone
-  who wants the higher rate”. A human checks that screenshot.
-- Accepted IDs: **CNIC, university card, driving licence, passport, other** — a
-  CNIC is preferred but students apply with a university card. The strict
-  13-digit format and the both-sides requirement apply *only* when the document
-  actually is a CNIC.
-- **Phone verification is enforced by the backend, not the client.** The
-  submitted number must already be on the caller's Firebase Auth record, and a
-  number only lands there when Firebase itself verified an OTP for it. Skipping
-  the OTP screen and posting the form is rejected.
-- Documents must be in Velocity's own Storage bucket.
-- Screens show the stage full-bleed: **pending** (a progress timeline, until an
-  admin decides), **rejected** (the admin's reason + reapply), **approved**
-  (straight to the dashboard). Burying status at the bottom of the sales page
-  made people think their application had vanished.
-
-`adminReviewPartnerApplication` — approve / reject / resubmit, and an admin may
-**approve a Pro applicant down to free** (e.g. the payment never landed) rather
-than bouncing them out of the program.
-
-### 10.4 One code, two fleets
-
-`partners/fleets.ts`. Approval mints **one five-digit code** and creates
-**both** fleets immediately.
-
-- Which fleet a recruit lands in is decided by **who the recruit is**, not by
-  what they typed: a driver redeeming `48213` joins the driver fleet, a passenger
-  redeeming the same `48213` joins the passenger fleet. So a partner can never
-  hand somebody “the wrong code”, and “use my code, 48213” works on a poster, on
-  a phone call and in a WhatsApp forward.
-- Codes are minted with a uniqueness check and retries — 90,000 codes collide in
-  practice once there are a few thousand partners, and a duplicate would
-  silently merge two partners' recruits, which is unrecoverable once rides
-  settle.
-- Both fleets exist from minute one: an approved partner who must press “create
-  fleet” before their code works is a partner whose first ten recruits bounced.
-- `previewPartnerFleet` — what a recruit sees before redeeming (who invited them,
-  their level and tier). No partner PII beyond a display name.
-- Recruits redeem from passenger settings or the driver drawer
-  (`claimPartnerReferral`), or land on `earn/join/[code]` /
-  `app/referral-code.tsx` from a shared link.
-
-### 10.5 Referral integrity
-
-`partners/referrals.ts` — the load-bearing point of the program. A referral edge
-is **permanent** (only `adminReassignReferral` can move or delete it), so every
-cheap way to manufacture one is refused *before* the write, inside a transaction:
-
-| Guard | Rule |
-|---|---|
-| **Self-referral** | A fleet owner cannot redeem their own code. |
-| **Duplicate accounts** | Same CNIC / phone / device signing up again. |
-| **Retro-crediting** | A code binds only to an account with **no completed rides**. Someone who has been riding for a month was not recruited by anybody — paying for them would be paying for a customer Velocity already had. Deliberately *not* an account-age window: a driver may sign up today, wait a week for licence approval, and only then hear about the code. They have driven nobody, so they may still bind. |
-| **Device farming** | At most **3** accounts per handset (`deviceId`). |
-
-One person can legitimately sit in **both** of a partner's fleets: every driver
-starts as a passenger, so redeeming on day one binds the passenger edge, and
-redeeming again after driver approval binds the driver edge.
-
-### 10.6 Levels
-
-`partners/types.ts` — derived from lifetime stats every time those stats move,
-never set by an admin, so a badge can't drift from reality.
-
-| Level | Active members | Completed rides | Lifetime earnings | Active months | Max scam rate |
-|---|---|---|---|---|---|
-| Bronze | 0 | 0 | 0 | 0 | — |
-| Silver | 10 | 250 | 5,000 | 2 | 8% |
-| Gold | 40 | 1,200 | 25,000 | 3 | 5% |
-| Platinum | 100 | 4,000 | 75,000 | 4 | 3% |
-| Diamond | 200 | 10,000 | 200,000 | 6 | 2% |
-
-*Active member* = completed at least one ride in the last 30 days. *Active
-months* = distinct months with at least one completed ride (the consistency
-signal). **Every** threshold must be met — volume alone never buys a level, and a
-partner running a scammy network is capped however big they are.
-`nextLevelTarget()` drives the progress UI; `recomputePartnerLevels` is the
-admin/scheduled recompute.
-
-### 10.7 Earning on a ride
-
-`partners/commission.ts`, called from `completeTrip`, split in two halves because
-Firestore requires all reads before any write:
-
-- `preparePartnerCredit()` — outside the transaction: load the referral edges,
-  resolve the rates for each edge's tier, run the fraud engine. **Never throws** —
-  a failure here must not stop a driver completing a ride they actually did.
-- `applyPartnerCredit(tx)` — inside the transaction, write-only. A ride cannot
-  complete without its commission, and a commission cannot exist without its
-  ride.
-
-Details:
-
-- A **suspended** partner keeps their history and stops earning — the edge is
-  dropped rather than crediting an account not allowed to be paid.
-- **Pool rides** carry riders beyond the primary passenger, each possibly
-  recruited by a different partner. Each co-rider edge is priced on the
-  commission attributable to **their** fare (clamped to the gross), not the whole
-  ride's.
-- The payout waterfall pays the **franchise first**, then each fleet in priority
-  order, and stops when the commission is exhausted — **Velocity's own net is
-  never allowed to go negative**.
-- Money is credited to **`pending`**, not to the withdrawable balance.
-
-### 10.8 Fraud
-
-`partners/fraud.ts` runs before a single rupee is credited. A ride that trips any
-rule earns **zero** but still appears in the partner's history, marked — hiding
-it would make the partner think the ride vanished.
-
-| Signal | What it catches |
-|---|---|
-| `collusion` | Driver and passenger both belong to the same partner — staged rides between two accounts they control |
-| `ride_loop` | The same driver/passenger pair going round and round (staging, automated) |
-| `device_abuse` | Driver and passenger are literally one handset |
-| `gps_manipulation` | Pickup/drop-off no vehicle could cover in the elapsed time (mocked location), or a “ride” that starts and ends on the same spot |
-| `self_referral`, `duplicate_account` | Manufactured recruits ([§10.5](#105-referral-integrity)) |
-
-A pool lets a fleet owner take *any* seat rather than the primary one and farm
-the driver-side cut on a staged ride — same fraud, same verdict: **the whole ride
-pays zero.**
-
-Thresholds are deliberately conservative: a false positive costs an honest
-partner real money and a support ticket. Signals are written to
-`partner_fraud_logs` (immutable; logging can never fail the ride it describes)
-for the admin fraud monitor. `adminMarkRideStatus` lets an admin mark a ride
-`completed` / `cancelled` / `scam` / `fraud` — and `scam`/`fraud` force the cut
-to zero **retroactively**, clawing the money back if it was already credited.
-
-### 10.9 Wallet, maturation, withdrawal
-
-`partners/wallet.ts`. Four numbers that must always agree:
-
-```
-pending    earned, still inside the fraud-hold window, NOT withdrawable
-balance    matured, withdrawable, not yet requested
-withdrawn  actually paid out
-lifetime   everything ever earned (decreases only on a clawback)
-```
-
-Money moves `pending → balance → withdrawn`, one direction, and every move
-happens in the transaction that also moves the row causing it. A rupee is in
-exactly one bucket at any moment, so nothing can be withdrawn twice and a
-clawback can never take money already legitimately paid out.
-
-- `maturePartnerEarnings` — a cron **every 30 minutes** moves rows whose
-  `maturesAt` has passed (default hold **72 h**) from `pending` into `balance`.
-  Rows are grouped per partner so one wallet write covers all of them, and each
-  row is **re-read inside the transaction** — maturing a row a clawback just
-  reversed would resurrect money that had been taken back.
-- `requestPartnerWithdrawal` — minimum **500 PKR**, method `easypaisa` /
-  `jazzcash` / `bank` (bank requires a bank name). The balance is **debited
-  immediately** so two requests cannot both be funded by the same rupees while an
-  admin takes a day. The error message names the `pending` figure explicitly,
-  because a partner staring at a big pending number and a “not enough balance”
-  error will otherwise assume a bug.
-- `adminReviewWithdrawal` — `pending → approved → paid`, or `rejected` (refunds
-  the balance).
-- `adminSuspendPartner`, `adminUpdatePartner`, `adminDeletePartner`.
-
-### 10.10 What the partner sees
-
-`getPartnerDashboard`, `getPartnerFleetMembers`, `getPartnerMemberRides`,
-`getMyReferral` — level and progress to the next rung, both fleets with member
-counts and completed rides, per-member ride history, revenue and analytics
-screens, the wallet with pending/available split, and the referral screen with
-the code and share links.
-
-The landing page headlines an **“earn up to 730,000 PKR/month”** ceiling
-(`MONTHLY_CEILING`) with the fine print attached, animated up from zero.
-
----
+- **The Ambassador Program** — `backend/functions/src/ambassadors/*`, screen
+  `app/passenger/ambassador.tsx`, reached from **Profile → Ambassador Program**
+  (its only door since Earn left). Admin page: **Ambassadors**. An approved
+  ambassador gets a 5-digit code, a target in new users, and a monthly salary at
+  the target. ⚠ Its *second* target counted recruits who bought a partner plan,
+  so nothing can advance it any more: the app presents it as "a second target —
+  on hold" and the salary cannot unlock until the owner names a replacement.
+- **Referral codes** — `ambassadors/referrals.ts` keeps the three callables the
+  installed builds already call, under their old names:
+  `claimPartnerReferral`, `previewPartnerFleet`, `getMyReferral`. One code per
+  account, permanent once set, self-referral refused.
+- **"Show Your Brand"** — the home card that took Earn's slot opens the business
+  advertising flow of [§9](#9-business--business-delivery-and-find-your-customers).
+- **The Pro fleet portal** below, and the franchises of [§12](#12-franchises),
+  both of which predate the program and outlived it.
 
 ### 10.11 The Pro fleet portal (web)
 
@@ -1438,10 +1246,11 @@ page **Fleet submissions**.
 
 - **The link.** Approving a Pro application mints a 22-character `portalId` on
   `partners/{uid}` and the partner's private address becomes
-  `https://<web-host>/f/<portalId>`. It is sent to them in the approval push, and
-  an admin can copy or reissue it from the Partner Program page
-  (`adminRotatePartnerPortal`). Upgrading a free partner to Pro from that same
-  screen mints one too.
+  `https://<web-host>/f/<portalId>`. It was sent to them in the approval push.
+  ⚠ With the Partner Program removed there is no admin page left that mints or
+  rotates one: `adminRotatePartnerPortal` still exists on the backend and is
+  still wrapped in `lib/api.ts`, but nothing calls it, so the portals that exist
+  keep working and no new one can be issued without adding a UI back.
 - **The link is not a credential.** It is unguessable so it does not turn up in
   scans or referrer logs, but `requirePortalOwner` re-derives ownership from the
   *signed-in uid* on every call: partner doc exists, tier is `pro`, status is
@@ -1467,11 +1276,11 @@ on. On approve it resolves the driver's auth account **by phone number**
 (creating it if new, because that is how drivers actually sign in), grants the
 `driver` role, writes `drivers/{uid}` as `approved`, and binds
 `driver_referrals/{uid}` to the partner's **driver fleet** so the ordinary Pro
-rate pays through the existing commission path — [§10.7](#107-earning-on-a-ride).
-No new money path exists here; the portal is a recruitment surface, not a second
-earning scheme, and the franchise 5% of [§12](#12-franchises) is **not** applied.
+rate paid through the commission path, which no longer exists: with the Partner
+Program removed the portal is a recruitment surface only, and the franchise 5%
+of [§12](#12-franchises) is still **not** applied to it.
 
-The retro-crediting rule of [§10.5](#105-referral-integrity) is preserved: a
+The retro-crediting rule is preserved: a
 driver who has already completed rides is approved as a driver but **not**
 credited to the fleet, and both the admin and the partner are told which happened
 rather than left wondering why a counter did not move.
@@ -1534,8 +1343,9 @@ Listings also carry `totalBookings`, `totalRating`, `avgRating`.
 `franchises/index.ts`, admin page **Franchises**, component
 `components/FranchisesPanel.tsx`.
 
-Franchisees are **businesses** that recruit and manage drivers under Velocity —
-the corporate counterpart to the individual Partner Program.
+Franchisees are **businesses** that recruit and manage drivers under Velocity.
+They were the corporate counterpart to the individual Partner Program and
+outlived it — see [§10](#10-earn--the-ambassador-program-the-partner-program-was-removed).
 
 - `adminCreateFranchise` — name, owner, email, phone, city, and a
   `commissionRate` defaulting to **5%**.
@@ -1920,21 +1730,34 @@ and this is the path that works without one.
 
 ## 15. Ads and monetisation
 
-`src/ads/*` — AdMob via `react-native-google-mobile-ads`. **Two units total**
-(one banner, one interstitial), reused across placements:
+`src/ads/*` — AdMob via `react-native-google-mobile-ads`. **Three units total**
+(banner, interstitial, native), each reused across placements. Widened on
+3 Dec 2026 on the owner's instruction ("ads everywhere ads should run"), with
+`ADS_ON` **allowlists** in `app/passenger/_layout.tsx` and
+`app/driver/_layout.tsx` rather than blocklists — a screen added later ships
+ad-free until somebody names it:
 
 | Type | Placement |
 |---|---|
 | Banner | Travel Partner — above the tab bar on all 5 tabs |
-| Banner | Earn — pinned bottom (excluding apply/withdraw) |
 | Banner | “Where to?” — below the destination results |
+| Banner | Rider idle screens — activity, intercity activity, notifications, messages, saved places, scheduled rides, suggested rides, daily routes, profile, settings, fleet, wallet |
+| Banner | Driver idle screens — earnings, ride history, wallet |
 | Interstitial | Entering the Travel Partner swipe deck |
-| Interstitial | After a free-tier partner application submits |
+| Interstitial | After the rider rates a finished ride (`ride-complete`) |
+| Native | A card in the Travel Partner deck |
+| Native | A card after the third trip in ride history |
+| Native | The **foot** of the shared-rides list |
 
-- **Paying users see none of them.** `useAdsEnabled` clears ads **app-wide** if
-  *either* an active Travel Partner subscription *or* the **Pro** partner tier is
-  held — someone paying for Pro who still saw banners in the booking sheet would
-  read it as the payment not working, and that becomes a refund request. The
+Where ads are deliberately **not** shown: the live-ride screen, the whole
+booking flow, SOS and support, document and face-scan screens, anything that
+moves money, and the advertiser's own screens. The shared-rides ad is pinned to
+the foot of the list and never between rows, because every row there books a
+seat and a mis-tap on an ad is invalid traffic.
+
+- **Paying users see none of them.** `useAdsEnabled` clears ads **app-wide**
+  while an active Travel Partner subscription is held (it also honoured the Pro
+  partner tier until the Partner Program was removed). The
   listeners are a module-level singleton keyed by uid, because up to three
   banners can be mounted at once and each extra `onSnapshot` costs real money on
   a low-end handset.
@@ -2238,7 +2061,7 @@ pages from `public/legal/`.
 | **CNIC verification** | The courier identity queue |
 | **Passengers** | Search, edit, ban, create, delete rider accounts |
 | **Disputes** | Open disputes and resolutions |
-| **Partner Program** | Applications, tiers, fleets, levels, fraud logs, withdrawals, suspensions, rates and Pro pricing |
+| **Ambassadors** | Applications, codes, targets, salary rate, approvals |
 | **Advertise** | Business-ad applications, live ads, moderation, advertiser suspension, price bands and notification budget |
 | **Special Rides** | Rental applications, active listings, hosts, suspensions |
 | **Ride settings** | Fare configuration per city, ride types, pool settings |
@@ -2385,7 +2208,8 @@ for nagging.
 | `commissionSettlements/{id}` | backend | Manual proof queue (commission + cancellation-fee kinds) |
 | `platformLedger/{id}` | backend | Append-only platform revenue |
 | `system/counters` | backend | Dashboard totals |
-| `partners/{uid}`, `partner_applications/{uid}`, `partner_fleets/{id}`, `driver_referrals/{uid}`, `passenger_referrals/{uid}`, `partner_transactions/{id}`, `partner_wallets/{uid}`, `withdraw_requests/{id}`, `partner_fraud_logs/{id}` | backend | Partner Program |
+| `partners/{uid}`, `partner_applications/{uid}`, `partner_fleets/{id}`, `driver_referrals/{uid}`, `passenger_referrals/{uid}`, `partner_transactions/{id}`, `partner_wallets/{uid}`, `withdraw_requests/{id}`, `partner_fraud_logs/{id}` | backend | **Retained, no longer written** — the removed Partner Program ([§10](#10-earn--the-ambassador-program-the-partner-program-was-removed)). `partners/{uid}` is still read for the fleet portal. |
+| `ambassador_referrals/{uid}` | backend | Which ambassador's code an account used |
 | `businessAdApplications/{uid}`, `businessAdvertisers/{uid}`, `businessAds/{id}` (+ `/daily/{day}`), `businessAdImpressions/{adId}_{uid}`, `businessAdNotifyBudget/{uid}_{day}` | backend | Find your Customers |
 | `travelMateProfiles/{uid}`, `travelMateMatches/{pair}`, `travelMateGroups/{id}`, `travelMatePosts`, `travelMateCommunities`, `travelMateSubscriptions`, `travelMatePlans`, `travelMateQuota/{uid}` | backend | Travel Partner (identity-walled) |
 | `franchises/{id}` | backend | Franchise partners |
@@ -2473,13 +2297,9 @@ Asia/Karachi) and `runPricingTick` (every minute)
 `adminUpdateBusinessAdSettings` · `checkNearbyBusinessAds` ·
 `recordBusinessAdClick` · `getBusinessAdDashboard` · `expireBusinessAdPlans`
 
-**Partner Program** `submitPartnerApplication` ·
-`adminReviewPartnerApplication` · `getPartnerTiers` · `previewPartnerFleet` ·
-`claimPartnerReferral` · `adminReassignReferral` · `getMyReferral` ·
-`maturePartnerEarnings` · `adminMarkRideStatus` · `requestPartnerWithdrawal` ·
-`adminReviewWithdrawal` · `adminSuspendPartner` · `adminUpdatePartner` ·
-`adminDeletePartner` · `getPartnerDashboard` · `getPartnerFleetMembers` ·
-`getPartnerMemberRides` · `recomputePartnerLevels`
+**Referral codes** (what the Partner Program's 18 callables were reduced to on
+3 Dec 2026 — the names are kept so installed builds keep working)
+`previewPartnerFleet` · `claimPartnerReferral` · `getMyReferral`
 
 **Special Rides** `submitSpecialRidesApplication` ·
 `adminReviewSpecialRidesApplication` · `getSpecialRidesDashboard` ·

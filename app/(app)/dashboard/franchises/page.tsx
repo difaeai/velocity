@@ -1,10 +1,9 @@
 'use client';
 
 /**
- * The franchises section is now the Partner Program desk — franchise management
- * lives on as a tab inside it. This route is kept only so that bookmarks and
- * anything still linking to /dashboard/franchises land in the right place
- * instead of a 404.
+ * Franchise management lives on as a tab inside the fleets desk. This route is
+ * kept only so that bookmarks and anything still linking to
+ * /dashboard/franchises land in the right place instead of a 404.
  */
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';

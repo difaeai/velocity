@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
-import { ScreenBook, ScreenCash, ScreenEarn, ScreenPool, ScreenTrip } from './AppScreens';
-import { Banknote, ChevronLeft, ChevronRight, MapPin, Navigation, Pause, Play, TrendingUp, Users } from './Icons';
+import { ScreenBook, ScreenCash, ScreenPool, ScreenTrip } from './AppScreens';
+import { Banknote, ChevronLeft, ChevronRight, MapPin, Navigation, Pause, Play, Users } from './Icons';
 import { useReducedMotion } from './useReducedMotion';
 import styles from './site.module.css';
 
@@ -28,13 +28,6 @@ const SLIDES = [
     title: 'Track every metre',
     body: 'Watch your driver approach on a live map, share the trip with someone you trust, and reach the safety desk without leaving the ride.',
     label: 'The live trip screen: the driver four minutes away on the map, driver details, and an SOS button.',
-  },
-  {
-    screen: ScreenEarn,
-    icon: TrendingUp,
-    title: 'Earn with Velocity Rides',
-    body: 'Run a fleet from your phone. Watch what your drivers and riders earn you, share your code, and withdraw when you want.',
-    label: 'The Earn with Velocity Rides dashboard: 18,420 rupees earned this month, 24 drivers, 186 riders, fleet code 48213.',
   },
   {
     screen: ScreenCash,

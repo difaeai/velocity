@@ -49,9 +49,12 @@ const SLIDES: { key: Variant; title: string; body: string }[] = [
     body: 'Meet people who travel in your area every day, ride together, and make new friends.',
   },
   {
+    // The key stays 'earn' because the backdrop scene is keyed on it; the slide
+    // itself stopped pitching Earn with Velocity when that was removed from the
+    // app (owner, 2026-12-03).
     key: 'earn',
-    title: 'Earn with Velocity Rides',
-    body: 'Share your code with riders and drivers and earn real money from every ride they take.',
+    title: 'Show your brand to the city',
+    body: 'Own a shop? Put your offer on the phone of every rider travelling around you, from Rs 300 a day.',
   },
 ];
 

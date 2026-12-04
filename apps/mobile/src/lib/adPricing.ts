@@ -1,10 +1,18 @@
 /**
  * "Find your Customers" — what a radius costs, worked out on the phone.
  *
- * The owner's list (2026-11-14): one ad is Rs 300 and reaches a kilometre, and
- * every kilometre after that is Rs 60. Four numbers, so the phone prices every
- * radius itself as the slider moves — no call per step, and the screen is
- * priced on its first frame instead of after a cold function answers.
+ * The owner's list (2026-12-03): one ad is Rs 300 A DAY and reaches a
+ * kilometre, and every kilometre after that is Rs 60 once, for the whole run.
+ * Four numbers, so the phone prices every radius itself as the slider moves —
+ * no call per step, and the screen is priced on its first frame instead of
+ * after a cold function answers.
+ *
+ * THE DAY IS THE UNIT (owner, 2026-12-03)
+ * Rs 300 buys one day, two days cost Rs 600, thirty cost Rs 9,000. It used to
+ * be the other way round — Rs 300 bought the whole `planDays` run and the days
+ * picker only ever divided it, so a shopkeeper could pick 30 days and still be
+ * charged Rs 300. Reach is charged once because it is the same map either way:
+ * widening to 3 km adds Rs 120 to the bill, not Rs 120 to every day of it.
  *
  * The same numbers come back from `getBusinessAdPlans` and replace these the
  * moment they land, so a reprice still needs no new build. These are only what
@@ -17,7 +25,9 @@ import type { BusinessAdPlans } from '../api/client';
 
 /** What the app assumes until the server's own numbers arrive. */
 export const AD_PRICE_DEFAULTS = {
+  /** One day at `includedKm`. */
   basePkr: 300,
+  /** Every kilometre past `includedKm`, charged once for the whole run. */
   perKmPkr: 60,
   includedKm: 1,
   maxRadiusKm: 300,
@@ -43,6 +53,15 @@ export const MAX_PLAN_DAYS = 365;
 /** The day buttons. Anything else is typed into the box beside them. */
 export const DAY_STEPS = [7, 15, 30, 60, 90] as const;
 
+/**
+ * What the screen opens on: one day, the price the owner quotes.
+ *
+ * Not `planDays` — that is the server's fallback for a client that sends no
+ * days at all, and opening a shopkeeper on a month would show them Rs 9,000
+ * before they had chosen anything.
+ */
+export const DEFAULT_PLAN_DAYS = 1;
+
 /** `days` clamped to what we sell, as a whole number of days. */
 export function clampPlanDays(days: number | undefined, fallback: number): number {
   if (typeof days !== 'number' || !Number.isFinite(days)) return fallback;
@@ -52,19 +71,23 @@ export function clampPlanDays(days: number | undefined, fallback: number): numbe
 /**
  * What one ad at this radius costs for this many days, in whole rupees.
  *
- * The ladder prices `planDays` days (30, today) and the run is pro-rata by the
- * day from it, so 30 days is exactly the owner's list and a week is a week's
- * worth. Omitting `days` prices the standard run, which is what every caller
- * that only quotes the ladder wants.
+ * `basePkr` is a DAY, so the days multiply it; the reach is bought once and
+ * added on top. Omitting `days` quotes one day, which is the rung every price
+ * ladder on these screens shows.
  */
-export function adPrice(p: AdPricing, radiusKm: number, days?: number): number {
-  const km = Math.min(Math.max(radiusKm, 0.5), p.maxRadiusKm);
-  const extra = Math.max(0, km - p.includedKm);
-  const forPlan = p.basePkr + p.perKmPkr * extra;
-  return Math.max(0, Math.round((forPlan * clampPlanDays(days, p.planDays)) / p.planDays));
+export function adPrice(p: AdPricing, radiusKm: number, days = DEFAULT_PLAN_DAYS): number {
+  const ran = clampPlanDays(days, DEFAULT_PLAN_DAYS);
+  return Math.max(0, Math.round(p.basePkr * ran + adExtraKmPkr(p, radiusKm)));
 }
 
-/** The per-day rate at this radius — the number a shopkeeper checks in their head. */
-export function adPricePerDay(p: AdPricing, radiusKm: number): number {
-  return adPrice(p, radiusKm, p.planDays) / p.planDays;
+/**
+ * The one-off charge for the reach past `includedKm`, in whole rupees.
+ *
+ * Its own function because both screens show it beside the daily rate — a
+ * total that moves when the slider does, with nothing naming why, reads as the
+ * price changing on its own.
+ */
+export function adExtraKmPkr(p: AdPricing, radiusKm: number): number {
+  const km = Math.min(Math.max(radiusKm, 0.5), p.maxRadiusKm);
+  return Math.max(0, Math.round(p.perKmPkr * Math.max(0, km - p.includedKm)));
 }

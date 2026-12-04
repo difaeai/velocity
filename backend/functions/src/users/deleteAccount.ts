@@ -207,8 +207,6 @@ export interface DeletionState {
   commissionDue: number;
   /** Ride credit Velocity owes the user. */
   walletBalance: number;
-  /** Partner-program earnings Velocity owes the user. */
-  partnerBalance: number;
 }
 
 /**
@@ -232,19 +230,19 @@ export function describeDeletionBlocker(state: DeletionState): string | null {
   if (state.walletBalance > 0) {
     return `Your wallet still holds PKR ${state.walletBalance}. Spend or withdraw it first — deleting your account does not refund it.`;
   }
-  if (state.partnerBalance > 0) {
-    return `You have PKR ${state.partnerBalance} in unpaid partner earnings. Withdraw them before deleting your account.`;
-  }
+  // An unpaid partner balance used to block deletion too. Earn with Velocity
+  // was removed from the app (2026-12-03), so there is no longer a screen to
+  // withdraw one from — leaving the block in would have trapped those accounts
+  // for good. Any leftover partner_wallets doc is purged with the rest below.
   return null;
 }
 
 /** Reads everything the blocker check needs. */
 async function loadDeletionState(uid: string): Promise<DeletionState> {
-  const [userSnap, walletSnap, driverSnap, partnerWalletSnap, commission] = await Promise.all([
+  const [userSnap, walletSnap, driverSnap, commission] = await Promise.all([
     db.doc(`users/${uid}`).get(),
     db.doc(`wallets/${uid}`).get(),
     db.doc(`drivers/${uid}`).get(),
-    db.doc(`partner_wallets/${uid}`).get(),
     getCommissionSettings(),
   ]);
 
@@ -261,7 +259,6 @@ async function loadDeletionState(uid: string): Promise<DeletionState> {
     // The whole unsettled cycle, today included — see commissionOwedInFull.
     commissionDue: driverSnap.exists ? commissionOwedInFull(driverSnap, commission) : 0,
     walletBalance: Math.max(0, (walletSnap.get('balance') as number | undefined) ?? 0),
-    partnerBalance: Math.max(0, (partnerWalletSnap.get('balance') as number | undefined) ?? 0),
   };
 }
 

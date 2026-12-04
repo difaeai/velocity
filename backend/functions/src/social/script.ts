@@ -51,8 +51,10 @@ const ANGLE_BRIEFS: Record<string, string> = {
   pooling: 'Splitting a ride with people going the same way, and what that does to the per-seat fare.',
   intercity: 'City-to-city seats — Lahore to Islamabad and similar — versus the bus.',
   couriers: 'Sending a parcel across the city with a rider who is already going that way.',
+  // Keeps its stored key; the brief is the business-ads feature now (see
+  // local/material.ts).
   'partner-program':
-    'Earning a share of Velocity Rides’ commission by bringing drivers and riders onto the platform.',
+    'A shop paying to put one offer in front of the riders within a few kilometres of its own door.',
   'city-spotlight': 'One city, its routes and its drivers. Local and specific.',
 };
 

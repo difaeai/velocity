@@ -8,7 +8,6 @@ function state(over: Partial<DeletionState> = {}): DeletionState {
     outstandingFees: 0,
     commissionDue: 0,
     walletBalance: 0,
-    partnerBalance: 0,
     ...over,
   };
 }
@@ -51,12 +50,11 @@ describe('describeDeletionBlocker', () => {
   // direction. A balance we owe blocks just as hard as a bill we are owed.
   it('blocks on money Velocity owes the user', () => {
     expect(describeDeletionBlocker(state({ walletBalance: 500 }))).toMatch(/wallet still holds/);
-    expect(describeDeletionBlocker(state({ partnerBalance: 80 }))).toMatch(/partner earnings/);
   });
 
   // Nothing here should ever read as a negative amount owed.
   it('does not block on a zero or negative balance', () => {
-    expect(describeDeletionBlocker(state({ walletBalance: 0, partnerBalance: 0 }))).toBeNull();
+    expect(describeDeletionBlocker(state({ walletBalance: 0 }))).toBeNull();
   });
 
   // An in-flight ride is the one a passenger is physically sitting in. It

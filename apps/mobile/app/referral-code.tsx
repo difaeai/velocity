@@ -1,15 +1,13 @@
 /**
- * Enter a partner's referral code.
+ * Enter a referral code.
  *
  * One screen serves both audiences — reached from the passenger's Settings and
- * from the driver's drawer. It does not ask which fleet you are joining, because
- * that is not the recruit's decision to make: the backend reads your role and
- * puts a driver in the driver fleet and a passenger in the passenger fleet. The
- * same five digits work for both, so there is nothing here to get wrong.
+ * from the driver's drawer. The codes are Velocity Ambassadors' since Earn with
+ * Velocity was removed from the app (owner, 2026-12-03): typing one is what
+ * counts the person who was handed it towards that ambassador's target.
  *
  * The screen is deliberately honest about the two things people ask support:
- * joining costs you nothing, and it stops working once you have completed a
- * ride — so if you have a code, use it now.
+ * it costs you nothing, and the link is permanent once set.
  */
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -30,7 +28,7 @@ import type { MyReferral } from '../src/api/client';
 import { colors } from '../src/config';
 import { themed } from '../src/theme';
 import { useAuth } from '../src/auth/AuthContext';
-import { deviceFingerprint } from '../src/hooks/partner';
+import { deviceFingerprint } from '../src/hooks/referralCode';
 import { PrimaryButton } from '../src/ui/components';
 import { Skeleton } from '../src/ui/partner';
 
@@ -51,11 +49,11 @@ export default function ReferralCodeScreen() {
     api
       .getMyReferral({})
       .then(setExisting)
-      .catch(() => setExisting({ ok: true, bound: false, type: 'passenger' }));
+      .catch(() => setExisting({ ok: true, bound: false }));
   }, []);
 
   // Resolve the code to a name as they finish typing, so they can see WHOSE
-  // fleet they are about to join permanently before they commit to it.
+  // code they are about to be counted against permanently before they commit.
   useEffect(() => {
     if (code.length !== 5) {
       setPreview(null);
@@ -118,7 +116,7 @@ export default function ReferralCodeScreen() {
       const res = await api.claimPartnerReferral({ code, deviceId: deviceFingerprint() });
       Alert.alert(
         'Code applied 🎉',
-        `You're now part of ${res.partnerName ?? 'your partner'}'s Velocity Rides fleet. Your fares don't change — they earn from Velocity Rides' side, never from yours.`,
+        `${res.partnerName ?? 'The person who invited you'} gets the credit for bringing you to Velocity Rides. Your fares don't change — nothing is taken from your side.`,
         [{ text: 'Done', onPress: goBack }],
       );
       setExisting(await api.getMyReferral({}));
@@ -161,14 +159,16 @@ export default function ReferralCodeScreen() {
         <ScrollView contentContainerStyle={s.scroll}>
           <View style={s.boundCard}>
             <Text style={s.boundEmoji}>🤝</Text>
-            <Text style={s.boundTitle}>You&apos;re in {existing.partnerName}&apos;s fleet</Text>
+            <Text style={s.boundTitle}>
+              You used {existing.partnerName}&apos;s code
+            </Text>
             <Text style={s.boundCode}>{existing.code}</Text>
             <Text style={s.boundBody}>
-              {existing.completedRides ?? 0} of your completed rides have supported them so far — at
-              no cost to you. Your fares are exactly what they would be otherwise.
+              You count towards what they are working for — at no cost to you. Your fares are
+              exactly what they would be otherwise.
             </Text>
             <Text style={s.boundNote}>
-              A fleet link is permanent. If it was set up by mistake, contact support.
+              A code is permanent. If it was set up by mistake, contact support.
             </Text>
           </View>
         </ScrollView>
@@ -182,8 +182,9 @@ export default function ReferralCodeScreen() {
       <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
         <Text style={s.h1}>Have a referral code?</Text>
         <Text style={s.sub}>
-          If a Velocity Rides partner invited you, enter their 5-digit code. It costs you nothing and never
-          changes your fare — they earn a share of Velocity Rides&apos; commission, not of your money.
+          If a Velocity Rides ambassador invited you, enter their 5-digit code. It costs you
+          nothing and never changes your fare — Velocity Rides credits them for bringing you in,
+          out of its own side.
         </Text>
 
         <TextInput
@@ -215,13 +216,8 @@ export default function ReferralCodeScreen() {
         />
 
         <Text style={s.fine}>
-          Referral codes only work before your first completed ride, and the link is permanent once
-          set.
+          One code per account, and it is permanent once set.
         </Text>
-
-        <Pressable onPress={() => router.push('/passenger/earn')}>
-          <Text style={s.becomeLink}>Want to earn like this yourself? →</Text>
-        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );

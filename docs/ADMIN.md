@@ -22,7 +22,7 @@ so a deep link lands with the right one showing.
 | People | Driver approvals · CNIC verification · Passengers · Disputes · Safety desk |
 | Operations | Live ops map · Ride settings · Special Rides · Travel Partner |
 | Money | Payouts · Commission · Settlements · Cancellation fees |
-| Growth | Partner Program · Fleet submissions · Advertise |
+| Growth | Ambassadors · Fleet submissions · Advertise |
 | System | Feature flags · App version |
 
 ### Manage social — marketing it
