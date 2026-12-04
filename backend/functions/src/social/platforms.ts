@@ -787,6 +787,18 @@ export interface TikTokChoices {
   allowStitch: boolean;
   yourBrand: boolean;
   brandedContent: boolean;
+  /**
+   * Send it to the creator's TikTok drafts instead of posting it.
+   *
+   * The Content Posting API carries two scopes and the portal will not let
+   * either go: `video.publish` posts straight to the profile, `video.upload`
+   * puts the video in the creator's inbox to finish in the TikTok app. Our
+   * review was turned down on 2026-12-04 for exactly that gap — a scope
+   * requested and never used — so this is the second destination, and it is
+   * the better one while the app is unaudited, because TikTok then only allows
+   * a direct post to be private.
+   */
+  draft?: boolean;
 }
 
 const tiktokCreator = (token: string) => tiktokPost<TikTokCreator>(token, '/post/publish/creator_info/query/');
@@ -851,6 +863,24 @@ async function verifyTikTok(c: PlatformCredentials): Promise<PlatformProfile> {
   };
 }
 
+/**
+ * Which of the Content Posting API's two doors a video goes through. Pure.
+ *
+ * `video.publish` posts straight to the profile and carries the creator's
+ * choices as `post_info`; `video.upload` drops it in their TikTok inbox to
+ * finish in the app, and must carry no `post_info` at all — TikTok refuses the
+ * inbox call with one, and the creator sets all of it there instead.
+ */
+export function tiktokInit(
+  draft: boolean,
+  post_info: Record<string, unknown> | null,
+  source_info: Record<string, unknown>,
+): { path: string; body: Record<string, unknown> } {
+  return draft
+    ? { path: '/post/publish/inbox/video/init/', body: { source_info } }
+    : { path: '/post/publish/video/init/', body: { post_info, source_info } };
+}
+
 /** TikTok's chunk rule: one chunk up to 64 MB; above that 32 MB chunks, the last one taking the remainder. Pure. */
 export function tiktokChunks(size: number): { chunkSize: number; count: number } {
   if (size <= 64 * MB) return { chunkSize: size, count: 1 };
@@ -866,7 +896,12 @@ async function publishTikTok(c: PlatformCredentials, p: PublishPayload): Promise
   const video = firstVideo(p, 'tiktok');
   const token = await tiktokAccessToken(c);
   const creator = await tiktokCreator(token);
-  const post_info = tiktokPostInfo(p.tiktok, creator, p.caption);
+  // A draft carries no post_info: the creator chooses the privacy, the title
+  // and the interaction settings in the TikTok app when they finish it. That is
+  // the whole point of the inbox, and tiktokPostInfo would refuse an empty
+  // privacy anyway.
+  const draft = p.tiktok.draft === true;
+  const post_info = draft ? null : tiktokPostInfo(p.tiktok, creator, p.caption);
   const longest = creator.max_video_post_duration_sec;
   if (longest && video.durationSec && video.durationSec > longest) {
     throw new PlatformError('tiktok', `This account can post videos up to ${longest} seconds, and this one is longer.`);
@@ -876,10 +911,13 @@ async function publishTikTok(c: PlatformCredentials, p: PublishPayload): Promise
   });
   const { chunkSize, count } = tiktokChunks(bytes.length);
 
-  const init = await tiktokPost<{ publish_id: string; upload_url: string }>(token, '/post/publish/video/init/', {
-    post_info,
-    source_info: { source: 'FILE_UPLOAD', video_size: bytes.length, chunk_size: chunkSize, total_chunk_count: count },
+  const where = tiktokInit(draft, post_info, {
+    source: 'FILE_UPLOAD',
+    video_size: bytes.length,
+    chunk_size: chunkSize,
+    total_chunk_count: count,
   });
+  const init = await tiktokPost<{ publish_id: string; upload_url: string }>(token, where.path, where.body);
 
   for (let i = 0; i < count; i++) {
     const from = i * chunkSize;
@@ -904,6 +942,14 @@ async function publishTikTok(c: PlatformCredentials, p: PublishPayload): Promise
       { publish_id: init.publish_id },
     );
     if (state.status === 'FAILED') throw new PlatformError('tiktok', `TikTok would not post it: ${state.fail_reason ?? 'no reason given'}`);
+    // A draft is done when TikTok has it: there is no public post and no id to
+    // link to, so the creator's own profile is the nearest honest address.
+    if (draft && state.status === 'SEND_TO_USER_INBOX') {
+      return {
+        id: init.publish_id,
+        url: creator.creator_username ? `https://www.tiktok.com/@${creator.creator_username}` : 'https://www.tiktok.com/',
+      };
+    }
     if (state.status === 'PUBLISH_COMPLETE') {
       const postId = state.publicaly_available_post_id?.[0];
       return {

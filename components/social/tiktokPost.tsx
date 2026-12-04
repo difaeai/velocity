@@ -131,6 +131,10 @@ export function TikTokForm({
   onClose: () => void;
 }) {
   const [title, setTitle] = useState(caption.slice(0, 2200));
+  // Where it goes. TikTok's Content Posting API carries both and the portal
+  // will not let either scope go, so the screen offers both: a direct post, or
+  // the creator's own drafts to finish in the TikTok app.
+  const [draft, setDraft] = useState(false);
   const [privacy, setPrivacy] = useState('');
   const [allowComment, setAllowComment] = useState(false);
   const [allowDuet, setAllowDuet] = useState(false);
@@ -145,14 +149,21 @@ export function TikTokForm({
   const branded = commercial && brandedContent;
   const tooLong = Boolean(creator.max_video_post_duration_sec && video.durationSec && video.durationSec > creator.max_video_post_duration_sec);
   const undecided = commercial && !yourBrand && !brandedContent;
-  const ready = Boolean(privacy) && title.trim().length > 0 && !undecided && !tooLong && !busy;
+  // A draft needs none of the settings below it: TikTok asks the creator for
+  // all of them when they finish the post in its own app.
+  const ready = (draft || Boolean(privacy)) && title.trim().length > 0 && (draft || !undecided) && !tooLong && !busy;
   const who = creator.creator_nickname || creator.creator_username || 'your TikTok account';
 
   async function send() {
     setBusy(true);
     setError(null);
     try {
-      await videoConnectApi.postToTikTok({ postId, accountId: creator.accountId, title: title.trim(), privacy, allowComment, allowDuet, allowStitch, yourBrand: brand, brandedContent: branded });
+      const to = { postId, accountId: creator.accountId, title: title.trim() };
+      await videoConnectApi.postToTikTok(
+        draft
+          ? { ...to, privacy: '', allowComment: false, allowDuet: false, allowStitch: false, yourBrand: false, brandedContent: false, draft: true }
+          : { ...to, privacy, allowComment, allowDuet, allowStitch, yourBrand: brand, brandedContent: branded },
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'TikTok did not take it.');
     } finally {
@@ -199,6 +210,30 @@ export function TikTokForm({
         />
       </div>
 
+      <div>
+        <p style={section}>WHERE IT GOES</p>
+        <div style={{ display: 'grid', gap: 8 }}>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, cursor: 'pointer' }}>
+            <input type="radio" name="tiktok-destination" checked={!draft} onChange={() => setDraft(false)} style={{ marginTop: 3 }} />
+            <span>
+              <strong>Post it now</strong>
+              <span style={{ display: 'block', fontSize: 12, color: colors.muted }}>It goes straight to {who}, with the settings below.</span>
+            </span>
+          </label>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, cursor: 'pointer' }}>
+            <input type="radio" name="tiktok-destination" checked={draft} onChange={() => setDraft(true)} style={{ marginTop: 3 }} />
+            <span>
+              <strong>Send it to my TikTok drafts</strong>
+              <span style={{ display: 'block', fontSize: 12, color: colors.muted }}>
+                It waits in the TikTok app, where you set who can see it and post it yourself. Nothing goes out from here.
+              </span>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      {draft ? null : (
+        <>
       <div>
         <p style={section}>WHO CAN VIEW THIS VIDEO</p>
         <select
@@ -250,6 +285,8 @@ export function TikTokForm({
           </div>
         ) : null}
       </div>
+        </>
+      )}
 
       <p style={{ margin: 0, fontSize: 12.5, color: colors.muted, lineHeight: 1.5 }}>
         By posting, you agree to TikTok&apos;s{' '}
@@ -269,7 +306,13 @@ export function TikTokForm({
 
       <div>
         <Button onClick={send} disabled={!ready}>
-          {busy ? 'Sending to TikTok…' : 'Post to TikTok'}
+          {busy
+            ? draft
+              ? 'Sending to your drafts…'
+              : 'Sending to TikTok…'
+            : draft
+              ? 'Send to my drafts'
+              : 'Post to TikTok'}
         </Button>
       </div>
       {error ? <p style={{ margin: 0, fontSize: 13, color: colors.danger }}>{error}</p> : null}

@@ -2104,14 +2104,18 @@ export const adminPostToTikTok = deskCall('content', { timeoutSeconds: 300, memo
     .object({
       postId: z.string().min(1).max(64),
       title: z.string().trim().min(1).max(2200),
-      privacy: z.enum(['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY']),
+      // Empty when it is going to the drafts: TikTok asks the creator for all
+      // of this in its own app when they finish the post there.
+      privacy: z.enum(['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY', '']),
       accountId: z.string().max(200).optional(),
       allowComment: z.boolean(),
       allowDuet: z.boolean(),
       allowStitch: z.boolean(),
       yourBrand: z.boolean(),
       brandedContent: z.boolean(),
+      draft: z.boolean().optional(),
     })
+    .refine((d) => d.draft === true || d.privacy !== '', { message: 'A post needs a privacy setting.' })
     .safeParse(req.data);
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Invalid request.');
   const { postId, title, accountId, ...choices } = parsed.data;

@@ -3006,6 +3006,8 @@ export interface TikTokPostRequest {
   allowStitch: boolean;
   yourBrand: boolean;
   brandedContent: boolean;
+  /** Send it to the creator's TikTok drafts instead of posting it. */
+  draft?: boolean;
 }
 
 const videoConnect = callable<
