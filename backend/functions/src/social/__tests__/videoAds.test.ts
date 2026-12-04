@@ -205,10 +205,15 @@ describe('the sign-in', () => {
     expect(u.searchParams.get('state')).toBe('yt.s');
   });
 
-  it('asks TikTok to post, not for more', () => {
+  it('asks TikTok for every scope the app declares, and no other', () => {
+    // It used to ask for two of the three, on the reasoning that we should take
+    // the least we can use. TikTok reads that as a mismatch and refused the app
+    // over it on 2026-12-04, and the inbox call needs video.upload anyway:
+    // without it, sending a video to the creator's drafts comes back
+    // scope_not_authorized.
     const u = new URL(consentUrl('tiktok', 'key', 'tt.s', 'https://velocityrides.app/connect/video'));
     expect(u.searchParams.get('client_key')).toBe('key');
-    expect(u.searchParams.get('scope')).toBe('user.info.basic,video.publish');
+    expect(u.searchParams.get('scope')).toBe('user.info.basic,video.publish,video.upload');
   });
 });
 
