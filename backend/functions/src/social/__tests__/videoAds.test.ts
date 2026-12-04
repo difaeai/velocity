@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { AdPlanSpec } from '../adsExpert';
-import { tiktokChunks, tiktokErrorText, tiktokPostInfo } from '../platforms';
+import { tiktokChunks, tiktokErrorText, tiktokInit, tiktokPostInfo } from '../platforms';
 import { postsOnItsOwn } from '../types';
 import { demandGenOperations, demandGenText, googleEnd, tiktokAdGroup, tiktokAges, tiktokTime, videoMetrics } from '../videoAds';
 import { consentUrl, providerOf } from '../videoConnect';
@@ -130,6 +130,27 @@ describe("TikTok's upload", () => {
   it('says what an unaudited app has to do', () => {
     expect(tiktokErrorText('unaudited_client_can_only_post_to_private_accounts', 'x')).toMatch(/audit/);
     expect(tiktokErrorText('rate_limit_exceeded', 'slow down')).toBe('rate_limit_exceeded: slow down');
+  });
+});
+
+describe('where a TikTok video goes', () => {
+  const source = { source: 'FILE_UPLOAD', video_size: 10, chunk_size: 10, total_chunk_count: 1 };
+  const post_info = { title: 'A title', privacy_level: 'SELF_ONLY' };
+
+  it('posts straight to the profile, carrying the creator’s choices', () => {
+    expect(tiktokInit(false, post_info, source)).toEqual({
+      path: '/post/publish/video/init/',
+      body: { post_info, source_info: source },
+    });
+  });
+
+  it('sends a draft to the inbox with no post_info at all', () => {
+    // TikTok refuses the inbox call with one, and the creator sets the title,
+    // the privacy and the rest in its own app when they finish the post.
+    const { path, body } = tiktokInit(true, null, source);
+    expect(path).toBe('/post/publish/inbox/video/init/');
+    expect(body).toEqual({ source_info: source });
+    expect('post_info' in body).toBe(false);
   });
 });
 
