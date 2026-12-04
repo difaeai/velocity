@@ -22,6 +22,25 @@ beforeEach(async () => {
   vi.clearAllMocks();
 });
 describe('Team meetings', () => {
+  it('routes an open Urdu ads question to Ads and lets a tapped teammate take the next turn',async()=>{
+    const ids={meetingId:'routing-room',requestId:'ads-turn'};
+    await db().doc('system/socialAds').set({currency:'PKR',lastSyncAtMs:100,account:{week:{reach:9876,spend:123}}});
+    const ask={...ids,text:'ads ki kia performance hai?',audience:'auto'};
+    const turn=await run(vexaMeetingTurn,'owner',ask);
+    expect(turn.people.map((p:{id:string})=>p.id)).toEqual(['ads']);
+    expect(await run(vexaMeetingTurn,'owner',ask)).toEqual(turn);
+    await expect(run(vexaMeetingReply,'owner',{...ids,member:'sales'})).rejects.toMatchObject({code:'not-found'});
+    await run(vexaMeetingReply,'owner',{...ids,member:'ads'});
+    expect(vi.mocked(generateJson).mock.lastCall?.[0].prompt).toContain('9876');
+    const page=await run(vexaMeetingHistory,'owner',{meetingId:ids.meetingId});
+    expect(page.pending).toBeNull();
+    expect(page.people).toHaveLength(5);
+    const follow={...ids,requestId:'selected-turn',text:'What about the ads?',audience:'content'};
+    expect((await run(vexaMeetingTurn,'owner',follow)).people.map((p:{id:string})=>p.id)).toEqual(['content']);
+    await run(vexaMeetingReply,'owner',{...follow,member:'content'});
+    expect(JSON.parse(vi.mocked(generateJson).mock.lastCall![0].prompt).ownerStatements).toContain(ask.text);
+    await expect(run(vexaMeetingTurn,'owner',{...follow,requestId:'bad-person',audience:'other-user'})).rejects.toMatchObject({code:'failed-precondition'});
+  },60000);
   it('recovers missing speakers and carries private notes across meetings', async () => {
     const ids = { meetingId: 'meeting-a', requestId: 'turn-one' };
     await db()
