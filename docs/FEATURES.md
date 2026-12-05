@@ -316,9 +316,12 @@ the passenger's rating so drivers can see who is hailing them. UI: `RatingModal`
 
 ### 3.8 Daily routes and pool alerts
 
-`app/passenger/daily-routes.tsx` → `users/{uid}/dailyRoutes/{routeId}`
+**My Routes** on `app/passenger/daily-travel.tsx` — the one route editor in
+the app (owner, 2026-12-05: home's My Routes tile and nothing else; Ride
+History's Routes tab is gone) → `users/{uid}/dailyRoutes/{routeId}`
 (owner-managed, rules-guarded): a label, pickup area, drop-off area,
-`radiusKm` (default 3), a time, and a notify flag.
+`radiusKm` (default 3), a time, and a notify flag. Two docs per rider,
+`sharingGo` and `sharingBack` — the trip out and the trip home.
 
 When **anyone** opens a public pool that starts within the radius of a saved
 pickup, ends within the radius of that route's drop-off, and opens within ±60
