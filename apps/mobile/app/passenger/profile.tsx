@@ -79,9 +79,9 @@ export default function ProfileScreen() {
           </Pressable>
 
           {/* Ride History (was "My routes", renamed 2026-10-25 on request):
-              your rides, their dash cam Records for 24 hours, your daily runs
-              and your saved addresses — tabs of one screen, all things you
-              keep rather than things you book. */}
+              your rides, their dash cam Records for 24 hours and your saved
+              addresses. Routes are NOT here: My Routes is one simple screen for
+              the whole app (owner, 2026-12-05) — see daily-travel.tsx. */}
           <Pressable style={styles.quickActionItem} onPress={() => router.push('/passenger/daily-routes')}>
             <View style={styles.circleIcon}>
               <Text style={styles.actionEmoji}>🧾</Text>

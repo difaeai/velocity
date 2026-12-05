@@ -404,16 +404,19 @@ export default function PassengerHome() {
           </View>
 
           {/* My Routes is the WHOLE app's, not the corporate/students
-              section's (owner, 2026-11-17). It opens the Routes tab, where a
-              route is saved whatever kind of ride the rider books — and the
-              reminder before each one arrives the same way for a rider who
-              only ever travels alone. It used to open the ride-sharing screen,
-              which quietly made it a sharing feature; it also no longer goes
-              through goSharing, because saving your own route asks nothing
-              about who you would share a car with. */}
+              section's (owner, 2026-11-17) — and it is ONE screen: the
+              simple panel on daily-travel (pickup, drop-off, the time out
+              and the time home, Save, and the switch that stops the
+              reminders). It opened Ride History's Routes tab until
+              2026-12-05, which put a rider who only wanted to save their
+              daily run in front of their trip history and their dash cam
+              recordings; that tab is gone, and this is the one place a route
+              is saved, whatever kind of ride the rider books. Not through
+              goSharing: saving your own route asks nothing about who you
+              would share a car with. */}
           <MyRoutesTile
             count={routes?.length ?? 0}
-            onPress={() => router.push('/passenger/daily-routes?tab=routes')}
+            onPress={() => router.push('/passenger/daily-travel?mode=mine')}
           />
         </View>
 
