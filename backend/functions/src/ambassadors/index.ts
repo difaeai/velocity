@@ -1,9 +1,10 @@
 /**
  * Velocity Ambassador Program — apply, approve, and the ambassador's own board.
  * ----------------------------------------------------------------------------
- * The third way into "Earn with Velocity" and the only one nobody buys (owner,
- * 2026-11-18): a campus ambassador applies, an admin approves them, and they
- * then work two targets for a salary. See ./config.ts for the money.
+ * A campus ambassador applies, an admin approves them, and they then work ONE
+ * target for a salary: 75 active users pays PKR 20,000 a month and 150 pays
+ * PKR 50,000 (owner, 2026-12-07). See ./config.ts for the money and for what
+ * "active" means.
  *
  * WHAT WE ASK FOR, AND WHAT WE DO NOT
  * -----------------------------------
@@ -17,13 +18,18 @@
  * (`setAmbassadorPayout`), because an account number collected from somebody
  * who is then rejected is a bank detail we are holding for no reason.
  *
- * COUNTING IS NOT DONE HERE
- * -------------------------
- * `usersOnboarded` is incremented by the referral claim (partners/referrals.ts)
- * and `partnersSold` by the partner approval (partners/applications.ts), each
- * inside the transaction that makes the thing true. A counter that is written
- * anywhere other than the moment the event happens will drift, and these two
- * decide whether a person is paid a salary.
+ * COUNTING IS COMPUTED, NOT STORED
+ * --------------------------------
+ * An active user is one who signed up on the code AND saved a route in My
+ * Routes AND has taken a ride. Only the first of those is true when the code is
+ * typed, so there is no moment at which a counter could be incremented and be
+ * right. `activeUserCount` below resolves all three from the live documents
+ * every time it is asked.
+ *
+ * `usersOnboarded` is still incremented by the referral claim (./referrals.ts),
+ * inside the transaction that makes it true. It is no longer a target — it is
+ * the "signed up" number next to the active one on the ambassador's board, and
+ * the gap between the two is the thing their nudge button exists to close.
  * ----------------------------------------------------------------------------
  */
 import { onCall } from 'firebase-functions/v2/https';
@@ -174,7 +180,6 @@ export const adminReviewAmbassador = onCall(async (req) => {
   // Firestore forbids reading after writing.
   const code =
     decision === 'approve' ? (existingCode ?? (await mintAmbassadorCode())) : null;
-  const settings = await getAmbassadorSettings();
 
   await db.runTransaction(async (tx) => {
     const now = FieldValue.serverTimestamp();
@@ -198,15 +203,15 @@ export const adminReviewAmbassador = onCall(async (req) => {
           mobile: snap.get('mobile') ?? null,
           cvUrl: snap.get('cvUrl') ?? null,
           cnicUrl: snap.get('cnicUrl') ?? null,
-          // The targets this ambassador signed up against, snapshotted. A later
-          // change to the program must not move the goalposts under somebody
-          // who is already halfway to them.
-          userTarget: already.get('userTarget') ?? settings.userTarget,
-          partnerTarget: already.get('partnerTarget') ?? settings.partnerTarget,
-          salaryPkr: already.get('salaryPkr') ?? settings.salaryPkr,
+          // The targets are NOT snapshotted onto the ambassador any more. They
+          // used to be, so that a change to the program could not move the
+          // goalposts under somebody halfway to them — but the 2026-12-07
+          // program lowered the primary target from 100 to 75 and dropped the
+          // second one, so every ambassador is better off on today's ladder
+          // than on the one they applied under. One ladder, in ./config.ts,
+          // and nobody is left working a target that no longer exists.
           // Counters survive a re-approval: they are the work already done.
           usersOnboarded: already.get('usersOnboarded') ?? 0,
-          partnersSold: already.get('partnersSold') ?? 0,
           payoutAccount: already.get('payoutAccount') ?? null,
           approvedAt: now,
           approvedBy: admin.uid,
@@ -298,6 +303,86 @@ export const setAmbassadorPayout = onCall(async (req) => {
   return { ok: true };
 });
 
+/** Nobody is asked to recruit more than this, so nobody needs a longer list. */
+const FLEET_LIMIT = 500;
+
+/**
+ * Every uid that has saved at least one route in My Routes.
+ *
+ * One pass over the `dailyRoutes` collection group, keys only. That is the same
+ * group the route reminder job reads every fifteen minutes, so it is not a new
+ * kind of read for this database — but it is a nationwide one, and the reason
+ * it is acceptable here is that an ambassador board is opened rarely.
+ *
+ * shortcut: one read per saved route in the country, per call. Fine while that
+ * is thousands. When it is millions, keep a `hasDailyRoute` flag on the user
+ * document, written where the route is saved, and read that instead.
+ */
+async function uidsWithASavedRoute(): Promise<Set<string>> {
+  const snap = await db.collectionGroup('dailyRoutes').select().get();
+  const out = new Set<string>();
+  for (const d of snap.docs) {
+    // users/{uid}/dailyRoutes/{routeId}
+    const uid = d.ref.parent.parent?.id;
+    if (uid) out.add(uid);
+  }
+  return out;
+}
+
+export interface Recruit {
+  uid: string;
+  name: string;
+  joinedAtMs: number | null;
+  trips: number;
+  hasSavedRoute: boolean;
+  /** All three conditions met — see the header of ./config.ts. */
+  active: boolean;
+}
+
+/**
+ * Everyone on this ambassador's code, with the owner's three conditions
+ * resolved for each of them.
+ *
+ * One query for the edges and ONE batched read for the people, rather than a
+ * read per recruit. `routeOwners` is passed in so that a caller resolving
+ * several ambassadors pays for the route scan once.
+ */
+async function recruitsOf(ambassadorId: string, routeOwners: Set<string>): Promise<Recruit[]> {
+  const edges = await db
+    .collection('ambassador_referrals')
+    .where('ambassadorId', '==', ambassadorId)
+    .limit(FLEET_LIMIT)
+    .get();
+  if (edges.empty) return [];
+
+  const people = await db.getAll(...edges.docs.map((e) => db.doc(`users/${e.id}`)));
+  const byUid = new Map(people.map((p) => [p.id, p]));
+
+  return edges.docs.map((e) => {
+    const person = byUid.get(e.id);
+    const trips = Math.max(0, Math.floor((person?.get('totalTrips') as number | undefined) ?? 0));
+    const boundAt = e.get('boundAt') as { toMillis?: () => number } | undefined;
+    const hasSavedRoute = routeOwners.has(e.id);
+    return {
+      uid: e.id,
+      // A recruit who has not set a name yet is still a recruit.
+      name: ((person?.get('name') as string | undefined) ?? '').trim() || 'Velocity user',
+      joinedAtMs: typeof boundAt?.toMillis === 'function' ? boundAt.toMillis() : null,
+      trips,
+      hasSavedRoute,
+      // The edge existing IS condition one, so being in this list is already
+      // half the test: what is left is the route and the ride.
+      active: hasSavedRoute && trips > 0,
+    };
+  });
+}
+
+/** How many of an ambassador's recruits are active. The salary turns on this. */
+async function activeUserCount(ambassadorId: string): Promise<number> {
+  const recruits = await recruitsOf(ambassadorId, await uidsWithASavedRoute());
+  return recruits.filter((r) => r.active).length;
+}
+
 /**
  * The ambassador's own board: where they stand and what they are owed.
  *
@@ -321,28 +406,16 @@ export const getMyAmbassador = onCall(async (req) => {
   }
 
   if (ambStatus === 'approved' || ambStatus === 'suspended') {
-    // The targets this ambassador was approved against, not today's — see the
-    // snapshot note in the approval above.
-    const theirs = {
-      ...settings,
-      userTarget: (ambSnap.get('userTarget') as number | undefined) ?? settings.userTarget,
-      partnerTarget: (ambSnap.get('partnerTarget') as number | undefined) ?? settings.partnerTarget,
-      salaryPkr: (ambSnap.get('salaryPkr') as number | undefined) ?? settings.salaryPkr,
-    };
     return {
       ok: true,
       stage: ambStatus === 'suspended' ? ('suspended' as const) : ('active' as const),
-      settings: theirs,
+      settings,
       referralCode: (ambSnap.get('referralCode') as string) ?? null,
       fullName: (ambSnap.get('fullName') as string) ?? null,
       payoutAccount: (ambSnap.get('payoutAccount') as Record<string, unknown> | null) ?? null,
-      progress: progress(
-        {
-          usersOnboarded: ambSnap.get('usersOnboarded') as number | undefined,
-          partnersSold: ambSnap.get('partnersSold') as number | undefined,
-        },
-        theirs,
-      ),
+      // Signed up, for the board's second number. Not a target any more.
+      usersOnboarded: Math.max(0, Math.floor((ambSnap.get('usersOnboarded') as number | undefined) ?? 0)),
+      progress: progress({ activeUsers: await activeUserCount(uid) }, settings),
     };
   }
 
@@ -354,42 +427,43 @@ export const getMyAmbassador = onCall(async (req) => {
   };
 });
 
-/** Admin: every ambassador, with how far each one is from their targets. */
-export const adminListAmbassadors = onCall(async (req) => {
+/**
+ * Admin: every ambassador, with how far each one is from their targets.
+ *
+ * The active-user count is resolved per ambassador, and the route scan is paid
+ * for once for the whole page.
+ *
+ * shortcut: one edge query and one batched people read per ambassador. Fine for
+ * the tens of ambassadors this program has; past a few hundred, read the
+ * `ambassador_referrals` collection once and group it by `ambassadorId`.
+ */
+export const adminListAmbassadors = onCall({ timeoutSeconds: 120 }, async (req) => {
   requireAdmin(req);
-  const settings = await getAmbassadorSettings();
-  const snap = await db.collection('ambassadors').limit(500).get();
+  const [settings, snap, routeOwners] = await Promise.all([
+    getAmbassadorSettings(),
+    db.collection('ambassadors').limit(500).get(),
+    uidsWithASavedRoute(),
+  ]);
   return {
     ok: true,
     settings,
-    ambassadors: snap.docs.map((d) => {
-      const theirs = {
-        ...settings,
-        userTarget: (d.get('userTarget') as number | undefined) ?? settings.userTarget,
-        partnerTarget: (d.get('partnerTarget') as number | undefined) ?? settings.partnerTarget,
-        salaryPkr: (d.get('salaryPkr') as number | undefined) ?? settings.salaryPkr,
-      };
-      return {
-        uid: d.id,
-        fullName: (d.get('fullName') as string) ?? '',
-        mobile: (d.get('mobile') as string | null) ?? null,
-        referralCode: (d.get('referralCode') as string) ?? '',
-        status: (d.get('status') as AmbassadorStatus) ?? 'approved',
-        payoutAccount: (d.get('payoutAccount') as Record<string, unknown> | null) ?? null,
-        progress: progress(
-          {
-            usersOnboarded: d.get('usersOnboarded') as number | undefined,
-            partnersSold: d.get('partnersSold') as number | undefined,
-          },
-          theirs,
-        ),
-      };
-    }),
+    ambassadors: await Promise.all(
+      snap.docs.map(async (d) => {
+        const recruits = await recruitsOf(d.id, routeOwners);
+        return {
+          uid: d.id,
+          fullName: (d.get('fullName') as string) ?? '',
+          mobile: (d.get('mobile') as string | null) ?? null,
+          referralCode: (d.get('referralCode') as string) ?? '',
+          status: (d.get('status') as AmbassadorStatus) ?? 'approved',
+          payoutAccount: (d.get('payoutAccount') as Record<string, unknown> | null) ?? null,
+          usersOnboarded: Math.max(0, Math.floor((d.get('usersOnboarded') as number | undefined) ?? 0)),
+          progress: progress({ activeUsers: recruits.filter((r) => r.active).length }, settings),
+        };
+      }),
+    ),
   };
 });
-
-/** Nobody is asked to recruit more than this, so nobody needs a longer list. */
-const FLEET_LIMIT = 500;
 
 /** The ambassador's own record, or a refusal. Used by both fleet calls. */
 async function requireApprovedAmbassador(uid: string) {
@@ -403,12 +477,11 @@ async function requireApprovedAmbassador(uid: string) {
 /**
  * Everyone this ambassador brought in, and what each of them has actually done.
  *
- * Three numbers matter to an ambassador, and until now the board showed two of
- * them. "Installed the app" and "bought Earn with Velocity" are counters kept
- * by the events themselves, because they decide whether a salary is owed. The
- * third — how many of those people actually ride — decides nothing and is
- * therefore counted here, by reading the recruits, rather than by adding a
- * write to the ride flow that every booking in the country would pay for.
+ * The same `recruitsOf` the salary is decided by, so the number on this list and
+ * the number on the target bar can never disagree: one definition of "active",
+ * in one function. Each row says which of the two outstanding conditions is
+ * missing, because "34 of your 60 people are not active" is useless to an
+ * ambassador who cannot see whether to ask them for a route or for a ride.
  *
  * What comes back is a name and what they have done. Not a phone number: an
  * ambassador needs to tell their recruits apart and send one a nudge, and
@@ -418,34 +491,9 @@ export const getMyAmbassadorFleet = onCall(async (req) => {
   const { uid } = requireAuth(req);
   await requireApprovedAmbassador(uid);
 
-  const edges = await db
-    .collection('ambassador_referrals')
-    .where('ambassadorId', '==', uid)
-    .limit(FLEET_LIMIT)
-    .get();
-
-  if (edges.empty) return { ok: true, activeRiders: 0, fleet: [] as unknown[] };
-
-  // One batched read rather than one call per recruit.
-  const people = await db.getAll(...edges.docs.map((e) => db.doc(`users/${e.id}`)));
-  const byUid = new Map(people.map((p) => [p.id, p]));
-
-  const fleet = edges.docs.map((e) => {
-    const person = byUid.get(e.id);
-    const trips = Math.max(0, Math.floor((person?.get('totalTrips') as number | undefined) ?? 0));
-    const boundAt = e.get('boundAt') as { toMillis?: () => number } | undefined;
-    return {
-      uid: e.id,
-      // A recruit who has not set a name yet is still a recruit.
-      name: ((person?.get('name') as string | undefined) ?? '').trim() || 'Velocity user',
-      joinedAtMs: typeof boundAt?.toMillis === 'function' ? boundAt.toMillis() : null,
-      boughtPartnerPlan: e.get('boughtPartnerPlan') === true,
-      trips,
-      /** "Active" means they have actually taken a ride, not merely signed up. */
-      active: trips > 0,
-    };
-  });
-
+  const fleet = await recruitsOf(uid, await uidsWithASavedRoute());
+  // `activeRiders` keeps its name for the apps already installed, and now means
+  // the full three-condition count the targets use.
   return { ok: true, activeRiders: fleet.filter((f) => f.active).length, fleet };
 });
 

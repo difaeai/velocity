@@ -75,7 +75,10 @@ export async function gatherFacts(): Promise<Record<string, number | string>> {
   const recent = tripsLast7.docs.map((d) => d.data() as { tripsCompleted?: number; revenue?: number });
   const weekTrips = recent.reduce((n, d) => n + (d.tripsCompleted ?? 0), 0);
   const weekRevenue = recent.reduce((n, d) => n + (d.revenue ?? 0), 0);
-  const rate = (commission.get('rate') as number | undefined) ?? 0.1;
+  // 0, not 0.1: this number goes into published copy. No config means no
+  // commission (see domain/commission.ts), and a FactKey of 0 is dropped by
+  // the writer, so the hooks that quote a rate are simply not used.
+  const rate = (commission.get('rate') as number | undefined) ?? 0;
 
   return {
     date: dayKey(Date.now()),

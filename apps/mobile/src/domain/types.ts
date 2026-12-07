@@ -89,7 +89,8 @@ export function settlementChannel(methods: PaymentMethod[]): 'cash' | 'wallet' {
 }
 
 // ── Fare logic (mirrors the backend; the server remains authoritative) ──
-export const COMMISSION_RATE = 0.05;
+/** Zero: Velocity charges drivers no fee (owner, 2026-12-07). */
+export const COMMISSION_RATE = 0;
 export const MAX_SEATS = 4;
 export const BASE_FARES: Record<RideType, number> = {
   bike: 100,

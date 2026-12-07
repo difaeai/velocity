@@ -124,7 +124,11 @@ export interface DailyTargetSettings {
 }
 
 export const DEFAULT_DAILY_TARGET: DailyTargetSettings = {
-  dailyTargetEnabled: true,
+  // OFF while the commission rate is zero (owner, 2026-12-07: drivers pay no
+  // fee). A target whose prize is "this day costs you nothing" has nothing to
+  // offer when no day costs anything, so it is not shown. getCommissionSettings
+  // also forces this off whenever the rate is 0, stored config included.
+  dailyTargetEnabled: false,
   dailyTargetRides: 16,
   // No separate bonus: the commission-free day is the reward. See the header.
   dailyTargetBonus: 0,

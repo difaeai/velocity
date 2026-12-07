@@ -788,6 +788,13 @@ Tabs (`DriverTabBar`) and a drawer (`DriverDrawer`) reach:
 
 ### 6.3 Commission by the day, and the lock
 
+> ⚠ **LIVE STATE (owner, 7 Dec 2026): the commission rate is 0 — Velocity
+> charges drivers no fee at all.** Nothing below is deleted, because the rate is
+> one admin field (dashboard → Commission) and every word of this section
+> applies again the moment it is set above zero. At zero: nothing is ever due,
+> no driver can be commission-locked, and the daily target of §6.4 is forced off
+> so the app does not offer a free day that every day already is.
+
 `domain/commission.ts`, `drivers/cycle.ts`. **A day is the unit.** Every
 completed ride adds its gross to the driver's `cycleGrossFare`; **cash** rides
 also add to `cycleCashFare`. Then:
@@ -797,7 +804,10 @@ also add to `cycleCashFare`. Then:
 | 16 qualifying pool rides (§6.4) | **nothing at all** |
 | anything less | `rate × that day's cash`, payable at midnight |
 
-- Default rate **5%**. There is **no settle threshold** — the old PKR 5,000
+- Default rate **0%** (see the note above; it was 5% until 7 Dec 2026). A rate
+  of 0 is a legal value everywhere it is validated, on the backend, in the
+  driver app and on the admin page — the old floor of 0.001 read "no fee" as
+  junk and charged the 5% default instead. There is **no settle threshold** — the old PKR 5,000
   one is gone, and it had to go: a driver needs the whole day to reach sixteen
   rides, and at intercity fares that threshold fired at about the fourth. It
   would have locked every driver short of the exact thing it was meant to
@@ -852,8 +862,11 @@ Pakistan day** owes **no commission on that day at all**. The waiver IS the
 reward: there is deliberately no separate cash bonus any more, because paying a
 bonus AND waiving the commission paid for the same day twice.
 
-Defaults: **16 pool rides → that day is free**, `dailyTargetBonus` **0**,
-waiver **on**, `dailyTargetPoolOnly` **on**.
+Defaults: `dailyTargetEnabled` **off** (there is no commission to waive — see
+the note in §6.3), **16 pool rides → that day is free**, `dailyTargetBonus`
+**0**, waiver **on**, `dailyTargetPoolOnly` **on**. `getCommissionSettings`
+forces `dailyTargetEnabled` off whenever the rate is 0, stored config included,
+so the card and the ticker cannot reappear while drivers pay nothing.
 
 - **Only pool / sharing rides count** while `dailyTargetPoolOnly` is on. A solo
   ride still earns its fare and still owes its commission — it just does not
@@ -1227,10 +1240,16 @@ What is left, and where it lives now:
 - **The Ambassador Program** — `backend/functions/src/ambassadors/*`, screen
   `app/passenger/ambassador.tsx`, reached from **Profile → Ambassador Program**
   (its only door since Earn left). Admin page: **Ambassadors**. An approved
-  ambassador gets a 5-digit code, a target in new users, and a monthly salary at
-  the target. ⚠ Its *second* target counted recruits who bought a partner plan,
-  so nothing can advance it any more: the app presents it as "a second target —
-  on hold" and the salary cannot unlock until the owner names a replacement.
+  ambassador gets a 5-digit code and ONE target on a two-rung ladder (owner,
+  7 Dec 2026): **75 active users → PKR 20,000 a month**, **150 → PKR 50,000**.
+  Below 75 there is nothing — the per-sale commission and the old second target
+  (recruits who bought a partner plan) were both removed, not hidden.
+  An **active user** is one who did all three: signed up with the code, saved a
+  route in **My Routes**, and took at least one ride. That makes the count a
+  COMPUTED figure, never a stored counter — two of the three conditions come
+  true days after the code is typed. `usersOnboarded` survives as the "signed
+  up" number shown beside it, and the gap between the two is what the
+  ambassador's nudge button exists to close.
 - **Referral codes** — `ambassadors/referrals.ts` keeps the three callables the
   installed builds already call, under their old names:
   `claimPartnerReferral`, `previewPartnerFleet`, `getMyReferral`. One code per

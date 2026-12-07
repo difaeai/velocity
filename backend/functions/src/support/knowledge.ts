@@ -74,7 +74,12 @@ ${t.walletLive
 - A passenger can see the fare before booking. Drivers bid; the passenger picks.
 
 ## Driver commission
-- Velocity takes **${t.commissionRatePct}%** of the cash fares a driver collects,
+${t.commissionRatePct <= 0 ? `- **Velocity charges drivers no commission and no fee of any kind** (owner's
+  decision, 2026-12-07). The driver keeps every rupee of every fare. Nothing
+  becomes due at midnight, nothing can lock a driver out of taking rides, and
+  there is no daily ride target to work for — no day costs anything, so no day
+  has to be earned free. If a driver asks what Velocity's cut is, the answer is
+  nothing. Cancellation fees are a separate thing and do still apply (below).` : `- Velocity takes **${t.commissionRatePct}%** of the cash fares a driver collects,
   and it is charged **by the day**.
 ${t.dailyTargetEnabled ? `- A day with **${t.dailyTargetRides} qualifying ${t.dailyTargetPoolOnly ? 'sharing rides' : 'rides'}** in it costs the
   driver **no commission at all**. A day with fewer owes ${t.commissionRatePct}% of
@@ -85,7 +90,7 @@ ${t.dailyTargetEnabled ? `- A day with **${t.dailyTargetRides} qualifying ${t.da
   becomes due at midnight (Pakistan time) and the driver cannot take new rides
   until they clear it.`}
 - Settling is a bank/Easypaisa/JazzCash transfer to Velocity plus a screenshot
-  in the app. An AI check either clears it in seconds or sends it to our team.
+  in the app. An AI check either clears it in seconds or sends it to our team.`}
 ${t.dailyTargetEnabled ? `
 ## The daily ride target
 - **${t.dailyTargetRides} qualifying ${t.dailyTargetPoolOnly ? 'sharing rides' : 'rides'} in one day → that whole day is commission-free.**

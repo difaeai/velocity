@@ -2,12 +2,14 @@
  * Velocity Ambassador Program, end to end, against the emulator.
  *
  * The whole life of an ambassador: apply with one document, get approved, hand
- * out the code, watch the two counters move, add a bank account, get paid.
+ * out the code, watch the active-user count move, add a bank account, get paid.
  *
  * The things that must never regress, because each of them is somebody's
  * salary:
- *   - one recruit counts once, for ever — the 100 is what unlocks PKR 50,000;
- *   - a plan sale counts once even if an admin re-approves the application;
+ *   - one recruit counts once, for ever;
+ *   - a recruit counts as ACTIVE only with all three of the owner's conditions
+ *     — signed up on the code, a route saved in My Routes, and a ride taken —
+ *     and 75 of those is what unlocks PKR 20,000 a month;
  *   - the ambassador's code and a partner's code share one box in the profile
  *     and never collide;
  *   - an ambassador's recruit earns the ambassador NOTHING per ride — they are
@@ -113,14 +115,15 @@ describe('approval', () => {
     const code = await approvedAmbassador();
     expect(code).toMatch(/^\d{5}$/);
 
-    const me = await call<{ stage: string; progress: { usersRemaining: number; partnersRemaining: number } }>(
-      getMyAmbassador,
-      {},
-      AMB,
-    );
+    const me = await call<{
+      stage: string;
+      progress: { activeUsers: number; usersRemaining: number; tier: number; salaryPkr: number };
+    }>(getMyAmbassador, {}, AMB);
     expect(me.stage).toBe('active');
-    expect(me.progress.usersRemaining).toBe(100);
-    expect(me.progress.partnersRemaining).toBe(15);
+    expect(me.progress.activeUsers).toBe(0);
+    expect(me.progress.usersRemaining).toBe(75);
+    expect(me.progress.tier).toBe(0);
+    expect(me.progress.salaryPkr).toBe(0);
   });
 
   it('refuses a rejection with no reason — the applicant must know what to fix', async () => {
@@ -150,19 +153,74 @@ describe('approval', () => {
   });
 });
 
-describe('the 100-user target', () => {
-  it('counts a recruit who puts the code in their profile', async () => {
+describe('the 75-active-user target', () => {
+  /** Saves a route in My Routes for `uid` — the owner's second condition. */
+  async function saveRoute(uid: string): Promise<void> {
+    await db()
+      .doc(`users/${uid}/dailyRoutes/r1`)
+      .set({ pickup: { lat: 31.5, lng: 74.3 }, dropoff: { lat: 31.6, lng: 74.4 }, time: '08:30' });
+  }
+
+  it('does NOT count a recruit who only typed the code in', async () => {
     const code = await approvedAmbassador();
     await call(claimPartnerReferral, { code }, RECRUIT);
 
-    const me = await call<{ progress: { usersOnboarded: number; usersRemaining: number } }>(
+    const me = await call<{ usersOnboarded: number; progress: { activeUsers: number; usersRemaining: number } }>(
       getMyAmbassador,
       {},
       AMB,
     );
-    expect(me.progress.usersOnboarded).toBe(1);
-    // The countdown the owner described: 99, then 98…
-    expect(me.progress.usersRemaining).toBe(99);
+    // Signed up, yes — active, no. Signing up is one of three conditions.
+    expect(me.usersOnboarded).toBe(1);
+    expect(me.progress.activeUsers).toBe(0);
+    expect(me.progress.usersRemaining).toBe(75);
+  });
+
+  it('needs the route AND the ride, not either one', async () => {
+    const code = await approvedAmbassador();
+    await call(claimPartnerReferral, { code }, RECRUIT);
+
+    // A route and no ride.
+    await saveRoute(RECRUIT);
+    let me = await call<{ progress: { activeUsers: number; usersRemaining: number } }>(
+      getMyAmbassador,
+      {},
+      AMB,
+    );
+    expect(me.progress.activeUsers).toBe(0);
+
+    // A ride as well — now they count, and the countdown moves to 74.
+    await db().doc(`users/${RECRUIT}`).set({ totalTrips: 1 }, { merge: true });
+    me = await call<{ progress: { activeUsers: number; usersRemaining: number } }>(
+      getMyAmbassador,
+      {},
+      AMB,
+    );
+    expect(me.progress.activeUsers).toBe(1);
+    expect(me.progress.usersRemaining).toBe(74);
+  });
+
+  it('does not count a rider with no route', async () => {
+    const code = await approvedAmbassador();
+    await call(claimPartnerReferral, { code }, RECRUIT);
+    await db().doc(`users/${RECRUIT}`).set({ totalTrips: 9 }, { merge: true });
+
+    const me = await call<{ progress: { activeUsers: number } }>(getMyAmbassador, {}, AMB);
+    expect(me.progress.activeUsers).toBe(0);
+  });
+
+  it('does not count somebody else’s active rider', async () => {
+    // A route and a ride on an account that never typed this code in. The
+    // route scan is nationwide, so this is the test that stops it leaking.
+    const code = await approvedAmbassador();
+    await call(claimPartnerReferral, { code }, RECRUIT);
+    await saveRoute(RECRUIT);
+    await db().doc(`users/${RECRUIT}`).set({ totalTrips: 1 }, { merge: true });
+    await db().doc('users/outsider').set({ name: 'Nobody', totalTrips: 40 });
+    await saveRoute('outsider');
+
+    const me = await call<{ progress: { activeUsers: number } }>(getMyAmbassador, {}, AMB);
+    expect(me.progress.activeUsers).toBe(1);
   });
 
   it('counts one recruit once, however many times they try', async () => {
@@ -170,8 +228,8 @@ describe('the 100-user target', () => {
     await call(claimPartnerReferral, { code }, RECRUIT);
     await expect(call(claimPartnerReferral, { code }, RECRUIT)).rejects.toThrow(/already linked/i);
 
-    const me = await call<{ progress: { usersOnboarded: number } }>(getMyAmbassador, {}, AMB);
-    expect(me.progress.usersOnboarded).toBe(1);
+    const me = await call<{ usersOnboarded: number }>(getMyAmbassador, {}, AMB);
+    expect(me.usersOnboarded).toBe(1);
   });
 
   it('refuses an ambassador redeeming their own code', async () => {
@@ -198,27 +256,35 @@ describe('the 100-user target', () => {
   });
 });
 
-describe('the 15-partner target', () => {
+describe('the second target the program used to have', () => {
   /**
-   * NOTHING CAN MOVE THIS COUNTER ANY MORE.
+   * GONE, NOT HIDDEN.
    *
    * The sales leg counted an ambassador's recruits who went on to buy a
-   * Starter or Pro plan, and Earn with Velocity was removed from the app on
-   * 2026-12-03 — there is no plan left to sell. The target is pinned here
-   * rather than deleted because the owner has not said what replaces it: until
-   * they do, an ambassador who finishes the compulsory 100 users is shown the
-   * commission branch (rate "to be confirmed"), never the PKR 50,000 salary.
+   * Starter or Pro plan; Earn with Velocity left the app on 2026-12-03 and the
+   * owner replaced the whole program with one ladder on 2026-12-07. Nothing in
+   * the response may still quote a sales target or a per-sale commission, or a
+   * client will render a target nobody can work.
    */
-  it('cannot be advanced now that no plan is on sale', async () => {
+  it('is not in the response any more', async () => {
     const code = await approvedAmbassador();
     await call(claimPartnerReferral, { code }, RECRUIT);
 
-    const me = await call<{
-      progress: { usersOnboarded: number; partnersSold: number; partnersRemaining: number };
-    }>(getMyAmbassador, {}, AMB);
-    expect(me.progress.usersOnboarded).toBe(1);
-    expect(me.progress.partnersSold).toBe(0);
-    expect(me.progress.partnersRemaining).toBe(15);
+    const me = await call<{ progress: Record<string, unknown>; settings: Record<string, unknown> }>(
+      getMyAmbassador,
+      {},
+      AMB,
+    );
+    for (const dead of ['partnersSold', 'partnersRemaining', 'payKind', 'rateUnset', 'salaryUnlocked']) {
+      expect(me.progress).not.toHaveProperty(dead);
+    }
+    for (const dead of ['partnerTarget', 'commissionPerPartnerPkr']) {
+      expect(me.settings).not.toHaveProperty(dead);
+    }
+    expect(me.settings.tier1Users).toBe(75);
+    expect(me.settings.tier1SalaryPkr).toBe(20_000);
+    expect(me.settings.tier2Users).toBe(150);
+    expect(me.settings.tier2SalaryPkr).toBe(50_000);
   });
 });
 
@@ -263,14 +329,23 @@ describe('the admin desk', () => {
     await call(claimPartnerReferral, { code }, RECRUIT);
 
     const list = await call<{
-      ambassadors: { fullName: string; mobile: string; referralCode: string; progress: { usersRemaining: number } }[];
+      ambassadors: {
+        fullName: string;
+        mobile: string;
+        referralCode: string;
+        usersOnboarded: number;
+        progress: { activeUsers: number; usersRemaining: number };
+      }[];
     }>(adminListAmbassadors, {}, ADMIN, true);
 
     expect(list.ambassadors).toHaveLength(1);
     expect(list.ambassadors[0].fullName).toBe('Hassan Raza');
     expect(list.ambassadors[0].mobile).toBe('+923001234567');
     expect(list.ambassadors[0].referralCode).toBe(code);
-    expect(list.ambassadors[0].progress.usersRemaining).toBe(99);
+    // Signed up but not active: no route, no ride.
+    expect(list.ambassadors[0].usersOnboarded).toBe(1);
+    expect(list.ambassadors[0].progress.activeUsers).toBe(0);
+    expect(list.ambassadors[0].progress.usersRemaining).toBe(75);
   });
 
   it('is refused to a non-admin', async () => {
@@ -308,22 +383,32 @@ describe('the fleet, and asking them to ride', () => {
     await call(claimPartnerReferral, { code }, OTHER);
   }
 
-  it('counts only the people who have actually ridden', async () => {
+  it('counts the same three conditions the salary does', async () => {
     const code = await approvedAmbassador();
     await fleetOf(code);
-    // One of the two has taken rides; the other installed and stopped.
+    // One of the two has a route and rides; the other installed and stopped.
     await db().doc(`users/${RECRUIT}`).set({ totalTrips: 3 }, { merge: true });
+    await db()
+      .doc(`users/${RECRUIT}/dailyRoutes/r1`)
+      .set({ pickup: { lat: 31.5, lng: 74.3 }, dropoff: { lat: 31.6, lng: 74.4 }, time: '08:30' });
 
-    const out = await call<{ activeRiders: number; fleet: { uid: string; active: boolean; trips: number }[] }>(
-      getMyAmbassadorFleet,
-      {},
-      AMB,
-    );
+    const out = await call<{
+      activeRiders: number;
+      fleet: { uid: string; active: boolean; trips: number; hasSavedRoute: boolean }[];
+    }>(getMyAmbassadorFleet, {}, AMB);
 
     expect(out.fleet).toHaveLength(2);
     expect(out.activeRiders).toBe(1);
-    expect(out.fleet.find((f) => f.uid === RECRUIT)).toMatchObject({ active: true, trips: 3 });
-    expect(out.fleet.find((f) => f.uid === OTHER)).toMatchObject({ active: false, trips: 0 });
+    expect(out.fleet.find((f) => f.uid === RECRUIT)).toMatchObject({
+      active: true,
+      trips: 3,
+      hasSavedRoute: true,
+    });
+    expect(out.fleet.find((f) => f.uid === OTHER)).toMatchObject({
+      active: false,
+      trips: 0,
+      hasSavedRoute: false,
+    });
   });
 
   it('never hands out a recruit’s phone number', async () => {

@@ -7,20 +7,17 @@
  * approved ambassadors work their targets.
  *
  * The number that matters on this page is "remaining". The owner described the
- * desk in exactly those terms — a count that goes 99, 98, 97 as users come in
- * and 14, 13 as sales land — because it is the only figure that answers the
- * question an admin actually has, which is whether this person is going to earn
- * their salary.
+ * desk in exactly those terms — a count that goes 74, 73, 72 as active users
+ * come in — because it is the only figure that answers the question an admin
+ * actually has, which is whether this person is going to earn their salary.
  *
- * The second target counted recruits who bought an Earn with Velocity plan, and
- * that program was removed from the app on 2026-12-03, so nothing advances it
- * any more: it reads "on hold" in the app and its counter stays where it is
- * until the owner names a replacement target.
- *
- * The commission rate lives in the settings tab and ships at zero, deliberately
- * (backend ambassadors/config.ts): until somebody decides what one sale pays, an
- * ambassador who misses the targets is shown "to be confirmed" rather than a
- * figure the code invented.
+ * ONE TARGET ON A LADDER (owner, 2026-12-07)
+ * 75 active users pays PKR 20,000 a month, 150 pays PKR 50,000, and there is
+ * nothing else: the old second target and the per-sale commission were both
+ * removed. An ACTIVE user signed up on the code, saved a route in My Routes and
+ * has taken at least one ride. That count is computed from live documents on
+ * every load (backend ambassadors/index.ts), so it can go DOWN as well as up
+ * only if a route is deleted — it is never a stored counter.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -46,16 +43,12 @@ interface Application {
 }
 
 interface Progress {
-  usersOnboarded: number;
-  partnersSold: number;
+  activeUsers: number;
+  tier: 0 | 1 | 2;
+  salaryPkr: number;
+  nextTargetUsers: number | null;
+  nextSalaryPkr: number | null;
   usersRemaining: number;
-  partnersRemaining: number;
-  userTargetMet: boolean;
-  partnerTargetMet: boolean;
-  salaryUnlocked: boolean;
-  payPkr: number;
-  payKind: 'salary' | 'commission';
-  rateUnset: boolean;
 }
 
 interface Ambassador {
@@ -65,14 +58,16 @@ interface Ambassador {
   referralCode: string;
   status: string;
   payoutAccount: { accountTitle?: string; accountNumber?: string; bankName?: string } | null;
+  /** Everyone who typed the code in. Not a target — context next to `progress`. */
+  usersOnboarded: number;
   progress: Progress;
 }
 
 interface Settings {
-  userTarget: number;
-  partnerTarget: number;
-  salaryPkr: number;
-  commissionPerPartnerPkr: number;
+  tier1Users: number;
+  tier1SalaryPkr: number;
+  tier2Users: number;
+  tier2SalaryPkr: number;
   currency: string;
 }
 
@@ -143,7 +138,7 @@ export default function AmbassadorsPage() {
     }
   }
 
-  const salaried = list.filter((a) => a.progress.salaryUnlocked).length;
+  const salaried = list.filter((a) => a.progress.tier > 0).length;
 
   return (
     <div className="space-y-6">
@@ -159,8 +154,8 @@ export default function AmbassadorsPage() {
         <StatCard label="Ambassadors" value={String(list.length)} />
         <StatCard label="On salary" value={String(salaried)} />
         <StatCard
-          label="Users onboarded"
-          value={String(list.reduce((n, a) => n + a.progress.usersOnboarded, 0))}
+          label="Active users"
+          value={String(list.reduce((n, a) => n + a.progress.activeUsers, 0))}
         />
       </div>
 
@@ -240,40 +235,36 @@ export default function AmbassadorsPage() {
                   <div className="min-w-[200px]">
                     <div className="flex items-center gap-2">
                       <p className="font-semibold">{a.fullName}</p>
-                      <Badge label={a.progress.salaryUnlocked ? 'salary' : 'working'} />
+                      <Badge label={a.progress.tier > 0 ? 'salary' : 'working'} />
                     </div>
                     <p className="text-sm text-muted">{a.mobile ?? '—'}</p>
                     <p className="mt-1 font-mono text-lg">{a.referralCode}</p>
                   </div>
 
-                  {/* The two counts, as the owner asked for them: what is left. */}
+                  {/* The counts, as the owner asked for them: what is left. */}
                   <div className="flex gap-8">
                     <div>
-                      <p className="text-xs uppercase tracking-wide text-muted">Users</p>
-                      <p className="text-xl font-bold">{a.progress.usersOnboarded}</p>
+                      <p className="text-xs uppercase tracking-wide text-muted">Active users</p>
+                      <p className="text-xl font-bold">{a.progress.activeUsers}</p>
                       <p className="text-sm text-muted">
-                        {a.progress.userTargetMet
-                          ? 'target met'
-                          : `remaining ${a.progress.usersRemaining}`}
+                        {a.progress.nextTargetUsers === null
+                          ? 'top target met'
+                          : `remaining ${a.progress.usersRemaining} to ${a.progress.nextTargetUsers}`}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs uppercase tracking-wide text-muted">
-                        Second target (on hold)
-                      </p>
-                      <p className="text-xl font-bold">{a.progress.partnersSold}</p>
-                      <p className="text-sm text-muted">
-                        {a.progress.partnerTargetMet
-                          ? 'target met'
-                          : `remaining ${a.progress.partnersRemaining}`}
-                      </p>
+                      <p className="text-xs uppercase tracking-wide text-muted">Signed up</p>
+                      <p className="text-xl font-bold">{a.usersOnboarded}</p>
+                      <p className="text-sm text-muted">needs a route and a ride</p>
                     </div>
                     <div>
-                      <p className="text-xs uppercase tracking-wide text-muted">Owed</p>
+                      <p className="text-xs uppercase tracking-wide text-muted">Salary</p>
                       <p className="text-xl font-bold">
-                        {a.progress.rateUnset ? 'TBC' : pkr(a.progress.payPkr)}
+                        {a.progress.tier > 0 ? pkr(a.progress.salaryPkr) : '—'}
                       </p>
-                      <p className="text-sm text-muted">{a.progress.payKind}</p>
+                      <p className="text-sm text-muted">
+                        {a.progress.tier > 0 ? 'a month' : 'not reached yet'}
+                      </p>
                     </div>
                   </div>
 
@@ -346,14 +337,10 @@ function SettingsPanel({ settings, onSaved }: { settings: Settings; onSaved: () 
   return (
     <Card>
       <div className="grid gap-4 md:grid-cols-2">
-        {field('userTarget', 'Users target', 'App installs that put the code in their profile. Compulsory — the salary does not unlock without it.')}
-        {field('partnerTarget', 'Second target (on hold)', 'Counted users who bought an Earn with Velocity plan. That program was removed from the app on 2026-12-03, so this counter can no longer move — set a replacement target before relying on it.')}
-        {field('salaryPkr', 'Salary (PKR)', 'Paid in full only when BOTH targets are met.')}
-        {field(
-          'commissionPerPartnerPkr',
-          'Commission per sale (PKR)',
-          'What one sale pays an ambassador who misses the targets. Zero means "not decided yet" — they are shown "to be confirmed" rather than PKR 0.',
-        )}
+        {field('tier1Users', 'Primary target — active users', 'Signed up with the code, saved a route in My Routes, and has taken at least one ride. All three, or they do not count.')}
+        {field('tier1SalaryPkr', 'Primary salary (PKR / month)', 'Paid monthly once the primary target is reached.')}
+        {field('tier2Users', 'Second target — active users', 'The higher rung. Reaching it replaces the primary salary, it does not add to it.')}
+        {field('tier2SalaryPkr', 'Full salary (PKR / month)', 'Paid monthly once the second target is reached.')}
       </div>
       <div className="mt-4">
         <Button disabled={saving} onClick={save}>

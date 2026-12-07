@@ -550,17 +550,18 @@ export const adminApi = {
   // ── Velocity Ambassador Program ────────────────────────────────────────────
   // The one way left to earn with Velocity without driving (Earn with Velocity
   // itself was removed on 2026-12-03): a campus ambassador applies with one
-  // document, an admin approves them here, and they then work their targets
-  // (backend ambassadors/config.ts).
+  // document, an admin approves them here, and they then work one target on a
+  // two-rung ladder: 75 active users pays PKR 20,000 a month, 150 pays PKR
+  // 50,000 (backend ambassadors/config.ts).
   adminListAmbassadors: callable<
     Record<string, never>,
     {
       ok: boolean;
       settings: {
-        userTarget: number;
-        partnerTarget: number;
-        salaryPkr: number;
-        commissionPerPartnerPkr: number;
+        tier1Users: number;
+        tier1SalaryPkr: number;
+        tier2Users: number;
+        tier2SalaryPkr: number;
         currency: string;
       };
       ambassadors: {
@@ -570,17 +571,14 @@ export const adminApi = {
         referralCode: string;
         status: string;
         payoutAccount: { accountTitle?: string; accountNumber?: string; bankName?: string } | null;
+        usersOnboarded: number;
         progress: {
-          usersOnboarded: number;
-          partnersSold: number;
+          activeUsers: number;
+          tier: 0 | 1 | 2;
+          salaryPkr: number;
+          nextTargetUsers: number | null;
+          nextSalaryPkr: number | null;
           usersRemaining: number;
-          partnersRemaining: number;
-          userTargetMet: boolean;
-          partnerTargetMet: boolean;
-          salaryUnlocked: boolean;
-          payPkr: number;
-          payKind: 'salary' | 'commission';
-          rateUnset: boolean;
         };
       }[];
     }

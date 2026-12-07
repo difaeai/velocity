@@ -12,14 +12,14 @@ Velocity Rides is a product of Berreto (Private) Limited, an SECP-registered Pak
 - Payments: cash, Easypaisa, JazzCash, Raast (riders pay drivers directly)
 - Sign-in via WhatsApp OTP; live trip sharing on WhatsApp
 - Upfront fare estimates with competitive pricing benchmarked against inDrive and Yango
-- Drivers top up a Velocity account balance to pay the service commission
+- Zero driver commission: Velocity Rides charges drivers no fee on their fares
 
 ## Common questions answered on the site
 - Is Careem still working in Pakistan? (No — Velocity Rides is a local replacement)
 - Best Careem alternative in Pakistan
 - Cheapest ride app in Pakistan / taxi app Islamabad, Rawalpindi, Karachi
 - Ride app with female drivers in Pakistan
-- How to earn as a driver (commission, cash fares, fleet portal)
+- How to earn as a driver (zero commission, cash fares, fleet portal)
 
 ## Pages
 - [Velocity Rides](https://velocityrides.app/rides): app overview, download links, FAQ

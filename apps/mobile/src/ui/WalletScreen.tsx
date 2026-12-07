@@ -201,8 +201,16 @@ export function WalletScreen({ role }: { role: 'passenger' | 'driver' }) {
 
         {/* Commission — charged by the day. Today's takings are shown apart
             from what has actually become due, because only the second of those
-            is money the driver has to find. */}
-        {role === 'driver' && (commission.cycleGrossFare > 0 || commission.due > 0) ? (
+            is money the driver has to find.
+
+            Gone entirely while the rate is zero (owner, 2026-12-07: drivers pay
+            no fee). Not greyed out and not shown at PKR 0 — a card headed
+            "Velocity Rides commission (0% of cash fares)" is a fee notice for a
+            fee that does not exist. Put a rate back on the dashboard and the
+            card returns with it. */}
+        {role === 'driver' &&
+        commission.rate > 0 &&
+        (commission.cycleGrossFare > 0 || commission.due > 0) ? (
           <Card style={commission.locked ? styles.commCardLocked : undefined}>
             <Text style={styles.label}>
               {commission.locked ? '🔒 Commission due' : 'Commission'}
@@ -262,7 +270,7 @@ export function WalletScreen({ role }: { role: 'passenger' | 'driver' }) {
           <Card>
             <Text style={styles.label}>Pay Velocity Rides — official accounts</Text>
             <Text style={styles.accountsIntro}>
-              Send your commission or dues to one of these accounts
+              Send anything you owe Velocity Rides to one of these accounts
               {velocityAccounts.accountTitle ? (
                 <>
                   {' '}(account title: <Text style={styles.accountsTitleName}>{velocityAccounts.accountTitle}</Text>)

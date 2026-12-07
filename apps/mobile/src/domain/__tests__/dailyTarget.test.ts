@@ -23,8 +23,14 @@ import {
 
 const DAY = '2026-10-01';
 
+/**
+ * The target ships OFF now that drivers pay no commission (owner, 2026-12-07),
+ * so it is switched back on here: this suite is about the mechanism, which has
+ * to keep working for the day a rate is set again. Mirrors the same helper in
+ * backend/functions/src/drivers/__tests__/dailyTarget.test.ts.
+ */
 function settings(over: Partial<DailyTargetSettings> = {}): DailyTargetSettings {
-  return { ...DEFAULT_DAILY_TARGET, ...over };
+  return { ...DEFAULT_DAILY_TARGET, dailyTargetEnabled: true, ...over };
 }
 
 function day(over: Partial<DailyTargetDay> = {}): DailyTargetDay {
@@ -36,6 +42,12 @@ function riders(n: number): string[] {
 }
 
 describe('the shipped defaults match the backend', () => {
+  it('ships switched OFF, because there is no commission to waive', () => {
+    // Velocity charges drivers nothing (owner, 2026-12-07), so the card and
+    // the ticker stay away. Both sides of the mirror ship the same answer.
+    expect(DEFAULT_DAILY_TARGET.dailyTargetEnabled).toBe(false);
+  });
+
   it('is 16 pool rides for a commission-free day, with no cash bonus', () => {
     expect(DEFAULT_DAILY_TARGET.dailyTargetRides).toBe(16);
     expect(DEFAULT_DAILY_TARGET.dailyTargetBonus).toBe(0);

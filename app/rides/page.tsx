@@ -270,8 +270,8 @@ const EARN = [
   {
     icon: Car,
     title: 'Drive',
-    body: 'Bring your car or bike, get your documents approved, and start accepting rides. See a heat map of where demand is, and hit your daily pool-ride target to drive the whole day commission-free.',
-    points: ['Cash collected stays with you', '16 pool rides in a day = no commission', 'Live demand heat map'],
+    body: 'Bring your car or bike, get your documents approved, and start accepting rides. See a heat map of where demand is, and keep every rupee you collect — Velocity Rides charges drivers no commission at all.',
+    points: ['Zero commission — the whole fare is yours', 'Cash collected stays with you', 'Live demand heat map'],
   },
   {
     icon: Wallet,
@@ -378,7 +378,7 @@ const FAQS = [
   },
   {
     q: 'How can drivers earn with Velocity Rides?',
-    a: 'Drivers (captains) register in the app with their bike, rickshaw or car documents and start accepting rides. Riders pay drivers directly in cash or via Easypaisa/JazzCash, and drivers keep their earnings minus Velocity’s service commission, which they top up in their Velocity account. Details are at velocityrides.app.',
+    a: 'Drivers (captains) register in the app with their bike, rickshaw or car documents and start accepting rides. Riders pay drivers directly in cash or via Easypaisa/JazzCash, and the driver keeps all of it — Velocity Rides charges drivers no commission and no fee. Details are at velocityrides.app.',
   },
   {
     q: 'Who owns Velocity Rides?',
@@ -402,7 +402,7 @@ const FAQS = [
   },
   {
     q: 'I want to drive \u2014 what do I actually earn?',
-    a: 'The fare is yours; you collect it in cash at the end of the ride. Velocity Rides takes a commission on the cash you collect, and it is charged by the day. Right now: complete 16 pool rides in a day and that whole day costs you no commission at all. Fall short and the day owes 5% of the cash you took — it becomes due at midnight, and you clear it by bank transfer before taking more rides, which the app walks you through in a couple of minutes. Nothing is ever owed while the day is still running, because you have the whole day to reach the target. The app shows your live count, what the day will cost you if you stop now, and exactly what is still missing if a day will not qualify.',
+    a: 'All of it. The fare is yours, you collect it in cash at the end of the ride, and Velocity Rides takes no commission and no fee on it — there is nothing to settle at midnight and nothing that can stop you taking the next ride. Cancellation fees are the only money that moves the other way, and only if you cancel a ride you had already accepted.',
   },
   {
     q: 'Can my family follow my ride?',

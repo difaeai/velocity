@@ -58,11 +58,18 @@ const DRIVER = 'driver-target';
 const DAY = '2026-10-01';
 const NEXT_DAY = '2026-10-02';
 
-/** Admin settings as the tests want them, with the shipped defaults underneath. */
+/**
+ * Admin settings as the tests want them, with the shipped defaults underneath.
+ *
+ * The target ships OFF now that drivers pay no commission (owner, 2026-12-07),
+ * so it is switched back on here: this suite is about the mechanism, which has
+ * to keep working for the day a rate is set again.
+ */
 function settings(over: Partial<CommissionSettings> = {}): CommissionSettings {
   return {
     rate: 0.05,
     ...DEFAULT_DAILY_TARGET,
+    dailyTargetEnabled: true,
     ...over,
   };
 }
@@ -825,15 +832,29 @@ describe('getCommissionSettings', () => {
     const s = await getCommissionSettings();
     expect(s.dailyTargetBonus).toBe(DEFAULT_DAILY_TARGET.dailyTargetBonus);
     expect(s.dailyTargetRides).toBe(DEFAULT_DAILY_TARGET.dailyTargetRides);
-    expect(s.rate).toBe(0.05);
+    // A rate of 5 (meaning 500%) is junk, so it falls back to the shipped 0 —
+    // no fee — rather than inventing a figure the owner did not set.
+    expect(s.rate).toBe(0);
   });
 
-  it('treats a missing config as the shipped defaults', async () => {
+  it('treats a missing config as the shipped defaults: no fee, no target', async () => {
     const s = await getCommissionSettings();
-    expect(s.rate).toBe(0.05);
+    expect(s.rate).toBe(0);
     expect(s.dailyTargetRides).toBe(16);
     expect(s.dailyTargetBonus).toBe(0);
     expect(s.dailyTargetPoolOnly).toBe(true);
-    expect(s.dailyTargetEnabled).toBe(true);
+    // Nothing to waive, so nothing to work for.
+    expect(s.dailyTargetEnabled).toBe(false);
+  });
+
+  it('accepts a stored rate of zero instead of reading it as junk', async () => {
+    // The old floor was 0.001, which turned "charge the drivers nothing" into
+    // "charge them the default 5%" — the one failure mode that costs a driver
+    // real money without anybody touching the code.
+    await db().doc('config/commissionSettings').set({ rate: 0, dailyTargetEnabled: true });
+    const s = await getCommissionSettings();
+    expect(s.rate).toBe(0);
+    // And the target goes with the fee, however the switch is stored.
+    expect(s.dailyTargetEnabled).toBe(false);
   });
 });

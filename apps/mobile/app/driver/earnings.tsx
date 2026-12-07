@@ -158,43 +158,59 @@ export default function DriverEarnings() {
             them is the whole rule: today is not payable yet, and it is free
             altogether if the target lands. */}
         <View style={styles.commissionCard}>
-          <Text style={styles.commissionTitle}>Commission</Text>
-          <Row
-            label="Fares you took today"
-            value={`${commission.todayGrossFare.toLocaleString()} PKR`}
-          />
-          {commission.settleableGrossFare > 0 ? (
-            <Row
-              label="Unpaid from earlier days"
-              value={`${commission.settleableGrossFare.toLocaleString()} PKR`}
-            />
-          ) : null}
-          <Row
-            label={`Commission due at ${Math.round(commission.rate * 100)}%`}
-            value={`${commission.grossDue.toLocaleString()} PKR`}
-          />
-          {commission.bonusApplied > 0 ? (
-            <Row
-              label="Paid by your bonus"
-              value={`− ${commission.bonusApplied.toLocaleString()} PKR`}
-              accent
-            />
-          ) : null}
-          <View style={styles.commissionDivider} />
-          <Row
-            label={commission.bonusApplied > 0 ? 'Still to pay' : 'You owe'}
-            value={`${commission.due.toLocaleString()} PKR`}
-            bold
-          />
-          <Text style={styles.commissionNote}>
-            {commission.due > 0
-              ? 'Clear this to start taking rides again.'
-              : dailyTarget.progress.commissionWaived
-                ? "Today's rides are commission-free — you hit the target."
-                : commission.dailyTargetEnabled
-                  ? `Nothing to pay right now. Finish ${commission.dailyTargetRides} ${commission.dailyTargetPoolOnly ? 'pool rides' : 'rides'} today and the day stays free; otherwise ${Math.round(commission.rate * 100)}% of today's cash is due at midnight.`
-                  : `Today's commission becomes due at midnight.`}
+          <Text style={styles.commissionTitle}>
+            {commission.rate > 0 ? 'Commission' : 'No commission'}
           </Text>
+          {commission.rate > 0 ? (
+            <>
+            <Row
+              label="Fares you took today"
+              value={`${commission.todayGrossFare.toLocaleString()} PKR`}
+            />
+            {commission.settleableGrossFare > 0 ? (
+              <Row
+                label="Unpaid from earlier days"
+                value={`${commission.settleableGrossFare.toLocaleString()} PKR`}
+              />
+            ) : null}
+            <Row
+              label={`Commission due at ${Math.round(commission.rate * 100)}%`}
+              value={`${commission.grossDue.toLocaleString()} PKR`}
+            />
+            {commission.bonusApplied > 0 ? (
+              <Row
+                label="Paid by your bonus"
+                value={`− ${commission.bonusApplied.toLocaleString()} PKR`}
+                accent
+              />
+            ) : null}
+            <View style={styles.commissionDivider} />
+            <Row
+              label={commission.bonusApplied > 0 ? 'Still to pay' : 'You owe'}
+              value={`${commission.due.toLocaleString()} PKR`}
+              bold
+            />
+            <Text style={styles.commissionNote}>
+              {commission.due > 0
+                ? 'Clear this to start taking rides again.'
+                : dailyTarget.progress.commissionWaived
+                  ? "Today's rides are commission-free — you hit the target."
+                  : commission.dailyTargetEnabled
+                    ? `Nothing to pay right now. Finish ${commission.dailyTargetRides} ${commission.dailyTargetPoolOnly ? 'pool rides' : 'rides'} today and the day stays free; otherwise ${Math.round(commission.rate * 100)}% of today's cash is due at midnight.`
+                    : `Today's commission becomes due at midnight.`}
+            </Text>
+            </>
+          ) : (
+            /* No fee at all (owner, 2026-12-07). A card of PKR 0 rows and a
+               "finish 16 rides and the day stays free" note would be telling a
+               driver to work for something they already have, so the figures go
+               and the sentence stays. The card itself does not: it is the only
+               way into the top-up sheet below. */
+            <Text style={styles.commissionNote}>
+              Velocity Rides takes no commission. Every rupee of every fare is yours —
+              there is nothing to pay and nothing to settle.
+            </Text>
+          )}
 
           {/* ── Pre-fund it ────────────────────────────────────────────────
               The only entry into the top-up flow a driver can reach before
@@ -211,8 +227,8 @@ export default function DriverEarnings() {
             </Text>
           </Pressable>
           <Text style={styles.topupHint}>
-            Transfer from any banking app and upload the receipt. With a balance, commission is
-            taken automatically at midnight — no screenshots, no lock screens.
+            Transfer from any banking app and upload the receipt. A balance settles anything
+            you owe Velocity Rides on its own — no screenshots, no lock screens.
           </Text>
         </View>
 
