@@ -11,9 +11,26 @@
  * Both end by themselves on the last day, so `maxDays` holds even if nothing
  * here ever runs again.
  *
- * ⚠️ Neither has been run against a live account. Fields are from Google's v26
- * reference and TikTok's own SDK; the first real campaign is the test. Each
- * network's own sentence reaches the console when it refuses.
+ * ⚠️ Neither has been run against a live account; the first real campaign is
+ * still the test. Each network's own sentence reaches the console when it
+ * refuses.
+ *
+ * The YouTube half was read back against Google's own v26 documentation on
+ * 2026-12-07, so the fields here are checked even though the call is not:
+ * Maximize Clicks (`targetSpend`) is one of the four bidding strategies the
+ * Demand Gen guide lists; `end_date_time` is the field, in "yyyy-MM-dd
+ * HH:mm:ss" with 23:59:59 for a whole day, which is what `googleEnd` writes;
+ * location criteria belong to the ad group in Demand Gen, not the campaign;
+ * `businessName`, `videos` and `logoImages` are all required on
+ * `demandGenVideoResponsiveAd` (the last two since v24); a Demand Gen campaign
+ * may not share a budget, must not carry an AdvertisingChannelSubType, and its
+ * ad group must not carry an AdGroupType. v26 is current until November 2027.
+ *
+ * What still blocks it is ours, not Google's: `.../auth/adwords` was taken off
+ * the Cloud Console's Data Access on 2026-11-25 to settle the YouTube OAuth
+ * verification, so the connect cannot ask for it. It goes back when that
+ * verification is decided — with this campaign as the demonstration Google
+ * asked for and we did not have.
  */
 import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions';
