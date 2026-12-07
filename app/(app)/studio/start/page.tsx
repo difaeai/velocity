@@ -121,9 +121,10 @@ function Start() {
     STUDIO_PLAN_IDS.includes(asked as StudioPlanId) ? (asked as StudioPlanId) : 'all',
   );
   const [billing, setBilling] = useState<StudioBilling>(params.get('billing') === 'year' ? 'year' : 'month');
-  // The token's own flag only changes after a refresh; this carries the moment between.
-  const [verifiedNow, setVerifiedNow] = useState(false);
-  const verified = Boolean(user?.emailVerified) || verifiedNow;
+  // Google proves the address itself, so this is true the moment anyone arrives.
+  // It stays as a gate because an account made with a password, before email
+  // sign-up was removed, still reads false — and is sent to Google instead.
+  const verified = Boolean(user?.emailVerified);
   const [payments, setPayments] = useState<StudioPaymentDoc[]>([]);
   /** Their workspace once the money has cleared; `setupAtMs === null` while sign-up is unfinished. */
   const [ws, setWs] = useState<StudioWorkspace | null>(null);
@@ -251,7 +252,7 @@ function Start() {
                   </Link>
                 </div>
               ) : stage === 2 ? (
-                <VerifyCard email={user.email} onVerified={() => setVerifiedNow(true)} onSignOut={signOut} />
+                <EmailAccountCard email={user.email} onSignOut={signOut} />
               ) : stage === 3 ? (
                 prepay?.status === 'pending' ? (
                   <WaitingCard payment={prepay} />
@@ -307,113 +308,35 @@ function Start() {
   );
 }
 
-/** The emailed code: sent once on arrival, typed here, and the address is proved. */
-function VerifyCard({ email, onVerified, onSignOut }: { email: string | null; onVerified: () => void; onSignOut: () => void }) {
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [sentAt, setSentAt] = useState<number | null>(null);
-  const [nowMs, setNowMs] = useState(0);
-  const asked = useRef(false);
-
-  async function send() {
-    setError(null);
-    try {
-      const res = await studioApi.sendEmailCode({});
-      if (res.alreadyVerified) {
-        await refresh();
-        return;
-      }
-      setSentAt(Date.now());
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'We could not send the code.');
-      // "A code is on its way" — one was sent a moment ago, so the wait still applies.
-      if (/on its way/.test(String((e as Error).message))) setSentAt(Date.now());
-    }
-  }
-
-  async function refresh() {
-    await auth.currentUser?.reload();
-    await auth.currentUser?.getIdToken(true);
-    onVerified();
-  }
-
-  useEffect(() => {
-    if (asked.current) return;
-    asked.current = true;
-    void send();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    const t = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
-  const wait = sentAt && nowMs ? Math.max(0, 45 - Math.floor((nowMs - sentAt) / 1000)) : 0;
-
-  async function verify() {
-    setBusy(true);
-    setError(null);
-    try {
-      await studioApi.verifyEmailCode({ code: code.trim() });
-      await refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'That did not work.');
-      setBusy(false);
-    }
-  }
-
+/**
+ * An account made with an email address, back when that was offered.
+ *
+ * Email sign-up was removed on 2026-12-07 — the 6-digit code it needed could
+ * never be sent, because that wants a mailbox nobody had connected. Nobody new
+ * can reach this card; whoever was already standing at it is told the one thing
+ * that works rather than left waiting for a code.
+ */
+function EmailAccountCard({ email, onSignOut }: { email: string | null; onSignOut: () => void }) {
   return (
     <div className={s.card} style={{ maxWidth: 440, justifySelf: 'center', width: '100%' }}>
       <div className={s.head}>
         <h1 className={s.title} style={{ fontSize: 30 }}>
-          Check your email
+          Sign in with Google
         </h1>
         <p className={s.sub}>
-          {sentAt ? (
+          {email ? (
             <>
-              We sent a 6-digit code to <strong style={{ color: '#1c1b1b' }}>{email}</strong>. It works for 10 minutes.
+              <strong style={{ color: '#1c1b1b' }}>{email}</strong> was signed up with a password, which Vexa no longer
+              uses. Sign in with Google instead — use the same address and everything is where you left it.
             </>
           ) : (
-            <>Sending a code to {email}…</>
+            'This account was signed up with a password, which Vexa no longer uses. Sign in with Google instead.'
           )}
         </p>
       </div>
-      <form
-        style={{ display: 'grid', gap: 12 }}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (code.length === 6 && !busy) void verify();
-        }}
-      >
-        <input
-          className={`${s.input} ${s.code}`}
-          value={code}
-          onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          aria-label="6-digit code"
-          placeholder="••••••"
-          autoFocus
-        />
-        {error ? (
-          <p className={s.error} role="alert">
-            {error}
-          </p>
-        ) : null}
-        <button type="submit" className={s.primary} disabled={busy || code.length !== 6}>
-          {busy ? <span className={s.spinner} aria-hidden /> : null}
-          {busy ? 'Checking…' : 'Verify and continue'}
-        </button>
-      </form>
-      <div className={s.row}>
-        <button type="button" onClick={send} disabled={wait > 0} className={s.link}>
-          {wait > 0 ? `Send a new code in ${wait}s` : 'Send a new code'}
-        </button>
-        <button type="button" onClick={onSignOut} className={s.link}>
-          Use a different email
-        </button>
-      </div>
+      <button type="button" className={s.primary} onClick={onSignOut}>
+        Sign out and use Google
+      </button>
     </div>
   );
 }
