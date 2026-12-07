@@ -192,7 +192,6 @@ const STUDIO_ADMIN_NAV: NavGroup = {
   items: [
     { href: '/dashboard/social/studio-customers', label: 'Users', icon: 'people' },
     { href: '/dashboard/social/studio-payments', label: 'Payments · AI checked', icon: 'money' },
-    { href: '/dashboard/social/studio-email', label: 'Sign-up email', icon: 'email' },
     { href: '/dashboard/social/agents-billing', label: 'AI agents & billing', icon: 'calls' },
     { href: '/dashboard/social/ai-usage', label: 'AI keys & usage', icon: 'usage' },
   ],

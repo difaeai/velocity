@@ -3,25 +3,25 @@
 /**
  * Velocity Studio's front door: log in, or create an account.
  *
- * One form in two modes — /studio/login and /studio/signup — so a returning
- * customer and a new one land in the same place and switch with a link. Google,
- * or an email and password. Whoever is signed in is sent on: a customer with a
- * workspace to their team, an admin to the console, anyone else to the
- * first-run steps at /studio/start (verify the email, describe the business).
- * The plan and billing picked on the pricing page ride along in the query.
+ * One page in two modes — /studio/login and /studio/signup — so a returning
+ * customer and a new one land in the same place and switch with a link.
+ *
+ * Google only. Email and password were here too, and were removed on
+ * 2026-12-07: the 6-digit code they needed could never be sent, because that
+ * wants a mailbox nobody had connected, so every address that tried was left
+ * standing at a screen waiting for a code. Google proves the address itself, so
+ * there is nothing to send and nothing to wait for. Facebook goes beside it when
+ * Meta approves the app.
+ *
+ * Whoever is signed in is sent on: a customer with a workspace to their team, an
+ * admin to the console, anyone else to the first-run steps at /studio/start. The
+ * plan and billing picked on the pricing page ride along in the query.
  */
 
 import { Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import {
-  GoogleAuthProvider,
-  createUserWithEmailAndPassword,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  updateProfile,
-} from 'firebase/auth';
+import { GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
 
 import { auth } from '@/lib/firebase';
@@ -29,7 +29,6 @@ import { takeSessionEnded, useAuth } from '@/lib/auth';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/site';
 import { STUDIO_PLAN_IDS, STUDIO_PLANS, STUDIO_TRIAL_HOURS, type StudioPlanId } from '@/lib/studio';
 import { VelocityIcon } from '@/components/BrandMark';
-import { FieldError } from '@/components/states';
 import { useReducedMotion } from '@/components/site/useReducedMotion';
 import s from './auth.module.css';
 
@@ -68,10 +67,6 @@ function AuthForm({ mode }: { mode: AuthMode }) {
   const plan = params.get('plan') as StudioPlanId | null;
   const signup = mode === 'signup';
 
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [peek, setPeek] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(() =>
@@ -79,8 +74,6 @@ function AuthForm({ mode }: { mode: AuthMode }) {
       ? 'Your session ended, so you were signed out. Log in again — anything you were typing is saved in this browser.'
       : null,
   );
-  // Shown after a submit, at the field, with how to fix it — not a grey button with no reason.
-  const [tried, setTried] = useState(false);
 
   useEffect(() => {
     if (!initializing && user) router.replace(((isAdmin || workspaceId) && deskDestination) || homeFor({ isAdmin, workspaceId }, keep));
@@ -99,38 +92,6 @@ function AuthForm({ mode }: { mode: AuthMode }) {
     }
   }
 
-  const withEmail = () =>
-    run(async () => {
-      if (signup) {
-        const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-        if (name.trim()) await updateProfile(cred.user, { displayName: name.trim() });
-      } else {
-        await signInWithEmailAndPassword(auth, email.trim(), password);
-      }
-    });
-
-  async function forgot() {
-    if (!/\S+@\S+\.\S+/.test(email.trim())) {
-      setError('Type your email above, then press “Forgot password?” again.');
-      return;
-    }
-    setError(null);
-    try {
-      await sendPasswordResetEmail(auth, email.trim());
-    } catch (e) {
-      // Never say whether an account exists; only a malformed address is worth reporting.
-      if (e instanceof FirebaseError && e.code === 'auth/invalid-email') {
-        setError(authMessage(e.code, mode));
-        return;
-      }
-    }
-    setNotice(`If ${email.trim()} has an account, a link to set a new password is on its way. Check spam too.`);
-  }
-
-  const emailProblem = /\S+@\S+\.\S+/.test(email.trim()) ? null : 'Enter your email like you@business.com.';
-  const passwordProblem =
-    password.length >= 6 ? null : signup ? 'Use at least 6 characters.' : 'Enter your password — it has at least 6 characters.';
-  const ready = !emailProblem && !passwordProblem;
   const signedIn = !initializing && Boolean(user);
 
   return (
@@ -179,82 +140,16 @@ function AuthForm({ mode }: { mode: AuthMode }) {
                   >
                     <GoogleMark /> Continue with Google
                   </button>
-                  <div className={s.or}>OR</div>
-                  <form
-                    style={{ display: 'grid', gap: 12 }}
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      setTried(true);
-                      if (ready && !busy) void withEmail();
-                    }}
-                  >
-                    {signup ? (
-                      <label className={s.field}>
-                        Your name
-                        <input className={s.input} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
-                      </label>
-                    ) : null}
-                    <label className={s.field}>
-                      Email
-                      <input
-                        className={s.input}
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        type="email"
-                        autoComplete="email"
-                        placeholder="you@business.com"
-                        aria-invalid={tried && Boolean(emailProblem)}
-                        aria-describedby="studio-email-error"
-                      />
-                      <FieldError id="studio-email-error" message={tried ? emailProblem : null} />
-                    </label>
-                    <label className={s.field}>
-                      Password
-                      <span className={s.pw}>
-                        <input
-                          className={s.input}
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          type={peek ? 'text' : 'password'}
-                          autoComplete={signup ? 'new-password' : 'current-password'}
-                          placeholder={signup ? 'At least 6 characters' : ''}
-                          aria-invalid={tried && Boolean(passwordProblem)}
-                          aria-describedby="studio-password-error"
-                        />
-                        <button
-                          type="button"
-                          className={s.peek}
-                          onClick={() => setPeek(!peek)}
-                          aria-label={peek ? 'Hide password' : 'Show password'}
-                        >
-                          {peek ? 'Hide' : 'Show'}
-                        </button>
-                      </span>
-                      <FieldError id="studio-password-error" message={tried ? passwordProblem : null} />
-                    </label>
-                    {error ? (
-                      <p className={s.error} role="alert">
-                        {error}
-                      </p>
-                    ) : null}
-                    {notice ? (
-                      <p className={s.notice} role="status">
-                        {notice}
-                      </p>
-                    ) : null}
-                    <button type="submit" className={s.primary} disabled={busy}>
-                      {busy ? <span className={s.spinner} aria-hidden /> : null}
-                      {busy ? 'One moment…' : signup ? 'Create account' : 'Log in'}
-                    </button>
-                  </form>
-                  {signup ? null : (
-                    <div className={s.row}>
-                      <span />
-                      <button type="button" className={s.link} onClick={forgot}>
-                        Forgot password?
-                      </button>
-                    </div>
-                  )}
+                  {error ? (
+                    <p className={s.error} role="alert">
+                      {error}
+                    </p>
+                  ) : null}
+                  {notice ? (
+                    <p className={s.notice} role="status">
+                      {notice}
+                    </p>
+                  ) : null}
                 </>
               )}
             </div>
