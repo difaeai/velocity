@@ -9,8 +9,15 @@
  *
  *   none / rejected  → the deal, and one document to send
  *   pending          → waiting on a person
- *   active           → the two targets, what is left of each, and the money
+ *   active           → the target, what is left of it, and the money
  *   suspended        → paused by Velocity
+ *
+ * ONE TARGET, TWO RUNGS (owner, 2026-12-07)
+ * 75 active users pays PKR 20,000 a month; 150 pays PKR 50,000. Nothing else is
+ * on this screen: the old second target and the per-sale commission are gone.
+ * An ACTIVE user signed up on the code, saved a route in My Routes and has
+ * taken at least one ride — all three, which is why the board names the one
+ * that is missing on every row rather than only counting.
  *
  * ONE DOCUMENT, AND NOTHING ELSE
  * A CV or a CNIC photo, their choice. The name and the number come off the
@@ -134,43 +141,38 @@ function Apply({ data, onApplied }: { data: MyAmbassador; onApplied: () => void 
         <View style={s.kicker}>
           <Text style={s.kickerTxt}>NO PAYMENT</Text>
         </View>
-        <Text style={s.heroTitle}>Work two targets, earn a salary</Text>
+        <Text style={s.heroTitle}>Bring active users, earn a salary</Text>
         <Text style={s.heroBody}>
           You buy nothing. Apply with one document, and if we approve you we give you your
-          own 5-digit code and two targets to work.
+          own 5-digit code and one target to work.
         </Text>
       </View>
 
-      <Text style={s.label}>THE TARGETS</Text>
+      <Text style={s.label}>PRIMARY TARGET</Text>
       <View style={s.card}>
         <TargetRow
-          n={t.userTarget}
-          title="people on the app"
-          body="They install Velocity Rides and put your code in their profile."
+          n={t.tier1Users}
+          title="active users"
+          body="They sign up with your code, save their route in My Routes, and take at least one ride."
           compulsory
         />
-        <View style={s.divider} />
-        {/* The sales target counted recruits who bought an Earn with Velocity
-            plan. That feature left the app on 2026-12-03, so nothing can move
-            this number until Velocity says what replaces it — and an applicant
-            is told that rather than being set a target they cannot work. */}
-        <TargetRow
-          n={t.partnerTarget}
-          title="a second target — on hold"
-          body="Velocity is deciding what this one is. Only the users above are being counted today."
-        />
+      </View>
+      <View style={s.payCard}>
+        <Text style={s.payAmount}>{formatPKR(t.tier1SalaryPkr)}</Text>
+        <Text style={s.payMeta}>a month, once you reach {t.tier1Users} active users.</Text>
       </View>
 
+      <Text style={s.label}>THEN</Text>
+      <View style={s.card}>
+        <TargetRow
+          n={t.tier2Users}
+          title="active users"
+          body="Keep going past the first target and the salary goes up."
+        />
+      </View>
       <View style={s.payCard}>
-        <Text style={s.payAmount}>{formatPKR(t.salaryPkr)}</Text>
-        <Text style={s.payMeta}>
-          a month, once both targets are met. The {t.userTarget} is compulsory — the salary does
-          not unlock without it.
-        </Text>
-        <Text style={s.payNote}>
-          Short of the targets you are paid commission instead, for as much of the work as you
-          did, at a rate Velocity confirms with you.
-        </Text>
+        <Text style={s.payAmount}>{formatPKR(t.tier2SalaryPkr)}</Text>
+        <Text style={s.payMeta}>a month, once you reach {t.tier2Users} active users.</Text>
       </View>
 
       <Text style={s.label}>ONE DOCUMENT — YOUR CHOICE</Text>
@@ -312,47 +314,33 @@ function Board({ data, onSaved }: { data: MyAmbassador; onSaved: () => void }) {
         </Text>
       </View>
 
-      <Text style={s.label}>YOUR TARGETS</Text>
+      <Text style={s.label}>YOUR TARGET</Text>
       <TargetBar
-        done={p.usersOnboarded}
-        target={t.userTarget}
+        done={p.activeUsers}
+        target={p.nextTargetUsers ?? t.tier2Users}
         remaining={p.usersRemaining}
-        title="People on the app"
+        title={p.tier === 0 ? 'Active users — primary target' : 'Active users'}
         unit="users"
-        compulsory
-      />
-      <TargetBar
-        done={p.partnersSold}
-        target={t.partnerTarget}
-        remaining={p.partnersRemaining}
-        title="Second target — on hold"
-        unit="to be confirmed"
+        compulsory={p.tier === 0}
       />
 
-      {/* Not a target: of the people who installed on this code, who rides. */}
-      {suspended ? null : <Fleet onboarded={p.usersOnboarded} />}
+      {/* Not a target: everyone who typed the code in, and what each still owes
+          the count — a route, a ride, or nothing. */}
+      {suspended ? null : <Fleet onboarded={data.usersOnboarded ?? 0} />}
 
-      <View style={[s.payCard, p.salaryUnlocked && s.payCardOn]}>
-        <Text style={s.payLabel}>
-          {p.salaryUnlocked ? 'SALARY UNLOCKED' : 'WHAT YOU HAVE EARNED SO FAR'}
-        </Text>
-        <Text style={[s.payAmount, p.salaryUnlocked && { color: colors.primary }]}>
-          {p.rateUnset ? 'To be confirmed' : formatPKR(p.payPkr)}
+      <View style={[s.payCard, p.tier > 0 && s.payCardOn]}>
+        <Text style={s.payLabel}>{p.tier > 0 ? 'YOUR SALARY' : 'NOT THERE YET'}</Text>
+        <Text style={[s.payAmount, p.tier > 0 && { color: colors.primary }]}>
+          {p.tier > 0 ? formatPKR(p.salaryPkr) : formatPKR(t.tier1SalaryPkr)}
         </Text>
         <Text style={s.payMeta}>
-          {p.salaryUnlocked
-            ? `Both targets met — ${formatPKR(t.salaryPkr)} a month.`
-            : p.rateUnset
-              ? 'Your commission rate has not been set yet. Everything you have done is recorded and will be paid once it is.'
-              : `Commission for the work recorded so far. Meet both targets and this becomes ${formatPKR(
-                  t.salaryPkr,
-                )} a month instead.`}
+          {p.tier > 0
+            ? `a month — ${p.activeUsers} active users.`
+            : `a month, once you reach ${t.tier1Users} active users. ${p.usersRemaining} to go.`}
         </Text>
-        {!p.salaryUnlocked ? (
+        {p.nextSalaryPkr !== null && p.nextTargetUsers !== null && p.tier > 0 ? (
           <Text style={s.payNote}>
-            {p.userTargetMet
-              ? `The ${t.userTarget} users are done — the compulsory one. The second target is on hold until Velocity confirms it.`
-              : `${p.usersRemaining} more ${p.usersRemaining === 1 ? 'user' : 'users'} to go — that one is compulsory.`}
+            {p.usersRemaining} more and it becomes {formatPKR(p.nextSalaryPkr)} a month.
           </Text>
         ) : null}
       </View>
@@ -412,8 +400,8 @@ function Fleet({ onboarded }: { onboarded: number }) {
       <Text style={s.label}>YOUR PEOPLE</Text>
 
       <View style={s.statsRow}>
-        <Stat n={onboarded} label="On the app" />
-        <Stat n={data?.activeRiders ?? 0} label="Actually riding" dim={!data} />
+        <Stat n={onboarded} label="Signed up" />
+        <Stat n={data?.activeRiders ?? 0} label="Active users" dim={!data} />
       </View>
 
       {error && !data ? (
@@ -443,8 +431,12 @@ function Fleet({ onboarded }: { onboarded: number }) {
                 <Text style={s.memberName}>{m.name}</Text>
                 <Text style={s.memberMeta}>
                   {m.active
-                    ? `${m.trips} ${m.trips === 1 ? 'ride' : 'rides'}`
-                    : 'Installed, no ride yet'}
+                    ? `Active · ${m.trips} ${m.trips === 1 ? 'ride' : 'rides'}`
+                    : m.trips === 0 && !m.hasSavedRoute
+                      ? 'Needs a route and a ride'
+                      : m.hasSavedRoute
+                        ? 'Has a route — needs one ride'
+                        : 'Has ridden — needs a route in My Routes'}
                 </Text>
               </View>
               <Pressable

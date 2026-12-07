@@ -18,9 +18,17 @@
  * than "adapted for the client".
  *
  * THE DEAL, as the driver experiences it: sixteen pool rides in one Pakistan day
- * and that whole day costs no commission. Fewer, and the day owes 5% of the cash
- * it took — payable at midnight, and nothing new can be accepted until it is
- * cleared. There is no separate cash bonus; the free day is the reward.
+ * and that whole day costs no commission. Fewer, and the day owes the commission
+ * rate on the cash it took — payable at midnight, and nothing new can be
+ * accepted until it is cleared. There is no separate cash bonus; the free day is
+ * the reward.
+ *
+ * **OFF TODAY.** Velocity charges drivers no commission at all (owner,
+ * 2026-12-07), so there is no day to buy free and `dailyTargetEnabled` ships
+ * false. `useCommissionSettings` also forces it false whenever the live rate is
+ * zero, so the card and the ticker stay away even if an admin leaves the switch
+ * on in the stored config. Nothing here was deleted: put a rate back on the
+ * dashboard Commission page and the whole target comes back with it.
  */
 
 /** Pakistan Standard Time, UTC+05:00. No DST. Mirrors the backend. */
@@ -46,7 +54,8 @@ export interface DailyTargetSettings {
 }
 
 export const DEFAULT_DAILY_TARGET: DailyTargetSettings = {
-  dailyTargetEnabled: true,
+  // Off: there is no commission to waive. See the file header.
+  dailyTargetEnabled: false,
   dailyTargetRides: 16,
   dailyTargetBonus: 0,
   dailyTargetWaivesCommission: true,

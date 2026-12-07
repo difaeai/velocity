@@ -1,62 +1,60 @@
 /**
  * Velocity Ambassador Program — the targets and the money.
  * ----------------------------------------------------------------------------
- * The owner's brief (2026-11-18): an ambassador is the third way into "Earn
- * with Velocity", and the only one you do not buy. They apply, an admin
- * approves them, and then they work two targets:
+ * The owner's brief (2026-12-07) replaces the first one in full. There is ONE
+ * thing an ambassador is measured on — active users — and it pays on a ladder:
  *
- *   100 users   installed the app and put the ambassador's code in their
- *               profile. COMPULSORY — the salary does not unlock without it.
- *    15 partners one of those users went on to buy an Earn with Velocity plan
- *               (either tier) on the same code.
+ *    75 active users  ->  PKR 20,000 a month   (the primary target)
+ *   150 active users  ->  PKR 50,000 a month
  *
- * Hit both and the salary unlocks: PKR 50,000. Fall short and they are paid
- * commission instead, for as much of the work as they actually did — and that
- * commission exists ONLY on the Earn with Velocity travel program, never on
- * anything else Velocity sells.
+ * And nothing else. The old second target (recruits who bought an Earn with
+ * Velocity plan) and the per-sale commission that paid an ambassador who missed
+ * the targets are both GONE, not hidden: Earn with Velocity left the app on
+ * 2026-12-03, the commission rate was never set, and the owner asked for the
+ * two salaries alone. Below 75 there is no salary and no commission — the
+ * screen says how many users are left, and that is the whole of it.
  *
- * SALARY *OR* COMMISSION, NEVER BOTH
- * ----------------------------------
- * This is the one rule the whole file exists to hold. `earnings()` returns one
- * or the other from a single branch, so there is no arrangement of targets that
- * pays a salary and a commission for the same month. An ambassador who hits
- * both targets is a salaried ambassador; one who does not is a commissioned
- * one. The figure shown on their dashboard and the figure an admin pays are the
- * same function.
+ * WHAT COUNTS AS AN ACTIVE USER (the owner's words, 2026-12-07)
+ * ------------------------------------------------------------
+ * Three things, all of them:
  *
- * WHY THE RATE IS A CONFIG AND NOT A CONSTANT
- * -------------------------------------------
- * `commissionPerPartnerPkr` is real money leaving the business per sale, and
- * the owner has not named a figure. It therefore ships at zero: an ambassador
- * who misses the targets is shown "to be confirmed" rather than a number this
- * file invented, and an admin sets the rate in the Ambassadors desk before
- * anybody is paid. A wrong number here would be quoted to a person as a
- * promise, which is worse than an honest blank.
+ *   1. they signed up with the ambassador's code,
+ *   2. they saved a route in My Routes on the home screen,
+ *   3. they have taken at least one ride.
+ *
+ * So this number is COMPUTED, never a counter. Only the first of the three is
+ * true at the moment the code is typed; the other two happen days later and in
+ * either order, and a `FieldValue.increment` at claim time could not know about
+ * them. See `activeUserCount` in ./index.ts for how it is counted and what that
+ * costs.
+ *
+ * A LADDER, NOT A SET OF CONDITIONS
+ * ---------------------------------
+ * `earnings` is the highest rung reached, so the two rungs can never both pay
+ * and no arrangement of them pays twice. An ambassador on 150 users is paid
+ * 50,000 — not 20,000 as well, and not 70,000.
  * ----------------------------------------------------------------------------
  */
 import { db } from '../lib/firebase';
 
 export interface AmbassadorSettings {
-  /** App installs that put this ambassador's code in their profile. Compulsory. */
-  userTarget: number;
-  /** Of those, how many must buy an Earn with Velocity plan. */
-  partnerTarget: number;
-  /** Paid in full only when BOTH targets are met, in rupees. */
-  salaryPkr: number;
-  /**
-   * What one Earn with Velocity sale pays an ambassador who misses the targets,
-   * in rupees. Zero until an admin sets it — see the note above.
-   */
-  commissionPerPartnerPkr: number;
+  /** Active users for the first salary. The primary target. */
+  tier1Users: number;
+  /** Paid monthly once `tier1Users` is reached, in rupees. */
+  tier1SalaryPkr: number;
+  /** Active users for the full salary. */
+  tier2Users: number;
+  /** Paid monthly once `tier2Users` is reached, in rupees. Replaces tier 1. */
+  tier2SalaryPkr: number;
   /** Shown on the apply screen so nobody applies without knowing the deal. */
   currency: string;
 }
 
 export const DEFAULT_AMBASSADOR_SETTINGS: AmbassadorSettings = {
-  userTarget: 100,
-  partnerTarget: 15,
-  salaryPkr: 50_000,
-  commissionPerPartnerPkr: 0,
+  tier1Users: 75,
+  tier1SalaryPkr: 20_000,
+  tier2Users: 150,
+  tier2SalaryPkr: 50_000,
   currency: 'PKR',
 };
 
@@ -67,81 +65,69 @@ function num(value: unknown, fallback: number, min: number, max: number): number
 }
 
 /**
- * The admin-configured targets, falling back field by field — a half-written
+ * The admin-configured ladder, falling back field by field — a half-written
  * config document must still produce a usable set of targets, never a zero one.
- * A `userTarget` of zero would mean every ambassador has already met it.
+ * A user target of zero would mean every ambassador has already met it.
  */
 export async function getAmbassadorSettings(): Promise<AmbassadorSettings> {
   const d = DEFAULT_AMBASSADOR_SETTINGS;
   const snap = await db.doc('config/ambassadorSettings').get();
   if (!snap.exists) return d;
   return {
-    userTarget: Math.round(num(snap.get('userTarget'), d.userTarget, 1, 100_000)),
-    partnerTarget: Math.round(num(snap.get('partnerTarget'), d.partnerTarget, 1, 100_000)),
-    salaryPkr: Math.round(num(snap.get('salaryPkr'), d.salaryPkr, 0, 100_000_000)),
-    commissionPerPartnerPkr: Math.round(
-      num(snap.get('commissionPerPartnerPkr'), d.commissionPerPartnerPkr, 0, 10_000_000),
-    ),
+    tier1Users: Math.round(num(snap.get('tier1Users'), d.tier1Users, 1, 100_000)),
+    tier1SalaryPkr: Math.round(num(snap.get('tier1SalaryPkr'), d.tier1SalaryPkr, 0, 100_000_000)),
+    tier2Users: Math.round(num(snap.get('tier2Users'), d.tier2Users, 1, 100_000)),
+    tier2SalaryPkr: Math.round(num(snap.get('tier2SalaryPkr'), d.tier2SalaryPkr, 0, 100_000_000)),
     currency: typeof snap.get('currency') === 'string' ? (snap.get('currency') as string) : d.currency,
   };
 }
 
 export interface AmbassadorProgress {
-  usersOnboarded: number;
-  partnersSold: number;
+  /** Signed up on the code, saved a route, and has ridden. See the header. */
+  activeUsers: number;
+  /** 0 = below the primary target, 1 = first salary, 2 = full salary. */
+  tier: 0 | 1 | 2;
+  /** The monthly salary owed right now, in rupees. 0 below the first target. */
+  salaryPkr: number;
+  /** The next rung's user target, or null once the top one is reached. */
+  nextTargetUsers: number | null;
+  /** What that next rung pays, or null at the top. */
+  nextSalaryPkr: number | null;
+  /** Users still needed for that next rung. 0 at the top. */
   usersRemaining: number;
-  partnersRemaining: number;
-  /** The compulsory one. Without it there is no salary, whatever else is true. */
-  userTargetMet: boolean;
-  partnerTargetMet: boolean;
-  /** Both met. The only state in which a salary is owed. */
-  salaryUnlocked: boolean;
-  /** What is owed right now, in rupees. */
-  payPkr: number;
-  /** Which of the two the `payPkr` figure is. */
-  payKind: 'salary' | 'commission';
-  /**
-   * True when the commission rate has not been set yet, so `payPkr` is 0
-   * because nobody has decided the rate — not because no work was done. The UI
-   * says "to be confirmed" rather than "PKR 0", which would read as a refusal.
-   */
-  rateUnset: boolean;
 }
 
 /**
  * Where an ambassador stands, and what they are owed.
  *
- * Counts are clamped at zero rather than trusted: they are stored as
- * `FieldValue.increment` counters, and a counter that has been corrected by
- * hand can briefly read negative. "-3 users onboarded" on somebody's own
- * dashboard is worse than a floor.
+ * The count is clamped at zero rather than trusted: it is derived from live
+ * documents and a half-corrected one can read oddly. "-3 active users" on
+ * somebody's own dashboard is worse than a floor.
+ *
+ * The rungs are read as a list rather than as `if tier2 else if tier1`, so an
+ * admin who types the bigger number into the smaller box cannot produce an
+ * ambassador who is paid less for doing more: what is owed is the best rung
+ * actually reached.
  */
 export function progress(
-  counts: { usersOnboarded?: number; partnersSold?: number },
+  counts: { activeUsers?: number },
   s: AmbassadorSettings,
 ): AmbassadorProgress {
-  const usersOnboarded = Math.max(0, Math.floor(counts.usersOnboarded ?? 0));
-  const partnersSold = Math.max(0, Math.floor(counts.partnersSold ?? 0));
+  const activeUsers = Math.max(0, Math.floor(counts.activeUsers ?? 0));
+  const rungs = [
+    { users: s.tier1Users, pay: s.tier1SalaryPkr, tier: 1 as const },
+    { users: s.tier2Users, pay: s.tier2SalaryPkr, tier: 2 as const },
+  ].sort((a, b) => a.users - b.users);
 
-  const userTargetMet = usersOnboarded >= s.userTarget;
-  const partnerTargetMet = partnersSold >= s.partnerTarget;
-  // The 100 is compulsory (owner), so it is an AND and the user half can never
-  // be bought out by over-performing on the other.
-  const salaryUnlocked = userTargetMet && partnerTargetMet;
+  const met = rungs.filter((r) => activeUsers >= r.users);
+  const next = rungs.find((r) => activeUsers < r.users) ?? null;
 
   return {
-    usersOnboarded,
-    partnersSold,
-    usersRemaining: Math.max(0, s.userTarget - usersOnboarded),
-    partnersRemaining: Math.max(0, s.partnerTarget - partnersSold),
-    userTargetMet,
-    partnerTargetMet,
-    salaryUnlocked,
-    // One branch, so a salary and a commission can never both be owed.
-    payPkr: salaryUnlocked
-      ? s.salaryPkr
-      : partnersSold * s.commissionPerPartnerPkr,
-    payKind: salaryUnlocked ? 'salary' : 'commission',
-    rateUnset: !salaryUnlocked && s.commissionPerPartnerPkr === 0,
+    activeUsers,
+    tier: met.length === 0 ? 0 : met[met.length - 1].tier,
+    salaryPkr: met.length === 0 ? 0 : Math.max(...met.map((r) => r.pay)),
+    nextTargetUsers: next?.users ?? null,
+    nextSalaryPkr: next?.pay ?? null,
+    usersRemaining: next ? Math.max(0, next.users - activeUsers) : 0,
   };
 }

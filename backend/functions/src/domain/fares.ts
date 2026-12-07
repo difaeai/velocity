@@ -12,11 +12,12 @@ import { RideType, Settlement } from './types';
 /**
  * Platform commission taken from each gross fare — the fallback only.
  *
- * The live figure is admin-set on `config/commissionSettings` and every
- * settlement passes it in; this constant is what applies when no config exists
- * at all. Kept in step with `DEFAULT_COMMISSION.rate` in ./commission.ts.
+ * **Zero**: Velocity charges drivers no fee (owner, 2026-12-07). The live
+ * figure is admin-set on `config/commissionSettings` and every settlement
+ * passes it in; this constant is what applies when no config exists at all.
+ * Kept in step with `DEFAULT_COMMISSION.rate` in ./commission.ts.
  */
-export const COMMISSION_RATE = 0.05;
+export const COMMISSION_RATE = 0;
 
 /** Recommended base fare per ride type, in PKR. */
 export const BASE_FARES: Record<RideType, number> = {
@@ -86,7 +87,10 @@ export function isValidOfferedFare(rideType: RideType, fare: number): boolean {
  */
 export function computeSettlement(grossFare: number, seats: number, rate: number = COMMISSION_RATE): Settlement {
   const safeSeats = Math.min(Math.max(Math.trunc(seats) || 1, 1), MAX_SEATS);
-  const safeRate = Number.isFinite(rate) && rate > 0 && rate <= 0.5 ? rate : COMMISSION_RATE;
+  // `>= 0`, not `> 0`: zero is the live rate, and the old guard treated it as
+  // junk and charged the 5% fallback instead — which would have taken money
+  // off every driver the moment the fee was turned off.
+  const safeRate = Number.isFinite(rate) && rate >= 0 && rate <= 0.5 ? rate : COMMISSION_RATE;
   const commission = Math.round(grossFare * safeRate);
   const driverPayout = grossFare - commission;
   const passengerShare = Math.round(grossFare / safeSeats);

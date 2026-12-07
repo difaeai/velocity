@@ -48,8 +48,11 @@ import { SkeletonRows } from '@/components/states';
 
 /** Mirrors DEFAULT_COMMISSION + DEFAULT_DAILY_TARGET on the backend. */
 const DEFAULTS = {
-  ratePct: 5,
-  dailyTargetEnabled: true,
+  // 0 — Velocity charges drivers no fee (owner, 2026-12-07). Setting this back
+  // above 0 is all it takes to charge again: the driver app streams this
+  // document, so the fee and the daily target come back without a release.
+  ratePct: 0,
+  dailyTargetEnabled: false,
   dailyTargetRides: 16,
   // No separate cash bonus: the commission-free day is the reward.
   dailyTargetBonus: 0,
@@ -104,8 +107,9 @@ export default function CommissionSettingsPage() {
 
   async function save() {
     // These bounds are the backend's bounds. See the file header.
-    if (rate < 1 || rate > 50) {
-      setError('Commission rate must be between 1% and 50%.');
+    // 0 is allowed and is the live value: it means drivers are charged nothing.
+    if (rate < 0 || rate > 50) {
+      setError('Commission rate must be between 0% and 50%.');
       return;
     }
     if (targetOn) {
@@ -208,21 +212,29 @@ export default function CommissionSettingsPage() {
           {/* ── What drivers pay ── */}
           <Card>
             <h2 style={h2}>What drivers pay Velocity Rides</h2>
-            <p style={{ color: colors.muted, fontSize: 13, marginTop: 8, lineHeight: 1.6 }}>
-              Commission is charged <strong>by the day</strong>. A day that hits the target below
-              costs the driver nothing; a day that falls short owes this rate on the cash it took,
-              and that becomes due at <strong>midnight, Pakistan time</strong>. Nothing is ever
-              owed while the day is still running — a driver needs the whole day to reach the
-              target.
-            </p>
+            {rate <= 0 ? (
+              <p style={{ color: colors.primary, fontSize: 13, marginTop: 8, lineHeight: 1.6, fontWeight: 700 }}>
+                Drivers are charged nothing. At 0% there is no commission, no midnight
+                settlement and no lock — and the daily ride target below is hidden in the
+                driver app, because no day has to be earned free when every day already is.
+              </p>
+            ) : (
+              <p style={{ color: colors.muted, fontSize: 13, marginTop: 8, lineHeight: 1.6 }}>
+                Commission is charged <strong>by the day</strong>. A day that hits the target below
+                costs the driver nothing; a day that falls short owes this rate on the cash it took,
+                and that becomes due at <strong>midnight, Pakistan time</strong>. Nothing is ever
+                owed while the day is still running — a driver needs the whole day to reach the
+                target.
+              </p>
+            )}
             <div style={{ display: 'grid', gap: 20, marginTop: 14 }}>
               <Field
                 label="Commission rate (%)"
-                hint="Velocity Rides' cut of the cash fares a driver collects on a day that missed the target. Commission on online rides is taken instantly at trip completion, so it is never charged twice."
+                hint="Velocity Rides' cut of the cash fares a driver collects on a day that missed the target. 0 means drivers pay nothing at all. Commission on online rides is taken instantly at trip completion, so it is never charged twice."
               >
                 <input
                   type="number"
-                  min={1}
+                  min={0}
                   max={50}
                   step={1}
                   value={rate}

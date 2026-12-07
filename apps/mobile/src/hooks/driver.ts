@@ -605,7 +605,9 @@ export interface CommissionSettings extends DailyTargetSettings {
 }
 
 const DEFAULT_COMMISSION: CommissionSettings = {
-  rate: 0.05,
+  // Zero: Velocity charges drivers no fee (owner, 2026-12-07). Mirrors
+  // DEFAULT_COMMISSION in backend/functions/src/domain/commission.ts.
+  rate: 0,
   ...DEFAULT_DAILY_TARGET,
 };
 
@@ -631,9 +633,15 @@ export function useCommissionSettings(): CommissionSettings {
     return onSnapshot(doc(db, 'config', 'commissionSettings'), (s) => {
       if (!s.exists()) return;
       const d = DEFAULT_COMMISSION;
+      // Zero is a legal rate and today it is the live one, so the range starts
+      // at 0. The old floor of 0.001 would have read a config that says "no
+      // fee" as junk and shown the driver 5% instead.
+      const rate = setting(s.get('rate'), d.rate, 0, 0.5);
       setSettings({
-        rate: setting(s.get('rate'), d.rate, 0.001, 0.5),
-        dailyTargetEnabled: s.get('dailyTargetEnabled') !== false,
+        rate,
+        // No fee, no target: the free-day card has nothing to offer when every
+        // day is already free. Same rule as the backend's getCommissionSettings.
+        dailyTargetEnabled: rate > 0 && s.get('dailyTargetEnabled') !== false,
         dailyTargetRides: Math.round(setting(s.get('dailyTargetRides'), d.dailyTargetRides, 1, 100)),
         dailyTargetBonus: Math.round(setting(s.get('dailyTargetBonus'), d.dailyTargetBonus, 0, 50_000)),
         dailyTargetWaivesCommission: s.get('dailyTargetWaivesCommission') !== false,

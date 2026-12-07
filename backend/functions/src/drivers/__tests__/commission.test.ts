@@ -222,4 +222,33 @@ describe('payCommission', () => {
     const res = await payCommission.run(driverReq({}));
     expect(res).toEqual({ ok: true, amountPaid: 600 }); // 20% of 3000
   });
+
+  /**
+   * THE LIVE POLICY: drivers are charged nothing (owner, 2026-12-07).
+   *
+   * At a rate of zero a closed day owes 0, so there is nothing to pay and
+   * nothing to lock. The case worth pinning is the one that used to be a bug
+   * waiting to happen: `computeSettlement` treated a rate of 0 as junk and
+   * fell back to 5%, which would have taken money off every driver the moment
+   * the fee was switched off.
+   */
+  it('charges nothing at all at the shipped rate of zero', async () => {
+    await seed({ cycleGrossFare: 5000, cycleCashFare: 5000, balance: 1000, rate: 0 });
+
+    const res = await payCommission.run(driverReq({}));
+    expect(res).toEqual({ ok: true, amountPaid: 0 });
+
+    // Not a rupee moved: no debit, no revenue, nothing collected.
+    expect((await db().doc(`wallets/${DRIVER}`).get()).get('balance')).toBe(1000);
+    expect((await db().collection('platformLedger').get()).size).toBe(0);
+    expect((await db().doc('system/counters').get()).get('cashCommissionCollected')).toBeUndefined();
+  });
+
+  it('zero is a rate, not a typo — it must never fall back to 5%', async () => {
+    const { computeSettlement } = await import('../../domain/fares');
+    expect(computeSettlement(1000, 1, 0)).toMatchObject({
+      commission: 0,
+      driverPayout: 1000,
+    });
+  });
 });

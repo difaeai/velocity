@@ -2275,15 +2275,16 @@ export interface FleetMember {
   uid: string;
   name: string;
   joinedAtMs: number | null;
-  /** They went on to buy an Earn with Velocity plan. */
-  boughtPartnerPlan: boolean;
   trips: number;
-  /** They have actually taken a ride, not merely signed up. */
+  /** They have saved a route in My Routes. */
+  hasSavedRoute: boolean;
+  /** Signed up on the code, saved a route AND ridden — all three. */
   active: boolean;
 }
 
 export interface MyAmbassadorFleet {
   ok: boolean;
+  /** The three-condition count the salary turns on. Older name, kept. */
   activeRiders: number;
   fleet: FleetMember[];
 }
@@ -2293,10 +2294,12 @@ export interface MyAmbassador {
   /** `none` is the normal first answer: the screen that asks is the one that applies. */
   stage: 'none' | 'pending' | 'rejected' | 'resubmit' | 'active' | 'suspended';
   settings: {
-    userTarget: number;
-    partnerTarget: number;
-    salaryPkr: number;
-    commissionPerPartnerPkr: number;
+    /** Active users for the first salary — the primary target. */
+    tier1Users: number;
+    tier1SalaryPkr: number;
+    /** Active users for the full salary. */
+    tier2Users: number;
+    tier2SalaryPkr: number;
     currency: string;
   };
   referralCode?: string | null;
@@ -2307,18 +2310,18 @@ export interface MyAmbassador {
     accountNumber?: string;
     bankName?: string;
   } | null;
+  /** How many people typed the code in. Not a target — the board's other number. */
+  usersOnboarded?: number;
   progress?: {
-    usersOnboarded: number;
-    partnersSold: number;
+    activeUsers: number;
+    /** 0 = below the primary target, 1 = first salary, 2 = full salary. */
+    tier: 0 | 1 | 2;
+    /** The monthly salary owed right now. 0 below the primary target. */
+    salaryPkr: number;
+    /** The next rung, or null once the top one is reached. */
+    nextTargetUsers: number | null;
+    nextSalaryPkr: number | null;
     usersRemaining: number;
-    partnersRemaining: number;
-    userTargetMet: boolean;
-    partnerTargetMet: boolean;
-    salaryUnlocked: boolean;
-    payPkr: number;
-    payKind: 'salary' | 'commission';
-    /** The admin has not set a commission rate yet — show "to be confirmed". */
-    rateUnset: boolean;
   };
 }
 

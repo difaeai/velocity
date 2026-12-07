@@ -1,22 +1,33 @@
 /**
  * Commission rules — shared by trips, pool rides and driver settlement.
  *
- * ── THE RULE ─────────────────────────────────────────────────────────────────
+ * ── THE RULE: THERE IS NO COMMISSION ─────────────────────────────────────────
  *
- * **A day is the unit.** Every completed ride adds its gross fare to the
- * driver's `cycleGrossFare`; cash rides also add to `cycleCashFare`. Then:
+ * The owner's decision (2026-12-07): **Velocity charges drivers no fee at all.**
+ * `DEFAULT_COMMISSION.rate` is therefore 0, and the whole machinery below
+ * resolves to zero with it — nothing is ever due, nothing locks a driver, and
+ * no day has to be "earned free".
  *
- *   16 pool rides in one Pakistan day  →  that day costs NO commission at all.
- *   anything less                      →  the day owes `rate × its cash fares`,
- *                                         and that becomes payable the moment
- *                                         the day closes at midnight. Until it
- *                                         is cleared the driver cannot take new
- *                                         work.
+ * The machinery is kept rather than deleted because the rate is one number in
+ * one admin field (dashboard → Commission). If Velocity ever charges again,
+ * that field is the only thing that has to change; everything underneath still
+ * works, and the daily target comes back with it.
  *
- * The rate is 5% of the cash the driver collected. Commission on online (wallet)
- * rides is already deducted from the held fare at completion, so charging the
- * cash portion only keeps mixed cash/online days from paying twice: a day earned
- * entirely online owes nothing and clears itself.
+ * **A day is the unit**, for whenever that happens. Every completed ride adds
+ * its gross fare to the driver's `cycleGrossFare`; cash rides also add to
+ * `cycleCashFare`. Then:
+ *
+ *   target met in one Pakistan day  →  that day costs NO commission at all.
+ *   anything less                   →  the day owes `rate × its cash fares`,
+ *                                      and that becomes payable the moment the
+ *                                      day closes at midnight. Until it is
+ *                                      cleared the driver cannot take new work.
+ *
+ * At the live rate of zero, every day falls in the first case whatever the
+ * driver does. Commission on online (wallet) rides is deducted from the held
+ * fare at completion, so charging the cash portion only keeps mixed cash/online
+ * days from paying twice: a day earned entirely online owes nothing and clears
+ * itself.
  *
  * ── NOTHING IS OWED MID-DAY ──────────────────────────────────────────────────
  *
@@ -81,12 +92,16 @@ import {
 } from './dailyTarget';
 
 export interface CommissionSettings extends DailyTargetSettings {
-  /** Fraction of cash fares a missed day owes, e.g. 0.05. Admin-set. */
+  /**
+   * Fraction of cash fares a missed day owes. **Zero, by the owner's decision
+   * of 2026-12-07: drivers are charged no fee.** Admin-set, so it can come
+   * back as one number without a release.
+   */
   rate: number;
 }
 
 export const DEFAULT_COMMISSION: CommissionSettings = {
-  rate: 0.05,
+  rate: 0,
   ...DEFAULT_DAILY_TARGET,
 };
 
@@ -114,9 +129,18 @@ function num(value: unknown): number {
 export async function getCommissionSettings(): Promise<CommissionSettings> {
   const snap = await db.doc('config/commissionSettings').get();
   const d = DEFAULT_COMMISSION;
+  // Zero is a legal rate, and today it is the live one: the range starts at 0
+  // so that "no fee" survives a stored config. A document left over from the
+  // 5% era still reads as 5%, which is why the owner's decision is also a
+  // write to config/commissionSettings and not only this default.
+  const rate = setting(snap.get('rate'), d.rate, 0, 0.5);
   return {
-    rate: setting(snap.get('rate'), d.rate, 0.001, 0.5),
-    dailyTargetEnabled: snap.get('dailyTargetEnabled') !== false,
+    rate,
+    // Nothing to waive when nothing is charged, so the daily target goes with
+    // the fee. This is what takes the "16 rides and the day is free" card off
+    // the driver's home screen rather than leaving it promising a free day
+    // that every day already is.
+    dailyTargetEnabled: rate > 0 && snap.get('dailyTargetEnabled') !== false,
     dailyTargetRides: Math.round(setting(snap.get('dailyTargetRides'), d.dailyTargetRides, 1, 100)),
     dailyTargetBonus: Math.round(setting(snap.get('dailyTargetBonus'), d.dailyTargetBonus, 0, 50_000)),
     dailyTargetWaivesCommission: snap.get('dailyTargetWaivesCommission') !== false,
