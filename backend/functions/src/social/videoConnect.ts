@@ -14,7 +14,7 @@
  * one did, through `connectVerifiedAccount`. YouTube goes straight on the list of
  * networks the team posts to; TikTok waits for a person's yes on each post.
  */
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, HttpsError } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';

@@ -22,7 +22,7 @@
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { z } from 'zod';
 
-import { auth } from '../lib/firebase';
+import { auth, db } from '../lib/firebase';
 import { rateLimit } from '../lib/ratelimit';
 import { isWarmPing, warmUp } from '../lib/warmup';
 
@@ -115,6 +115,9 @@ export const exchangePhoneSession = onCall(async (req) => {
   // No developer claims: `role` and friends live on the user record, set only by
   // the backend, and are picked up by every ID token minted afterwards. Passing
   // them here would let this function assert a role it has not checked.
+  if ((await db.doc(`pinAccounts/${decoded.uid}`).get()).exists) {
+    throw new HttpsError('failed-precondition', 'Update Velocity Rides to sign in with your PIN.');
+  }
   const customToken = await auth.createCustomToken(decoded.uid);
   return { customToken };
 });

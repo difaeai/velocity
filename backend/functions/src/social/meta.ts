@@ -36,7 +36,7 @@
  *   Instagram connects the Page as well. The console says so rather than
  *   surprising anyone.
  */
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, HttpsError } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';

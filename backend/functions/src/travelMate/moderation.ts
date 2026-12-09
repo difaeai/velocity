@@ -3,7 +3,7 @@
  * adminSuspendTravelMateProfile — sets travelMateProfiles/{uid}.active = false,
  *   records the action in auditLogs.
  */
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
 import { z } from 'zod';
 import { db, FieldValue } from '../lib/firebase';
 import { docId, invalid, requireAdmin } from '../lib/guards';

@@ -16,7 +16,7 @@
  * Shared on purpose, never scoped: the Meta app (`system/socialMetaApp`), the
  * OAuth hand-off states, the Pixabay search cache and the starter music.
  */
-import { onCall, HttpsError, type CallableOptions, type CallableRequest } from 'firebase-functions/v2/https';
+import { onCall, HttpsError, type CallableOptions, type CallableRequest } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 
 import { overBudget, warmAi } from '../ai/config';

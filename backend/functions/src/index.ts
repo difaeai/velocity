@@ -40,6 +40,8 @@ export { exchangePhoneSession } from './auth/sessionExchange';
 // answers "use SMS", so the bridge above stays the fallback rather than dead
 // code: Meta can pause a template or the recipient may not be on WhatsApp, and
 // neither may be able to lock somebody out of the app.
+export { startPhonePin, verifyPhonePinOtp, setPhonePin, loginPhonePin, purgeExpiredPhoneAuth } from './auth/phonePin';
+export { rotatePinSession, endPinSession } from './auth/pinSession';
 export { startWhatsAppOtp, verifyWhatsAppOtp } from './auth/whatsappOtp';
 
 // Users & roles

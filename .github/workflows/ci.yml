@@ -59,7 +59,7 @@ jobs:
       # and a type cap that is wrong in either direction either breaks uploads
       # or lets active content in. Same emulator approach, separate process.
       - name: Run storage-rules test suite (emulator)
-        run: firebase emulators:exec --only storage --project demo-velocity "node --test tests/storage.rules.test.mjs"
+        run: firebase emulators:exec --only storage,firestore --project demo-velocity "node --test tests/storage.rules.test.mjs"
 
   # The backend's own test suite — the one that actually exercises the callables
   # against a Firestore emulator: pool joining and the driver's decision, fares,

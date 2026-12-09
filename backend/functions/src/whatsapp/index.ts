@@ -9,7 +9,7 @@
  */
 import { createHmac, timingSafeEqual } from 'crypto';
 import { logger } from 'firebase-functions';
-import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
+import { HttpsError, onCall, onRequest } from '../lib/sessionCallable';
 import { z } from 'zod';
 
 import { handleOtpDeliveryFailure } from '../auth/whatsappOtp';

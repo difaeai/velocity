@@ -10,7 +10,7 @@
  * list) — it is NOT removed from other drivers' feeds, since one report is not
  * proof. Admins act on the aggregate from the dashboard.
  */
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 

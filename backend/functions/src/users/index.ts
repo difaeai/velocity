@@ -2,7 +2,8 @@
  * User lifecycle and role management.
  */
 import * as functionsV1 from 'firebase-functions/v1';
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
+import { directoryRef } from '../auth/pinSession';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 
@@ -54,6 +55,15 @@ export const onUserCreate = functionsV1.auth.user().onCreate(async (user) => {
 /** Removes the user's app data when their auth account is deleted. */
 export const onUserDelete = functionsV1.auth.user().onDelete(async (user) => {
   await db.doc(`users/${user.uid}`).delete().catch(() => undefined);
+  const pinAccount = db.collection('pinAccounts').doc(user.uid);
+  const phone = (await pinAccount.get()).get('phone') as string | undefined;
+  if (phone) {
+    const directory = directoryRef(phone);
+    await db.runTransaction(async tx => {
+      if ((await tx.get(directory)).get('uid') === user.uid) tx.delete(directory);
+    });
+    await db.recursiveDelete(pinAccount);
+  }
   logger.info('Cleaned up deleted user', { uid: user.uid });
 });
 

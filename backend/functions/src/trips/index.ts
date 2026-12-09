@@ -6,7 +6,7 @@
  * machine and the money. Fares and the platform commission are computed here
  * and nowhere else.
  */
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 

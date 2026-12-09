@@ -35,7 +35,7 @@
  *   Cloud Console) reaches real ones. A Test project reading a real account gets
  *   CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION, which the console says plainly.
  */
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, HttpsError } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';

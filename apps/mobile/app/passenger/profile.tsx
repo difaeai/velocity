@@ -200,7 +200,6 @@ export default function ProfileScreen() {
         {/* Earn as a driver banner */}
         <Pressable
           style={styles.driverBanner}
-          disabled={driverEntry.busy}
           onPress={driverEntry.go}
         >
           <View style={styles.bannerLeft}>

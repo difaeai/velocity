@@ -1,6 +1,6 @@
 import { getAuth } from 'firebase-admin/auth';
 import { logger } from 'firebase-functions';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 
 import { db, storage } from '../lib/firebase';
 import { requireAuth } from '../lib/guards';

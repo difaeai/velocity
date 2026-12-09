@@ -3,7 +3,7 @@
     "name": "Velocity Rides",
     "slug": "velocity",
     "scheme": "velocity",
-    "version": "1.29.0",
+    "version": "1.30.0",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -58,6 +58,7 @@
       "./plugins/withDebugKeystore",
       "./plugins/withRemovePermissions",
       "expo-router",
+      "expo-secure-store",
       "expo-status-bar",
       [
         "expo-splash-screen",

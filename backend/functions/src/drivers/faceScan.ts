@@ -37,7 +37,7 @@
  * every pass so it follows a driver through a beard and a decade rather than
  * drifting away from them.
  */
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 

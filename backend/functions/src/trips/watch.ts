@@ -44,7 +44,7 @@
  */
 import { randomBytes } from 'node:crypto';
 
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 import type { Timestamp as FsTimestamp } from 'firebase-admin/firestore';

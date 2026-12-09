@@ -5,7 +5,7 @@
  * take one out, set the monthly budgets, and read where the money went: this
  * month and last, per workspace, per job, per model and per day.
  */
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { z } from 'zod';
 
 import { db, FieldValue } from '../lib/firebase';

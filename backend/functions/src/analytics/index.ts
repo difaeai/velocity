@@ -15,7 +15,7 @@
  * Days are Pakistan days. PKT is UTC+05:00 with no daylight saving, so the
  * local date is simply the UTC date five hours ahead — see `dayKey`.
  */
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, HttpsError } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 

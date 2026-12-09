@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 
 import { db } from '../lib/firebase';
 

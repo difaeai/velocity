@@ -21,7 +21,7 @@
  * a legitimate source. A coordinate copied out of Google Maps is not, and
  * `observePlace` refuses anything whose provenance is not one of the two.
  */
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
 import { z } from 'zod';
 
 import { requireAdmin, invalid } from '../lib/guards';

@@ -40,7 +40,7 @@
  * exist at all before an EMI licence: a closed-loop prepayment for Velocity's
  * own service is not e-money (see docs/PAYMENTS.md).
  */
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { createHash } from 'crypto';
 import { z } from 'zod';

@@ -13,7 +13,7 @@
  * shared by the AI-approve and admin-approve paths via applyManualSettlement,
  * so both do exactly the same thing.
  */
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 

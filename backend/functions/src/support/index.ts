@@ -24,7 +24,7 @@
  * AI call therefore happens AFTER the customer's message is committed — so a
  * crash in the agent loses a reply, never the complaint.
  */
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';

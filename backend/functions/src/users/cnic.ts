@@ -17,7 +17,7 @@
  * `cnicVerification`, so status only ever changes through these callables.
  * ----------------------------------------------------------------------------
  */
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
 import { z } from 'zod';
 
 import { db, FieldValue } from '../lib/firebase';

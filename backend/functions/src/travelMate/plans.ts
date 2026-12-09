@@ -4,7 +4,7 @@
  * Soft-delete only: plans are never hard-deleted so existing sub docs that
  * reference them by planId remain readable.
  */
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
 import { z } from 'zod';
 import { db, FieldValue } from '../lib/firebase';
 import { docId, invalid, requireAdmin } from '../lib/guards';

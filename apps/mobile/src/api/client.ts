@@ -696,35 +696,6 @@ export interface SavedMethodView {
 }
 
 export const api = {
-  /**
-   * The one callable invoked with no signed-in user: it trades the ID token from a
-   * native (Play Integrity attested) phone verification for a custom token the JS
-   * SDK can sign in with. See src/auth/phoneSignIn.ts.
-   */
-  exchangePhoneSession: callable<{ idToken: string }, { customToken: string }>('exchangePhoneSession'),
-  /**
-   * Sign-in codes over WhatsApp — the cheap channel, tried before Firebase SMS.
-   *
-   * `startWhatsAppOtp` answers `sent: false` rather than throwing whenever the
-   * message could not go out, because the caller has to be free to fall back to
-   * SMS; the only throw is the per-number ceiling. See src/auth/phoneSignIn.ts.
-   */
-  startWhatsAppOtp: callable<
-    { phone: string },
-    | { sent: true; via: 'whatsapp'; challengeId: string; expiresInSec: number }
-    | { sent: false; via: 'sms'; reason: string }
-  >('startWhatsAppOtp'),
-  verifyWhatsAppOtp: callable<
-    { challengeId: string; code: string },
-    { customToken: string }
-  >('verifyWhatsAppOtp'),
-  /**
-   * Wakes one sign-in function ahead of need, so the real request does not
-   * meet a cold start. Does nothing else. See `warmPhoneSignIn` in
-   * src/auth/phoneSignIn.ts.
-   */
-  warmSignIn: (name: 'startWhatsAppOtp' | 'verifyWhatsAppOtp' | 'exchangePhoneSession') =>
-    callable<{ warm: true }, { warm: true }>(name)({ warm: true }),
   claimDriverRole: callable<Record<string, never>, { ok: boolean }>('claimDriverRole'),
   /**
    * Irreversible. Deletes the caller's own account, purges their personal data

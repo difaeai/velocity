@@ -33,7 +33,7 @@
  * They can call the driver from the same screen. Nobody finds a stranger in the
  * car without having been told.
  */
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 

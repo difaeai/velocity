@@ -21,7 +21,7 @@
  * Everything after that — offer, answer, hang-up — is the two phones writing the
  * call document, under rules that let each side touch only its own half.
  */
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 

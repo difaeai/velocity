@@ -20,7 +20,7 @@
  * launch. It is deliberately independent of `walletTopupEnabled` because
  * tokenisation is a separate merchant permission — see domain/featureFlags.ts.
  */
-import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
+import { HttpsError, onCall, onRequest } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 import { randomBytes } from 'crypto';

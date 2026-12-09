@@ -64,7 +64,7 @@ function Row({
 
 export default function Settings() {
   const router = useRouter();
-  const { user, role, signOut } = useAuth();
+  const { user, role, signOut, signOutAll } = useAuth();
   const [push, setPush] = useState(true);
   const [dark, setDark] = useState(getThemeMode() === 'dark');
 
@@ -369,6 +369,10 @@ export default function Settings() {
 
         <View style={[styles.card, { marginTop: 16 }]}>
           <Row icon="🚪" label="Sign out" danger onPress={signOut} />
+          <Row icon="🔒" label="Sign out of all devices" danger onPress={() => Alert.alert(
+            'Sign out of all devices?', 'Every device will need a code and your PIN next time.',
+            [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: signOutAll }],
+          )} />
         </View>
 
         <Text style={styles.version}>

@@ -20,7 +20,7 @@
  * person per ride. The ride remembers who was asked (`invitedUids`, server-only),
  * which is what getMyRideInvites lists on the invitee's screen.
  */
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, HttpsError } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions/v2';
 import { z } from 'zod';
 

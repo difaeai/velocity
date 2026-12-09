@@ -46,7 +46,7 @@
  * authority on who was aboard and the roster as the authority on who they were.
  * ----------------------------------------------------------------------------
  */
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, HttpsError } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 

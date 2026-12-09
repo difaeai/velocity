@@ -1,4 +1,4 @@
-import { Redirect, Stack } from 'expo-router';
+import { Redirect, Stack, useGlobalSearchParams } from 'expo-router';
 
 import { useAuth } from '../../src/auth/AuthContext';
 
@@ -12,7 +12,8 @@ export const unstable_settings = { anchor: 'sign-in', initialRouteName: 'sign-in
 
 export default function AuthLayout() {
   const { user, initializing } = useAuth();
+  const { entry } = useGlobalSearchParams<{ entry?: string }>();
   // Already signed in → bounce to the role router.
-  if (!initializing && user) return <Redirect href="/" />;
+  if (!initializing && user) return <Redirect href={entry === 'driver' ? { pathname: '/', params: { entry } } : '/'} />;
   return <Stack screenOptions={{ headerShown: false }} />;
 }

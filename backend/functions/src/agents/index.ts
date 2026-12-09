@@ -7,7 +7,7 @@
  * account and its numbers, the rate card, each customer's package, and the
  * month's numbers — what each customer cost us and what they pay.
  */
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';

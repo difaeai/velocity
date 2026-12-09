@@ -21,7 +21,7 @@
  * women. Every seeded person becomes one route here, so it groups, tallies and
  * averages exactly like a rider's saved route, and no app release is needed.
  */
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
 import { z } from 'zod';
 
 import { haversineM } from '../lib/corridor';

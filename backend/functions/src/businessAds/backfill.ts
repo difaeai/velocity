@@ -17,7 +17,7 @@
  * The owner's own impression is skipped, matching recordBusinessAdClick.
  * ----------------------------------------------------------------------------
  */
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 
 import { db, FieldValue, Timestamp } from '../lib/firebase';

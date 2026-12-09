@@ -27,6 +27,23 @@ const testEnv = await initializeTestEnvironment({
 
 after(() => testEnv.cleanup());
 
+test('PIN accounts require a current, unrevoked device session', async () => {
+  const uid = 'pin-rider';
+  const account = 'pinAccounts/' + uid;
+  const claims = { pinDevice: 'test-device', pinFamily: 'family-one', pinEpoch: 1, pinUntil: Date.now() + 900_000 };
+  const readOwn = token => getDoc(doc(testEnv.authenticatedContext(uid, token).firestore(), 'users/' + uid));
+  await testEnv.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), account), { epoch: 1 });
+    await setDoc(doc(ctx.firestore(), account + '/devices/test-device'), { family: 'family-one' });
+  });
+  await assertSucceeds(readOwn(claims));
+  await assertFails(readOwn({}));
+  await assertFails(readOwn({ ...claims, pinUntil: Date.now() - 1000 }));
+  await assertFails(readOwn({ ...claims, pinFamily: 'revoked' }));
+  await assertFails(readOwn({ ...claims, pinEpoch: 0 }));
+  await assertFails(getDoc(doc(testEnv.authenticatedContext(uid, claims).firestore(), account)));
+});
+
 const anon = testEnv.unauthenticatedContext().firestore();
 const passenger = testEnv.authenticatedContext('passenger1', { role: 'passenger' }).firestore();
 const driver = testEnv.authenticatedContext('driver1', { role: 'driver' }).firestore();

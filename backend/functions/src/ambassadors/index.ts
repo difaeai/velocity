@@ -32,7 +32,7 @@
  * the gap between the two is the thing their nudge button exists to close.
  * ----------------------------------------------------------------------------
  */
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 

@@ -21,7 +21,7 @@
  * who: an advertiser learns that someone looked, not which rider walked past.
  * ----------------------------------------------------------------------------
  */
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
 
 import { db, Timestamp } from '../lib/firebase';
 import { requireAuth } from '../lib/guards';

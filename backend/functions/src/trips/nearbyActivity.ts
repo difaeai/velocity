@@ -44,7 +44,7 @@
  * and the client only pitches on the former.
  * ----------------------------------------------------------------------------
  */
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
 import { z } from 'zod';
 
 import { haversineM } from '../lib/corridor';

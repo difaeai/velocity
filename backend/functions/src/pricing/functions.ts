@@ -14,7 +14,7 @@
  *    a driver, and neither of them sees the ratio it came from.
  * ----------------------------------------------------------------------------
  */
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, HttpsError } from '../lib/sessionCallable';
 import { z } from 'zod';
 
 import { db } from '../lib/firebase';

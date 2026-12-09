@@ -30,7 +30,7 @@
  * is still paid by transfer; add them here the day a customer asks to card one.
  */
 import { logger } from 'firebase-functions';
-import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
+import { HttpsError, onCall, onRequest } from '../lib/sessionCallable';
 import { z } from 'zod';
 
 import { db } from '../lib/firebase';

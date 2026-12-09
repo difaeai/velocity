@@ -5,11 +5,11 @@
  * persisted with AsyncStorage so users stay signed in across launches.
  */
 import { getApp, getApps, initializeApp } from 'firebase/app';
-import { getAuth, initializeAuth, type Auth, type Persistence } from 'firebase/auth';
+import { connectAuthEmulator, getAuth, initializeAuth, type Auth, type Persistence } from 'firebase/auth';
 import * as firebaseAuth from 'firebase/auth';
-import { initializeFirestore, memoryLocalCache } from 'firebase/firestore';
-import { getFunctions } from 'firebase/functions';
-import { getStorage } from 'firebase/storage';
+import { connectFirestoreEmulator, initializeFirestore, memoryLocalCache } from 'firebase/firestore';
+import { connectFunctionsEmulator, getFunctions } from 'firebase/functions';
+import { connectStorageEmulator, getStorage } from 'firebase/storage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { firebaseConfig, FUNCTIONS_REGION } from './config';
@@ -24,7 +24,10 @@ const getReactNativePersistence = (
   }
 ).getReactNativePersistence;
 
-const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+export const emulatorHost = __DEV__ ? process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST : undefined;
+const localConfig = { ...firebaseConfig, projectId: 'demo-velocity', apiKey: 'demo-velocity',
+  authDomain: 'demo-velocity.firebaseapp.com', storageBucket: 'demo-velocity.appspot.com' };
+const app = getApps().length ? getApp() : initializeApp(emulatorHost ? localConfig : firebaseConfig);
 
 // initializeAuth must run exactly once; on Fast Refresh it would throw, so we
 // fall back to the already-initialised instance.
@@ -50,3 +53,10 @@ export const db = initializeFirestore(app, {
 
 export const functions = getFunctions(app, FUNCTIONS_REGION);
 export const storage = getStorage(app);
+
+if (emulatorHost) {
+  connectAuthEmulator(auth, `http://${emulatorHost}:9099`, { disableWarnings: true });
+  connectFirestoreEmulator(db, emulatorHost, 8080);
+  connectFunctionsEmulator(functions, emulatorHost, 5001);
+  connectStorageEmulator(storage, emulatorHost, 9199);
+}

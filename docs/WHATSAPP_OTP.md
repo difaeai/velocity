@@ -1,7 +1,51 @@
 # Sign-in codes over WhatsApp
 
-Velocity sends its login OTP as a WhatsApp message and falls back to Firebase
-SMS. This document is why, how to set it up, and what it is safe to assume.
+The mobile PIN flow requests a six-digit verification code when a rider
+registers, changes devices, or resets a PIN. Returning riders enter their
+three-digit PIN on a trusted installation. Riders who already have a Firebase
+account keep their UID, profile, wallet and driver status.
+
+## Releasing phone and PIN sign-in
+
+Deploy Functions, Firestore rules and Storage rules together before releasing
+the new Android and iOS binaries. The Storage rules require permission to read
+Firestore for device-session checks. Secure storage and TLS pinning require a
+native rebuild.
+
+Configure a stable, high-entropy `PHONE_PIN_PEPPER` in the backend environment. The
+deploy workflow reads the GitHub Actions secret `PHONE_PIN_PEPPER`. Keep a backup in
+the deployment secret store. Changing it invalidates existing PIN hashes.
+Configure the approved authentication template and WhatsApp credentials
+described below. For local SMS delivery, the same environment block accepts
+`SENDPK_API_KEY`, `SENDPK_SENDER`, and `SENDPK_OTP_TEMPLATE_ID` for an approved
+SendPK template with an `otp` variable. Firebase native SMS handles reviewer
+numbers and serves as the fallback when the SMS gateway is unavailable.
+
+On a release-candidate device, verify delivery, PIN setup, the welcome screen,
+profile completion, logout and PIN-only login. On a second installation, verify
+that the OTP leads to the existing PIN prompt. After a reset, the first
+installation should require verification again.
+
+## Local Android device test over USB
+
+Use a local debug client containing the native dependencies from
+`apps/mobile/package.json`. The new SecureStore and TLS pinning modules
+require relinking an older debug client once (`npx expo run:android --device`
+from `apps/mobile`). Store submissions are separate.
+
+1. In `backend/functions/.env.local`, set an emulator-only `PHONE_PIN_PEPPER`. From
+   the repository root run `npm --prefix backend/functions run build`, then
+   `firebase emulators:start --project demo-velocity --only auth,firestore,functions,storage`.
+2. Connect the phone by USB with debugging enabled. In a second PowerShell
+   terminal, run `5001,8080,9099,9199,8081 | ForEach-Object { adb reverse "tcp:$_" "tcp:$_" }`.
+3. From `apps/mobile`, set `$env:EXPO_PUBLIC_FIREBASE_EMULATOR_HOST='127.0.0.1'`.
+   Run `npx expo start --localhost` for an updated debug client, or use the
+   local debug build command above in that same terminal.
+4. Use a test phone number. With messaging credentials unset in the emulator,
+   Firebase Auth displays the test SMS code in the emulator terminal. Check
+   rider enrollment, logout and PIN-only return. From the login screen choose
+   **Become a driver** and check PIN setup, reset, and driver registration.
+   The same entry inside a signed-in passenger account verifies its own number.
 
 ---
 

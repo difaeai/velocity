@@ -35,7 +35,7 @@
  * index churn proportional to real movement.
  */
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { geohashForLocation } from 'geofire-common';
 import { z } from 'zod';

@@ -29,7 +29,7 @@
  *    note sits on `studioUsers/{owner}`, which only admins read — the workspace
  *    doc is the customer's own to read.
  */
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, HttpsError } from '../lib/sessionCallable';
 import { z } from 'zod';
 
 import { auth, db, FieldValue } from '../lib/firebase';

@@ -43,7 +43,7 @@ import { createVerify, X509Certificate } from 'node:crypto';
 
 import { GoogleAuth } from 'google-auth-library';
 import { logger } from 'firebase-functions';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { z } from 'zod';
 
 import { db, FieldValue } from '../lib/firebase';

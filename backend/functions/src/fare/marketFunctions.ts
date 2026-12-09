@@ -9,7 +9,7 @@
  *
  * See ./marketRates.ts for why none of these numbers are hard-coded.
  */
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, HttpsError } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 
 import { db, FieldValue, Timestamp } from '../lib/firebase';

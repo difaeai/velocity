@@ -9,7 +9,7 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Svg, {
   Circle,
@@ -27,13 +27,8 @@ import Svg, {
 import { Text } from '../src/ui/Text';
 import { themed } from '../src/theme';
 
-/**
- * Welcome carousel — the first thing a signed-out user sees after the splash.
- * Three full-bleed slides (pool rides / travel partners / earn) with a frosted
- * glass copy card, page dots and a lime Next button. Skip and Get Started both
- * mark the carousel as seen so it only ever shows once per device.
- */
-export const WELCOME_SEEN_KEY = 'welcome_carousel_seen';
+import { useAuth } from '../src/auth/AuthContext';
+import { welcomeSeenKey } from '../src/onboarding/welcomeSeen';
 
 type Variant = 'ride' | 'mates' | 'earn';
 
@@ -246,6 +241,8 @@ function Scene({ variant }: { variant: Variant }) {
 
 export default function Welcome() {
   const router = useRouter();
+  const { entry } = useLocalSearchParams<{ entry?: string }>();
+  const { user } = useAuth();
   const { width, height } = useWindowDimensions();
   const listRef = useRef<FlatList>(null);
   const [index, setIndex] = useState(0);
@@ -258,8 +255,9 @@ export default function Welcome() {
   }
 
   async function finish() {
-    await AsyncStorage.setItem(WELCOME_SEEN_KEY, '1').catch(() => {});
-    router.replace('/auth/sign-in');
+    if (!user) { router.replace('/auth/sign-in'); return; }
+    await AsyncStorage.setItem(welcomeSeenKey(user.uid), '1').catch(() => {});
+    router.replace(entry === 'driver' ? { pathname: '/onboarding', params: { entry } } : '/onboarding');
   }
 
   function next() {

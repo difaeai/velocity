@@ -5,13 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { themed } from '../../../src/theme';
 
 /**
- * Driver account gate — reached only when NOBODY is signed in (a fresh install,
- * for example). A signed-in passenger never lands here: they already have an
- * account, so `useDriverEntry` sends them straight to the registration steps.
- *
- * Both choices verify the phone by OTP because there is no session to trust.
- * The login screen then routes on the driver record it finds: registration for
- * a new applicant, the status screen while pending, driver home once approved.
+ * Both driver entry choices continue to the shared account PIN flow.
  */
 export default function DriverAccountChoice() {
   const router = useRouter();

@@ -62,7 +62,7 @@ export default function Onboarding() {
   const router = useRouter();
   const { user } = useAuth();
   // What is still missing; both when the route is opened without saying.
-  const params = useLocalSearchParams<{ username?: string; profile?: string }>();
+  const params = useLocalSearchParams<{ username?: string; profile?: string; entry?: string }>();
   const needUsername = params.username !== '0';
   const needProfile = params.profile !== '0';
 
@@ -194,7 +194,7 @@ export default function Onboarding() {
         await AsyncStorage.setItem(`onboarding_done_${user.uid}`, '1').catch(() => {});
       }
       // The entry route decides where this account goes next.
-      router.replace('/');
+      router.replace(params.entry === 'driver' ? { pathname: '/', params: { entry: 'driver' } } : '/');
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       setError(`Save failed: ${msg}`);

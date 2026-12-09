@@ -181,9 +181,6 @@ export default function PassengerHome() {
   const goProfile = useCallback(() => navTo('/passenger/profile'), [navTo]);
   const goDriverMode = useCallback(() => {
     setDrawerOpen(false);
-    // Already signed in — becoming a driver never re-asks for a number/OTP.
-    // useDriverEntry decides: registration steps, application status, or the
-    // driver home if an admin has already approved them.
     driverEntry.go();
   }, [driverEntry]);
   const doSignOut = useCallback(() => {

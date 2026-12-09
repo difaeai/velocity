@@ -1,6 +1,6 @@
 /**
  * Storage security-rules tests. Run with:
- *   firebase emulators:exec --only storage --project demo-velocity \
+ *   firebase emulators:exec --only storage,firestore --project demo-velocity \
  *     "node --test tests/storage.rules.test.mjs"
  *
  * Covers the private upload paths: who may write what type, and who may read

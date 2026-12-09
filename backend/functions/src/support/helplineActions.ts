@@ -25,7 +25,7 @@
  * whether the assistant fixed it or not, with every action it took or was
  * refused. A fix nobody can see is a fix nobody can check.
  */
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 

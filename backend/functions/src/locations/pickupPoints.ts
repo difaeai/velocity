@@ -44,7 +44,7 @@
  * to the rider's own position, exactly as before.
  * ----------------------------------------------------------------------------
  */
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 import { geohashQueryBounds, distanceBetween } from 'geofire-common';

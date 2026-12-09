@@ -30,7 +30,7 @@
  * still sign in and retry, rather than orphaned data belonging to a uid that no
  * longer exists and nobody can reach.
  */
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, HttpsError } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 

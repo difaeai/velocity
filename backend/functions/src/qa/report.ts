@@ -24,7 +24,7 @@
  * amount of reporting can exceed the day's entry ceiling (see log.ts). A client
  * that decides to shout can make one row say 400, and nothing else.
  */
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
 import { z } from 'zod';
 
 import { invalid, requireAuth } from '../lib/guards';

@@ -14,8 +14,17 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
 
+    function validAppSession() {
+      let token = request.auth.token;
+      let account = /databases/(default)/documents/pinAccounts/$(request.auth.uid);
+      return 'pinFamily' in token
+        ? token.pinUntil > request.time.toMillis()
+          && firestore.get(account).data.epoch == token.pinEpoch
+          && firestore.get(/databases/(default)/documents/pinAccounts/$(request.auth.uid)/devices/$(token.pinDevice)).data.family == token.pinFamily
+        : !firestore.exists(account);
+    }
     function isSignedIn() {
-      return request.auth != null;
+      return request.auth != null && request.auth.token.firebase.sign_in_provider != 'phone' && validAppSession();
     }
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;

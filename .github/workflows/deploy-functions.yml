@@ -160,13 +160,15 @@ jobs:
           CLOUDFLARE_TURN_API_TOKEN: ${{ secrets.CLOUDFLARE_TURN_API_TOKEN }}
           FREE_MODEL_ENV: ${{ secrets.FREE_MODEL_ENV }}
           WHATSAPP_ENV: ${{ secrets.WHATSAPP_ENV }}
+          PHONE_PIN_PEPPER: ${{ secrets.PHONE_PIN_PEPPER }}
           WHATSAPP_OTP_ENV: ${{ secrets.WHATSAPP_OTP_ENV }}
           WHATSAPP_DESK_ENV: ${{ secrets.WHATSAPP_DESK_ENV }}
           COST_SOURCES_ENV: ${{ secrets.COST_SOURCES_ENV }}
           STRIPE_ENV: ${{ secrets.STRIPE_ENV }}
           VOICE_BRIDGE_URL: ${{ steps.bridge.outputs.url }}
         run: |
-          : > .env.velocity-fe379
+          : "${PHONE_PIN_PEPPER:?Missing production phone PIN pepper}"
+          printf 'PHONE_PIN_PEPPER=%s\n' "$PHONE_PIN_PEPPER" > .env.velocity-fe379
           # Where AI calling agents stream a call's audio (the step above).
           if [ -n "$VOICE_BRIDGE_URL" ]; then
             printf 'VOICE_BRIDGE_URL=%s\n' "$VOICE_BRIDGE_URL" >> .env.velocity-fe379
@@ -489,6 +491,16 @@ jobs:
       # Rules and hosting go first, on their own. They are three small writes,
       # they cannot exhaust a function quota, and a wedged function deploy has no
       # business holding a security-rules change hostage.
+      - name: Enable Storage rules to check PIN sessions in Firestore
+        run: |
+          member="serviceAccount:service-63950615894@gcp-sa-firebasestorage.iam.gserviceaccount.com"
+          role="roles/firebaserules.firestoreServiceAgent"
+          policy=$(gcloud projects get-iam-policy velocity-fe379 --format=json)
+          if ! jq -e --arg member "$member" --arg role "$role" \
+            'any(.bindings[]; .role == $role and (.condition == null) and (.members | index($member) != null))' <<< "$policy" >/dev/null; then
+            gcloud projects add-iam-policy-binding velocity-fe379 --member="$member" --role="$role" --condition=None --quiet >/dev/null
+          fi
+
       - name: Deploy Firestore rules + Storage rules + Hosting
         run: firebase deploy --only firestore:rules,storage,hosting --project velocity-fe379 --non-interactive --force
 

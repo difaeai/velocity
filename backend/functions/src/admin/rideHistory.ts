@@ -41,7 +41,7 @@
  * a rider's client.
  * ----------------------------------------------------------------------------
  */
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
 import { z } from 'zod';
 
 import { db, Timestamp } from '../lib/firebase';

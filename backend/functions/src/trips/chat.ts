@@ -18,7 +18,7 @@
  * built before this shipped keeps working — silently, as it always did — rather
  * than failing to send at all.
  */
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, HttpsError } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 

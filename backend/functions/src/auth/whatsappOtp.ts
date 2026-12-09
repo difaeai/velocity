@@ -292,7 +292,7 @@ type GateVerdict =
  * a burst of concurrent logins all read the same count and every one of them
  * believe it is under the cap.
  */
-async function passOtpGates(to: string, day: string): Promise<GateVerdict> {
+export async function passOtpGates(to: string, day: string): Promise<GateVerdict> {
   const settingsRef = db.doc(SETTINGS_DOC);
   const healthRef = db.doc(HEALTH_DOC);
   const usageRef = db.doc(`${USAGE_COLLECTION}/${day}`);
@@ -347,14 +347,14 @@ async function passOtpGates(to: string, day: string): Promise<GateVerdict> {
 }
 
 /** Fire-and-forget counters, surfaced by `adminGetWhatsAppStatus`. */
-function countOtpUsage(field: 'otpSent' | 'otpFailed', day: string): void {
+export function countOtpUsage(field: 'otpSent' | 'otpFailed', day: string): void {
   db.doc(`${USAGE_COLLECTION}/${day}`)
     .set({ [field]: FieldValue.increment(1), day }, { merge: true })
     .catch(() => undefined);
 }
 
 /** Steps WhatsApp OTP aside for a while after an account-level refusal. */
-async function suppressWhatsAppOtp(reason: string, code: number | null): Promise<void> {
+export async function suppressWhatsAppOtp(reason: string, code: number | null): Promise<void> {
   logger.error('WhatsApp OTP: suppressed after account-level refusal', { code, reason });
   await db
     .doc(HEALTH_DOC)
@@ -593,7 +593,7 @@ const verifySchema = z.object({
  * the same trips, the same wallet and the same claims. Nothing is migrated
  * because nothing needs to be — only the way the number was proved has changed.
  */
-async function userForPhone(
+export async function userForPhone(
   e164: string,
 ): Promise<{ uid: string; created: boolean; disabled: boolean }> {
   try {
@@ -644,7 +644,7 @@ export const verifyWhatsAppOtp = onCall(async (req) => {
     // A challenge that has been swept, deleted after a failed send, or simply
     // never existed is indistinguishable from an expired one — and that is the
     // right answer anyway: "request a new code" is what the user has to do.
-    if (!snap.exists) return { verdict: 'expired' as ChallengeVerdict, e164: null };
+    if (!snap.exists || snap.get('protocol') === 'pin') return { verdict: 'expired' as ChallengeVerdict, e164: null };
 
     const phone = (snap.get('phone') as string | undefined) ?? '';
     const state: ChallengeState = {
@@ -685,7 +685,9 @@ export const verifyWhatsAppOtp = onCall(async (req) => {
     throw new HttpsError('permission-denied', 'This account has been disabled. Contact support.');
   }
 
-  // No role claim is set for a new account: a missing role means passenger in the app, the guard and the rules.
+  if ((await db.doc(`pinAccounts/${user.uid}`).get()).exists) {
+    throw new HttpsError('failed-precondition', 'Update Velocity Rides to sign in with your PIN.');
+  }
   logger.info('WhatsApp OTP: signed in', { uid: user.uid, created: user.created });
   const customToken = await auth.createCustomToken(user.uid);
   return { customToken };

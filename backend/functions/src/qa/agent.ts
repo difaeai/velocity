@@ -29,7 +29,7 @@
  * one broken check must not cost the other eight.
  */
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 
 import { db, SCHEDULE_REGION } from '../lib/firebase';

@@ -6,7 +6,7 @@
  * Approval is now an admin-only callable that sets a custom claim the rules
  * trust, and onboarding only ever moves a driver to 'pending'.
  */
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 

@@ -13,7 +13,7 @@
  */
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { z } from 'zod';
 
 import { auth, db } from '../lib/firebase';

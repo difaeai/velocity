@@ -25,7 +25,7 @@
  * `auditLogs` on the admin path (both already the ban/audit surface elsewhere).
  * ----------------------------------------------------------------------------
  */
-import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import { onCall, HttpsError, CallableRequest } from '../lib/sessionCallable';
 import { z } from 'zod';
 
 import { db, FieldValue } from '../lib/firebase';

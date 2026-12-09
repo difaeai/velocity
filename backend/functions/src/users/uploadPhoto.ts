@@ -1,4 +1,4 @@
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, HttpsError } from '../lib/sessionCallable';
 import * as admin from 'firebase-admin';
 import { z } from 'zod';
 import { randomUUID } from 'crypto';

@@ -16,7 +16,7 @@
  * The trip ends `cancelled` with no fee and no commission: nothing was settled,
  * and the desk can still charge or refund by hand. Any wallet hold goes back.
  */
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, HttpsError } from '../lib/sessionCallable';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';

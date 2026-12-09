@@ -15,7 +15,7 @@
  * At most one a Pakistan day, and it always brings both halves: a day bought
  * for the allowance also keeps access open for the next 24 hours.
  */
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, HttpsError } from '../lib/sessionCallable';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { logger } from 'firebase-functions';
 

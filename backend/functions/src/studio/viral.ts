@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { z } from 'zod';
 import { db, FieldValue, SCHEDULE_REGION } from '../lib/firebase';
 import { requireAuth } from '../lib/guards';

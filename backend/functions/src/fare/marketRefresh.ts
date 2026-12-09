@@ -48,7 +48,7 @@
  * ----------------------------------------------------------------------------
  */
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 
 import { db, FieldValue, Timestamp } from '../lib/firebase';

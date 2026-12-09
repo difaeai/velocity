@@ -22,7 +22,7 @@
  */
 import { randomInt } from 'crypto';
 
-import { onCall, type CallableRequest } from 'firebase-functions/v2/https';
+import { onCall, type CallableRequest } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 

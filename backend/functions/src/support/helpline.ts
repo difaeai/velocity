@@ -30,7 +30,7 @@
  * starts. The phone's job is echo cancellation and dropping queued audio when
  * the model says it was interrupted.
  */
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 

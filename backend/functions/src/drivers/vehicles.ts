@@ -30,7 +30,7 @@
  *     shift, and the downside — one shift in a car whose photo is later
  *     rejected — is small and reversible: rejecting kicks them offline on the spot.
  */
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 

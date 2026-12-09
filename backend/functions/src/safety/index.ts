@@ -4,7 +4,7 @@
  * Events are written server-side into `safetyEvents`, which only the reporter
  * and admins can read. The admin panel subscribes to open events.
  */
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, HttpsError } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 

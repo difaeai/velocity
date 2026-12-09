@@ -60,7 +60,7 @@
  * worse off", which is what stops us advertising a discount nobody would ever
  * agree to serve.
  */
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 

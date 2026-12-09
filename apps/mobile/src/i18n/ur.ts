@@ -11,6 +11,18 @@
  * in English even in Urdu-language apps.
  */
 export const UR: Record<string, string> = {
+  "Enter your mobile number": "اپنا موبائل نمبر درج کریں",
+  "Enter your 3-digit PIN": "اپنا تین ہندسوں کا پن درج کریں",
+  "Create your 3-digit PIN": "تین ہندسوں کا پن بنائیں",
+  "Confirm your PIN": "تصدیق کے لیے اپنا پن دوبارہ درج کریں",
+  "Forgot PIN?": "پن بھول گئے؟",
+  "Change number": "نمبر تبدیل کریں",
+  "Incorrect PIN.": "پن درست نہیں ہے۔",
+  "Incorrect verification code.": "تصدیقی کوڈ درست نہیں ہے۔",
+  "Didn’t receive the code? Send by SMS": "کوڈ نہیں ملا؟ ایس ایم ایس سے منگوائیں",
+  "The PINs did not match. Choose your PIN again.": "دونوں پن مختلف ہیں۔ اپنا پن دوبارہ بنائیں۔",
+  "Avoid identical or consecutive digits and the last three digits of your number.": "ایک جیسے یا مسلسل ہندسے اور اپنے نمبر کے آخری تین ہندسے استعمال نہ کریں۔",
+  "Sign out of all devices": "تمام ڈیوائسز سے لاگ آؤٹ کریں",
   "Cancel": "منسوخ کریں",
   "Done": "مکمل",
   "Close": "بند کریں",

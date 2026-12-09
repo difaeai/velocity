@@ -18,7 +18,7 @@
  * grounded call off a stranger's tab. Six an hour on top of that.
  */
 import { logger } from 'firebase-functions';
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { z } from 'zod';
 
 import { db } from '../lib/firebase';

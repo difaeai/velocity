@@ -39,7 +39,7 @@
  *   } from './travelMate/community';
  * ----------------------------------------------------------------------------
  */
-import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import { onCall, HttpsError, CallableRequest } from '../lib/sessionCallable';
 import * as admin from 'firebase-admin';
 import { z } from 'zod';
 import { randomUUID } from 'crypto';

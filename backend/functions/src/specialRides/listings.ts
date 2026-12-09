@@ -1,4 +1,4 @@
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
 
 import { db } from '../lib/firebase';
 import { invalid, requireAuth } from '../lib/guards';

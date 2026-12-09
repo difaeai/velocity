@@ -12,7 +12,7 @@
  * Google sign-up (already-verified addresses) carries on. In the emulator the
  * code is logged instead, so the flow can be walked locally without a mailbox.
  */
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import nodemailer from 'nodemailer';
 import { z } from 'zod';

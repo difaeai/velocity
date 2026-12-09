@@ -34,7 +34,7 @@
  * documents for a name and a photo, and those are owner-only. `getMyFleet` is
  * the one way in, and it returns only what a fleet-mate is entitled to see.
  */
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, HttpsError } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 import { geohashForLocation, geohashQueryBounds, distanceBetween } from 'geofire-common';

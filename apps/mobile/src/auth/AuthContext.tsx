@@ -8,8 +8,10 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 
+import { AppState, Alert } from 'react-native';
+import { renewPinSession } from './pinClient';
 import { auth } from '../firebase';
-import { signOutEverywhere } from './phoneSignIn';
+import { signOutPhoneSession } from './phoneSignIn';
 import type { Role } from '../domain/types';
 
 interface AuthState {
@@ -19,6 +21,7 @@ interface AuthState {
   /** Force-refresh the ID token to pick up a freshly-granted role. */
   refreshRole: () => Promise<void>;
   signOut: () => Promise<void>;
+  signOutAll: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
@@ -47,15 +50,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const leaving = useRef(false);
 
   useEffect(() => {
-    return onAuthStateChanged(auth, async (next) => {
+    let active = true;
+    const renew = () => renewPinSession().catch(() => {});
+    const unsubscribe = onAuthStateChanged(auth, async next => {
       if (signedIn.current && !next && !leaving.current) sessionEnded = true;
       signedIn.current = Boolean(next);
       leaving.current = false;
+      if (next) await renew();
+      if (!active || auth.currentUser?.uid !== next?.uid) return;
+      const currentRole = await readRole(next).catch(() => null);
+      if (!active || auth.currentUser?.uid !== next?.uid) return;
+      setRole(currentRole);
       setUser(next);
-      setRole(await readRole(next));
       setInitializing(false);
     });
+    const foreground = AppState.addEventListener('change', state => { if (state === 'active') void renew(); });
+    const timer = setInterval(() => { if (AppState.currentState === 'active') void renew(); }, 30_000);
+    return () => { active = false; clearInterval(timer); foreground.remove(); unsubscribe(); };
   }, []);
+
+  async function leave(all = false) {
+    leaving.current = true;
+    try {
+      await signOutPhoneSession(all);
+    } catch {
+      leaving.current = false;
+      Alert.alert('Could not sign out', 'Check your connection and try again.');
+    }
+  }
 
   const value = useMemo<AuthState>(
     () => ({
@@ -71,10 +93,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Clears the native session as well as the JS one. Phone verification runs on
       // the native SDK, and a native session left signed in could be replayed
       // against the session-exchange callable on a later launch.
-      signOut: () => {
-        leaving.current = true;
-        return signOutEverywhere();
-      },
+      signOut: () => leave(),
+      signOutAll: () => leave(true),
     }),
     [user, role, initializing],
   );

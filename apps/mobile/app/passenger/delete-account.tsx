@@ -81,7 +81,7 @@ export default function DeleteAccountScreen() {
       // The account is gone; the local session is now a token for a uid that no
       // longer exists. Sign out before routing so nothing tries to read as them.
       await signOut().catch(() => {});
-      router.replace('/welcome');
+      router.replace('/auth/sign-in');
       Alert.alert('Account deleted', 'Your Velocity Rides account and personal data have been removed.');
     } catch (e) {
       // The backend refuses with a readable sentence when a ride is running or

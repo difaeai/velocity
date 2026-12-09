@@ -24,7 +24,7 @@
  * hidden the entire cost of the daily target programme inside a smaller revenue
  * number. The point of running an incentive is being able to see what it costs.
  */
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 import type { DocumentSnapshot, Transaction } from 'firebase-admin/firestore';

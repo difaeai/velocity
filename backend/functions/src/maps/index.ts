@@ -15,7 +15,7 @@
  * or "no results", because a Maps outage must not break booking — the user can
  * still type an address and continue.
  */
-import { onCall } from 'firebase-functions/v2/https';
+import { onCall } from '../lib/sessionCallable';
 import { z } from 'zod';
 
 import { requireAuth, invalid } from '../lib/guards';

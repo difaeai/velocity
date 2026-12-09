@@ -8,7 +8,7 @@
  * quality rating in WhatsApp Manager, rather than anything the backend can talk
  * itself into. A breaker that resets itself is not a breaker.
  */
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 

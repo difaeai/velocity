@@ -14,7 +14,7 @@
  * Velocity's admin pastes the SearchApi key once (sealed at the root, shared by
  * every workspace); each workspace spends a capped number of searches a month.
  */
-import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from '../lib/sessionCallable';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';

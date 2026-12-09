@@ -39,8 +39,6 @@ function RoleCard({
 export default function DriverIntro() {
   const router = useRouter();
   const driverEntry = useDriverEntry();
-  // A signed-in passenger goes straight to the registration steps — no second
-  // number/OTP. Only a signed-out user is routed to the login gate.
   const goDriver = () => driverEntry.go();
   const goPassenger = () => router.replace('/passenger/home');
 
@@ -70,7 +68,7 @@ export default function DriverIntro() {
           <Benefit icon="％" text="Low service payments" />
         </View>
 
-        <RoleCard emoji="🚗" label="Driver" onPress={goDriver} disabled={driverEntry.busy} />
+        <RoleCard emoji="🚗" label="Driver" onPress={goDriver} />
         <RoleCard emoji="📦" label="Courier" onPress={goCourier} />
 
         <View style={styles.spacer} />

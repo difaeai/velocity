@@ -15,7 +15,7 @@
  * problem than one extra round trip. The client drops the last rider, sees
  * `remaining: 0`, and calls `completeTrip` exactly as it always has.
  */
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, HttpsError } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 

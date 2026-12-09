@@ -1,4 +1,4 @@
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, HttpsError } from '../lib/sessionCallable';
 import { z } from 'zod';
 import { geohashForLocation, geohashQueryBounds, distanceBetween } from 'geofire-common';
 
