@@ -6,14 +6,22 @@
  * and a +92 code box that both simply continued — was the largest fake left in
  * the app: it let anyone in as a customer who did not exist.
  *
- * Google and phone sign-in come back when they are real: Google needs OAuth
- * client ids for this bundle id, and phone needs Play Integrity and an APNs
- * key, which is the same work the rides app did for its own sign-in.
+ * Google sign-in is back, and real — but it does not happen here. Vexa's web
+ * front door is Google only since 2026-12-07, so a customer who signed up
+ * there has no password for the form below at all. Rather than add OAuth
+ * client ids for this bundle id to the Cloud project whose consent screen
+ * Google has just verified — which their approval mail says needs a fresh
+ * verification — the button opens the browser, the sign-in that is already
+ * verified happens there, and the device comes back to `vexa://auth`.
+ * `backend/functions/src/studio/appSignin.ts` has the rest of it.
+ *
+ * Phone sign-in comes back when it is real: it needs Play Integrity and an
+ * APNs key, which is the same work the rides app did for its own sign-in.
  */
-import React, { useState } from 'react';
-import { Animated, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { signIn, signUp } from '../api';
+import { appSigninClaim, appSigninStart, appSigninUrl, signIn, signUp } from '../api';
 import { useEnter } from '../anim';
 import Avatar from '../components/Avatar';
 import Backdrop from '../components/Backdrop';
@@ -38,6 +46,50 @@ export default function AuthScreen({ onDone }: { onDone: () => void }) {
   const body = useEnter(160, { y: 18 });
 
   const ready = /\S+@\S+\.\S+/.test(email.trim()) && password.length >= 6;
+
+  /** The pair handed out before the browser opened; only `id` ever leaves the app. */
+  const waiting = useRef<{ id: string; claimKey: string } | null>(null);
+
+  /**
+   * The browser sends the device back to `vexa://auth?s=<id>`. The id in the
+   * link is only a check that this is our own trip coming home — what redeems
+   * it is the claimKey, which never left this app.
+   */
+  useEffect(() => {
+    const landed = (url: string | null) => {
+      const pending = waiting.current;
+      if (!url || !pending || !url.startsWith('vexa://auth')) return;
+      if (!url.includes(encodeURIComponent(pending.id)) && !url.includes(pending.id)) return;
+      waiting.current = null;
+      void work.run(async () => {
+        setFault('');
+        try {
+          await hydrate(await appSigninClaim(pending.id, pending.claimKey));
+          onDone();
+        } catch (e) {
+          setFault(e instanceof Error && e.message ? e.message : 'That sign-in did not finish. Try again.');
+        }
+      });
+    };
+    const sub = Linking.addEventListener('url', (e) => landed(e.url));
+    // Cold start: the link may have opened the app, so it is already waiting.
+    void Linking.getInitialURL().then(landed);
+    return () => sub.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const withGoogle = () =>
+    work.run(async () => {
+      setFault('');
+      try {
+        const pair = await appSigninStart();
+        waiting.current = pair;
+        await Linking.openURL(appSigninUrl(pair.id));
+      } catch (e) {
+        waiting.current = null;
+        setFault(e instanceof Error && e.message ? e.message : 'Could not open the browser. Try again.');
+      }
+    });
 
   const go = () =>
     work.run(async () => {
@@ -72,6 +124,9 @@ export default function AuthScreen({ onDone }: { onDone: () => void }) {
         showsVerticalScrollIndicator={false}
       >
         <Animated.View style={[st.body, body]}>
+          <Btn label="Continue with Google" busy={work.busy} onPress={withGoogle} full />
+          <Text style={st.or}>or with the email and password you already had</Text>
+
           <Field
             label="EMAIL"
             value={email}
@@ -138,6 +193,7 @@ const st = StyleSheet.create({
 
   swap: { alignSelf: 'center', marginTop: 16 },
   swapText: { color: C.textDim, fontSize: 12.5 },
+  or: { color: C.textFaint, fontSize: 11.5, textAlign: 'center', marginTop: 14, marginBottom: 4 },
 
   note: { color: C.textDim, fontSize: 11.5, lineHeight: 17, padding: 13 },
 

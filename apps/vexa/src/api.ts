@@ -88,30 +88,41 @@ function said(json: Record<string, unknown>): string {
  * this engine has `atob` is not a thing to bet a sign-in on. `customAttributes`
  * is where a custom claim like `ws` comes back.
  */
-async function claims(idToken: string): Promise<{ wid: string | null; emailVerified: boolean }> {
+async function claims(idToken: string): Promise<{ wid: string | null; emailVerified: boolean; uid: string; email: string }> {
   try {
     const json = await post(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${API_KEY}`, { idToken });
     const user = ((json.users as Array<Record<string, unknown>> | undefined) ?? [])[0] ?? {};
     const extra = typeof user.customAttributes === 'string' ? (JSON.parse(user.customAttributes) as { ws?: unknown }) : {};
-    return { wid: typeof extra.ws === 'string' && extra.ws ? extra.ws : null, emailVerified: user.emailVerified === true };
+    return {
+      wid: typeof extra.ws === 'string' && extra.ws ? extra.ws : null,
+      emailVerified: user.emailVerified === true,
+      // Only a custom-token sign-in needs these: it answers with tokens and
+      // nothing else, so who it signed in has to be looked up.
+      uid: typeof user.localId === 'string' ? user.localId : '',
+      email: typeof user.email === 'string' ? user.email : '',
+    };
   } catch {
     // Signed in but we could not read the claims: treat it as a new account
     // with nothing opened yet, which is the safe way round.
-    return { wid: null, emailVerified: false };
+    return { wid: null, emailVerified: false, uid: '', email: '' };
   }
 }
 
 const account = async (json: Record<string, unknown>, email: string): Promise<Account> => {
   const idToken = typeof json.idToken === 'string' ? json.idToken : '';
-  const uid = typeof json.localId === 'string' ? json.localId : '';
-  if (!idToken || !uid) throw new ApiError('Signing in did not work. Try again.');
+  if (!idToken) throw new ApiError('Signing in did not work. Try again.');
+  const read = await claims(idToken);
+  // A custom token answers with tokens alone, so the uid comes from the lookup.
+  const uid = (typeof json.localId === 'string' ? json.localId : '') || read.uid;
+  if (!uid) throw new ApiError('Signing in did not work. Try again.');
   return {
     uid,
-    email: typeof json.email === 'string' ? json.email : email,
+    email: (typeof json.email === 'string' ? json.email : email) || read.email,
     idToken,
     refreshToken: typeof json.refreshToken === 'string' ? json.refreshToken : '',
     atMs: Date.now(),
-    ...(await claims(idToken)),
+    wid: read.wid,
+    emailVerified: read.emailVerified,
   };
 };
 
@@ -134,6 +145,49 @@ export async function signUp(email: string, password: string): Promise<Account> 
   });
   return await account(json, email.trim());
 }
+
+/* ───────────────────────────── signing in with Google ───────────────────────────── */
+
+/**
+ * Vexa's front door is Google only, and the app has no password to offer.
+ *
+ * Google's own sign-in on a phone would want OAuth client ids for this bundle
+ * id, added to the Cloud project whose consent screen Google has just verified
+ * — and their approval mail says any change to that screen needs a fresh
+ * verification. So the browser does the sign-in that is already verified, and
+ * hands the result back here.
+ *
+ * Two calls, and the order is the security:
+ *   `appSigninStart` answers with an `id` and a `claimKey` **over HTTPS, to
+ *   this app**. Only the `id` then travels through the browser and the
+ *   `vexa://` link. Another app answering that scheme learns the id and
+ *   nothing else, and the id alone redeems nothing.
+ */
+export async function appSigninStart(): Promise<{ id: string; claimKey: string }> {
+  const json = await post(`https://${REGION}-${PROJECT}.cloudfunctions.net/vexaAppSigninStart`, { data: {} });
+  const out = json.result as { id?: unknown; claimKey?: unknown };
+  if (typeof out?.id !== 'string' || typeof out?.claimKey !== 'string') {
+    throw new ApiError('Could not start the sign-in. Try again.');
+  }
+  return { id: out.id, claimKey: out.claimKey };
+}
+
+/** Back from the browser: trade the pair for a session. Works once. */
+export async function appSigninClaim(id: string, claimKey: string): Promise<Account> {
+  const json = await post(`https://${REGION}-${PROJECT}.cloudfunctions.net/vexaAppSigninClaim`, {
+    data: { id, claimKey },
+  });
+  const token = (json.result as { token?: unknown })?.token;
+  if (typeof token !== 'string') throw new ApiError('That sign-in has expired. Try again.');
+  const signed = await post(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${API_KEY}`, {
+    token,
+    returnSecureToken: true,
+  });
+  return await account(signed, '');
+}
+
+/** Where the browser does its half. The app opens this and waits for `vexa://auth`. */
+export const appSigninUrl = (id: string) => `https://velocityrides.app/studio/app-signin?s=${encodeURIComponent(id)}`;
 
 /**
  * A fresh token for the same account. Needed three times: when the hour runs

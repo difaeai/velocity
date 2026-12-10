@@ -656,6 +656,7 @@ export {
 export { studioCreditSweep, studioUsage } from './studio/credits';
 // Velocity Studio sign-up: the emailed code and the mailbox it comes from.
 export { studioTouch, studioSendEmailCode, studioVerifyEmailCode } from './studio/emailCode';
+export { vexaAppSigninStart, vexaAppSigninAttach, vexaAppSigninClaim } from './studio/appSignin';
 export { adminSetStudioMailer } from './studio/mailer';
 export { studioPriceClock } from './studio/priceClock';
 // Velocity Studio sign-up: Vexa reading the customer's own page instead of asking them to type it out.
