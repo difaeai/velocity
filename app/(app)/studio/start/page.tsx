@@ -7,9 +7,10 @@
  *
  * Signing in and signing up live at /studio/login and /studio/signup; anyone
  * who reaches this page signed out is sent there with their plan. Google
- * sign-in arrives verified. An email-and-password account gets a six-digit code
- * by email and types it here; the backend refuses a workspace (and its free
- * day) to an address nobody proved.
+ * sign-in arrives verified, which is now the only way in — email and password
+ * were removed on 2026-12-07, and an account made with one before that is sent
+ * to Google with the same address rather than left at a card waiting for a
+ * code nobody could send.
  *
  * Paying comes before the business (owner, 2026-11-10): the receipt and the
  * transaction ID go to `studioSubmitPayment` with no workspace yet, a person

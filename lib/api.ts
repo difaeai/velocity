@@ -2601,6 +2601,8 @@ export const studioApi = {
     'studioSendEmailCode',
   ),
   verifyEmailCode: callable<{ code: string }, { ok: boolean }>('studioVerifyEmailCode'),
+  /** Says whose sign-in this browser just did, for the Vexa phone app waiting on it. */
+  appSigninAttach: callable<{ id: string }, { ok: boolean }>('vexaAppSigninAttach'),
   manageCustomer: callable<
     { wid: string } & (
       | { action: 'extendTrial' | 'giveDays'; days: number }
