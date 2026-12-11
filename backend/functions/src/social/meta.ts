@@ -75,6 +75,14 @@ const SCOPES = [
   // The Instagram inbox (see `closer.ts`). Reading a DM and answering it are
   // the same grant.
   'instagram_manage_messages',
+  // Subscribing the Page to `messages`, which is what opens Instagram's
+  // 24-hour reply window — Meta refuses that subscription with "(#200) To
+  // subscribe to the messages field, one of these permissions is needed:
+  // pages_messaging" without it, and every DM reply then comes back "(#10)
+  // outside of allowed window". It is a Messenger permission, so the app needs
+  // the Messenger use case for the scope to exist at all; asking for a scope
+  // the app does not have fails the whole dialog rather than just that one.
+  'pages_messaging',
   'business_management',
 ];
 
