@@ -27,6 +27,7 @@ import { db, FieldValue } from '../lib/firebase';
 import { requireAuth } from '../lib/guards';
 import { getSales, seller, SALES_LEADS, type CallAgent, type LeadDoc } from '../sales';
 import { generateJson, modelReady } from '../social/engine';
+import { handleInstagramDm } from '../social/closer';
 import { handlePageFeedEvent } from '../social/engagement';
 import { metaApp } from '../social/meta';
 import { open, seal, tokenVaultReady, type SealedSecret } from '../social/secrets';
@@ -246,6 +247,48 @@ export const agentWhatsappWebhook = onRequest({ cors: false, invoker: 'public', 
         await handlePageFeedEvent(entry.id, change.value as Parameters<typeof handlePageFeedEvent>[1]).catch((err) =>
           logger.error('agents: Page comment failed', { error: String(err) }),
         );
+      }
+    }
+    res.status(200).send('ok');
+    return;
+  }
+
+  // An Instagram DM. It signs with the same app secret as a Page event, but it
+  // arrives under `messaging` rather than `changes`, and `entry.id` is the
+  // Instagram account id, not the Page's.
+  //
+  // Receiving these is not a nicety. Meta opens Instagram's 24-hour reply
+  // window for an app when it delivers the message, so until this app was
+  // subscribed to the Page's `messages` field every reply came back as
+  // "(#10) This message is sent outside of allowed window".
+  if (req.body?.object === 'instagram') {
+    const app = await metaApp();
+    if (!app || !verifySignature(req, app.appSecret)) {
+      logger.warn('agents: Instagram webhook with a bad signature');
+      res.status(401).send('bad signature');
+      return;
+    }
+    type Messaging = {
+      sender?: { id?: string };
+      timestamp?: number;
+      message?: { text?: string; is_echo?: boolean; is_deleted?: boolean };
+    };
+    const entries = (req.body?.entry ?? []) as { id?: string; messaging?: Messaging[] }[];
+    for (const entry of entries) {
+      for (const m of entry.messaging ?? []) {
+        // An echo is this app's own reply coming back; answering it would be a
+        // conversation with itself. Anything without text — a like, a deleted
+        // message, an attachment on its own — has nothing to read either, and
+        // the poll picks up whatever this skips.
+        if (!entry.id || !m.sender?.id || m.message?.is_echo || m.message?.is_deleted || !m.message?.text) continue;
+        // Always 200 to Meta: a throw here only earns the same payload again.
+        await handleInstagramDm({
+          igAccountId: entry.id,
+          igsid: m.sender.id,
+          name: null,
+          text: m.message.text,
+          atMs: m.timestamp ?? Date.now(),
+        }).catch((err) => logger.error('agents: Instagram DM failed', { error: String(err) }));
       }
     }
     res.status(200).send('ok');

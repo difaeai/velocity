@@ -8,8 +8,11 @@
  * after, that "band karo" ends it for good, and that the daily ration is spent
  * by outreach and never by a reply.
  */
+import { createHmac } from 'node:crypto';
+
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { agentWhatsappWebhook } from '../../agents/whatsapp';
 import { db } from '../../lib/firebase';
 import {
   closerConfig,
@@ -494,6 +497,131 @@ describe('a lead sends a DM on Instagram', () => {
     igInbox = inboxAt(Date.now() - 60_000);
     expect(await inWorkspace(WID, () => syncInstagramDms())).toEqual({ threads: 0, answered: 0 });
     expect(sent).toHaveLength(0);
+  });
+});
+
+/**
+ * The same DM, arriving the way it is supposed to: delivered by Meta.
+ *
+ * Delivery is what opens Instagram's 24-hour reply window, so this is the path
+ * that decides whether a reply is accepted at all — the poll next door can read
+ * a DM it will never be allowed to answer, which is exactly what it did before
+ * the Page was subscribed to `messages`.
+ *
+ * The routing is the part worth testing. An Instagram event carries the
+ * business's Instagram account id and nothing else that says whose inbox it is,
+ * and one Meta app carries every customer's account.
+ */
+describe('an Instagram DM delivered on the webhook', () => {
+  const IG_ME = '17841400000000000';
+  const THEM = '17841499999999999';
+  const CHAT = `${WS}/salesChats/ig_${THEM}`;
+  const APP_SECRET = 'f'.repeat(32);
+
+  const dm = (over: Record<string, unknown> = {}, account: string = IG_ME) => ({
+    object: 'instagram',
+    entry: [
+      {
+        id: account,
+        messaging: [
+          {
+            sender: { id: THEM },
+            recipient: { id: account },
+            // Messaging webhooks carry milliseconds, unlike a Page comment's seconds.
+            timestamp: Date.now() - 60_000,
+            message: { mid: 'mid.1', text: 'price kya hai?' },
+            ...over,
+          },
+        ],
+      },
+    ],
+  });
+
+  const post = async (body: unknown, signature?: string) => {
+    const raw = Buffer.from(JSON.stringify(body));
+    const res = {
+      code: 0,
+      body: '',
+      // firebase-functions wraps the handler and waits for the response to
+      // finish; without these the wrapper throws before our code is reached.
+      on() {
+        return this;
+      },
+      setHeader() {
+        return this;
+      },
+      status(c: number) {
+        this.code = c;
+        return this;
+      },
+      send(b: string) {
+        this.body = b;
+        return this;
+      },
+    };
+    await (agentWhatsappWebhook as unknown as (q: unknown, s: unknown) => Promise<void>)(
+      {
+        method: 'POST',
+        body,
+        rawBody: raw,
+        headers: {
+          'x-hub-signature-256':
+            signature ?? `sha256=${createHmac('sha256', APP_SECRET).update(raw).digest('hex')}`,
+        },
+        query: {},
+      },
+      res,
+    );
+    return res;
+  };
+
+  const dmsSent = () => sent.filter((s) => s.url.includes(`/${IG_ME}/messages`));
+  const chatDoc = async () => (await db.doc(CHAT).get()).data() as SalesChat | undefined;
+
+  beforeEach(async () => {
+    process.env.META_APP_ID = '4719371214988288';
+    process.env.META_APP_SECRET = APP_SECRET;
+    await workspaceRef(WID).set({ name: 'Shahzad Estates', ownerUid: 'u1', plan: 'all', createdAtMs: Date.now() });
+    // Indexed by the Instagram account id, because that is what the event has.
+    await db.doc(`vexaPages/${IG_ME}`).set({ wid: WID, atMs: Date.now() });
+    await db.doc(`${WS}/socialAccounts/instagram/secret/credentials`).set({
+      accessToken: seal('EAAG-instagram-token-bbbbbbbbbbbbbbbbbbbbbbbbbb'),
+      externalId: IG_ME,
+    });
+  });
+
+  it('files it in that account’s workspace and answers it', async () => {
+    expect((await post(dm())).code).toBe(200);
+
+    const row = await chatDoc();
+    expect(row?.source).toBe('instagram');
+    expect(row?.messages.find((m) => m.from === 'them')?.text).toBe('price kya hai?');
+    expect(dmsSent()).toHaveLength(1);
+    expect(JSON.parse(dmsSent()[0].body.recipient as string)).toEqual({ id: THEM });
+  });
+
+  it('marks it read, so the poll behind it does not answer the same DM twice', async () => {
+    const wrote = Date.now() - 60_000;
+    await post(dm({ timestamp: wrote }));
+    expect((await chatDoc())?.igSyncedUpToMs).toBe(wrote);
+    expect((await chatDoc())?.lastInboundAtMs).toBe(wrote);
+  });
+
+  it('ignores our own reply coming back as an echo', async () => {
+    const echo = { message: { mid: 'mid.2', text: 'Rate 2500 se shuru hota hai.', is_echo: true } };
+    expect((await post(dm(echo))).code).toBe(200);
+    expect(await chatDoc()).toBeUndefined();
+    expect(dmsSent()).toHaveLength(0);
+  });
+
+  it('ignores an Instagram account nobody here has connected', async () => {
+    expect((await post(dm({}, '17841400000000999'))).code).toBe(200);
+    expect(await chatDoc()).toBeUndefined();
+  });
+
+  it('refuses one signed with anything else', async () => {
+    expect((await post(dm(), 'sha256=deadbeef')).code).toBe(401);
+    expect(await chatDoc()).toBeUndefined();
   });
 });
 
