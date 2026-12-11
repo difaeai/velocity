@@ -75,7 +75,7 @@ import { open, seal, tokenVaultReady, type SealedSecret } from './secrets';
 import { getSocialSettings } from './settings';
 import type { Employee } from './types';
 import { canUse, type Workspace } from '../studio/plans';
-import { currentWorkspace, deskCall, forEachWorkspace, inWorkspace, sdb, workspaceRef } from './workspace';
+import { HOUSE, currentWorkspace, deskCall, forEachWorkspace, inWorkspace, sdb, workspaceRef } from './workspace';
 
 const CONFIG_PATH = 'system/whatsapp';
 const SECRET_PATH = 'system/whatsapp/secret/credentials';
@@ -620,6 +620,25 @@ export async function draft(chat: SalesChat, needNumber: boolean): Promise<Draft
 // ── the conversation ────────────────────────────────────────────────────────
 
 /**
+ * May Vexa answer for this workspace right now?
+ *
+ * A trial that ended or a month that was not paid stops Vexa talking, but it
+ * does not lose the lead: the message is kept, and the owner finds it waiting
+ * when they come back. Without this check a lapsed workspace keeps selling on
+ * somebody else's model budget.
+ *
+ * The house is exempt, the way `forEachWorkspace` exempts it: Velocity's own
+ * desk has no workspace document and no plan to run out, so reading one would
+ * find nothing and leave every message to Velocity's own WhatsApp line and
+ * Instagram sitting at "the plan has run out" with nobody answering.
+ */
+const salesLive = async (wid: string): Promise<boolean> => {
+  if (wid === HOUSE) return true;
+  const ws = (await workspaceRef(wid).get()).data() as Workspace | undefined;
+  return ws ? canUse(ws, 'sales', Date.now()) : false;
+};
+
+/**
  * One inbound WhatsApp message to a client's number.
  *
  * Returns true when this was a Vexa number and has been dealt with, so the
@@ -633,12 +652,7 @@ export async function handleInbound(params: {
 }): Promise<boolean> {
   const wid = await workspaceForNumber(params.phoneNumberId);
   if (!wid) return false;
-  // A trial that ended or a month that was not paid stops Vexa talking, but it
-  // does not lose the lead: the message is kept, and the owner finds it waiting
-  // when they come back. Without this check a lapsed workspace keeps selling on
-  // somebody else's model budget.
-  const ws = (await workspaceRef(wid).get()).data() as Workspace | undefined;
-  const live = Boolean(ws) && canUse(ws as Workspace, 'sales', Date.now());
+  const live = await salesLive(wid);
   await inWorkspace(wid, () => receive(params.from, params.name, params.text, live));
   return true;
 }
@@ -665,8 +679,7 @@ export async function handleInstagramDm(params: {
 }): Promise<boolean> {
   const wid = (await db.doc(`vexaPages/${params.igAccountId}`).get()).data()?.wid as string | undefined;
   if (!wid) return false;
-  const ws = (await workspaceRef(wid).get()).data() as Workspace | undefined;
-  const live = Boolean(ws) && canUse(ws as Workspace, 'sales', Date.now());
+  const live = await salesLive(wid);
   await inWorkspace(wid, async () => {
     await receive(params.igsid, params.name, params.text, live, 'instagram', params.atMs);
     await chatRef(IG_PREFIX + params.igsid).set({ igSyncedUpToMs: params.atMs }, { merge: true });

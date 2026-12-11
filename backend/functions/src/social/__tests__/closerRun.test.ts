@@ -623,6 +623,36 @@ describe('an Instagram DM delivered on the webhook', () => {
     expect((await post(dm(), 'sha256=deadbeef')).code).toBe(401);
     expect(await chatDoc()).toBeUndefined();
   });
+
+  // Velocity's own Instagram has no workspace document to read a plan out of,
+  // so looking for one left a real customer's DM sitting at "the plan has run
+  // out" with nobody answering it.
+  it('answers a DM to Velocity’s own Instagram, which has no plan to run out', async () => {
+    const HOUSE_IG = '17841400000000111';
+    await db.doc(`vexaPages/${HOUSE_IG}`).set({ wid: 'velocity', atMs: Date.now() });
+    await db.doc('socialAccounts/instagram/secret/credentials').set({
+      accessToken: seal('EAAG-instagram-token-cccccccccccccccccccccccccc'),
+      externalId: HOUSE_IG,
+    });
+    // The house keeps its documents at the root, not under `workspaces/`.
+    await db.doc('system/socialAutomation').set({ ...DEFAULT_SETTINGS, enabled: true });
+    await db.doc('socialEmployees/e1').set({
+      id: 'e1',
+      name: 'Hira',
+      role: 'social-manager',
+      title: 'Social media manager',
+      status: 'active',
+      hiredAtMs: Date.now(),
+      instructions: '',
+      pieces: 0,
+    });
+
+    expect((await post(dm({}, HOUSE_IG))).code).toBe(200);
+
+    const row = (await db.doc(`salesChats/ig_${THEM}`).get()).data() as SalesChat | undefined;
+    expect(row?.messages.some((m) => m.from === 'us')).toBe(true);
+    expect(sent.filter((s) => s.url.includes(`/${HOUSE_IG}/messages`))).toHaveLength(1);
+  });
 });
 
 afterEach(() => {
