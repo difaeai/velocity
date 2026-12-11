@@ -6,7 +6,7 @@
  * (uses the Firestore emulator via `firebase emulators:exec`).
  */
 import { readFileSync } from 'node:fs';
-import test, { after } from 'node:test';
+import test, { after, before } from 'node:test';
 import {
   initializeTestEnvironment,
   assertFails,
@@ -50,7 +50,15 @@ const driver = testEnv.authenticatedContext('driver1', { role: 'driver' }).fires
 const admin = testEnv.authenticatedContext('admin1', { role: 'admin' }).firestore();
 
 // Seed baseline data with rules bypassed.
-await testEnv.withSecurityRulesDisabled(async (ctx) => {
+//
+// This is a `before` hook rather than a top-level await because the test above
+// disables the rules too, and that is a switch on the emulator itself rather
+// than something each caller gets its own copy of. Awaited at the top level it
+// raced that test: the runner started the test while the module was still
+// suspended here, the two calls deadlocked, and node gave up on the module with
+// "Detected unsettled top-level await" — every test below this line silently
+// never ran. It survived because the race only loses on some Node versions.
+const seed = () => testEnv.withSecurityRulesDisabled(async (ctx) => {
   const db = ctx.firestore();
   await setDoc(doc(db, 'users/passenger1'), {
     uid: 'passenger1', role: 'passenger', displayName: 'P', gender: 'unspecified',
@@ -118,6 +126,8 @@ await testEnv.withSecurityRulesDisabled(async (ctx) => {
   await setDoc(doc(db, 'payouts/payout1'), { driverId: 'driver1', amount: 500, status: 'pending' });
   await setDoc(doc(db, 'paymentIntents/intent1'), { uid: 'passenger1', amount: 1000, status: 'pending' });
 });
+
+before(seed);
 
 test('unauthenticated users are denied everything (default deny)', async () => {
   await assertFails(getDoc(doc(anon, 'config/fares')));

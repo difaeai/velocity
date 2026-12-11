@@ -162,6 +162,19 @@ async function graph<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 /**
+ * Install this app on a Page with exactly these webhook fields.
+ *
+ * The list replaces whatever the Page had, so every caller names every field it
+ * still wants.
+ */
+const subscribePage = (pageId: string, fields: string, pageToken: string): Promise<unknown> =>
+  graph(`${GRAPH}/${encodeURIComponent(pageId)}/subscribed_apps`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ subscribed_fields: fields, access_token: pageToken }).toString(),
+  });
+
+/**
  * The redirect the dialog comes back to. It is sent to Meta twice — once on the
  * dialog and once on the exchange — and the two must match to the character, so
  * both reads come from here. It is also what has to be whitelisted in the Meta
@@ -451,6 +464,7 @@ export const adminChooseMetaPage = deskCall('any', async (req) => {
   ).catch(() => ({}) as { instagram_business_account?: { id: string } });
 
   const connected: string[] = [];
+  const igId = detail.instagram_business_account?.id ?? null;
 
   // Facebook first: if the Page token is wrong, this is where it shows, and
   // nothing half-connected has been written yet.
@@ -466,14 +480,34 @@ export const adminChooseMetaPage = deskCall('any', async (req) => {
   // Page whose owner did not grant pages_manage_metadata would otherwise be
   // unable to connect at all.
   try {
-    await graph(`${GRAPH}/${encodeURIComponent(page.id)}/subscribed_apps`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ subscribed_fields: 'feed', access_token: pageToken }).toString(),
-    });
+    // `messages` is asked for whenever the Page has an Instagram account,
+    // because Meta opens Instagram's 24-hour reply window for an app when it
+    // DELIVERS the message to it. Without the field every reply is refused with
+    // "(#10) This message is sent outside of allowed window" however fresh the
+    // DM is; reading the conversation over the API does not open the window.
+    //
+    // The field list replaces whatever was there, and an app without advanced
+    // access to instagram_manage_messages can be refused the pair outright, so
+    // `feed` is subscribed on its own rather than letting a Page lose the live
+    // comments it could have had.
+    try {
+      await subscribePage(page.id, igId ? 'feed,messages' : 'feed', pageToken);
+    } catch (e) {
+      if (!igId) throw e;
+      logger.warn('meta: this Page would not subscribe to Instagram messages; DM replies will be refused', {
+        pageId: page.id,
+        error: (e as Error).message,
+      });
+      await subscribePage(page.id, 'feed', pageToken);
+    }
     // Root level, like `vexaNumbers`: the webhook has no workspace yet, and the
-    // Page id is the only thing on a Page event that says whose Page it is.
-    await db.doc(`vexaPages/${page.id}`).set({ wid: currentWorkspace(), atMs: Date.now() });
+    // id on the event is the only thing that says whose account it is. The
+    // Instagram account id goes into the same index because an Instagram DM
+    // arrives under that id, never under the Page's.
+    const atMs = Date.now();
+    const wid = currentWorkspace();
+    await db.doc(`vexaPages/${page.id}`).set({ wid, atMs });
+    if (igId) await db.doc(`vexaPages/${igId}`).set({ wid, atMs });
     connected.push('live comments');
   } catch (e) {
     logger.warn('meta: this Page would not subscribe to its own feed; its comments will be polled instead', {
@@ -482,7 +516,6 @@ export const adminChooseMetaPage = deskCall('any', async (req) => {
     });
   }
 
-  const igId = detail.instagram_business_account?.id ?? null;
   if (igId) {
     await connectVerifiedAccount('instagram', { accessToken: pageToken, externalId: igId }, ctx.uid);
     connected.push('instagram');

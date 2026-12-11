@@ -644,6 +644,37 @@ export async function handleInbound(params: {
 }
 
 /**
+ * An Instagram DM, as Meta delivers it on the webhook.
+ *
+ * Delivery is the whole point of this path. Meta opens Instagram's 24-hour
+ * reply window for an app when it hands the message over, and the two-hourly
+ * `syncInstagramDms` poll never does that — which is why a reply used to come
+ * back refused with "(#10) This message is sent outside of allowed window"
+ * minutes after a real customer wrote in. The poll still runs, as the net under
+ * a webhook Meta gave up retrying.
+ *
+ * `igSyncedUpToMs` is stamped here too, so the next poll does not read the same
+ * message and answer it a second time.
+ */
+export async function handleInstagramDm(params: {
+  igAccountId: string;
+  igsid: string;
+  name: string | null;
+  text: string;
+  atMs: number;
+}): Promise<boolean> {
+  const wid = (await db.doc(`vexaPages/${params.igAccountId}`).get()).data()?.wid as string | undefined;
+  if (!wid) return false;
+  const ws = (await workspaceRef(wid).get()).data() as Workspace | undefined;
+  const live = Boolean(ws) && canUse(ws as Workspace, 'sales', Date.now());
+  await inWorkspace(wid, async () => {
+    await receive(params.igsid, params.name, params.text, live, 'instagram', params.atMs);
+    await chatRef(IG_PREFIX + params.igsid).set({ igSyncedUpToMs: params.atMs }, { merge: true });
+  });
+  return true;
+}
+
+/**
  * The body of it, inside the workspace.
  *
  * Their message is written to the conversation before anything slow happens.
