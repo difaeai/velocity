@@ -260,8 +260,12 @@ export function trimReply(raw: string): string {
     .replace(/\s*\n+\s*/g, ' ')
     .trim();
   if (!s) return '';
-  // Two sentences at most. The split keeps the punctuation with its sentence.
-  const parts = s.match(/[^.!?؟]+[.!?؟]*/g) ?? [s];
+  // Two sentences at most. The split keeps the punctuation with its sentence,
+  // and a sentence only ends where a space follows: the dots inside an
+  // abbreviation are not sentence ends. Splitting on every dot answered a rider
+  // asking about P.W.D. housing society with "Yes, we cover P.W." — three of
+  // the four "sentences" it counted were the one address.
+  const parts = s.split(/(?<=[.!?؟])(?=\s)/);
   if (parts.length > 2) s = parts.slice(0, 2).join('').trim();
   if (s.length > MAX_REPLY_CHARS) {
     const cut = s.slice(0, MAX_REPLY_CHARS);
