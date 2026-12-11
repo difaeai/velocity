@@ -91,6 +91,14 @@ describe('trimReply', () => {
     expect(out).not.toContain('**');
   });
 
+  // A real one: a rider asked about P.W.D. housing society and was answered
+  // "Yes, we cover P.W." — the address counted as three of the two sentences.
+  it('does not read the dots in an abbreviation as the end of a sentence', () => {
+    const reply = 'Yes, we cover P.W.D. to F-11 Markaz daily. Can you share your number?';
+    // Still held to two sentences — the address is simply not three of them.
+    expect(trimReply(reply)).toBe('Yes, we cover P.W.D. to F-11 Markaz daily.');
+  });
+
   it('cuts between words, not through one', () => {
     const out = trimReply(`${'word '.repeat(80)}end`);
     expect(out.endsWith('…')).toBe(true);
