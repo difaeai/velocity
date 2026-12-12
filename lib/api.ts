@@ -1246,6 +1246,8 @@ export interface SocialAccountDoc {
   followers?: number | null;
   avatarUrl?: string | null;
   canPublishVideo?: boolean;
+  /** Instagram only: connected through Instagram Login, so it has no Facebook Page. */
+  igLogin?: boolean;
   tokenHint?: string | null;
   lastError?: string | null;
   connectedBy?: string | null;
@@ -1976,6 +1978,21 @@ export interface MetaConnectState {
   scopes: string[];
 }
 
+/**
+ * Whether the console can offer the Instagram-only connect — the one that never
+ * mentions Facebook. See backend/functions/src/social/instagramLogin.ts.
+ */
+export interface InstagramLoginState {
+  ready: boolean;
+  vaultReady: boolean;
+  /** The Instagram App ID, which is NOT the Meta app id shown for Facebook Login. */
+  appId: string | null;
+  /** The exact string to whitelist under Instagram → Business login settings. */
+  redirectUri: string;
+  scopes: string[];
+  webhookFields: string[];
+}
+
 /** One ad account the signed-in admin can run, as the grant reported it. */
 export interface MetaAdAccountChoice {
   id: string;
@@ -2682,6 +2699,26 @@ export const socialApi = {
     { state: string; pageId: string; adAccountId?: string },
     { ok: boolean; connected: string[]; instagram: boolean; note: string | null }
   >('adminChooseMetaPage'),
+
+  /**
+   * The Instagram-only connect, for a customer with no Facebook Page — see
+   * backend/functions/src/social/instagramLogin.ts. A separate set of calls
+   * from the five above on purpose: a different Meta API, a different app id,
+   * a different host, and no Page anywhere in it.
+   */
+  instagramLoginState: callable<Record<string, never>, InstagramLoginState>('adminGetInstagramLoginState'),
+  setInstagramApp: callable<
+    { appId: string; appSecret: string },
+    { ok: boolean; appId: string; redirectUri: string }
+  >('adminSetInstagramApp'),
+  startInstagramLogin: callable<Record<string, never>, { url: string; state: string; redirectUri: string }>(
+    'adminStartInstagramLogin',
+  ),
+  /** One call, not two: an Instagram login reaches one account, so there is nothing to choose. */
+  finishInstagramLogin: callable<
+    { code: string; state: string },
+    { ok: boolean; instagramId: string; dms: boolean; note: string | null }
+  >('adminFinishInstagramLogin'),
 
   connect: callable<
     {

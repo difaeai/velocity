@@ -30,6 +30,7 @@ import { generateJson, modelReady } from '../social/engine';
 import { handleInstagramDm } from '../social/closer';
 import { handlePageFeedEvent } from '../social/engagement';
 import { metaApp } from '../social/meta';
+import { instagramApp } from '../social/instagramLogin';
 import { open, seal, tokenVaultReady, type SealedSecret } from '../social/secrets';
 import { getSocialSettings } from '../social/settings';
 import { HOUSE, currentWorkspace } from '../social/scope';
@@ -262,8 +263,17 @@ export const agentWhatsappWebhook = onRequest({ cors: false, invoker: 'public', 
   // subscribed to the Page's `messages` field every reply came back as
   // "(#10) This message is sent outside of allowed window".
   if (req.body?.object === 'instagram') {
-    const app = await metaApp();
-    if (!app || !verifySignature(req, app.appSecret)) {
+    // Either of our two app secrets. An account connected through Facebook
+    // Login signs with the Meta app's secret; one connected through Instagram
+    // Login (`social/instagramLogin.ts`) is registered under the Instagram
+    // section of the same app, whose secret Meta shows separately and does not
+    // document as the same value. Trying both costs one decrypt and removes
+    // the failure mode where every DM from an Instagram-only customer is
+    // answered 401 and nothing anywhere says why. Both secrets are ours, so
+    // accepting either proves the same thing: Meta sent this.
+    const [app, igApp] = await Promise.all([metaApp(), instagramApp()]);
+    const secrets = [app?.appSecret, igApp?.appSecret].filter((s): s is string => Boolean(s));
+    if (!secrets.some((secret) => verifySignature(req, secret))) {
       logger.warn('agents: Instagram webhook with a bad signature');
       res.status(401).send('bad signature');
       return;

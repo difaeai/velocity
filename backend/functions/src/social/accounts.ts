@@ -89,6 +89,7 @@ export async function loadCredentials(platform: Platform, externalId?: string): 
     clientSecret?: SealedSecret;
     externalId?: string;
     clientId?: string;
+    igLogin?: boolean;
   };
   try {
     return {
@@ -96,6 +97,10 @@ export async function loadCredentials(platform: Platform, externalId?: string): 
       externalId: data.externalId,
       clientId: data.clientId,
       clientSecret: data.clientSecret ? open(data.clientSecret) : undefined,
+      // Which Instagram edge this token answers on. Absent on every credential
+      // stored before Instagram Login existed, which is correct: those are all
+      // Page tokens.
+      igLogin: data.igLogin,
       rotate: async (refreshToken) => {
         await db.runTransaction(async (tx) => {
           const active = credentialRef(platform);
@@ -222,6 +227,11 @@ async function verifyAndStore(
     followers: profile.followers,
     avatarUrl: profile.avatarUrl,
     canPublishVideo: Boolean(adapter.publish),
+    // Which route connected this, so the console offers the one button that
+    // would actually work: "Reconnect with Facebook" on an account connected
+    // through Instagram Login replaces a working token with a Page token the
+    // customer has no Page for.
+    ...(platform === 'instagram' ? { igLogin: Boolean(credentials.igLogin) } : {}),
     tokenHint: fingerprint(credentials.accessToken),
     tokenExpiresAt: opts.expiresInDays
       ? Timestamp.fromMillis(now.toMillis() + opts.expiresInDays * 86_400_000)
@@ -241,6 +251,7 @@ async function verifyAndStore(
       accessToken: seal(credentials.accessToken),
       ...(credentials.clientSecret ? { clientSecret: seal(credentials.clientSecret) } : {}),
       ...(credentials.clientId ? { clientId: credentials.clientId } : {}),
+      ...(credentials.igLogin ? { igLogin: true } : {}),
       // The id the network *confirmed*, not the one that was typed — Instagram
       // and Facebook both echo back the canonical id, and publishing must use it.
       externalId: profile.externalId,
