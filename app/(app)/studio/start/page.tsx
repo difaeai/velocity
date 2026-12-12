@@ -1077,8 +1077,8 @@ function ConnectCard({ wid, onDone }: { wid: string; onDone: (c: Connected, foun
           Facebook handshake reaches Instagram through a Page, and the card under it
           reaches Instagram on its own for a customer who has no Page at all. */}
       <div className={s.connectHost}>
-        {ig?.status === 'connected' && ig.igLogin ? null : <InstagramConnect account={ig} />}
-        {ig?.status === 'connected' && !ig.igLogin ? null : <InstagramOnlyConnect account={ig} />}
+        {ig?.status === 'connected' && ig.noPage ? null : <InstagramConnect account={ig} />}
+        {ig?.status === 'connected' && !ig.noPage ? null : <InstagramOnlyConnect account={ig} />}
       </div>
 
       {from ? (
