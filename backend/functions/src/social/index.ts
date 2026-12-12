@@ -33,6 +33,15 @@ export {
   adminConnectAdsToken,
 } from './meta';
 
+/** Connecting Instagram on its own, with no Facebook account anywhere in it. */
+export {
+  adminGetInstagramLoginState,
+  adminSetInstagramApp,
+  adminStartInstagramLogin,
+  adminFinishInstagramLogin,
+  instagramTokenRefresh,
+} from './instagramLogin';
+
 /** Google Ads: connected with "Continue with Google" and read, never spent from. */
 export {
   adminGetGoogleAdsState,

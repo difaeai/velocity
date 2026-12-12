@@ -54,6 +54,7 @@ import { PLATFORM_META } from '@/components/social/shared';
 import { NavIcon, type NavIconName } from '@/components/social/navIcons';
 import { FX_CSS, Ring } from '@/components/social/fx';
 import { InstagramConnect } from '@/components/social/instagramConnect';
+import { InstagramOnlyConnect } from '@/components/social/instagramOnlyConnect';
 import { GoogleAdsConnect } from '@/components/social/googleAdsConnect';
 import { VideoConnect } from '@/components/social/videoConnect';
 import { StoreConnect } from '@/components/social/storeConnect';
@@ -261,10 +262,19 @@ export default function AccountsPage() {
               title="Instagram & Facebook"
               status={state(accounts.instagram) === 'off' ? state(accounts.facebook) : state(accounts.instagram)}
               said={line(accounts.instagram ?? accounts.facebook)}
-              says="One Facebook sign-in connects both. Reels, posts, stories and carousels go out here, and comments come back to your Comments page."
+              says="One Facebook sign-in connects both — or connect Instagram on its own if you have no Facebook Page. Reels, posts, stories and carousels go out here, and comments come back to your Comments page."
               onHow={() => setGuide('instagram')}
             >
-              <InstagramConnect account={accounts.instagram} multiple={house} />
+              {/* One card, the one that would work. Both routes while nothing is
+                  connected; afterwards only the route that connected it, because
+                  "Reconnect with Facebook" on an Instagram-only account asks for
+                  a Page the customer does not have. */}
+              {accounts.instagram?.status === 'connected' && accounts.instagram.igLogin ? null : (
+                <InstagramConnect account={accounts.instagram} multiple={house} />
+              )}
+              {accounts.instagram?.status === 'connected' && !accounts.instagram.igLogin ? null : (
+                <InstagramOnlyConnect account={accounts.instagram} />
+              )}
             </Tool>
 
             {includes('content') ? (

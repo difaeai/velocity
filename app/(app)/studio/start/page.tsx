@@ -55,6 +55,7 @@ import {
   type StudioPaymentDoc,
 } from '@/lib/api';
 import { InstagramConnect } from '@/components/social/instagramConnect';
+import { InstagramOnlyConnect } from '@/components/social/instagramOnlyConnect';
 import { useStudioMoney } from '@/lib/useStudioMoney';
 import { useStudioPriceRaised } from '@/lib/useStudioPriceRaised';
 import {
@@ -1072,9 +1073,12 @@ function ConnectCard({ wid, onDone }: { wid: string; onDone: (c: Connected, foun
         and have your first month planned before you have typed a word.
       </VexaSays>
 
-      {/* The real Facebook handshake, exactly as the console runs it: Instagram and the Page in one sign-in. */}
+      {/* Both ways in, and only ever one of them once something is connected: the
+          Facebook handshake reaches Instagram through a Page, and the card under it
+          reaches Instagram on its own for a customer who has no Page at all. */}
       <div className={s.connectHost}>
-        <InstagramConnect account={ig} />
+        {ig?.status === 'connected' && ig.igLogin ? null : <InstagramConnect account={ig} />}
+        {ig?.status === 'connected' && !ig.igLogin ? null : <InstagramOnlyConnect account={ig} />}
       </div>
 
       {from ? (

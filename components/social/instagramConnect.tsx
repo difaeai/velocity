@@ -13,18 +13,19 @@
  * What is on screen is always the real state of the handshake, never a guess:
  * every step below corresponds to a call that has actually returned.
  *
- * The code comes back through `/connect/instagram` — by postMessage when the
- * popup survives, by localStorage when it was blocked and Facebook replaced
- * this whole tab instead. Both are handled, because a blocked popup is the
- * single most common way an OAuth flow fails for a real person.
+ * The code comes back through `/connect/instagram`, by whichever of the three
+ * routes home survived — see `useMetaHandoff`, which both Meta flows share.
+ *
+ * The sibling card for a customer with no Facebook account at all is
+ * `instagramOnlyConnect.tsx`. Keep them apart: this one reaches Instagram
+ * through a Page and is also what the Ads desk connects with, and that is not
+ * a special case of the other.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { colors } from '@/lib/config';
 import {
-  META_HANDOFF_KEY,
-  META_RETURN_KEY,
   socialApi,
   type MetaAdAccountChoice,
   type MetaConnectState,
@@ -33,6 +34,7 @@ import {
   type SocialAccountDoc,
 } from '@/lib/api';
 import { Button, Card } from '@/components/ui';
+import { useMetaHandoff } from './metaHandoff';
 import { PlatformBadge } from './shared';
 
 type Step = 'idle' | 'waiting' | 'exchanging' | 'choosing' | 'saving' | 'done';
@@ -84,7 +86,6 @@ export function InstagramConnect({
 
   /** The `state` string of the handshake in flight, matched on the way back. */
   const pending = useRef<string | null>(null);
-  const popup = useRef<Window | null>(null);
   /** Primitives, so the callbacks below keep their identity across renders. */
   const isAds = Boolean(ads);
   const preferPage = ads?.pageId ?? null;
@@ -176,62 +177,7 @@ export function InstagramConnect({
     [isAds, preferPage, preferAd, preferIg, save],
   );
 
-  // The popup's way home.
-  useEffect(() => {
-    function onMessage(ev: MessageEvent) {
-      if (ev.origin !== window.location.origin) return;
-      const data = ev.data as MetaHandoff | undefined;
-      if (data?.kind !== 'velocity:meta-connect') return;
-      void exchange(data);
-    }
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, [exchange]);
-
-  // A popup whose opener Facebook severed hands back through storage: only the
-  // tab that started this connect takes it, and the popup then closes itself.
-  useEffect(() => {
-    function onStorage(ev: StorageEvent) {
-      if (ev.key !== META_HANDOFF_KEY || !ev.newValue || !pending.current) return;
-      let handoff: MetaHandoff;
-      try {
-        handoff = JSON.parse(ev.newValue) as MetaHandoff;
-        window.localStorage.removeItem(META_HANDOFF_KEY);
-      } catch {
-        return;
-      }
-      void exchange(handoff);
-    }
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, [exchange]);
-
-  // The blocked-popup way home: Facebook replaced the tab, the callback page
-  // left the result behind, and we are now mounting fresh after the redirect.
-  useEffect(() => {
-    let raw: string | null = null;
-    try {
-      raw = window.localStorage.getItem(META_HANDOFF_KEY);
-      if (raw) window.localStorage.removeItem(META_HANDOFF_KEY);
-    } catch {
-      return;
-    }
-    if (!raw) return;
-    let handoff: MetaHandoff;
-    try {
-      handoff = JSON.parse(raw) as MetaHandoff;
-    } catch {
-      return; // malformed — nothing to do
-    }
-    // Minutes old at most. An hour-old code is spent or expired and only
-    // produces a confusing error.
-    if (Date.now() - handoff.atMs > 10 * 60_000) return;
-
-    // Deferred by a tick for the same reason the postMessage path is deferred:
-    // this runs during mount, and the first paint should be the card as it
-    // normally looks rather than a state change racing hydration.
-    queueMicrotask(() => void exchange(handoff));
-  }, [exchange]);
+  const launch = useMetaHandoff(pending, (handoff) => void exchange(handoff));
 
   async function start() {
     setError(null);
@@ -240,18 +186,7 @@ export function InstagramConnect({
     try {
       const { url, state: s } = await socialApi.startMetaConnect(ads ? { ads: true } : {});
       pending.current = s;
-      // Where the callback walks back to when it cannot talk to this tab — this page, not always Accounts.
-      try {
-        window.localStorage.setItem(META_RETURN_KEY, window.location.pathname);
-      } catch {
-        // blocked storage: the callback falls back to the accounts page
-      }
-      popup.current = window.open(url, 'velocity-meta-connect', 'width=600,height=760,menubar=no,toolbar=no');
-      if (!popup.current) {
-        // Blocked. Go the whole-tab route rather than telling someone to find
-        // their popup blocker.
-        window.location.assign(url);
-      }
+      launch(url);
     } catch (e) {
       setStep('idle');
       setError(e instanceof Error ? e.message : 'Could not start the connection.');
