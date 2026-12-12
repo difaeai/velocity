@@ -501,7 +501,22 @@ jobs:
             gcloud projects add-iam-policy-binding velocity-fe379 --member="$member" --role="$role" --condition=None --quiet >/dev/null
           fi
 
+      # Allowed to fail, with the run still going red below — the same bargain
+      # the voice bridge gets, for the same reason, in the other direction.
+      #
+      # The comment above says rules go first so a wedged function deploy cannot
+      # hold a security-rules change hostage. The reverse was never intended, and
+      # on 2026-12-12 it bit: this step ended in `HTTP Error: 409, Release
+      # .../firebase.storage/velocity-fe379.firebasestorage.app already exists`,
+      # which skipped the functions deploy of PR #260 and left main's backend
+      # unshipped. Both rulesets were byte-identical to the previous green deploy
+      # and both logged `already up to date, skipping upload`, so the release that
+      # conflicted was a no-op. The CLI PATCHes a rules release and falls back to
+      # POST on any failure (gcp/rules.js updateOrCreateRelease), so a release
+      # that exists but cannot be PATCHed fails here forever, not once.
       - name: Deploy Firestore rules + Storage rules + Hosting
+        id: rules
+        continue-on-error: true
         run: firebase deploy --only firestore:rules,storage,hosting --project velocity-fe379 --non-interactive --force
 
       # Functions, with retries — and the retries are the point.
@@ -559,4 +574,10 @@ jobs:
         if: always() && steps.bridge.outcome == 'failure'
         run: |
           echo "::error::voice bridge deploy FAILED — functions deployed, the bridge did not. AI calls are off until this is fixed; read the 'Deploy the voice bridge' step above."
+          exit 1
+
+      - name: Fail the run if rules or hosting did not deploy
+        if: always() && steps.rules.outcome == 'failure'
+        run: |
+          echo "::error::rules/hosting deploy FAILED — functions deployed, rules and hosting did not. Production is still serving whatever rules were live before this push; read the 'Deploy Firestore rules + Storage rules + Hosting' step above."
           exit 1
