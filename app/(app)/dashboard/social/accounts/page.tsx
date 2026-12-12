@@ -269,10 +269,10 @@ export default function AccountsPage() {
                   connected; afterwards only the route that connected it, because
                   "Reconnect with Facebook" on an Instagram-only account asks for
                   a Page the customer does not have. */}
-              {accounts.instagram?.status === 'connected' && accounts.instagram.igLogin ? null : (
+              {accounts.instagram?.status === 'connected' && accounts.instagram.noPage ? null : (
                 <InstagramConnect account={accounts.instagram} multiple={house} />
               )}
-              {accounts.instagram?.status === 'connected' && !accounts.instagram.igLogin ? null : (
+              {accounts.instagram?.status === 'connected' && !accounts.instagram.noPage ? null : (
                 <InstagramOnlyConnect account={accounts.instagram} />
               )}
             </Tool>

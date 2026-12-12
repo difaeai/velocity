@@ -175,12 +175,21 @@ async function graph<T>(url: string, init?: RequestInit): Promise<T> {
  * The list replaces whatever the Page had, so every caller names every field it
  * still wants.
  */
-const subscribePage = (pageId: string, fields: string, pageToken: string): Promise<unknown> =>
-  graph(`${GRAPH}/${encodeURIComponent(pageId)}/subscribed_apps`, {
+/**
+ * Subscribe this app to one asset's webhooks.
+ *
+ * The edge is the same whether the id is a Page's or an Instagram account's —
+ * `instagramLogin.ts` subscribes an Instagram account through it with a
+ * system-user token, which is why the parameters are named for an asset rather
+ * than for a Page.
+ */
+export const subscribeAsset = (assetId: string, fields: string, token: string): Promise<unknown> =>
+  graph(`${GRAPH}/${encodeURIComponent(assetId)}/subscribed_apps`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ subscribed_fields: fields, access_token: pageToken }).toString(),
+    body: new URLSearchParams({ subscribed_fields: fields, access_token: token }).toString(),
   });
+const subscribePage = subscribeAsset;
 
 /**
  * The redirect the dialog comes back to. It is sent to Meta twice — once on the

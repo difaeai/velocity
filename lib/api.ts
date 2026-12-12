@@ -1246,8 +1246,8 @@ export interface SocialAccountDoc {
   followers?: number | null;
   avatarUrl?: string | null;
   canPublishVideo?: boolean;
-  /** Instagram only: connected through Instagram Login, so it has no Facebook Page. */
-  igLogin?: boolean;
+  /** Instagram only: connected with no Facebook Page. */
+  noPage?: boolean;
   tokenHint?: string | null;
   lastError?: string | null;
   connectedBy?: string | null;
@@ -1979,17 +1979,18 @@ export interface MetaConnectState {
 }
 
 /**
- * Whether the console can offer the Instagram-only connect — the one that never
- * mentions Facebook. See backend/functions/src/social/instagramLogin.ts.
+ * Whether the console can offer the connect that asks for no Facebook Page.
+ * See backend/functions/src/social/instagramLogin.ts.
  */
 export interface InstagramLoginState {
   ready: boolean;
   vaultReady: boolean;
-  /** The Instagram App ID, which is NOT the Meta app id shown for Facebook Login. */
   appId: string | null;
-  /** The exact string to whitelist under Instagram → Business login settings. */
+  /** The login configuration the dialog signs in against. Not a secret. */
+  configId: string | null;
   redirectUri: string;
-  scopes: string[];
+  /** What the configuration asks the customer for, to say so before they press it. */
+  asks: string[];
   webhookFields: string[];
 }
 
@@ -2701,23 +2702,19 @@ export const socialApi = {
   >('adminChooseMetaPage'),
 
   /**
-   * The Instagram-only connect, for a customer with no Facebook Page — see
-   * backend/functions/src/social/instagramLogin.ts. A separate set of calls
-   * from the five above on purpose: a different Meta API, a different app id,
-   * a different host, and no Page anywhere in it.
+   * The connect for a customer with no Facebook Page — see
+   * backend/functions/src/social/instagramLogin.ts. Kept apart from the five
+   * above on purpose: the dialog carries a login configuration instead of a
+   * list of scopes, and there is no Page step in it.
    */
   instagramLoginState: callable<Record<string, never>, InstagramLoginState>('adminGetInstagramLoginState'),
-  setInstagramApp: callable<
-    { appId: string; appSecret: string },
-    { ok: boolean; appId: string; redirectUri: string }
-  >('adminSetInstagramApp'),
   startInstagramLogin: callable<Record<string, never>, { url: string; state: string; redirectUri: string }>(
     'adminStartInstagramLogin',
   ),
-  /** One call, not two: an Instagram login reaches one account, so there is nothing to choose. */
+  /** One call, not two: the configuration reaches one account, so there is nothing to choose. */
   finishInstagramLogin: callable<
     { code: string; state: string },
-    { ok: boolean; instagramId: string; dms: boolean; note: string | null }
+    { ok: boolean; instagramId: string; handle: string | null; extra: number; dms: boolean; note: string | null }
   >('adminFinishInstagramLogin'),
 
   connect: callable<

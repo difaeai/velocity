@@ -70,13 +70,12 @@ export interface PlatformCredentials {
   /** Keeps a refresh token the network has just replaced (TikTok kills the old one on every refresh). */
   rotate?: (refreshToken: string) => Promise<void>;
   /**
-   * Instagram only: this token was minted by Instagram Login, not Facebook
-   * Login, so it belongs to the Instagram account itself rather than to a
-   * Facebook Page — and only `graph.instagram.com` will accept it. Sending it
-   * to `graph.facebook.com` fails with a generic OAuth error that names
-   * neither the host nor the reason, so the answer travels with the token.
+   * Instagram only: connected without a Facebook Page, through the Instagram
+   * use case's Unified Login configuration. Purely a label — the host, the
+   * endpoints and the token header are identical to a Page token's. It exists
+   * so the console offers the reconnect button that would actually work.
    */
-  igLogin?: boolean;
+  noPage?: boolean;
 }
 
 export type AccountStatus = 'connected' | 'error' | 'disconnected';
@@ -85,8 +84,8 @@ export type AccountStatus = 'connected' | 'error' | 'disconnected';
 export interface SocialAccount extends PlatformProfile {
   platform: Platform;
   status: AccountStatus;
-  /** Instagram only: connected through Instagram Login rather than a Facebook Page. */
-  igLogin?: boolean;
+  /** Instagram only: connected with no Facebook Page (Unified Login configuration). */
+  noPage?: boolean;
   /** False for networks we can authenticate but not yet post video to. */
   canPublishVideo: boolean;
   scopes: string[];

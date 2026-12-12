@@ -35,23 +35,6 @@ import type {
 } from './types';
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
-
-/**
- * Which host answers for an Instagram credential.
- *
- * Instagram can be connected two ways and they do not share an edge. A token
- * from Facebook Login belongs to a Facebook Page and is spent on
- * graph.facebook.com; a token from Instagram Login (`social/instagramLogin.ts`)
- * belongs to the Instagram account itself and is only ever accepted by
- * graph.instagram.com. Crossing them fails with "Invalid OAuth access token",
- * which names neither the host nor the real problem — so the credential says
- * which edge it came from and every Instagram call reads it from here.
- *
- * The version is Instagram's own, not Facebook's: the two hosts are numbered
- * separately and v21.0 does not exist on graph.instagram.com.
- */
-const IG_LOGIN_GRAPH = 'https://graph.instagram.com/v27.0';
-const ig = (c: PlatformCredentials): string => (c.igLogin ? IG_LOGIN_GRAPH : GRAPH);
 const THREADS = 'https://graph.threads.net/v1.0';
 
 /** How long to wait for a network to finish ingesting media before giving up. */
@@ -283,7 +266,7 @@ async function verifyInstagram(c: PlatformCredentials): Promise<PlatformProfile>
     profile_picture_url?: string;
   }>(
     'instagram',
-    `${ig(c)}/${c.externalId}?fields=id,username,name,followers_count,profile_picture_url&access_token=${encodeURIComponent(c.accessToken)}`,
+    `${GRAPH}/${c.externalId}?fields=id,username,name,followers_count,profile_picture_url&access_token=${encodeURIComponent(c.accessToken)}`,
   );
   return {
     displayName: me.name ?? me.username,
@@ -304,7 +287,7 @@ async function instagramAwait(c: PlatformCredentials, containerId: string): Prom
   for (;;) {
     const status = await call<{ status_code: string; status?: string }>(
       'instagram',
-      `${ig(c)}/${containerId}?fields=status_code,status&access_token=${encodeURIComponent(c.accessToken)}`,
+      `${GRAPH}/${containerId}?fields=status_code,status&access_token=${encodeURIComponent(c.accessToken)}`,
     );
     if (status.status_code === 'FINISHED') return;
     if (status.status_code === 'ERROR' || status.status_code === 'EXPIRED') {
@@ -318,7 +301,7 @@ async function instagramAwait(c: PlatformCredentials, containerId: string): Prom
 }
 
 async function instagramContainer(c: PlatformCredentials, form: Record<string, string>): Promise<string> {
-  const res = await call<{ id: string }>('instagram', `${ig(c)}/${c.externalId}/media`, {
+  const res = await call<{ id: string }>('instagram', `${GRAPH}/${c.externalId}/media`, {
     form: { ...form, access_token: c.accessToken },
   });
   return res.id;
@@ -367,14 +350,14 @@ async function publishInstagram(
 
   await instagramAwait(c, containerId);
 
-  const published = await call<{ id: string }>('instagram', `${ig(c)}/${c.externalId}/media_publish`, {
+  const published = await call<{ id: string }>('instagram', `${GRAPH}/${c.externalId}/media_publish`, {
     form: { creation_id: containerId, access_token: c.accessToken },
   });
   // A media id is not the code in a post's URL, so the link has to be asked for.
   // The piece is already live: a failed lookup must not fail, and so re-post, it.
   const media = await call<{ permalink?: string }>(
     'instagram',
-    `${ig(c)}/${published.id}?fields=permalink&access_token=${encodeURIComponent(c.accessToken)}`,
+    `${GRAPH}/${published.id}?fields=permalink&access_token=${encodeURIComponent(c.accessToken)}`,
   ).catch(() => null);
   return { id: published.id, url: media?.permalink ?? 'https://www.instagram.com/' };
 }
@@ -384,7 +367,7 @@ async function instagramComments(c: PlatformCredentials, mediaId: string): Promi
     data?: { id: string; text?: string; timestamp?: string; username?: string }[];
   }>(
     'instagram',
-    `${ig(c)}/${mediaId}/comments?fields=id,text,timestamp,username&limit=50&access_token=${encodeURIComponent(c.accessToken)}`,
+    `${GRAPH}/${mediaId}/comments?fields=id,text,timestamp,username&limit=50&access_token=${encodeURIComponent(c.accessToken)}`,
   );
   return (res.data ?? []).map((comment) => ({
     commentId: comment.id,
@@ -458,7 +441,7 @@ async function instagramRecentPosts(
     }[];
   }>(
     'instagram',
-    `${ig(c)}/${c.externalId}/media?fields=id,caption,media_type,permalink,timestamp,like_count,comments_count` +
+    `${GRAPH}/${c.externalId}/media?fields=id,caption,media_type,permalink,timestamp,like_count,comments_count` +
       `&limit=${Math.min(limit, 50)}&access_token=${encodeURIComponent(c.accessToken)}`,
   );
 
@@ -476,7 +459,7 @@ async function instagramRecentPosts(
     try {
       const res = await call<{ data?: { name: string; values?: { value?: number }[] }[] }>(
         'instagram',
-        `${ig(c)}/${mediaId}/insights?metric=${names}&access_token=${encodeURIComponent(c.accessToken)}`,
+        `${GRAPH}/${mediaId}/insights?metric=${names}&access_token=${encodeURIComponent(c.accessToken)}`,
       );
       return Object.fromEntries((res.data ?? []).map((m) => [m.name, m.values?.[0]?.value ?? 0]));
     } catch (e) {
@@ -523,7 +506,7 @@ async function instagramProfileDetail(c: PlatformCredentials): Promise<ProfileDe
     profile_picture_url?: string;
   }>(
     'instagram',
-    `${ig(c)}/${c.externalId}?fields=id,username,name,biography,website,followers_count,media_count,profile_picture_url` +
+    `${GRAPH}/${c.externalId}?fields=id,username,name,biography,website,followers_count,media_count,profile_picture_url` +
       `&access_token=${encodeURIComponent(c.accessToken)}`,
   );
 
@@ -533,7 +516,7 @@ async function instagramProfileDetail(c: PlatformCredentials): Promise<ProfileDe
   try {
     const grid = await call<{ data?: { thumbnail_url?: string; media_url?: string }[] }>(
       'instagram',
-      `${ig(c)}/${c.externalId}/media?fields=thumbnail_url,media_url&limit=9&access_token=${encodeURIComponent(c.accessToken)}`,
+      `${GRAPH}/${c.externalId}/media?fields=thumbnail_url,media_url&limit=9&access_token=${encodeURIComponent(c.accessToken)}`,
     );
     thumbs = (grid.data ?? [])
       .map((m) => m.thumbnail_url ?? m.media_url)
@@ -556,7 +539,7 @@ async function instagramProfileDetail(c: PlatformCredentials): Promise<ProfileDe
 }
 
 async function instagramReply(c: PlatformCredentials, commentId: string, text: string): Promise<string> {
-  const res = await call<{ id: string }>('instagram', `${ig(c)}/${commentId}/replies`, {
+  const res = await call<{ id: string }>('instagram', `${GRAPH}/${commentId}/replies`, {
     form: { message: text, access_token: c.accessToken },
   });
   return res.id;
@@ -567,14 +550,7 @@ async function instagramReply(c: PlatformCredentials, commentId: string, text: s
  *
  * `platform=instagram` is not decoration: without it the edge answers with the
  * Page's Messenger threads, which are a different inbox with different ids, and
- * a reply addressed to a Messenger id reaches nobody on Instagram. It is sent
- * only to the Facebook edge, where a Page has both inboxes to tell apart; the
- * Instagram edge has one and rejects unknown parameters.
- *
- * shortcut: Meta documents no conversations list for Instagram Login, so this
- * may simply fail there. It only feeds the hourly poll that backs up the
- * webhook, never a reply, so the inbox is late rather than broken; wire it to
- * whatever Meta publishes if an Instagram-Login desk ever needs the poll.
+ * a reply addressed to a Messenger id reaches nobody on Instagram.
  */
 async function instagramThreads(c: PlatformCredentials, limit: number): Promise<RawThread[]> {
   const res = await call<{
@@ -584,8 +560,8 @@ async function instagramThreads(c: PlatformCredentials, limit: number): Promise<
     }[];
   }>(
     'instagram',
-    `${ig(c)}/${c.externalId}/conversations${c.igLogin ? '?' : '?platform=instagram&'}` +
-      `fields=participants,messages.limit(20){id,from,message,created_time}` +
+    `${GRAPH}/${c.externalId}/conversations?platform=instagram` +
+      `&fields=participants,messages.limit(20){id,from,message,created_time}` +
       `&limit=${limit}&access_token=${encodeURIComponent(c.accessToken)}`,
   );
 
@@ -618,7 +594,7 @@ async function instagramThreads(c: PlatformCredentials, limit: number): Promise<
  * decides the window for itself.
  */
 async function instagramSendDm(c: PlatformCredentials, recipientId: string, text: string): Promise<string> {
-  const res = await call<{ message_id?: string }>('instagram', `${ig(c)}/${c.externalId}/messages`, {
+  const res = await call<{ message_id?: string }>('instagram', `${GRAPH}/${c.externalId}/messages`, {
     form: {
       recipient: JSON.stringify({ id: recipientId }),
       message: JSON.stringify({ text }),
