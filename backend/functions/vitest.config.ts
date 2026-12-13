@@ -62,9 +62,8 @@ export default defineConfig({
       'src/costs/__tests__/**/*.test.ts',
     ],
     // All test files share one Firestore emulator — run them sequentially.
-    // vitest 4: poolOptions is gone; forks.*  and fileParallelism are top-level.
+    // `fileParallelism: false` is the whole of it; vitest 4 has no singleFork.
     pool: 'forks',
-    forks: { singleFork: true },
     fileParallelism: false,
   },
 });

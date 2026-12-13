@@ -70,6 +70,10 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  // The worker process is shared with every later test file, and
+  // clearFirestore() is a fetch to the emulator: a stub left behind here
+  // turns the whole suite's teardown into a silent no-op.
+  vi.unstubAllGlobals();
   vi.useRealTimers();
   for (const [name, value] of [
     ['GEMINI_KEY_RESEARCH', saved.gemini],

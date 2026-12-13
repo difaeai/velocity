@@ -13,7 +13,11 @@ export async function clearFirestore(): Promise<void> {
   const fsHost = process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8080';
   const [host, port] = fsHost.split(':');
   const url = `http://${host}:${port}/emulator/v1/projects/demo-velocity/databases/(default)/documents`;
-  await fetch(url, { method: 'DELETE' });
+  // Checked, not fire-and-forget: a test file that leaves `globalThis.fetch`
+  // stubbed would otherwise make every later file's only teardown a silent
+  // no-op, and the suite fails somewhere else entirely.
+  const wiped = await fetch(url, { method: 'DELETE' });
+  if (!wiped?.ok) throw new Error(`clearFirestore: the emulator answered ${wiped?.status}`);
 }
 
 /**
