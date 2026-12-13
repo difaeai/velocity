@@ -1353,6 +1353,8 @@ export interface SocialSettings {
   batchUntil?: string | null;
   /** A story every day on top of the rotation, rather than a turn at a slot. */
   dailyStory: boolean;
+  /** Whether a post on X may carry a link. X charges $0.20 for one that does, against $0.015 for one that does not. */
+  xLinks?: boolean;
   platforms: SocialPlatform[];
 
   angles: string[];

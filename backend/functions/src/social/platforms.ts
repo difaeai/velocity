@@ -25,7 +25,9 @@
  */
 import { logger } from 'firebase-functions';
 
+import { recordAi } from '../ai/usage';
 import { downloadAsset } from './assets';
+import { getSocialSettings } from './settings';
 import type {
   ContentFormat,
   MediaAsset,
@@ -1210,6 +1212,17 @@ async function xUploadImage(token: string, asset: MediaAsset): Promise<string> {
 const X_CHUNK = 4 * MB;
 
 /**
+ * What X charges to create one post, in USD, as its own pricing page states:
+ * a post is $0.015 and a post carrying a link is $0.200. It is billed to the
+ * developer account the app belongs to — ours — so both go on the meter, and
+ * the dear one is the reason `xLinks` is off by default.
+ */
+const X_POST_USD = 0.015;
+const X_LINK_POST_USD = 0.2;
+
+const hasUrl = (text: string) => /\bhttps?:\/\/\S|\bwww\.\S/i.test(text);
+
+/**
  * A reel goes up in chunks — initialize, append each segment, finalize — and
  * then waits while X transcodes it. The one-shot endpoint above takes stills
  * only, which is why a video posted through it came out as text.
@@ -1261,6 +1274,11 @@ async function xAwaitVideo(token: string, mediaId: string): Promise<void> {
 
 async function publishX(c: PlatformCredentials, p: PublishPayload): Promise<{ id: string; url: string }> {
   const token = await xAccessToken(c);
+  // The link comes out unless this workspace has paid for it: X charges more
+  // than ten times as much for a post that carries one, every single time.
+  const { xLinks } = await getSocialSettings();
+  const text = (xLinks ? p.caption : p.caption.replace(/\bhttps?:\/\/\S+|\bwww\.\S+/gi, '').replace(/[ \t]{2,}/g, ' ').trim())
+    .slice(0, 280);
   // The reel if there is one, otherwise the still: X takes one or the other here.
   const video = p.media.find((m) => m.kind === 'video' && m.url);
   const image = p.media.find((m) => m.kind === 'image' && m.url);
@@ -1278,10 +1296,14 @@ async function publishX(c: PlatformCredentials, p: PublishPayload): Promise<{ id
   const res = await call<{ data: { id: string } }>('x', `${X_API}/tweets`, {
     headers: { authorization: `Bearer ${token}` },
     json: {
-      text: p.caption.slice(0, 280),
+      text,
       ...(mediaIds.length ? { media: { media_ids: mediaIds } } : {}),
     },
   });
+  // On the same meter as the models, because it is the same bill: the admin
+  // page can answer "what did X cost us this month" without guessing, and the
+  // workspace's monthly cap stops a runaway the way it stops one on AI.
+  void recordAi({ model: 'x-api', usd: hasUrl(text) ? X_LINK_POST_USD : X_POST_USD, what: 'A post on X' });
   return { id: res.data.id, url: `https://x.com/i/web/status/${res.data.id}` };
 }
 

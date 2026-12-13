@@ -74,6 +74,7 @@ export default function AutomationPage() {
         runHour: settings.runHour,
         postsPerDay: settings.postsPerDay,
         dailyStory: settings.dailyStory,
+        xLinks: settings.xLinks ?? false,
         autoRenderVideo: settings.autoRenderVideo,
         autoPublish: settings.autoPublish,
         learnFromOwnPage: settings.learnFromOwnPage,
@@ -202,6 +203,23 @@ export default function AutomationPage() {
             <span style={{ display: 'block', fontSize: 12, color: colors.muted, marginTop: 2 }}>
               Stories are for the people who already follow us, and a ring on the profile most days is the
               difference between a company and a logo. Skipped on a day the rotation already made one.
+            </span>
+          </span>
+        </label>
+
+        <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginTop: 14, cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={settings.xLinks ?? false}
+            onChange={(e) => edit({ xLinks: e.target.checked })}
+            style={{ marginTop: 3 }}
+          />
+          <span style={{ fontSize: 13 }}>
+            Let a post on X carry a link
+            <span style={{ display: 'block', fontSize: 12, color: colors.muted, marginTop: 2 }}>
+              X charges $0.20 for a post with a link in it and $0.015 for one without — thirteen times the
+              price, every post, on our own credit. Off, the link stays in the profile and the post goes out
+              without it.
             </span>
           </span>
         </label>

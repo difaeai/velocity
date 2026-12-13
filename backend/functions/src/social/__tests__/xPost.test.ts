@@ -8,11 +8,22 @@
  * through the chunked endpoints (initialize, append, finalize, then wait for
  * the transcode); the one-shot upload takes stills only, so a video sent that
  * way came out as a bare text post.
+ *
+ * And the money: X bills per post created, more than ten times as much when
+ * the post carries a link, against our own credit — so the link comes out
+ * unless the workspace has turned links on, and every post goes on the meter
+ * at what it actually cost.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ADAPTERS, type PublishPayload } from '../platforms';
 import type { MediaAsset, PlatformCredentials } from '../types';
+
+/** The one setting this path reads, and the meter it writes to: both stubbed, both asserted. */
+let xLinks = false;
+const metered: { usd: number; what?: string }[] = [];
+vi.mock('../settings', () => ({ getSocialSettings: async () => ({ xLinks }) }));
+vi.mock('../../ai/usage', () => ({ recordAi: async (e: { usd: number; what?: string }) => void metered.push(e) }));
 
 const postToX = ADAPTERS.x.publish!;
 
@@ -62,6 +73,8 @@ function stubX(options: { states?: string[]; refreshed?: string } = {}) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  metered.length = 0;
+  xLinks = false;
 });
 
 describe('posting to X', () => {
@@ -130,5 +143,30 @@ describe('posting to X', () => {
 
     expect(calls.some((c) => c.url.endsWith('/oauth2/token'))).toBe(false);
     expect(calls.map((c) => c.url)).toEqual(['https://api.x.com/2/tweets']);
+  });
+});
+
+describe('what a post on X costs', () => {
+  const creds: PlatformCredentials = { accessToken: 'r', clientId: 'c', clientSecret: 's' };
+  const withLink = (caption: string) => ({ ...payload('image'), media: [], caption }) as PublishPayload;
+
+  it('takes the link out and is charged the cheap rate', async () => {
+    const calls = stubX();
+    await postToX(creds, withLink('Pehli ride muft. Book here: https://velocityrides.app/rides now'));
+
+    const post = calls.find((c) => c.url.endsWith('/2/tweets'))!.body as { text: string };
+    expect(post.text).not.toContain('https://');
+    expect(post.text).toBe('Pehli ride muft. Book here: now');
+    expect(metered).toEqual([{ model: 'x-api', usd: 0.015, what: 'A post on X' }]);
+  });
+
+  it('keeps the link when the workspace has turned links on, and is charged for it', async () => {
+    xLinks = true;
+    const calls = stubX();
+    await postToX(creds, withLink('Book here: https://velocityrides.app/rides'));
+
+    const post = calls.find((c) => c.url.endsWith('/2/tweets'))!.body as { text: string };
+    expect(post.text).toContain('https://velocityrides.app/rides');
+    expect(metered[0]!.usd).toBe(0.2);
   });
 });

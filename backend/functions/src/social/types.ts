@@ -896,6 +896,16 @@ export interface SocialSettings {
    * already do. So this is its own switch rather than another slot.
    */
   dailyStory: boolean;
+  /**
+   * Whether a post on X may carry a link.
+   *
+   * X bills per post created: $0.015 for one, and $0.200 for one carrying a
+   * link — thirteen times the price, against the credit on the developer
+   * account the app belongs to, which is ours and not the customer's. So the
+   * link lives in the profile and the post does not, unless this is turned on
+   * for a workspace that is willing to pay for the click-through.
+   */
+  xLinks: boolean;
   /** Where a finished post goes — filtered per format by what each takes. */
   platforms: Platform[];
 
@@ -1074,6 +1084,7 @@ export const DEFAULT_SETTINGS: SocialSettings = {
   postsPerDay: 1,
   makeAheadDays: 0,
   dailyStory: true,
+  xLinks: false,
   platforms: ['facebook', 'instagram'],
 
   angles: [...DEFAULT_ANGLES],
