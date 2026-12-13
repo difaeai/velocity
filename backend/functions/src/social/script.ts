@@ -177,6 +177,11 @@ export async function draftPost(params: {
   const spec = FORMAT_SPECS[params.format];
   const brief = ANGLE_BRIEFS[params.angle] ?? params.angle;
   const system = `${systemFor(params.employee, params.settings, params.format)}\n\n${RESPONSE_SHAPE}`;
+  // Told to the model as well as imposed afterwards: a model that knows the
+  // lines are fixed writes scenes and a voiceover that fit them, where one
+  // whose lines are swapped out underneath it writes a reel about something
+  // else. The imposing is what guarantees it (see `onScreenLines`).
+  const dictated = onScreenLines(params.feedback);
 
   const prompt = [
     `FORMAT: ${spec.label}. ${frameBrief(params.format)}`,
@@ -192,6 +197,11 @@ export async function draftPost(params: {
       ? `HOOKS ALREADY USED RECENTLY — write something different:\n- ${params.recentHooks.join('\n- ')}`
       : '',
     feedbackBlock(params.feedback),
+    dictated.length
+      ? `THE ON-SCREEN LINES ARE FIXED. These are the owner's own words and they are what the piece will show, in this order, whatever you write:\n${dictated
+          .map((l, i) => `${i + 1}. ${l}`)
+          .join('\n')}\nWrite the scene for each one, the voiceover and the caption around THESE lines. Do not reword them, do not reorder them, do not add a line of your own.`
+      : '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -203,8 +213,74 @@ export async function draftPost(params: {
     prompt,
   });
 
-  const draft = parseDraft(data, params.format, params.seo);
+  const draft = parseDraft(data, params.format, params.seo, dictated);
   return reviseIfNeeded({ draft, system, prompt, params, recentHooks: params.recentHooks });
+}
+
+/**
+ * A list marker the writer left on the front of a line. Pure.
+ *
+ * One real run burned "2." into the middle of a reel, because the model
+ * answered its own numbered list and the renderer draws whatever string it is
+ * given. Nothing downstream can tell a numeral that belongs in the sentence
+ * ("2 minutes") from one that is the list's own, so it is removed here, at the
+ * one point the model's answer is read.
+ */
+export function cleanOverlay(text: string): string {
+  return text
+    .replace(/^\s*(?:\d{1,2}\s*[.)\]:-]|[-*•–—])\s+/, '')
+    .replace(/^\s*(?:line|scene|frame|slide|shot|beat)\s*\d{0,2}\s*[:.)\-–—]\s*/i, '')
+    .trim();
+}
+
+/**
+ * The cues that say a list in a change request is the words to put on screen,
+ * rather than a list of things to do. Roman Urdu included: the owner writes in
+ * it, and "screen par ye likho" is the commonest way this arrives.
+ */
+const DICTATED =
+  /(on[-\s]?screen|screen\s*(?:par|pe|men|mein)|overlay|verbatim|word for word|exactly (?:these|as|this)|these (?:exact )?lines|text on screen|likho|likhna|likhna hai)/i;
+
+/** One line of a dictated list, or null. Pure. */
+const listItem = (line: string): string | null => {
+  const marked = line.match(/^\s*(?:\d{1,2}\s*[.)\]:-]|[-*•–—])\s+(.+)$/);
+  const quoted = line.match(/^\s*["“”'']([^"“”]{2,})["“”'']\s*$/);
+  const text = (marked?.[1] ?? quoted?.[1] ?? '').trim();
+  return text ? text.slice(0, 80) : null;
+};
+
+/**
+ * The lines the owner dictated for the screen, in their order. Pure.
+ *
+ * The fault this exists for: the owner dictated six on-screen lines and six
+ * scene descriptions, four times over, and got a bird, an office huddle, a
+ * skateboarder and a father with a child — the writer re-invented every one.
+ * `feedbackBlock` already tells the model every point must be addressed, and
+ * four runs proved that asking is not enough. So dictated lines stop being a
+ * request: they are imposed on the draft after it comes back, and the model
+ * cannot overrule them.
+ *
+ * Two conditions together, and both are needed. A list of two or more items,
+ * **and** a cue in the same request saying the list is words for the screen —
+ * because "1. make it shorter 2. make it funnier" is a list of instructions,
+ * and burning those into a video would be far worse than the fault being
+ * fixed.
+ *
+ * shortcut: dictated *scenes* are still only asked for in the prompt, not
+ * imposed — two lists in one request cannot be told apart by their shape.
+ * Upgrade when the console can take the lines and the scenes in separate
+ * fields, which is where this belongs.
+ */
+export function onScreenLines(feedback: string[]): string[] {
+  for (const entry of [...feedback].reverse()) {
+    if (!DICTATED.test(entry)) continue;
+    const lines = entry
+      .split(/\r?\n/)
+      .map(listItem)
+      .filter((l): l is string => Boolean(l));
+    if (lines.length >= 2) return lines.slice(0, 8);
+  }
+  return [];
 }
 
 /** The words of a hook that carry meaning, for comparing two hooks. */
@@ -328,6 +404,8 @@ function parseDraft(
   raw: Record<string, unknown>,
   format: ContentFormat,
   seo: SeoPack | null,
+  /** Lines the owner dictated for the screen. They replace whatever came back. */
+  dictated: string[] = [],
 ): DraftedPost {
   const spec = FORMAT_SPECS[format];
   const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -344,7 +422,7 @@ function parseDraft(
         .map((f) => {
           const obj = (f ?? {}) as Record<string, unknown>;
           const stock = str(obj.stock, 60);
-          return { scene: str(obj.scene, 300), overlay: str(obj.overlay, 80), ...(stock ? { stock } : {}) };
+          return { scene: str(obj.scene, 300), overlay: cleanOverlay(str(obj.overlay, 80)), ...(stock ? { stock } : {}) };
         })
         .filter((f) => f.scene || f.overlay)
         .slice(0, Math.max(spec.slides, 6))
@@ -353,6 +431,17 @@ function parseDraft(
   // A still format with no frame has nothing for the designer to draw, so the
   // hook becomes the frame rather than the run failing on a formatting slip.
   if (!frames.length) frames.push({ scene: hook, overlay: hook.slice(0, 60) });
+
+  // The owner's own lines win, in their order. A dictated list longer than the
+  // draft grows the frames; the model's scene for each is kept, because a line
+  // with no picture behind it is worse than one with an imperfect picture.
+  if (dictated.length) {
+    const cap = Math.max(spec.slides, 6);
+    for (const [i, overlay] of dictated.slice(0, cap).entries()) {
+      if (frames[i]) frames[i] = { ...frames[i], overlay };
+      else frames.push({ scene: frames[frames.length - 1]?.scene ?? hook, overlay });
+    }
+  }
 
   const caption = str(raw.caption, 2000) || hook;
   const hashtags = list(raw.hashtags, 10, 40).map((t) => t.replace(/^#/, ''));

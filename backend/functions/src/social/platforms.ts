@@ -1217,8 +1217,34 @@ function linkedinAuthor(c: PlatformCredentials): string {
   return id.startsWith('urn:li:') ? id : `urn:li:person:${id}`;
 }
 
-async function linkedinUploadImage(c: PlatformCredentials, asset: MediaAsset): Promise<string> {
+/**
+ * A video is not postable until LinkedIn has transcoded it; posting the URN too
+ * early is accepted and then shows an empty post, so this waits it out.
+ */
+async function linkedinAwaitVideo(c: PlatformCredentials, assetUrn: string): Promise<void> {
+  const id = assetUrn.split(':').pop() ?? '';
+  const deadline = Date.now() + INGEST_TIMEOUT_MS;
+  for (;;) {
+    const asset = await call<{ recipes?: { status?: string }[] }>(
+      'linkedin',
+      `https://api.linkedin.com/v2/assets/${id}`,
+      { headers: { authorization: `Bearer ${c.accessToken}`, 'x-restli-protocol-version': '2.0.0' } },
+    );
+    const status = asset.recipes?.[0]?.status ?? '';
+    if (status === 'AVAILABLE') return;
+    if (status === 'CLIENT_ERROR' || status === 'SERVER_ERROR') {
+      throw new PlatformError('linkedin', `LinkedIn could not process the video (${status}).`);
+    }
+    if (Date.now() > deadline) {
+      throw new PlatformError('linkedin', 'LinkedIn is still processing the video after 5 minutes.');
+    }
+    await sleep(POLL_INTERVAL_MS);
+  }
+}
+
+async function linkedinUploadMedia(c: PlatformCredentials, asset: MediaAsset): Promise<string> {
   const author = linkedinAuthor(c);
+  const isVideo = asset.kind === 'video';
   const registered = await call<{
     value?: { asset?: string; uploadMechanism?: Record<string, { uploadUrl?: string }> };
   }>('linkedin', 'https://api.linkedin.com/v2/assets?action=registerUpload', {
@@ -1226,7 +1252,7 @@ async function linkedinUploadImage(c: PlatformCredentials, asset: MediaAsset): P
     json: {
       registerUploadRequest: {
         owner: author,
-        recipes: ['urn:li:digitalmediaRecipe:feedshare-image'],
+        recipes: [`urn:li:digitalmediaRecipe:feedshare-${isVideo ? 'video' : 'image'}`],
         serviceRelationships: [
           { relationshipType: 'OWNER', identifier: 'urn:li:userGeneratedContent' },
         ],
@@ -1245,20 +1271,23 @@ async function linkedinUploadImage(c: PlatformCredentials, asset: MediaAsset): P
     headers: { authorization: `Bearer ${c.accessToken}`, 'content-type': 'application/octet-stream' },
     body: new Uint8Array(bytes),
   });
-  if (!put.ok) throw new PlatformError('linkedin', `Image upload failed: ${(await put.text()).slice(0, 300)}`);
+  if (!put.ok) {
+    throw new PlatformError('linkedin', `${isVideo ? 'Video' : 'Image'} upload failed: ${(await put.text()).slice(0, 300)}`);
+  }
+  if (isVideo) await linkedinAwaitVideo(c, assetUrn);
   return assetUrn;
 }
 
 async function publishLinkedIn(c: PlatformCredentials, p: PublishPayload): Promise<{ id: string; url: string }> {
   const author = linkedinAuthor(c);
-  const image = p.media.find((m) => m.kind === 'image' && m.url);
+  const asset = p.media.find((m) => m.kind === 'video' && m.url) ?? p.media.find((m) => m.kind === 'image' && m.url);
 
   let assetUrn: string | null = null;
-  if (image) {
+  if (asset) {
     try {
-      assetUrn = await linkedinUploadImage(c, image);
+      assetUrn = await linkedinUploadMedia(c, asset);
     } catch (e) {
-      logger.warn('social: LinkedIn would not take the image; posting text only', {
+      logger.warn('social: LinkedIn would not take the media; posting text only', {
         error: (e as Error).message,
       });
     }
@@ -1272,9 +1301,9 @@ async function publishLinkedIn(c: PlatformCredentials, p: PublishPayload): Promi
       specificContent: {
         'com.linkedin.ugc.ShareContent': {
           shareCommentary: { text: p.caption.slice(0, 3000) },
-          shareMediaCategory: assetUrn ? 'IMAGE' : 'NONE',
+          shareMediaCategory: assetUrn ? (asset?.kind === 'video' ? 'VIDEO' : 'IMAGE') : 'NONE',
           ...(assetUrn
-            ? { media: [{ status: 'READY', media: assetUrn, description: { text: image?.alt ?? '' } }] }
+            ? { media: [{ status: 'READY', media: assetUrn, description: { text: asset?.alt ?? '' } }] }
             : {}),
         },
       },

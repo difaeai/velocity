@@ -48,6 +48,7 @@ import path from 'node:path';
 import { logger } from 'firebase-functions';
 
 import { beatSheet } from './lint';
+import { stockQuery } from './stockSearch';
 import { FORMAT_SPECS, type ContentFormat, type PostScript } from './types';
 
 // ── the canvas ──────────────────────────────────────────────────────────────
@@ -122,31 +123,6 @@ export function voiceTempo(voiceSeconds: number, reelSeconds: number): number {
 const CHAR_WIDTH = 0.56;
 
 /** Words a stock search cannot use: articles, pronouns, the camera talk an art direction is full of. */
-const STOP = new Set(
-  (
-    'a an the and or of in on at to for with from by into over under near his her their its our your my this that ' +
-    'is are was be being while who what which as it he she they we you i close up wide shot frame camera lens ' +
-    'light lit golden hour daylight natural soft shallow depth field focus background foreground photo photograph image ' +
-    'picture shows showing seen view angle portrait landscape vertical horizontal style editorial cinematic real'
-  ).split(' '),
-);
-
-/**
- * An art direction cut down to what a stock search matches: the nouns and
- * verbs, five at most. "A driver counting cash on his bonnet at dusk, close up"
- * searched as written finds nothing and falls through to the generic clip every
- * reel then shares; "driver counting cash bonnet dusk" finds a driver.
- */
-export function stockQuery(scene: string, words = 5): string {
-  return scene
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-    .split(/\s+/)
-    .filter((w) => w.length > 1 && !STOP.has(w))
-    .slice(0, words)
-    .join(' ');
-}
-
 /** Break a line into as few lines as fit, without splitting a word. */
 export function wrap(text: string, maxChars: number): string[] {
   const words = text.trim().split(/\s+/).filter(Boolean);

@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from 'react';
 import { colors } from '@/lib/config';
 import {
   adsApi,
+  postAssets,
   type AdChatTurn,
   type AdForecast,
   type AdPlan,
@@ -382,14 +383,22 @@ export function CampaignDesigner({
                   </select>
                 </label>
                 {kind !== 'make' ? (
-                  <select value={pick} onChange={(e) => setPick(e.target.value)} className="fx-mini" style={{ width: '100%' }} aria-label="Which one">
-                    <option value="">Choose…</option>
-                    {(kind === 'post' ? reusable : live).map((p) => (
-                      <option key={p.id} value={kind === 'post' ? p.id : (p.results.instagram?.id ?? '')}>
-                        {p.date} · {p.format} · {(p.script?.hook ?? p.caption).slice(0, 50)}
-                      </option>
-                    ))}
-                  </select>
+                  <>
+                    <select value={pick} onChange={(e) => setPick(e.target.value)} className="fx-mini" style={{ width: '100%' }} aria-label="Which one">
+                      <option value="">Choose…</option>
+                      {(kind === 'post' ? reusable : live).map((p) => (
+                        <option key={p.id} value={kind === 'post' ? p.id : (p.results.instagram?.id ?? '')}>
+                          {pieceLabel(p)}
+                        </option>
+                      ))}
+                    </select>
+                    {/* Two pieces made the same day, in the same format, with
+                        hooks that start alike were one word apart in this list
+                        and the owner was spending real money on a guess. The
+                        id makes them different; the preview makes them
+                        recognisable, which is what was actually wanted. */}
+                    <PiecePreview post={(kind === 'post' ? reusable : live).find((p) => (kind === 'post' ? p.id : p.results.instagram?.id) === pick)} />
+                  </>
                 ) : null}
                 <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12.5 }}>
                   <input type="checkbox" checked={goLive} onChange={(e) => setLaunch(e.target.checked)} disabled={!ready} />
@@ -419,6 +428,39 @@ export function CampaignDesigner({
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * One piece, named so that no two are ever the same line: the day, the format,
+ * the last four of its own id, then as much of the hook as fits.
+ */
+function pieceLabel(p: SocialPostDoc): string {
+  const words = (p.script?.hook ?? p.caption ?? '').replace(/\s+/g, ' ').trim();
+  return [p.date, p.format, `#${p.id.slice(-4)}`, words.slice(0, 44) || null].filter(Boolean).join(' · ');
+}
+
+/** What the chosen piece actually looks like. Nothing drawn until one is chosen. */
+function PiecePreview({ post }: { post?: SocialPostDoc | null }) {
+  const asset = post ? postAssets(post).find((a) => a.url) : null;
+  if (!post || !asset?.url) return null;
+  const frame: React.CSSProperties = { width: 104, borderRadius: 10, border: `1px solid ${colors.border}`, background: '#000', display: 'block' };
+  return (
+    <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+      {asset.kind === 'video' ? (
+        // preload="metadata" so the first frame shows without fetching the clip;
+        // controls because a still frame is not always enough to tell two reels apart.
+        <video src={asset.url} style={frame} preload="metadata" muted playsInline controls />
+      ) : (
+        // A finished piece of the desk's own, already in Cloud Storage behind a
+        // signed URL — not a candidate for next/image.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={asset.url} alt={asset.alt || 'The chosen piece'} style={frame} />
+      )}
+      <span className="fx-muted" style={{ fontSize: 12, lineHeight: 1.5, minWidth: 0 }}>
+        {post.script?.hook ?? post.caption ?? 'This piece'}
+      </span>
+    </div>
   );
 }
 

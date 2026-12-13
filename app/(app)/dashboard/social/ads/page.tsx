@@ -358,6 +358,15 @@ function Limits({
         <label style={{ ...label, flex: 1, minWidth: 240 }}>
           Ads send people to
           <input value={link} onChange={(e) => setLink(e.target.value)} style={{ ...input, width: '100%' }} />
+          {/* Said here, where the address is typed, rather than only when a
+              campaign is refused: Meta accepts a store link and then silently
+              delivers nothing, so the owner needs to know before they plan. */}
+          {storeLink(link) ? (
+            <span style={{ fontSize: 12, fontWeight: 600, color: '#8a5300', lineHeight: 1.5 }}>
+              This is an app store listing. Meta will not send ad traffic to one — it takes the campaign and then delivers
+              nothing. Use a page on your own website with a download button instead.
+            </span>
+          ) : null}
         </label>
         <label style={label} title="Lets the expert work out ROAS for leads and chats, which Meta counts but cannot price.">
           One sale or lead is worth ({cfg.currency})
@@ -1001,6 +1010,12 @@ const input: React.CSSProperties = {
   background: colors.surface,
   color: colors.text,
 };
+/** Mirrors backend `appStoreLink` in social/ads.ts — change one, change the other. */
+function storeLink(url: string): boolean {
+  const u = url.trim().toLowerCase();
+  return /^market:\/\//.test(u) || /play\.google\.com\/store\//.test(u) || /(apps|itunes)\.apple\.com\//.test(u) || /^itms-apps:\/\//.test(u);
+}
+
 const linkButton: React.CSSProperties = {
   background: 'none',
   border: 'none',

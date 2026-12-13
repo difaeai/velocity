@@ -11,7 +11,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { exchange } from '../videoConnect';
+import { consentUrl, exchange, providerOf } from '../videoConnect';
 
 const saved = process.env.SOCIAL_TOKEN_KEY;
 
@@ -55,5 +55,32 @@ describe('the token exchange', () => {
     expect(sent[0].headers['content-type']).not.toMatch(/charset/i);
     // And the code goes out intact, * and ! included.
     expect(decodeURIComponent(sent[0].body)).toContain('a-code*with!the-characters-TikTok-sends');
+  });
+});
+
+/**
+ * LinkedIn joined this machine rather than getting one of its own, so the two
+ * things that would break silently are the scope string and the state's mark:
+ * a missing `w_member_social` connects an account that cannot post, and a mark
+ * that collides routes somebody else's sign-in into the LinkedIn card.
+ */
+describe('the LinkedIn sign-in', () => {
+  const url = consentUrl('linkedin', 'client-123', 'li.abc', 'https://velocityrides.app/connect/video');
+
+  it('asks LinkedIn for the three self-serve scopes, posting included', () => {
+    const q = new URL(url).searchParams;
+    expect(new URL(url).origin + new URL(url).pathname).toBe('https://www.linkedin.com/oauth/v2/authorization');
+    expect(q.get('scope')).toBe('openid profile w_member_social');
+    expect(q.get('response_type')).toBe('code');
+    expect(q.get('client_id')).toBe('client-123');
+    expect(q.get('redirect_uri')).toBe('https://velocityrides.app/connect/video');
+    expect(q.get('state')).toBe('li.abc');
+  });
+
+  it('owns its own mark on the shared return page', () => {
+    expect(providerOf('li.abc')).toBe('linkedin');
+    expect(providerOf('yt.abc')).toBe('youtube');
+    expect(providerOf('tt.abc')).toBe('tiktok');
+    expect(providerOf('ta.abc')).toBe('tiktok-ads');
   });
 });

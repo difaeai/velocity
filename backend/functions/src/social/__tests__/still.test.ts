@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { LIME } from '../reel';
-import { ACCENTS, accentFor, layoutFor, planStill, stillCards, stillGraph } from '../still';
+import { ACCENTS, accentFor, layoutFor, planStill, stillCards, stillGraph, typeCard } from '../still';
 import type { PostScript } from '../types';
 
 const script: PostScript = {
@@ -99,6 +99,64 @@ describe('planStill', () => {
     const foot = planStill({ headline: 'Short', aspect: '9:16', layout: 'bottom' });
     expect(top.headline.y).toBeLessThan(600);
     expect(foot.headline.y).toBeGreaterThan(1200);
+  });
+});
+
+/**
+ * A card that ended up with no photograph. The owner's complaint on 20 Nov
+ * 2026 was exactly this card: "a headline on a dark rectangle, two thirds
+ * empty", which they had to rescue with a poster of their own. `planStill`
+ * leaves the middle of the frame clear for a picture's subject; when no
+ * picture arrives, that clearance is just emptiness.
+ */
+describe('typeCard', () => {
+  it('fills the frame with type instead of leaving the picture’s two thirds empty', () => {
+    const laid = planStill({ headline: 'You name the fare', body: 'Book now', aspect: '4:5', layout: 'bottom' });
+    const poster = typeCard(laid);
+    expect(poster.headline.size).toBeGreaterThan(laid.headline.size);
+    const height = (c: typeof laid) =>
+      c.headline.lines.length * c.headline.lineHeight + (c.body ? c.body.lines.length * c.body.lineHeight : 0);
+    expect(height(poster)).toBeGreaterThan(height(laid));
+  });
+
+  it('centres the block in the band rather than pinning it to an edge', () => {
+    // With no subject behind the words there is nothing to stay clear of, and
+    // a short headline hugging the foot of the frame is what read as a failure.
+    const foot = typeCard(planStill({ headline: 'Short', aspect: '9:16', layout: 'bottom' }));
+    const top = typeCard(planStill({ headline: 'Short', aspect: '9:16', layout: 'top' }));
+    // Band is 300..1520 on a 9:16, so the middle is around 900.
+    for (const card of [foot, top]) {
+      expect(card.headline.y).toBeGreaterThan(600);
+      expect(card.headline.y).toBeLessThan(1100);
+    }
+  });
+
+  it('keeps every line inside the frame, at any length, in any layout', () => {
+    for (const aspect of ['4:5', '9:16'] as const) {
+      for (const layout of ['bottom', 'top', 'highlight'] as const) {
+        const poster = typeCard(
+          planStill({
+            headline: 'This is a deliberately long headline that has to wrap onto several lines to fit anywhere',
+            body: 'And a call to action underneath it as well',
+            aspect,
+            layout,
+          }),
+        );
+        const end = poster.body!.y + poster.body!.lines.length * poster.body!.lineHeight;
+        expect(poster.headline.y).toBeGreaterThanOrEqual(aspect === '4:5' ? 170 : 300);
+        expect(end).toBeLessThanOrEqual(poster.height);
+      }
+    }
+  });
+
+  it('keeps the words, the accent treatment and the picture’s own words', () => {
+    const laid = planStill({ headline: 'You name the fare', aspect: '4:5', layout: 'highlight', scene: 'a driver counting cash' });
+    const poster = typeCard(laid);
+    expect(poster.headline.lines.join(' ')).toBe('You name the fare');
+    expect(poster.layout).toBe('highlight');
+    // Kept so a re-render with a picture behind it searches for the same thing.
+    expect(poster.scene).toBe(laid.scene);
+    expect(poster.query).toBe(laid.query);
   });
 });
 

@@ -14,10 +14,11 @@
  *  - A *customer* presses Connect, signs in to Facebook or Google, and is done.
  *    They never see a token, an app id or a secret, because there is nothing
  *    they could usefully do with one. Where a network has no sign-in button at
- *    all — Threads, X, LinkedIn — the honest thing is not a password box they
+ *    all — Threads and X — the honest thing is not a password box they
  *    cannot fill, it is a card that says we will connect it for you. Note that
  *    this narrows what a customer can do alone: before, the paste form was in
- *    front of everybody.
+ *    front of everybody. LinkedIn left that group once it got a real sign-in
+ *    button of its own.
  *  - *Velocity's own desk* gets the paste forms, because somebody here does
  *    have the token and has to put it somewhere.
  *
@@ -170,7 +171,7 @@ export default function AccountsPage() {
   const progress = useMemo(() => {
     const on: boolean[] = [];
     if (showContent) on.push(accounts.instagram?.status === 'connected' || accounts.facebook?.status === 'connected');
-    if (includes('content')) on.push(accounts.youtube?.status === 'connected', accounts.tiktok?.status === 'connected');
+    if (includes('content')) on.push(accounts.youtube?.status === 'connected', accounts.tiktok?.status === 'connected', accounts.linkedin?.status === 'connected');
     if (showAds) on.push(Boolean(ads?.adAccountId), Boolean(ads?.google?.customerId));
     if (showSales) on.push(Boolean(wa?.connected), Boolean(mail?.smtp));
     return { done: on.filter(Boolean).length, all: on.length };
@@ -180,7 +181,9 @@ export default function AccountsPage() {
   // Reporting-only and token-only networks. A customer cannot connect these
   // alone, so they are offered as something we do for them rather than as a
   // password box with no password behind it.
-  const tokenPlatforms = (schema?.platforms ?? []).filter((p) => p.platform !== 'youtube' && p.platform !== 'tiktok');
+  const tokenPlatforms = (schema?.platforms ?? []).filter(
+    (p) => p.platform !== 'youtube' && p.platform !== 'tiktok' && p.platform !== 'linkedin',
+  );
 
   return (
     <div className="fx">
@@ -307,13 +310,27 @@ export default function AccountsPage() {
               </Tool>
             ) : null}
 
+            {includes('content') ? (
+              <Tool
+                i={4}
+                logo={<Logos of={['linkedin']} />}
+                brand="#0a66c2"
+                title="LinkedIn"
+                status={state(accounts.linkedin)}
+                said={line(accounts.linkedin)}
+                says="The business side of each piece goes out here, as you. LinkedIn allows access 60 days at a time, so it asks for a fresh sign-in twice a year."
+              >
+                <VideoConnect provider="linkedin" account={accounts.linkedin} />
+              </Tool>
+            ) : null}
+
             {!schema ? <SkeletonRows rows={3} /> : null}
 
             {tokenPlatforms.map((p, n) =>
               pasteHere ? (
                 <AccountCard
                   key={p.platform}
-                  i={4 + n}
+                  i={5 + n}
                   meta={p}
                   account={accounts[p.platform]}
                   open={openFor === p.platform}
@@ -322,7 +339,7 @@ export default function AccountsPage() {
                   onToggle={() => setOpenFor(openFor === p.platform ? null : p.platform)}
                 />
               ) : (
-                <WeDoIt key={p.platform} i={4 + n} platform={p.platform} label={p.label} account={accounts[p.platform]} />
+                <WeDoIt key={p.platform} i={5 + n} platform={p.platform} label={p.label} account={accounts[p.platform]} />
               ),
             )}
           </div>

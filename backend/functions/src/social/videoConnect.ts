@@ -1,8 +1,9 @@
 /**
- * YouTube, TikTok and TikTok Ads, connected the way Instagram and Google Ads are:
- * press Continue, sign in on the network's own page, done. No pasted tokens.
+ * YouTube, TikTok, TikTok Ads and LinkedIn, connected the way Instagram and
+ * Google Ads are: press Continue, sign in on the network's own page, done. No
+ * pasted tokens.
  *
- * All three share one public return page, `/connect/video`, so the owner registers
+ * All four share one public return page, `/connect/video`, so the owner registers
  * one address. The mark on the front of the state says whose sign-in came back.
  *
  * YouTube borrows the Google OAuth client saved for Google Ads (`googleApp`): one
@@ -10,9 +11,21 @@
  * its ads API live on separate developer portals. An admin stores those once,
  * here, for every workspace.
  *
- * A YouTube or TikTok account lands in the same `socialAccounts` record a pasted
- * one did, through `connectVerifiedAccount`. YouTube goes straight on the list of
- * networks the team posts to; TikTok waits for a person's yes on each post.
+ * A connected account lands in the same `socialAccounts` record a pasted one did,
+ * through `connectVerifiedAccount`. YouTube and LinkedIn go straight on the list
+ * of networks the team posts to; TikTok waits for a person's yes on each post.
+ *
+ * **LinkedIn is the one with a clock on it.** `openid profile w_member_social`
+ * is self-serve — the "Share on LinkedIn" and "Sign In with LinkedIn" products
+ * need no review — but LinkedIn hands a self-serve app an access token that
+ * lasts 60 days and *no refresh token*: programmatic refresh is a partner
+ * privilege. So there is nothing to renew in the background, and the honest
+ * thing is to store the token with its 60 days (`connectVerifiedAccount`'s
+ * `expiresInDays`) so the console can ask for one more sign-in before it dies
+ * rather than after. Two further things LinkedIn gates behind review, for
+ * whoever reads this next: posting as a company Page (Community Management
+ * API), and anything to do with ads (Marketing Developer Platform). Neither is
+ * reachable from here, and neither should be faked.
  */
 import { onCall, HttpsError } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
@@ -29,17 +42,25 @@ import { getSocialSettings, patchSettings } from './settings';
 import { TIKTOK_SECRET_PATH, tiktokAds, type TikTokAdsLink } from './videoAds';
 import { currentWorkspace, deskCall, sdb } from './workspace';
 
-const PROVIDERS = ['youtube', 'tiktok', 'tiktok-ads'] as const;
+const PROVIDERS = ['youtube', 'tiktok', 'tiktok-ads', 'linkedin'] as const;
 export type VideoProvider = (typeof PROVIDERS)[number];
 
 /** On the front of every state: which card's sign-in this is, without reading anything. */
-const MARK: Record<VideoProvider, string> = { youtube: 'yt', tiktok: 'tt', 'tiktok-ads': 'ta' };
+const MARK: Record<VideoProvider, string> = { youtube: 'yt', tiktok: 'tt', 'tiktok-ads': 'ta', linkedin: 'li' };
 
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
 const STATE_TTL_MS = 15 * 60_000;
 
-const appRef = db.doc('system/tiktokApp');
-const appSecretRef = db.doc('system/tiktokApp/secret/credentials');
+/** The app an admin stores once, per developer portal. LinkedIn has its own. */
+const appDoc = (provider: VideoProvider) => (provider === 'linkedin' ? 'system/linkedinApp' : 'system/tiktokApp');
+const appRef = (provider: VideoProvider) => db.doc(appDoc(provider));
+const appSecretRef = (provider: VideoProvider) => db.doc(`${appDoc(provider)}/secret/credentials`);
+/** Which two fields on that document hold this provider's id and secret. */
+const APP_FIELDS: Record<Exclude<VideoProvider, 'youtube'>, [string, string]> = {
+  tiktok: ['clientKey', 'clientSecret'],
+  'tiktok-ads': ['adsAppId', 'adsSecret'],
+  linkedin: ['clientId', 'clientSecret'],
+};
 const stateRef = (state: string) => db.doc(`socialOAuthStates/${state}`);
 const CONFIG_PATH = 'system/socialAds';
 
@@ -60,15 +81,15 @@ async function appFor(provider: VideoProvider): Promise<App | null> {
     return google ? { id: google.clientId, secret: google.clientSecret } : null;
   }
   if (!tokenVaultReady()) return null;
-  const [pub, sec] = await Promise.all([appRef.get(), appSecretRef.get()]);
-  const [idField, secretField] = provider === 'tiktok' ? ['clientKey', 'clientSecret'] : ['adsAppId', 'adsSecret'];
+  const [pub, sec] = await Promise.all([appRef(provider).get(), appSecretRef(provider).get()]);
+  const [idField, secretField] = APP_FIELDS[provider];
   const id = pub.get(idField) as string | undefined;
   const sealed = sec.get(secretField) as SealedSecret | undefined;
   if (!id || !sealed) return null;
   try {
     return { id, secret: open(sealed) };
   } catch {
-    logger.error('video connect: the stored TikTok app will not decrypt — SOCIAL_TOKEN_KEY rotated?');
+    logger.error('video connect: the stored app will not decrypt — SOCIAL_TOKEN_KEY rotated?', { provider });
     return null;
   }
 }
@@ -105,6 +126,18 @@ export function consentUrl(provider: VideoProvider, appId: string, state: string
       // inbox call comes back `scope_not_authorized`.
       scope: 'user.info.basic,video.publish,video.upload',
       redirect_uri: redirect,
+      state,
+    })}`;
+  }
+  if (provider === 'linkedin') {
+    return `https://www.linkedin.com/oauth/v2/authorization?${q({
+      response_type: 'code',
+      client_id: appId,
+      redirect_uri: redirect,
+      // openid + profile so /v2/userinfo can name the account on the card;
+      // w_member_social is the one that lets anything be posted. All three are
+      // granted by adding the products in the portal — no review.
+      scope: 'openid profile w_member_social',
       state,
     })}`;
   }
@@ -147,13 +180,19 @@ export async function exchange(url: string, form: Record<string, string>) {
   } catch (e) {
     throw new HttpsError('unavailable', `The sign-in could not be finished: ${(e as Error).message}`);
   }
-  return (await res.json().catch(() => ({}))) as { refresh_token?: string; error?: string; error_description?: string };
+  return (await res.json().catch(() => ({}))) as {
+    refresh_token?: string;
+    access_token?: string;
+    expires_in?: number;
+    error?: string;
+    error_description?: string;
+  };
 }
 
-/** Finishing a YouTube connect means the team posts there from now on. */
-async function postThereFromNowOn() {
+/** Finishing a YouTube or LinkedIn connect means the team posts there from now on. */
+async function postThereFromNowOn(platform: 'youtube' | 'linkedin') {
   const { platforms } = await getSocialSettings();
-  if (!platforms.includes('youtube')) await patchSettings({ platforms: [...platforms, 'youtube'] });
+  if (!platforms.includes(platform)) await patchSettings({ platforms: [...platforms, platform] });
 }
 
 const NO_LASTING_ACCESS = 'The sign-in gave no lasting access. Remove Velocity from the account’s connected apps and try again.';
@@ -168,6 +207,29 @@ async function finishTikTok(app: App, code: string, uid: string): Promise<string
   });
   if (!grant.refresh_token) throw new HttpsError('failed-precondition', grant.error_description || grant.error || NO_LASTING_ACCESS);
   const record = await connectVerifiedAccount('tiktok', { accessToken: grant.refresh_token, clientId: app.id, clientSecret: app.secret }, uid);
+  return String(record.displayName ?? '');
+}
+
+/**
+ * Spend a LinkedIn code. There is no refresh token to ask for — a self-serve
+ * app does not get one — so what is stored is the 60-day access token itself,
+ * with its own expiry, which is what makes the card able to say "reconnect by
+ * the 9th" instead of failing silently on the 61st day.
+ */
+async function finishLinkedIn(app: App, code: string, uid: string): Promise<string> {
+  const grant = await exchange('https://www.linkedin.com/oauth/v2/accessToken', {
+    grant_type: 'authorization_code',
+    code,
+    client_id: app.id,
+    client_secret: app.secret,
+    redirect_uri: redirectUri(),
+  });
+  if (!grant.access_token) {
+    throw new HttpsError('failed-precondition', grant.error_description || grant.error || 'LinkedIn gave no access.');
+  }
+  const days = Math.max(1, Math.round((grant.expires_in ?? 60 * 86400) / 86400));
+  const record = await connectVerifiedAccount('linkedin', { accessToken: grant.access_token }, uid, days);
+  await postThereFromNowOn('linkedin');
   return String(record.displayName ?? '');
 }
 
@@ -190,7 +252,7 @@ async function keepChannel(state: string, uid: string, channelId: string): Promi
     throw new HttpsError('failed-precondition', 'Pick one of the channels that sign-in reached.');
   }
   const record = await connectVerifiedAccount('youtube', { accessToken: open(s.token as SealedSecret), clientId: app.id, clientSecret: app.secret, externalId: channelId }, uid);
-  await postThereFromNowOn();
+  await postThereFromNowOn('youtube');
   await stateRef(state).delete();
   return String(record.displayName ?? '');
 }
@@ -279,7 +341,10 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
           return { connected: null, choices };
         }
         if (provider === 'youtube') return { connected: null, choices: [], channels: await finishYouTube(app, input.code, input.state) };
-        const connected = await finishTikTok(app, input.code, ctx.uid);
+        const connected =
+          provider === 'linkedin'
+            ? await finishLinkedIn(app, input.code, ctx.uid)
+            : await finishTikTok(app, input.code, ctx.uid);
         await stateRef(input.state).delete();
         return { connected, choices: [] };
       }
@@ -302,20 +367,24 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
   }
 });
 
-/** Store a TikTok app once, for every workspace. Admins only. */
+/** Store a TikTok or LinkedIn app once, for every workspace. Admins only. */
 export const adminSetVideoApp = onCall(async (req) => {
   const ctx = requireAdmin(req);
   const parsed = z
-    .object({ provider: z.enum(['tiktok', 'tiktok-ads']), id: z.string().trim().min(3).max(200), secret: z.string().trim().min(8).max(300) })
+    .object({
+      provider: z.enum(['tiktok', 'tiktok-ads', 'linkedin']),
+      id: z.string().trim().min(3).max(200),
+      secret: z.string().trim().min(8).max(300),
+    })
     .safeParse(req.data);
   if (!parsed.success) throw new HttpsError('invalid-argument', 'The app ID and the secret are both required.');
   if (!tokenVaultReady()) throw new HttpsError('failed-precondition', 'SOCIAL_TOKEN_KEY is not configured.');
   const { provider, id, secret } = parsed.data;
-  const [idField, secretField] = provider === 'tiktok' ? ['clientKey', 'clientSecret'] : ['adsAppId', 'adsSecret'];
+  const [idField, secretField] = APP_FIELDS[provider];
   await db
     .batch()
-    .set(appRef, { [idField]: id, updatedAt: FieldValue.serverTimestamp(), updatedBy: ctx.uid }, { merge: true })
-    .set(appSecretRef, { [secretField]: seal(secret), updatedAt: FieldValue.serverTimestamp() }, { merge: true })
+    .set(appRef(provider), { [idField]: id, updatedAt: FieldValue.serverTimestamp(), updatedBy: ctx.uid }, { merge: true })
+    .set(appSecretRef(provider), { [secretField]: seal(secret), updatedAt: FieldValue.serverTimestamp() }, { merge: true })
     .commit();
   return { ok: true, redirectUri: redirectUri() };
 });
