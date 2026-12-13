@@ -18,6 +18,11 @@
  * every slide, because a set that changes style on each swipe reads as five
  * unrelated posts.
  *
+ * A card that ends up with no picture is not drawn as a photograph that failed
+ * to arrive: `typeCard` re-lays it as a poster, type filling the frame, which
+ * is the difference between a designed card and the "headline on a dark
+ * rectangle, two thirds empty" the owner had to rescue by hand.
+ *
  * Same split as `reel.ts`: `planStill` and `stillGraph` are pure, so the
  * wrapping and the layout are tested in CI without ffmpeg; only `renderStill`
  * spawns anything.
@@ -207,6 +212,48 @@ export interface StillPaths {
   accent?: string;
 }
 
+/**
+ * The same card with nothing behind it but the brand gradient.
+ *
+ * `planStill` lays a card out for a photograph: the words at the top or the
+ * foot of the band, deliberately clear of the middle of the frame, which is
+ * where the picture's subject sits. With no picture there is no subject to
+ * stay clear of — and the result was the complaint the owner made on 20 Nov
+ * 2026, a headline on a dark rectangle with two thirds of the frame empty,
+ * which they had to rescue with a poster of their own.
+ *
+ * So a card with no photograph is re-laid as a typographic poster: the type as
+ * large as the frame will take, and the block centred in the band rather than
+ * pinned to an edge. Same words, same accent, same layout treatment — it stops
+ * looking like a photograph that failed to arrive and starts looking like a
+ * card somebody meant to make.
+ *
+ * Pure, so the arithmetic is checked in CI without ffmpeg.
+ */
+export function typeCard(card: StillCard): StillCard {
+  const band = BAND[card.aspect];
+  const textWidth = card.width - SIDE * 2 - (card.layout === 'highlight' ? PAD * 2 : 0);
+  // The lines are re-joined and re-wrapped: the words are the card's, the
+  // wrapping belonged to the old size.
+  const head = fit(card.headline.lines.join(' '), { start: 150, min: 72, width: textWidth, maxLines: 6 });
+  const bodyText = card.body?.lines.join(' ') ?? '';
+  const body = bodyText ? fit(bodyText, { start: 54, min: 40, width: textWidth - PAD * 2, maxLines: 3 }) : null;
+
+  const headLine = Math.round(head.size * 1.12) + (card.layout === 'highlight' ? PAD * 2 : 0);
+  const bodyLine = body ? Math.round(body.size * 1.25) + PAD : 0;
+  const headHeight = headLine * head.lines.length;
+  const gap = body ? 52 : 0;
+  const bodyHeight = body ? bodyLine * body.lines.length + PAD : 0;
+  const block = headHeight + gap + bodyHeight;
+  const top = Math.max(band.top, Math.round(band.top + (band.bottom - band.top - block) / 2));
+
+  return {
+    ...card,
+    headline: { lines: head.lines, size: head.size, y: top, lineHeight: headLine },
+    body: body ? { lines: body.lines, size: body.size, y: top + headHeight + gap, lineHeight: bodyLine } : null,
+  };
+}
+
 /** Dark gradients a card falls back to, one per piece: never the same flat black. */
 const GRADIENTS: [number[], number[]][] = [
   [[26, 28, 28], [14, 58, 38]],
@@ -301,9 +348,12 @@ export function stillGraph(card: StillCard, paths: StillPaths): string {
 
 /** Render one card to JPEG bytes — the only format Instagram publishes. */
 export async function renderStill(
-  card: StillCard,
+  laid: StillCard,
   opts: { ffmpeg?: string; wordmark?: string; photo?: string | null; accent?: string } = {},
 ): Promise<Buffer> {
+  // Whether a picture was found is only known here, after `pictureFor` has
+  // tried, so this is where a card without one becomes a typographic poster.
+  const card = opts.photo ? laid : typeCard(laid);
   const dir = await mkdtemp(path.join(tmpdir(), 'velocity-still-'));
   try {
     const lines = [...card.headline.lines, ...(card.body?.lines ?? [])];
