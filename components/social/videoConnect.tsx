@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * YouTube, TikTok and TikTok Ads on Connected accounts: one card, three networks,
- * "Continue with…" instead of a pasted token.
+ * YouTube, TikTok, TikTok Ads and LinkedIn on Connected accounts: one card, four
+ * networks, "Continue with…" instead of a pasted token.
  *
  * The handshake is GoogleAdsConnect's: a popup to the network, /connect/video
  * hands the code back by postMessage (or localStorage when the popup was blocked
@@ -56,6 +56,17 @@ const COPY: Record<VideoProvider, { mark: string; id: string; title: string; but
     button: 'Continue with TikTok for Business',
     off: 'Connect the ad account the New campaign agent runs on TikTok, inside your daily limit.',
     on: 'The New campaign agent runs ads here, inside your daily limit.',
+  },
+  linkedin: {
+    mark: 'li',
+    id: 'linkedin',
+    title: 'LinkedIn',
+    button: 'Continue with LinkedIn',
+    // The 60 days is said here rather than in a help page, because it is the one
+    // thing about this card a customer has to know: LinkedIn gives a self-serve
+    // app no way to renew access in the background, so this is theirs to redo.
+    off: 'Connect your LinkedIn profile. The team then posts the business side of each piece here. LinkedIn only allows access for 60 days at a time, so it asks you to sign in again twice a year.',
+    on: 'The team posts the business side of each piece here. LinkedIn only allows access 60 days at a time, so twice a year this card turns red and asks for one more sign-in.',
   },
 };
 
@@ -281,12 +292,13 @@ export function VideoConnect({
 }
 
 /** A TikTok app, stored once by an admin. */
-function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 'tiktok' | 'tiktok-ads'; redirectUri: string; vaultReady: boolean; onSaved: () => void }) {
+function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 'tiktok' | 'tiktok-ads' | 'linkedin'; redirectUri: string; vaultReady: boolean; onSaved: () => void }) {
   const [id, setId] = useState('');
   const [secret, setSecret] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const posting = provider === 'tiktok';
+  const names = provider === 'linkedin' ? ['Client ID', 'Client Secret'] : posting ? ['Client key', 'Client secret'] : ['App ID', 'Secret'];
 
   async function save() {
     setBusy(true);
@@ -305,7 +317,21 @@ function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 't
     <div style={{ display: 'grid', gap: 10, fontSize: 13.5 }}>
       <strong>One-time set-up (admins only)</strong>
       <ol style={{ margin: 0, paddingLeft: 18, color: colors.muted, lineHeight: 1.6 }}>
-        {posting ? (
+        {provider === 'linkedin' ? (
+          <>
+            <li>
+              linkedin.com/developers → Create app, against the company&apos;s own LinkedIn Page. Then Products → request
+              <strong> Sign In with LinkedIn using OpenID Connect</strong> and <strong>Share on LinkedIn</strong>. Both are granted
+              straight away; neither is reviewed.
+            </li>
+            <li>Auth → Authorized redirect URLs → add: <code style={{ userSelect: 'all' }}>{redirectUri}</code></li>
+            <li>Paste the app&apos;s Client ID and Client Secret below.</li>
+            <li>
+              Not available here: posting as the company Page (LinkedIn&apos;s Community Management API) and LinkedIn ads
+              (Marketing Developer Platform). Both need LinkedIn to approve an application first.
+            </li>
+          </>
+        ) : posting ? (
           <>
             <li>developers.tiktok.com → Manage apps → create an app with Login Kit and the Content Posting API (Direct Post on).</li>
             <li>Under Login Kit add this redirect address: <code style={{ userSelect: 'all' }}>{redirectUri}</code></li>
@@ -320,8 +346,8 @@ function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 't
         )}
       </ol>
       {!vaultReady ? <p style={{ color: colors.danger, margin: 0 }}>SOCIAL_TOKEN_KEY is missing, so nothing can be stored.</p> : null}
-      <input style={field} placeholder={posting ? 'Client key' : 'App ID'} value={id} onChange={(e) => setId(e.target.value)} aria-label={posting ? 'Client key' : 'App ID'} />
-      <input style={field} placeholder={posting ? 'Client secret' : 'Secret'} value={secret} onChange={(e) => setSecret(e.target.value)} aria-label={posting ? 'Client secret' : 'Secret'} type="password" />
+      <input style={field} placeholder={names[0]} value={id} onChange={(e) => setId(e.target.value)} aria-label={names[0]} />
+      <input style={field} placeholder={names[1]} value={secret} onChange={(e) => setSecret(e.target.value)} aria-label={names[1]} type="password" />
       <div>
         <Button onClick={save} disabled={busy || !vaultReady || id.trim().length < 3 || secret.trim().length < 8}>
           {busy ? 'Saving…' : 'Save'}

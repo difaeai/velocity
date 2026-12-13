@@ -93,6 +93,12 @@ export { researchDummyCampaign } from './researchAssistant';
 export { researchAddCompetitorAd, researchRemoveCompetitorAd } from './competitorAds';
 export { researchFetchCompetitorAds, researchAdLibraryState, adminSetAdLibraryKey, competitorAdsWeekly } from './adLibrary';
 
+/**
+ * Vexa Booster: the owner names an outcome and gets the people who can move it,
+ * out of their own network first and the open web only after that.
+ */
+export { boosterSearch, boosterImportNetwork, boosterForgetNetwork } from './booster';
+
 /** The owner's WooCommerce store: real orders per campaign, totals only. */
 export { storeStartConnect, storeWooCallback, storeSyncNow, storeDisconnect, storeSalesSync } from './store';
 

@@ -736,6 +736,26 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ----- boosterSearches/{id}, boosterPeople/{id}, boosterNetwork/state --
+    // Vexa Booster. `boosterPeople` is the owner's OWN contacts export — the
+    // most personal data on this desk — and `boosterSearches` is what they
+    // asked for and who it named. Backend writes only, and the house's rows
+    // are admin-read; a customer's live under their workspace, where the
+    // workspace rule below already allows exactly the owner of that workspace.
+    // There is no path here to anybody else's network, by design.
+    match /boosterSearches/{searchId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /boosterPeople/{personId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /boosterNetwork/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // ----- socialPlans/{YYYY-MM} -------------------------------------------
     // The month's content strategy: goal, pillars, weekly themes, a slot per
     // day, paid campaigns and sales moves. Written only by the backend.

@@ -49,7 +49,8 @@ const TINT = {
   content: '#0058bb',
   ads: '#b45309',
   sales: '#11794c',
-  research: '#7c3aed',
+  booster: '#7c3aed',
+  research: '#6d28d9',
   setup: '#004c31',
   account: '#6f7a72',
 } as const;
@@ -163,6 +164,14 @@ const SOCIAL_NAV: NavGroup[] = [
     ],
   },
   {
+    // Its own department because it is the one part of Vexa that runs inwards:
+    // the rest of the desk reaches an audience, this reaches one named person.
+    title: 'Booster',
+    caption: 'The person you need to reach, and the shortest way in.',
+    tint: TINT.booster,
+    items: [{ href: '/dashboard/social/booster', label: 'Vexa Booster', icon: 'booster' }],
+  },
+  {
     title: 'Research',
     caption: 'What your market and your competitors are doing.',
     tint: TINT.research,
@@ -222,6 +231,9 @@ const NEED_OF: Record<string, StudioNeeds> = {
   '/dashboard/social/automation': 'content',
   '/dashboard/social/ads': 'ads',
   '/dashboard/social/sales': 'sales',
+  // Every plan opens Booster: it is the one page whose value does not depend on
+  // which half of the desk somebody bought.
+  '/dashboard/social/booster': 'any',
   '/dashboard/social/email': 'sales',
   '/dashboard/social/billing': 'any',
   '/dashboard/social/upgrade': 'any',

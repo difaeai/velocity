@@ -2990,7 +2990,7 @@ export interface TikTokAdsLink {
   lastError: string | null;
 }
 
-export type VideoProvider = 'youtube' | 'tiktok' | 'tiktok-ads';
+export type VideoProvider = 'youtube' | 'tiktok' | 'tiktok-ads' | 'linkedin';
 
 /** Where /connect/video leaves its result when it could not postMessage it. */
 export const VIDEO_CONNECT_HANDOFF_KEY = 'velocity.social.videoConnect';
@@ -3066,7 +3066,61 @@ export const videoConnectApi = {
   /** The TikTok account as it stands now: the Post to TikTok screen reads it each time it opens. */
   creator: () => videoConnect<TikTokCreatorInfo>({ action: 'creator' }),
   postToTikTok: callable<TikTokPostRequest, { ok: boolean; url: string }>('adminPostToTikTok', 5 * 60_000),
-  setApp: callable<{ provider: 'tiktok' | 'tiktok-ads'; id: string; secret: string }, { ok: boolean; redirectUri: string }>('adminSetVideoApp'),
+  setApp: callable<{ provider: 'tiktok' | 'tiktok-ads' | 'linkedin'; id: string; secret: string }, { ok: boolean; redirectUri: string }>('adminSetVideoApp'),
+};
+
+/**
+ * Vexa Booster: an outcome in plain words, and the people who can move it.
+ *
+ * Mirrors backend `social/booster.ts`. The search writes a document and hands
+ * back its id, because a callable cannot carry eight people with their drafted
+ * messages and the page wants to keep the last few searches anyway.
+ */
+export type BoosterRoute = 'linkedin' | 'instagram' | 'facebook' | 'x' | 'whatsapp' | 'email' | 'web';
+
+export interface BoosterPerson {
+  name: string;
+  company: string;
+  title: string;
+  url: string;
+  route: BoosterRoute;
+  how: string;
+  source: 'import' | 'desk' | 'web';
+}
+
+export interface BoosterHit {
+  person: BoosterPerson;
+  /** `yours` — already in your own network. `web` — a real stranger, found by search. */
+  warmth: 'yours' | 'web';
+  why: string;
+  /** The first message, ready to send. Empty when the model could not write it. */
+  opener: string;
+  /** For a stranger: the nearest person you actually know, to ask first. */
+  through: { name: string; company: string; title: string; url: string; route: BoosterRoute } | null;
+}
+
+export interface BoosterSearchDoc {
+  ask: string;
+  goal: string;
+  company: string;
+  place: string;
+  /** How many people were in the network when this ran — the honest caveat on a thin answer. */
+  networkSize: number;
+  hits: BoosterHit[];
+  atMs: number;
+}
+
+export interface BoosterNetworkDoc {
+  people: number;
+  importedAtMs: number | null;
+}
+
+export const boosterApi = {
+  /** Up to nine minutes: a grounded search for real people, then the openers. */
+  search: callable<{ ask: string }, { ok: boolean; id: string }>('boosterSearch', 9 * 60_000),
+  /** The contents of a LinkedIn Connections.csv. Replaces whatever was there. */
+  importNetwork: callable<{ csv: string }, { ok: boolean; people: number }>('boosterImportNetwork', 5 * 60_000),
+  forgetNetwork: callable<Record<string, never>, { ok: boolean; removed: number }>('boosterForgetNetwork', 5 * 60_000),
 };
 
 export interface AdsConfigDoc {

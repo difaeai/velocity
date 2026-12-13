@@ -36,6 +36,7 @@ export type NavIconName =
   | 'plan'
   | 'usage'
   | 'people'
+  | 'booster'
   | 'money'
   | 'map'
   | 'shield'
@@ -185,6 +186,15 @@ const ART: Record<NavIconName, React.ReactNode> = {
       <path className="ni-second" d="M15.5 7.2a3 3 0 0 1 0 5.9M17 19.5a5.4 5.4 0 0 0-1.6-3.9" />
     </>
   ),
+  // Dots with a line found between them: the thing Booster does, drawn.
+  booster: (
+    <>
+      <circle cx="5.2" cy="17.6" r="2.1" />
+      <circle cx="12" cy="6.4" r="2.1" />
+      <circle className="ni-far" cx="18.8" cy="15.4" r="2.1" />
+      <path className="ni-route" d="M6.6 15.8 10.6 8.2M13.6 7.6l3.9 6" pathLength={1} />
+    </>
+  ),
   money: (
     <>
       <rect x="3" y="6" width="18" height="12" rx="2.4" />
@@ -308,6 +318,9 @@ export const NAV_ICON_CSS = `
 @keyframes ni-flip { 0%,100% { transform: scaleX(1); } 50% { transform: scaleX(.18); } }
 .ni-route { stroke-dasharray: 1; }
 .ni-live .ni-map .ni-route { animation: ni-draw 1s ease both; }
+/* booster — the far dot lights up and the path to it draws itself */
+.ni-live .ni-booster .ni-route { animation: ni-draw .9s ease both; }
+.ni-live .ni-booster .ni-far { animation: ni-pulse 1.6s ease-in-out infinite; transform-origin: 18.8px 15.4px; }
 
 @media (prefers-reduced-motion: reduce) {
   .ni *, .ni-live .ni * { animation: none !important; transition: none !important; transform: none !important; }
