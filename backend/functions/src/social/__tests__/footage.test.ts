@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearFirestore, db } from '../../travelMate/__tests__/helpers';
-import { fitsOrientation, pickFile, rotate, searchPixabay, searchTerms, trackIndex, type StockFile } from '../footage';
+import { fitsOrientation, pickFile, rotate, searchPixabay, trackIndex, type StockFile } from '../footage';
 
 const file = (width: number, height: number, url = `https://cdn.pixabay.com/${width}x${height}.mp4`): StockFile => ({
   url,
@@ -39,15 +39,6 @@ describe('fitsOrientation', () => {
     expect(fitsOrientation(hit(720, 1280), 'portrait')).toBe(true);
     expect(fitsOrientation(hit(1280, 720), 'portrait')).toBe(false);
     expect(fitsOrientation(hit(1280, 720), 'landscape')).toBe(true);
-  });
-});
-
-describe('searchTerms', () => {
-  it('cuts a scene to the words a stock search can match', () => {
-    expect(searchTerms('A driver, counting cash — close up, at night in Lahore traffic')).toBe(
-      'A driver counting cash close up',
-    );
-    expect(searchTerms('A driver, counting cash', 3)).toBe('A driver counting');
   });
 });
 

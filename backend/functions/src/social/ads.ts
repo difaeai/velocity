@@ -93,9 +93,10 @@ import { activeEngine, generateJson, modelReady } from './engine';
 import { personas, planningResearch, topObjections, verdictFor, type AudienceTest, type Persona } from './market';
 import { AD_NUMBERS } from './playbook';
 import { underlay } from './footage';
+import { stockQuery } from './stockSearch';
 import { latestPageRead } from './insights';
 import { pictureFor } from './picture';
-import { planReel, renderReel, stockQuery } from './reel';
+import { planReel, renderReel } from './reel';
 import { googleAdsSpend } from './googleAds';
 import { loadCredentials } from './accounts';
 import { publishTo, youtubeProcessed } from './platforms';
@@ -360,6 +361,28 @@ async function renderAdReel(plan: AdPlanSpec, stamp: string, dir: string, accent
   } finally {
     await under.cleanup();
   }
+}
+
+/**
+ * An app store address, which Meta will not accept as a link ad's destination.
+ * Pure.
+ *
+ * Meta answers one of these on a traffic campaign with hard error 1487810, and
+ * the way it fails is the dangerous part: the *campaign* is created and reads
+ * ACTIVE while the *ad* underneath it sits PAUSED / WITH_ISSUES. So the console
+ * shows a live campaign, the owner believes they are advertising, and nothing
+ * is being delivered. It cost a real run on 20 Nov 2026 before anybody noticed.
+ *
+ * A store listing belongs to Meta's App Promotion objective, which needs the
+ * app registered with the ad account and the SDK or SKAdNetwork wired up —
+ * none of which this desk does. So the honest move is to refuse before
+ * anything is created, and name the fix.
+ */
+export function appStoreLink(url: string): 'play' | 'appstore' | null {
+  const u = url.trim().toLowerCase();
+  if (/^market:\/\//.test(u) || /(^|\/\/|\.)play\.google\.com\/store\//.test(u)) return 'play';
+  if (/(^|\/\/|\.)(apps|itunes)\.apple\.com\//.test(u) || /^itms-apps:\/\//.test(u)) return 'appstore';
+  return null;
 }
 
 /**
@@ -1710,6 +1733,19 @@ export async function launchCampaign(params: {
   plan.dailyBudget = budget;
   if (params.days) plan.days = Math.min(params.days, cfg.maxDays);
   if (network !== 'meta') Object.assign(plan, { format: 'video', objective: 'traffic' });
+
+  // Checked here, before the pretest spends a model call and before Meta is
+  // asked for anything: a store listing on a link ad is created and then
+  // quietly delivers nothing (see `appStoreLink`).
+  const store = network === 'meta' && plan.objective === 'traffic' ? appStoreLink(cfg.link) : null;
+  if (store) {
+    throw new HttpsError(
+      'failed-precondition',
+      `Meta will not send ad traffic to ${store === 'play' ? 'a Google Play listing' : 'an App Store listing'}: it accepts the campaign and then delivers nothing, which is worse than refusing it. ` +
+        'Point the ads at a page on your own website instead — people can download from a button there — and change the address on the Ads page. ' +
+        'Advertising the store listing itself needs Meta’s App Promotion objective, which this desk does not run.',
+    );
+  }
 
   // Before Meta sees it: the test audience, and one rewrite if it is weak. A boost keeps the live post's own words.
   const pretest = source.kind === 'boost' ? null : await pretestAd(plan);

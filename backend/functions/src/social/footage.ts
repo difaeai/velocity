@@ -34,7 +34,8 @@ import { logger } from 'firebase-functions';
 import { overBudget } from '../ai/config';
 import { db, storage } from '../lib/firebase';
 import { geminiReady, geminiSpeech } from './gemini';
-import { wsPath } from './workspace';
+import { stockQuery } from './stockSearch';
+import { workspaceBrand, wsPath } from './workspace';
 
 /** Where the admin's libraries live in the bucket. */
 export const MUSIC_FOLDER = 'socialMusic/';
@@ -42,8 +43,16 @@ export const CLIPS_FOLDER = 'socialClips/';
 /** Public-domain (CC0) starter tracks every desk falls back to while its own library is empty. */
 export const SHARED_MUSIC_FOLDER = 'studioMusic/';
 
-/** What to search when a scene finds nothing — on-brand, and stock has plenty of it. */
-const FALLBACK_SCENE = 'city traffic night';
+/**
+ * What to search when a scene finds nothing. The desk's own beat in the house;
+ * the customer's own trade otherwise — "city traffic night" is the right
+ * fallback for a ride-hailing app and the wrong one for a bakery, and a
+ * customer whose reel finds nothing was getting Velocity's b-roll.
+ */
+function fallbackScene(): string {
+  const what = workspaceBrand()?.what?.trim();
+  return what ? stockQuery(what, 3) || 'business' : 'city traffic night';
+}
 
 export interface StockFile {
   url: string;
@@ -66,16 +75,6 @@ export function pickFile(files: StockFile[]): StockFile | null {
   const area = (f: StockFile) => f.width * f.height;
   const sharp = usable.filter((f) => Math.min(f.width, f.height) >= 720).sort((a, b) => area(a) - area(b));
   return sharp[0] ?? usable.sort((a, b) => area(b) - area(a))[0] ?? null;
-}
-
-/** A writer's scene ("a driver counting cash, close up") cut to what a stock search can match. */
-export function searchTerms(scene: string, words = 6): string {
-  return scene
-    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, words)
-    .join(' ');
 }
 
 /** A stable spread over a library, so each piece starts somewhere else and a re-cut keeps its picks. */
@@ -212,7 +211,7 @@ async function stockClips(scenes: string[], orientation: 'portrait' | 'landscape
   for (const [i, scene] of scenes.entries()) {
     try {
       let hit: PixabayHit | undefined;
-      for (const query of [searchTerms(scene), searchTerms(scene, 3), FALLBACK_SCENE]) {
+      for (const query of [stockQuery(scene), stockQuery(scene, 2), fallbackScene()]) {
         const fresh = (await searchPixabay(key, query)).filter((h) => !used.has(h.id) && pickFile(Object.values(h.videos ?? {})));
         hit = fresh.sort((a, b) => rank(a) - rank(b))[0];
         if (hit) break;

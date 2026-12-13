@@ -26,7 +26,8 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { escapeArg, ffmpegPath, fit, fontDir, INK, LIME, PAPER, runFfmpeg, stockQuery } from './reel';
+import { stockQuery } from './stockSearch';
+import { escapeArg, ffmpegPath, fit, fontDir, INK, LIME, PAPER, runFfmpeg } from './reel';
 import type { ContentFormat, PostScript } from './types';
 
 export type StillAspect = '4:5' | '9:16';
