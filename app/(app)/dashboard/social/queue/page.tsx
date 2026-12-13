@@ -596,8 +596,7 @@ function PostCard({ post }: { post: SocialPostDoc }) {
             <TikTokPost post={post} video={assets.find((a) => a.kind === 'video')!} />
           ) : null}
 
-          {/* Only when X is not connected: a connected X account goes through Buffer and posts itself. */}
-          {(post.targets ?? []).includes('x') ? null : <XPost post={post} assets={assets} />}
+          <XPost post={post} assets={assets} />
 
           <button
             onClick={() => setShowDetail(!showDetail)}

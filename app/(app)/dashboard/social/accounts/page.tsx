@@ -332,9 +332,9 @@ export default function AccountsPage() {
                 title="X"
                 status={state(accounts.x)}
                 said={line(accounts.x)}
-                says="Add X inside Buffer (free), sign in here and pick the account: Vexa then posts to X on its own, free. Buffer is X&rsquo;s own partner, so there is no per-post charge and nothing for you to tap. Posts on X never carry a link."
+                says="X charges for every post made through its API, so Vexa does not make it: each piece arrives ready on Content &amp; calendar &mdash; Post on X opens X with the text in it, you attach the file and press Post, free. Signing in here only shows your account and its followers."
               >
-                <VideoConnect provider="buffer" account={accounts.x} />
+                <VideoConnect provider="x" account={accounts.x} />
               </Tool>
             ) : null}
 

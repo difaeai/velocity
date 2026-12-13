@@ -1,11 +1,7 @@
 'use client';
 
 /**
- * "Post on X" on a piece — the free way, when X is not connected.
- *
- * A desk that has connected X through Buffer never sees this: there the piece
- * posts itself, free. This is the fallback for a desk that has not, which is
- * why the queue only draws it when X is not among a post's targets.
+ * "Post on X" on a piece — the free way.
  *
  * X charges for every post an app creates through its API ($0.015, and $0.200
  * when the post carries a link). Posting from X's own composer costs nothing.
