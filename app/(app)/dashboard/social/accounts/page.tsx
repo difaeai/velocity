@@ -318,7 +318,7 @@ export default function AccountsPage() {
                 title="LinkedIn"
                 status={state(accounts.linkedin)}
                 said={line(accounts.linkedin)}
-                says="The business side of each piece goes out here, as you. LinkedIn allows access 60 days at a time, so it asks for a fresh sign-in twice a year."
+                says="The business side of each piece goes out here, from your company Page. LinkedIn allows access 60 days at a time, so it asks for a fresh sign-in twice a year."
               >
                 <VideoConnect provider="linkedin" account={accounts.linkedin} />
               </Tool>

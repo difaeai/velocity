@@ -1202,8 +1202,21 @@ async function verifyLinkedIn(c: PlatformCredentials): Promise<PlatformProfile> 
     'https://api.linkedin.com/v2/userinfo',
     { headers: { authorization: `Bearer ${c.accessToken}` } },
   );
+  // When the posts will carry the company Page, the card must name the Page —
+  // not the admin who happened to sign in. Falls back to their name if the
+  // organization read is refused, because the credential itself is still good.
+  let displayName = me.name;
+  const orgId = c.externalId?.startsWith('urn:li:organization:') ? c.externalId.split(':').pop() : null;
+  if (orgId) {
+    const page = await call<{ localizedName?: string }>(
+      'linkedin',
+      `https://api.linkedin.com/v2/organizations/${orgId}`,
+      { headers: { authorization: `Bearer ${c.accessToken}`, 'x-restli-protocol-version': '2.0.0' } },
+    ).catch(() => null);
+    displayName = page?.localizedName || `LinkedIn Page ${orgId}`;
+  }
   return {
-    displayName: me.name,
+    displayName,
     handle: null,
     externalId: c.externalId ?? me.sub,
     followers: null,

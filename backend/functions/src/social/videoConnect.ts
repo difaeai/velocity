@@ -135,9 +135,12 @@ export function consentUrl(provider: VideoProvider, appId: string, state: string
       client_id: appId,
       redirect_uri: redirect,
       // openid + profile so /v2/userinfo can name the account on the card;
-      // w_member_social is the one that lets anything be posted. All three are
-      // granted by adding the products in the portal — no review.
-      scope: 'openid profile w_member_social',
+      // w_member_social posts as the person. The two organization scopes are
+      // what make the company Page the default: r_organization_admin lists the
+      // Pages this member administers, w_organization_social posts as one.
+      // Both came with the Advertising API grant (2026-12-13) — on Development
+      // Tier, so they only reach Pages the app's own developers administer.
+      scope: 'openid profile w_member_social r_organization_admin w_organization_social',
       state,
     })}`;
   }
@@ -210,13 +213,59 @@ async function finishTikTok(app: App, code: string, uid: string): Promise<string
   return String(record.displayName ?? '');
 }
 
+/** One LinkedIn company Page the signed-in member administers. */
+export type LinkedInPage = { id: string; name: string };
+
+/**
+ * The Pages this member administers, newest API shape first.
+ *
+ * An empty list is a real answer, not an error: a member with no Page gets
+ * asked whether to post from their personal profile instead. So a refusal here
+ * (no organization scope, Development Tier, a revoked admin role) also returns
+ * empty rather than failing the whole connect.
+ */
+export async function linkedinPages(token: string): Promise<LinkedInPage[]> {
+  const url =
+    'https://api.linkedin.com/v2/organizationAcls?q=roleAssignee&role=ADMINISTRATOR&state=APPROVED' +
+    '&projection=(elements*(organization~(id,localizedName)))';
+  try {
+    const res = await fetch(url, {
+      headers: { authorization: `Bearer ${token}`, 'x-restli-protocol-version': '2.0.0' },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) {
+      logger.info('linkedin: no Pages listed', { status: res.status });
+      return [];
+    }
+    const body = (await res.json()) as {
+      elements?: { organization?: string; 'organization~'?: { id?: number; localizedName?: string } }[];
+    };
+    const pages: LinkedInPage[] = [];
+    for (const e of body.elements ?? []) {
+      const detail = e['organization~'];
+      const id = e.organization ?? (detail?.id ? `urn:li:organization:${detail.id}` : '');
+      if (id.startsWith('urn:li:organization:')) pages.push({ id, name: detail?.localizedName || id });
+    }
+    return pages.slice(0, 20);
+  } catch (e) {
+    logger.info('linkedin: Pages could not be listed', { error: (e as Error).message });
+    return [];
+  }
+}
+
 /**
  * Spend a LinkedIn code. There is no refresh token to ask for — a self-serve
  * app does not get one — so what is stored is the 60-day access token itself,
  * with its own expiry, which is what makes the card able to say "reconnect by
  * the 9th" instead of failing silently on the 61st day.
+ *
+ * Nothing connects here. The owner's rule (2026-12-13): posts and ads go out
+ * from the company Page, never from somebody's personal profile by accident. So
+ * the token waits in the state while the Pages come back, exactly as YouTube's
+ * channels do — one Page connects itself, several are picked, and none asks the
+ * person whether their personal profile is really what they want.
  */
-async function finishLinkedIn(app: App, code: string, uid: string): Promise<string> {
+async function finishLinkedIn(app: App, code: string, state: string): Promise<LinkedInPage[]> {
   const grant = await exchange('https://www.linkedin.com/oauth/v2/accessToken', {
     grant_type: 'authorization_code',
     code,
@@ -228,9 +277,29 @@ async function finishLinkedIn(app: App, code: string, uid: string): Promise<stri
     throw new HttpsError('failed-precondition', grant.error_description || grant.error || 'LinkedIn gave no access.');
   }
   const days = Math.max(1, Math.round((grant.expires_in ?? 60 * 86400) / 86400));
-  const record = await connectVerifiedAccount('linkedin', { accessToken: grant.access_token }, uid, days);
+  const pages = await linkedinPages(grant.access_token);
+  // shortcut: an unfinished pick leaves this sealed token behind, as YouTube's does; one TTL sweep would clear both.
+  await stateRef(state).set({ token: seal(grant.access_token), days, pages }, { merge: true });
+  return pages;
+}
+
+/** Keep the Page the person chose — or their personal profile, if they said so. */
+async function keepLinkedInPage(state: string, uid: string, pageId: string): Promise<string> {
+  const s = await ownState(state, uid);
+  const pages = (s.pages as LinkedInPage[] | undefined) ?? [];
+  const page = pages.find((o) => o.id === pageId);
+  if (!s.token || (pageId !== 'personal' && !page)) {
+    throw new HttpsError('failed-precondition', 'Pick one of the Pages that sign-in reached.');
+  }
+  const record = await connectVerifiedAccount(
+    'linkedin',
+    { accessToken: open(s.token as SealedSecret), externalId: page?.id },
+    uid,
+    Number(s.days ?? 60),
+  );
   await postThereFromNowOn('linkedin');
-  return String(record.displayName ?? '');
+  await stateRef(state).delete();
+  return page?.name ?? String(record.displayName ?? '');
 }
 
 /** Spend a Google code and hold the access until the person says which channel: nothing connects by itself. */
@@ -304,6 +373,7 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
       z.object({ action: z.literal('finish'), code: z.string().min(6).max(3000), state: stateSchema }),
       z.object({ action: z.literal('choose'), state: stateSchema, advertiserId: z.string().min(3).max(40) }),
       z.object({ action: z.literal('channel'), state: stateSchema, channelId: z.string().min(3).max(60) }),
+      z.object({ action: z.literal('page'), state: stateSchema, pageId: z.string().min(8).max(80) }),
       z.object({ action: z.literal('disconnect') }),
       z.object({ action: z.literal('creator') }),
     ])
@@ -341,10 +411,15 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
           return { connected: null, choices };
         }
         if (provider === 'youtube') return { connected: null, choices: [], channels: await finishYouTube(app, input.code, input.state) };
-        const connected =
-          provider === 'linkedin'
-            ? await finishLinkedIn(app, input.code, ctx.uid)
-            : await finishTikTok(app, input.code, ctx.uid);
+        if (provider === 'linkedin') {
+          const pages = await finishLinkedIn(app, input.code, input.state);
+          // One Page and no question: that Page is where the work goes.
+          if (pages.length === 1) {
+            return { connected: await keepLinkedInPage(input.state, ctx.uid, pages[0]!.id), choices: [], pages: [] };
+          }
+          return { connected: null, choices: [], pages };
+        }
+        const connected = await finishTikTok(app, input.code, ctx.uid);
         await stateRef(input.state).delete();
         return { connected, choices: [] };
       }
@@ -352,6 +427,8 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
         return { connected: await keepAdvertiser(input.state, ctx.uid, input.advertiserId), choices: [] };
       case 'channel':
         return { connected: await keepChannel(input.state, ctx.uid, input.channelId), choices: [] };
+      case 'page':
+        return { connected: await keepLinkedInPage(input.state, ctx.uid, input.pageId), choices: [] };
       case 'creator': {
         const credentials = await loadCredentials('tiktok');
         if (!credentials) throw new HttpsError('failed-precondition', 'Connect TikTok first, on Connected accounts.');

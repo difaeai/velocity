@@ -24,6 +24,7 @@ import {
   videoConnectApi,
   type SocialAccountDoc,
   type TikTokAdsLink,
+  type LinkedInPageChoice,
   type TikTokAdvertiserChoice,
   type VideoConnectHandoff,
   type VideoProvider,
@@ -65,7 +66,7 @@ const COPY: Record<VideoProvider, { mark: string; id: string; title: string; but
     // The 60 days is said here rather than in a help page, because it is the one
     // thing about this card a customer has to know: LinkedIn gives a self-serve
     // app no way to renew access in the background, so this is theirs to redo.
-    off: 'Connect your LinkedIn profile. The team then posts the business side of each piece here. LinkedIn only allows access for 60 days at a time, so it asks you to sign in again twice a year.',
+    off: 'Sign in and pick your company Page: the team posts the business side of each piece as the Page, not as you. If you administer no Page, it asks you first. LinkedIn only allows access for 60 days at a time, so it asks you to sign in again twice a year.',
     on: 'The team posts the business side of each piece here. LinkedIn only allows access 60 days at a time, so twice a year this card turns red and asks for one more sign-in.',
   },
 };
@@ -87,6 +88,7 @@ export function VideoConnect({
   const [app, setApp] = useState<Awaited<ReturnType<typeof videoConnectApi.state>> | null>(null);
   const [choices, setChoices] = useState<{ state: string; list: TikTokAdvertiserChoice[] } | null>(null);
   const [channels, setChannels] = useState<{ state: string; list: YouTubeChannelChoice[] } | null>(null);
+  const [pages, setPages] = useState<{ state: string; list: LinkedInPageChoice[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -115,6 +117,9 @@ export function VideoConnect({
         const res = await videoConnectApi.finish(h.code, h.state);
         if (res.connected) setNote(`Connected: ${res.connected}.`);
         else if (res.channels?.length) setChannels({ state: h.state, list: res.channels });
+        // An empty list is the question itself: no Page, so ask before anything
+        // goes out under somebody's own name.
+        else if (res.pages) setPages({ state: h.state, list: res.pages });
         else setChoices({ state: h.state, list: res.choices });
       } catch (e) {
         setError(e instanceof Error ? e.message : 'The connection could not be finished.');
@@ -150,6 +155,7 @@ export function VideoConnect({
     setError(null);
     setNote(null);
     setChannels(null);
+    setPages(null);
     try {
       const { url } = await videoConnectApi.start(provider);
       try {
@@ -173,6 +179,21 @@ export function VideoConnect({
       setNote(`Connected: ${res.connected}.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'TikTok would not keep that ad account.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function keepPage(pageId: string) {
+    if (!pages) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await videoConnectApi.page(pages.state, pageId);
+      setPages(null);
+      setNote(`Connected: ${res.connected}.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'LinkedIn would not keep that Page.');
     } finally {
       setBusy(false);
     }
@@ -246,6 +267,36 @@ export function VideoConnect({
             </div>
             <p style={{ margin: 0, fontSize: 12.5, color: colors.muted, lineHeight: 1.5 }}>
               Google lists every channel on your account after you choose the account. Each sign-in connects the one channel you pick there.
+            </p>
+          </div>
+        ) : pages ? (
+          <div style={{ display: 'grid', gap: 8 }}>
+            <span style={{ fontWeight: 700 }}>
+              {pages.list.length
+                ? 'Which company Page should the posts and ads go out from?'
+                : 'You administer no LinkedIn company Page. Post from your personal profile instead?'}
+            </span>
+            {pages.list.map((o) => (
+              <button key={o.id} type="button" disabled={busy} onClick={() => void keepPage(o.id)} style={channelRow}>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <strong style={{ display: 'block', fontSize: 14.5 }}>{o.name}</strong>
+                  <span style={{ color: colors.muted, fontSize: 12.5 }}>Company Page</span>
+                </span>
+                <span style={{ color: colors.primary, fontWeight: 800, fontSize: 13, flexShrink: 0 }}>Use this Page</span>
+              </button>
+            ))}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Button variant="ghost" disabled={busy} onClick={() => void keepPage('personal')}>
+                {pages.list.length ? 'None of these — post as me' : 'Yes, post as me'}
+              </Button>
+              <Button variant="ghost" onClick={start} disabled={busy}>
+                Start again
+              </Button>
+            </div>
+            <p style={{ margin: 0, fontSize: 12.5, color: colors.muted, lineHeight: 1.5 }}>
+              {pages.list.length
+                ? 'The team posts as the Page you pick here, so the work carries your business rather than your own name.'
+                : 'Make a LinkedIn company Page and sign in again, and everything goes out as the business instead. Until then this would post from your own profile.'}
             </p>
           </div>
         ) : choices ? (
