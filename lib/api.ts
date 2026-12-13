@@ -3005,7 +3005,7 @@ export interface TikTokAdsLink {
   lastError: string | null;
 }
 
-export type VideoProvider = 'youtube' | 'tiktok' | 'tiktok-ads' | 'linkedin';
+export type VideoProvider = 'youtube' | 'tiktok' | 'tiktok-ads' | 'linkedin' | 'x';
 
 /** Where /connect/video leaves its result when it could not postMessage it. */
 export const VIDEO_CONNECT_HANDOFF_KEY = 'velocity.social.videoConnect';
@@ -3094,7 +3094,7 @@ export const videoConnectApi = {
   /** The TikTok account as it stands now: the Post to TikTok screen reads it each time it opens. */
   creator: () => videoConnect<TikTokCreatorInfo>({ action: 'creator' }),
   postToTikTok: callable<TikTokPostRequest, { ok: boolean; url: string }>('adminPostToTikTok', 5 * 60_000),
-  setApp: callable<{ provider: 'tiktok' | 'tiktok-ads' | 'linkedin'; id: string; secret: string }, { ok: boolean; redirectUri: string }>('adminSetVideoApp'),
+  setApp: callable<{ provider: 'tiktok' | 'tiktok-ads' | 'linkedin' | 'x'; id: string; secret: string }, { ok: boolean; redirectUri: string }>('adminSetVideoApp'),
 };
 
 /**

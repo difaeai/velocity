@@ -99,3 +99,13 @@ export const LinkedinMark = ({ size = 18 }: P) => (
     />
   </Svg>
 );
+
+export const XMark = ({ size = 18 }: P) => (
+  <Svg {...box(size)} fill="none">
+    <Rect x="2" y="2" width="20" height="20" rx="4.4" fill="#000000" />
+    <Path
+      d="M15.6 6.2h2.2l-4.8 5.5 5.6 6.1h-4.2l-3.3-4.3-3.8 4.3H5.1l5.1-5.9L4.9 6.2h4.3l3.1 4.1Z"
+      fill="#FFFFFF"
+    />
+  </Svg>
+);

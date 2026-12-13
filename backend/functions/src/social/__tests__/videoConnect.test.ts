@@ -11,7 +11,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { consentUrl, exchange, linkedinPages, providerOf } from '../videoConnect';
+import { consentUrl, exchange, linkedinPages, pkce, providerOf } from '../videoConnect';
+import { createHash } from 'node:crypto';
 
 const saved = process.env.SOCIAL_TOKEN_KEY;
 
@@ -121,5 +122,34 @@ describe('the LinkedIn Pages a member administers', () => {
   it('returns nothing, rather than failing the connect, when LinkedIn refuses', async () => {
     answer({ message: 'Not enough permissions' }, false, 403);
     await expect(linkedinPages('token')).resolves.toEqual([]);
+  });
+});
+
+/**
+ * X's sign-in. Two things here are not optional: `offline.access`, without
+ * which X issues no refresh token and the connection is dead two hours later,
+ * and the PKCE challenge, without which the authorize call is refused.
+ */
+describe('the X sign-in', () => {
+  const proof = pkce();
+  const url = consentUrl('x', 'client-x', 'xx.abc', 'https://velocityrides.app/connect/video', proof.challenge);
+
+  it('asks for posting, media and a refresh token, and carries the PKCE challenge', () => {
+    const q = new URL(url).searchParams;
+    expect(new URL(url).origin + new URL(url).pathname).toBe('https://x.com/i/oauth2/authorize');
+    expect(q.get('scope')).toBe('tweet.read tweet.write users.read media offline.access');
+    expect(q.get('scope')).toContain('offline.access');
+    expect(q.get('code_challenge')).toBe(proof.challenge);
+    expect(q.get('code_challenge_method')).toBe('S256');
+    expect(q.get('redirect_uri')).toBe('https://velocityrides.app/connect/video');
+    expect(q.get('state')).toBe('xx.abc');
+  });
+
+  it('hashes the verifier it keeps, and owns its own mark', () => {
+    expect(proof.challenge).toBe(createHash('sha256').update(proof.verifier).digest('base64url'));
+    expect(proof.verifier.length).toBeGreaterThanOrEqual(43);
+    expect(proof.verifier).not.toBe(proof.challenge);
+    expect(providerOf('xx.abc')).toBe('x');
+    expect(providerOf('li.abc')).toBe('linkedin');
   });
 });

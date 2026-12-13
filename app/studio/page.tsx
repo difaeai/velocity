@@ -71,12 +71,12 @@ import s from './studio.module.css';
 export const metadata: Metadata = {
   title: { absolute: 'Vexa — Your Social Media Virtual Assistant' },
   description:
-    `Connect Instagram, Facebook and LinkedIn and Vexa plans your month, makes reels with voice-over and music, posts every day, runs your Meta ads, audits your website’s SEO, writes your search-ads plan and finds you customers. From $${STUDIO_FROM_USD} a month.`,
+    `Connect Instagram, Facebook, LinkedIn and X and Vexa plans your month, makes reels with voice-over and music, posts every day, runs your Meta ads, audits your website’s SEO, writes your search-ads plan and finds you customers. From $${STUDIO_FROM_USD} a month.`,
   applicationName: 'Vexa',
   keywords: [
     'social media virtual assistant',
     'social media manager for small business',
-    'Instagram, Facebook and LinkedIn posting',
+    'Instagram, Facebook, LinkedIn and X posting',
     'AI reels with voice-over',
     'Meta ads management',
     'website SEO audit',
@@ -155,7 +155,7 @@ const TRUST: { label: string; icon: typeof Search }[] = [
 /* Google's own mark rides beside the Ads one: the Ads triangle on its own
    means nothing to a shopkeeper (owner, 2026-11-14). The whole-team plan does
    cover both — its research reads Google, its ads run on Google Ads. */
-const HERO_LOGOS = ['facebook', 'instagram', 'linkedin', 'google', 'google-ads', 'youtube', 'tiktok', 'gmail'];
+const HERO_LOGOS = ['facebook', 'instagram', 'linkedin', 'x', 'google', 'google-ads', 'youtube', 'tiktok', 'gmail'];
 
 const MAKES = [
   { icon: Mic, text: 'Reels with real footage, music and a voice-over' },

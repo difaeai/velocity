@@ -29,7 +29,7 @@
  */
 import { onCall, HttpsError } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 
 import { db, FieldValue, Timestamp } from '../lib/firebase';
@@ -42,17 +42,18 @@ import { getSocialSettings, patchSettings } from './settings';
 import { TIKTOK_SECRET_PATH, tiktokAds, type TikTokAdsLink } from './videoAds';
 import { currentWorkspace, deskCall, sdb } from './workspace';
 
-const PROVIDERS = ['youtube', 'tiktok', 'tiktok-ads', 'linkedin'] as const;
+const PROVIDERS = ['youtube', 'tiktok', 'tiktok-ads', 'linkedin', 'x'] as const;
 export type VideoProvider = (typeof PROVIDERS)[number];
 
 /** On the front of every state: which card's sign-in this is, without reading anything. */
-const MARK: Record<VideoProvider, string> = { youtube: 'yt', tiktok: 'tt', 'tiktok-ads': 'ta', linkedin: 'li' };
+const MARK: Record<VideoProvider, string> = { youtube: 'yt', tiktok: 'tt', 'tiktok-ads': 'ta', linkedin: 'li', x: 'xx' };
 
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
 const STATE_TTL_MS = 15 * 60_000;
 
-/** The app an admin stores once, per developer portal. LinkedIn has its own. */
-const appDoc = (provider: VideoProvider) => (provider === 'linkedin' ? 'system/linkedinApp' : 'system/tiktokApp');
+/** The app an admin stores once, per developer portal. LinkedIn and X have their own. */
+const appDoc = (provider: VideoProvider) =>
+  provider === 'linkedin' ? 'system/linkedinApp' : provider === 'x' ? 'system/xApp' : 'system/tiktokApp';
 const appRef = (provider: VideoProvider) => db.doc(appDoc(provider));
 const appSecretRef = (provider: VideoProvider) => db.doc(`${appDoc(provider)}/secret/credentials`);
 /** Which two fields on that document hold this provider's id and secret. */
@@ -60,6 +61,7 @@ const APP_FIELDS: Record<Exclude<VideoProvider, 'youtube'>, [string, string]> = 
   tiktok: ['clientKey', 'clientSecret'],
   'tiktok-ads': ['adsAppId', 'adsSecret'],
   linkedin: ['clientId', 'clientSecret'],
+  x: ['clientId', 'clientSecret'],
 };
 const stateRef = (state: string) => db.doc(`socialOAuthStates/${state}`);
 const CONFIG_PATH = 'system/socialAds';
@@ -99,8 +101,8 @@ function redirectUri(): string {
   return `${(process.env.VELOCITY_WEB_ORIGIN ?? 'https://velocityrides.app').replace(/\/+$/, '')}/connect/video`;
 }
 
-/** The network's own sign-in page for this provider. Pure. */
-export function consentUrl(provider: VideoProvider, appId: string, state: string, redirect: string): string {
+/** The network's own sign-in page for this provider. Pure. `challenge` is X's PKCE challenge. */
+export function consentUrl(provider: VideoProvider, appId: string, state: string, redirect: string, challenge?: string): string {
   const q = (params: Record<string, string>) => new URLSearchParams(params).toString();
   if (provider === 'youtube') {
     return `https://accounts.google.com/o/oauth2/v2/auth?${q({
@@ -144,7 +146,28 @@ export function consentUrl(provider: VideoProvider, appId: string, state: string
       state,
     })}`;
   }
+  if (provider === 'x') {
+    return `https://x.com/i/oauth2/authorize?${q({
+      response_type: 'code',
+      client_id: appId,
+      redirect_uri: redirect,
+      // tweet.write posts, media uploads the reel, users.read names the account
+      // on the card, and offline.access is the only reason the connection
+      // outlives the afternoon: without it X issues no refresh token and the
+      // access token is dead in two hours.
+      scope: 'tweet.read tweet.write users.read media offline.access',
+      state,
+      code_challenge: challenge ?? '',
+      code_challenge_method: 'S256',
+    })}`;
+  }
   return `https://business-api.tiktok.com/portal/auth?${q({ app_id: appId, state, redirect_uri: redirect })}`;
+}
+
+/** X is the one provider that wants PKCE: a verifier it never sees, and its hash. */
+export function pkce(): { verifier: string; challenge: string } {
+  const verifier = randomBytes(48).toString('base64url');
+  return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') };
 }
 
 /** The provider a state was minted for, from its mark. Pure. */
@@ -166,7 +189,7 @@ async function ownState(state: string, uid: string) {
 }
 
 /** Exported for its one test: the header here is what made TikTok work. */
-export async function exchange(url: string, form: Record<string, string>) {
+export async function exchange(url: string, form: Record<string, string>, headers?: Record<string, string>) {
   let res: Response;
   try {
     res = await fetch(url, {
@@ -176,7 +199,7 @@ export async function exchange(url: string, form: Record<string, string>) {
       // that with "The request parameters are malformed" — the same body with
       // the plain type is read fine. It is why no TikTok account could ever be
       // connected. Google accepts either.
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers },
       body: new URLSearchParams(form).toString(),
       signal: AbortSignal.timeout(20_000),
     });
@@ -193,7 +216,7 @@ export async function exchange(url: string, form: Record<string, string>) {
 }
 
 /** Finishing a YouTube or LinkedIn connect means the team posts there from now on. */
-async function postThereFromNowOn(platform: 'youtube' | 'linkedin') {
+async function postThereFromNowOn(platform: 'youtube' | 'linkedin' | 'x') {
   const { platforms } = await getSocialSettings();
   if (!platforms.includes(platform)) await patchSettings({ platforms: [...platforms, platform] });
 }
@@ -302,6 +325,28 @@ async function keepLinkedInPage(state: string, uid: string, pageId: string): Pro
   return page?.name ?? String(record.displayName ?? '');
 }
 
+/**
+ * Spend an X code. X's user access token lasts two hours, so the refresh token
+ * is what gets stored, with the app beside it; `offline.access` is what makes
+ * one exist at all. The verifier never left our own state document.
+ */
+async function finishX(app: App, code: string, verifier: string, uid: string): Promise<string> {
+  if (!verifier) throw new HttpsError('failed-precondition', 'That sign-in is missing its proof. Press Continue with X again.');
+  const grant = await exchange('https://api.x.com/2/oauth2/token', {
+    grant_type: 'authorization_code',
+    code,
+    client_id: app.id,
+    redirect_uri: redirectUri(),
+    code_verifier: verifier,
+  }, { authorization: `Basic ${Buffer.from(`${app.id}:${app.secret}`).toString('base64')}` });
+  if (!grant.refresh_token) {
+    throw new HttpsError('failed-precondition', grant.error_description || grant.error || NO_LASTING_ACCESS);
+  }
+  const record = await connectVerifiedAccount('x', { accessToken: grant.refresh_token, clientId: app.id, clientSecret: app.secret }, uid);
+  await postThereFromNowOn('x');
+  return String(record.displayName ?? '');
+}
+
 /** Spend a Google code and hold the access until the person says which channel: nothing connects by itself. */
 async function finishYouTube(app: App, code: string, state: string): Promise<YouTubeChannel[]> {
   const grant = await exchange(GOOGLE_TOKEN, { grant_type: 'authorization_code', code, client_id: app.id, client_secret: app.secret, redirect_uri: redirectUri() });
@@ -391,17 +436,19 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
         const app = await appFor(input.provider);
         if (!app) throw new HttpsError('failed-precondition', 'This connection is not set up yet.');
         const state = `${MARK[input.provider]}.${randomBytes(24).toString('base64url')}`;
+        const proof = input.provider === 'x' ? pkce() : null;
         await stateRef(state).set({
           provider: input.provider,
           uid: ctx.uid,
           wid: currentWorkspace(),
+          ...(proof ? { verifier: proof.verifier } : {}),
           createdAt: FieldValue.serverTimestamp(),
           expiresAt: Timestamp.fromMillis(Date.now() + STATE_TTL_MS),
         });
-        return { url: consentUrl(input.provider, app.id, state, redirectUri()), state };
+        return { url: consentUrl(input.provider, app.id, state, redirectUri(), proof?.challenge), state };
       }
       case 'finish': {
-        await ownState(input.state, ctx.uid);
+        const started = await ownState(input.state, ctx.uid);
         const provider = providerOf(input.state)!;
         const app = await appFor(provider);
         if (!app) throw new HttpsError('failed-precondition', 'This connection is not set up yet.');
@@ -419,7 +466,10 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
           }
           return { connected: null, choices: [], pages };
         }
-        const connected = await finishTikTok(app, input.code, ctx.uid);
+        const connected =
+          provider === 'x'
+            ? await finishX(app, input.code, String(started.verifier ?? ''), ctx.uid)
+            : await finishTikTok(app, input.code, ctx.uid);
         await stateRef(input.state).delete();
         return { connected, choices: [] };
       }
@@ -444,12 +494,12 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
   }
 });
 
-/** Store a TikTok or LinkedIn app once, for every workspace. Admins only. */
+/** Store a TikTok, LinkedIn or X app once, for every workspace. Admins only. */
 export const adminSetVideoApp = onCall(async (req) => {
   const ctx = requireAdmin(req);
   const parsed = z
     .object({
-      provider: z.enum(['tiktok', 'tiktok-ads', 'linkedin']),
+      provider: z.enum(['tiktok', 'tiktok-ads', 'linkedin', 'x']),
       id: z.string().trim().min(3).max(200),
       secret: z.string().trim().min(8).max(300),
     })

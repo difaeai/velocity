@@ -24,7 +24,7 @@ export const PLANS: Record<AnyPlanId, { name: string; short: string; usd: number
     tagline: 'Researches your market and tests every campaign for free, before you spend.',
     includes: [
       'I read your market and your competitors',
-      'I study your Instagram, Facebook and LinkedIn',
+      'I study your Instagram, Facebook, LinkedIn and X',
       'I audit your website’s SEO and hand you the fixes to paste in',
       'I test every campaign on a simulated audience',
       'You see what works before you spend',
@@ -38,7 +38,7 @@ export const PLANS: Record<AnyPlanId, { name: string; short: string; usd: number
     includes: [
       'I plan thirty days ahead',
       'I make your reels, posts and stories',
-      'I post them to Instagram, Facebook and LinkedIn at your time every day',
+      'I post them to Instagram, Facebook, LinkedIn and X at your time every day',
       'I answer your comments',
     ],
   },
@@ -51,7 +51,7 @@ export const PLANS: Record<AnyPlanId, { name: string; short: string; usd: number
       'I analyse your product',
       'I study your competition',
       'I plan your campaigns',
-      'I make your content and videos, and post them to Instagram, Facebook and LinkedIn every day',
+      'I make your content and videos, and post them to Instagram, Facebook, LinkedIn and X every day',
       'I run your Facebook and Instagram ads inside your daily limit',
       'I read your Google ads beside them',
       'I audit your website’s SEO and write the search-ads plan for you to run',

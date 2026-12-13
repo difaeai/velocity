@@ -11,7 +11,7 @@ const FIGURE = require('../../assets/vexa.png');
 
 /** The one thing she says, out loud and on screen. */
 const LINE =
-  'I am Vexa, your social media manager and Ad Expert for Facebook, Instagram, LinkedIn and Google.';
+  'I am Vexa, your social media manager and Ad Expert for Facebook, Instagram, LinkedIn, X and Google.';
 
 // She holds the screen for at least this long, and never leaves mid-sentence.
 const MIN_HOLD = 5000;

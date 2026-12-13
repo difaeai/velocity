@@ -17,7 +17,7 @@ export const STUDIO_FAQ = [
   },
   {
     q: 'Do I need to know anything about marketing or tech?',
-    a: 'No. You answer five questions about your business, connect your Instagram and Facebook with one sign-in — and your LinkedIn with one more, if you sell to businesses — and the team starts. You can tell any agent what you want in plain words.',
+    a: 'No. You answer five questions about your business, connect your Instagram and Facebook with one sign-in — and your LinkedIn and X with one more each — and the team starts. You can tell any agent what you want in plain words.',
   },
   {
     q: 'Will it post without asking me?',
@@ -37,7 +37,7 @@ export const STUDIO_FAQ = [
   },
   {
     q: 'Which accounts can it post to?',
-    a: 'Instagram (a Business or Creator account), the Facebook Page it is linked to, your LinkedIn profile, and your YouTube and TikTok accounts. The Meta Ad Expert works with your own Meta ad account.',
+    a: 'Instagram (a Business or Creator account), the Facebook Page it is linked to, your LinkedIn company Page, your X account, and your YouTube and TikTok accounts. The Meta Ad Expert works with your own Meta ad account.',
   },
   {
     q: 'Is the music safe to use?',

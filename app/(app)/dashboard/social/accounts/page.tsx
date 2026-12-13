@@ -171,7 +171,7 @@ export default function AccountsPage() {
   const progress = useMemo(() => {
     const on: boolean[] = [];
     if (showContent) on.push(accounts.instagram?.status === 'connected' || accounts.facebook?.status === 'connected');
-    if (includes('content')) on.push(accounts.youtube?.status === 'connected', accounts.tiktok?.status === 'connected', accounts.linkedin?.status === 'connected');
+    if (includes('content')) on.push(accounts.youtube?.status === 'connected', accounts.tiktok?.status === 'connected', accounts.linkedin?.status === 'connected', accounts.x?.status === 'connected');
     if (showAds) on.push(Boolean(ads?.adAccountId), Boolean(ads?.google?.customerId));
     if (showSales) on.push(Boolean(wa?.connected), Boolean(mail?.smtp));
     return { done: on.filter(Boolean).length, all: on.length };
@@ -182,7 +182,7 @@ export default function AccountsPage() {
   // alone, so they are offered as something we do for them rather than as a
   // password box with no password behind it.
   const tokenPlatforms = (schema?.platforms ?? []).filter(
-    (p) => p.platform !== 'youtube' && p.platform !== 'tiktok' && p.platform !== 'linkedin',
+    (p) => p.platform !== 'youtube' && p.platform !== 'tiktok' && p.platform !== 'linkedin' && p.platform !== 'x',
   );
 
   return (
@@ -324,13 +324,27 @@ export default function AccountsPage() {
               </Tool>
             ) : null}
 
+            {includes('content') ? (
+              <Tool
+                i={5}
+                logo={<Logos of={['x']} />}
+                brand="#000000"
+                title="X"
+                status={state(accounts.x)}
+                said={line(accounts.x)}
+                says="Each piece goes out here too, inside X&rsquo;s 280 characters, with the reel or the still attached. X charges per post created, and more when a post carries a link."
+              >
+                <VideoConnect provider="x" account={accounts.x} />
+              </Tool>
+            ) : null}
+
             {!schema ? <SkeletonRows rows={3} /> : null}
 
             {tokenPlatforms.map((p, n) =>
               pasteHere ? (
                 <AccountCard
                   key={p.platform}
-                  i={5 + n}
+                  i={6 + n}
                   meta={p}
                   account={accounts[p.platform]}
                   open={openFor === p.platform}
@@ -339,7 +353,7 @@ export default function AccountsPage() {
                   onToggle={() => setOpenFor(openFor === p.platform ? null : p.platform)}
                 />
               ) : (
-                <WeDoIt key={p.platform} i={5 + n} platform={p.platform} label={p.label} account={accounts[p.platform]} />
+                <WeDoIt key={p.platform} i={6 + n} platform={p.platform} label={p.label} account={accounts[p.platform]} />
               ),
             )}
           </div>

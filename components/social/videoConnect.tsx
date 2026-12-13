@@ -58,6 +58,16 @@ const COPY: Record<VideoProvider, { mark: string; id: string; title: string; but
     off: 'Connect the ad account the New campaign agent runs on TikTok, inside your daily limit.',
     on: 'The New campaign agent runs ads here, inside your daily limit.',
   },
+  x: {
+    mark: 'xx',
+    id: 'x',
+    title: 'X',
+    button: 'Continue with X',
+    // The cost is said here because it is X's own, not ours: X charges per post
+    // created, and a post carrying a link costs more than one without.
+    off: 'Sign in and the team posts here too — text, stills and reels, inside X\u2019s 280 characters. X charges per post created, so a link in a post costs more than a post without one.',
+    on: 'The team posts here too, inside 280 characters. X charges per post created, and more when the post carries a link.',
+  },
   linkedin: {
     mark: 'li',
     id: 'linkedin',
@@ -343,13 +353,13 @@ export function VideoConnect({
 }
 
 /** A TikTok app, stored once by an admin. */
-function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 'tiktok' | 'tiktok-ads' | 'linkedin'; redirectUri: string; vaultReady: boolean; onSaved: () => void }) {
+function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 'tiktok' | 'tiktok-ads' | 'linkedin' | 'x'; redirectUri: string; vaultReady: boolean; onSaved: () => void }) {
   const [id, setId] = useState('');
   const [secret, setSecret] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const posting = provider === 'tiktok';
-  const names = provider === 'linkedin' ? ['Client ID', 'Client Secret'] : posting ? ['Client key', 'Client secret'] : ['App ID', 'Secret'];
+  const names = provider === 'linkedin' || provider === 'x' ? ['Client ID', 'Client Secret'] : posting ? ['Client key', 'Client secret'] : ['App ID', 'Secret'];
 
   async function save() {
     setBusy(true);
@@ -380,6 +390,20 @@ function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 't
             <li>
               Not available here: posting as the company Page (LinkedIn&apos;s Community Management API) and LinkedIn ads
               (Marketing Developer Platform). Both need LinkedIn to approve an application first.
+            </li>
+          </>
+        ) : provider === 'x' ? (
+          <>
+            <li>
+              console.x.com → create a project and an app, type <strong>Web App, Automated App or Bot</strong>, with
+              <strong> Read and write</strong> permissions. X API v2 is pay-per-usage: buy credits on the console, or
+              nothing posts.
+            </li>
+            <li>User authentication settings → Callback URI: <code style={{ userSelect: 'all' }}>{redirectUri}</code></li>
+            <li>Paste the app&apos;s OAuth 2.0 Client ID and Client Secret below.</li>
+            <li>
+              Not available here: X ads. The Ads API has to be requested per app on X&apos;s Ads API access form and
+              approved first.
             </li>
           </>
         ) : posting ? (

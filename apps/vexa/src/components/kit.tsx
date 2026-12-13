@@ -33,6 +33,7 @@ import {
   MetaMark,
   TiktokMark,
   WhatsappMark,
+  XMark,
   YoutubeMark,
 } from './BrandMarks';
 import Glass from './Glass';
@@ -50,6 +51,7 @@ export function PlatformMark({ k, size = 18 }: { k: Channel; size?: number }) {
   if (k === 'tiktok') return <TiktokMark size={size} />;
   if (k === 'youtube') return <YoutubeMark size={size} />;
   if (k === 'linkedin') return <LinkedinMark size={size} />;
+  if (k === 'x') return <XMark size={size} />;
   if (k === 'whatsapp') return <WhatsappMark size={size} />;
   if (k === 'gmail') return <GmailMark size={size} />;
   return <GoogleMark size={size} />;
