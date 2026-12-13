@@ -1,38 +1,48 @@
 /**
- * Ads on X, through X's own Ads API — no third party in the chain.
+ * Ads on X, through X's own Ads MCP server — no third party in the chain.
  *
  * X's ad model is not Meta's: you do not upload a creative, you **promote a
  * post that already exists** on the account. So this file takes a piece the
  * desk has already published to X and puts money behind it: campaign → line
- * item → targeting → promoted tweet, four calls, then the numbers come back on
+ * item → targeting → promoted post, then activate; the numbers come back on
  * the same row the Ads page already draws for YouTube and TikTok (`x-<id>`).
+ *
+ * **Why MCP and not REST.** X's REST Ads API (ads-api.x.com/12) is still gated
+ * behind the Ads API access form, up to three business days. The same account's
+ * console offers the Ads product *now* on its default plan, "MCP access only",
+ * and X documents that road as a normal HTTP endpoint: a remote MCP server at
+ * `https://ads-api.x.com/mcp`, JSON-RPC over POST, SSE-framed replies,
+ * authorised with the customer's own OAuth 2.0 token and the `ads.read` /
+ * `ads.write` scopes. 74 tools, writes included. A backend can hold that token
+ * and call it, which is what this does — nothing here needs a person in a chat
+ * window, and no ad ever reaches an account the signed-in person cannot
+ * already spend on.
  *
  * Money rules are `ads.ts`'s, not this file's: the owner's daily limit is
  * converted into the ad account's currency and sent as the campaign's daily
  * budget, and the campaign carries a total budget of a day's money times the
  * days, so the worst case is bounded even if nothing here ever runs again.
+ * X helps: it creates every campaign and line item PAUSED, and only
+ * `activate_*` lets one spend, so "ask me first" mode is simply never
+ * activating.
  *
  * ⚠️ Two things stand between this and a live ad, and neither is code:
  *
- * 1. **X must approve the app for the Ads API.** It is a form per developer
- *    app (console.x.com → the Ads API access form, Standard Access), up to
- *    three business days, and every user token has to be regenerated after
- *    approval. Until then every call here comes back 403 and the console says
- *    so in X's own words.
+ * 1. **The app must be enrolled.** console.x.com → the app → Project Access →
+ *    MANAGE → Ads Project, with Read and Write permissions. Until then every
+ *    call comes back 403 ("app isn't enrolled yet") and the console says so in
+ *    X's own words. The X sign-in also has to be done again afterwards, because
+ *    the ads scopes are only asked for once an admin says the app has them.
  * 2. **The customer's X ad account needs a funding source**, registered at
- *    business.x.com. The Ads API cannot add one.
+ *    business.x.com. No API can add one.
  *
- * Read against X's own documentation on 2026-12-13, since the call itself
- * cannot be tried yet: new apps authenticate the Ads API with OAuth 2.0 user
- * context (`Authorization: Bearer`) and the `ads.read`/`ads.write` scopes —
- * OAuth 1.0a is closed to new apps and retires on 2027-03-31; the base is
- * `https://ads-api.x.com/12/`; money is integer micros of the funding
- * instrument's currency ($5.50 → 5500000) and PKR is a currency X recognises;
- * `entity_status` is ACTIVE | DRAFT | PAUSED; a line item needs
- * `campaign_id`, `start_time`, `end_time`, `objective`, `product_type` and
- * `placements`; `promoted_tweets` takes `line_item_id` and `tweet_ids` and
- * cannot be updated, only deleted; the synchronous stats endpoint allows at
- * most a seven-day window and twenty entity ids at a time.
+ * Read against X's own documentation on 2026-12-13 (docs.x.com/x-ads-api/mcp),
+ * since the call itself cannot be tried until the app is enrolled. The tool
+ * names below are X's; only some of their arguments are documented, so the
+ * field names here follow the REST Ads API the gateway sits on — money as
+ * integer micros of the funding instrument's currency ($5.50 → 5500000, and
+ * PKR is a currency X recognises), `placements` as a comma-separated string,
+ * budget and schedule on the line item.
  */
 import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions';
@@ -43,7 +53,7 @@ import { inCurrency } from './googleAds';
 import { xAccessToken } from './platforms';
 import { sdb } from './workspace';
 
-const X_ADS = 'https://ads-api.x.com/12';
+const ADS_MCP = 'https://ads-api.x.com/mcp';
 const CONFIG_PATH = 'system/socialAds';
 
 /** The ad account the desk runs X campaigns on. Beside `tiktok` on the same document. */
@@ -57,60 +67,94 @@ export interface XAdsLink {
 }
 
 /**
- * One Ads API call. X answers an error with an `errors` array and its own
- * sentence, which is what the console shows: "the campaign was refused" helps
- * nobody, "FUNDING_INSTRUMENT_NOT_FOUND" is actionable.
+ * One JSON-RPC answer out of an MCP reply.
+ *
+ * X frames the reply as SSE even for a single call — `event: message` and a
+ * `data:` line — so the body is not plain JSON. A tool that refused comes back
+ * as a *successful* HTTP 200 with `isError`, and its sentence is inside the
+ * content, which is the sentence worth showing. Pure, and exported for the one
+ * test that proves this parsing, because everything else here depends on it.
  */
-export async function xAds<T>(
-  token: string,
-  path: string,
-  init?: { method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; query?: Record<string, string>; form?: Record<string, string> },
-): Promise<T> {
-  const url = new URL(`${X_ADS}${path}`);
-  for (const [k, v] of Object.entries(init?.query ?? {})) url.searchParams.set(k, v);
-  const method = init?.method ?? (init?.form ? 'POST' : 'GET');
+export function parseMcp(raw: string): unknown {
+  const text = raw.includes('data:')
+    ? raw
+        .split(/\r?\n/)
+        .filter((l) => l.startsWith('data:'))
+        .map((l) => l.slice(5).trim())
+        .join('')
+    : raw.trim();
+  let body: {
+    error?: { message?: string };
+    result?: { isError?: boolean; structuredContent?: unknown; content?: { type?: string; text?: string }[] };
+  };
+  try {
+    body = JSON.parse(text) as typeof body;
+  } catch {
+    throw new Error(`X Ads answered with something that is not JSON: ${raw.slice(0, 200)}`);
+  }
+  if (body.error) throw new Error(body.error.message || 'X Ads refused the call.');
+  const said = body.result?.content?.find((c) => c.text)?.text ?? '';
+  if (body.result?.isError) throw new Error(said || 'X Ads refused the call.');
+  if (body.result?.structuredContent !== undefined) return body.result.structuredContent;
+  if (!said) return null;
+  try {
+    return JSON.parse(said);
+  } catch {
+    // A tool that answers in words rather than JSON: hand the words back.
+    return said;
+  }
+}
+
+/** Call one of X's ads tools. */
+export async function xAdsTool<T>(token: string, name: string, args: Record<string, unknown>): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(url, {
-      method,
+    res = await fetch(ADS_MCP, {
+      method: 'POST',
       headers: {
         authorization: `Bearer ${token}`,
-        // By hand, because fetch would add a charset to a URLSearchParams body.
-        ...(init?.form ? { 'content-type': 'application/x-www-form-urlencoded' } : {}),
+        'content-type': 'application/json',
+        // Both, because the reply is SSE-framed.
+        accept: 'application/json, text/event-stream',
       },
-      body: init?.form ? new URLSearchParams(init.form).toString() : undefined,
+      body: JSON.stringify({ jsonrpc: '2.0', id: Date.now(), method: 'tools/call', params: { name, arguments: args } }),
       signal: AbortSignal.timeout(60_000),
     });
   } catch (e) {
     throw new Error(`X Ads could not be reached: ${(e as Error).message}`);
   }
-  const body = (await res.json().catch(() => null)) as
-    | { data?: T; errors?: { code?: string; message?: string }[]; request?: unknown }
-    | null;
-  if (!res.ok || body?.errors?.length) {
-    const first = body?.errors?.[0];
-    const said = [first?.code, first?.message].filter(Boolean).join(': ');
-    if (res.status === 403 && !said) {
-      throw new Error('X has not approved this app for the Ads API yet. Submit the Ads API access form on console.x.com.');
-    }
-    throw new Error(said || `X Ads returned HTTP ${res.status}.`);
+  const raw = await res.text();
+  if (res.status === 403) {
+    throw new Error(
+      'X has not enrolled this app for ads yet. On console.x.com open the app, then Project Access → MANAGE → Ads Project.',
+    );
   }
-  return body?.data as T;
+  if (res.status === 401) throw new Error('X refused the ads token. Connect X again — the ads scopes need a fresh sign-in.');
+  if (!res.ok) throw new Error(`X Ads returned HTTP ${res.status}: ${raw.slice(0, 200)}`);
+  return parseMcp(raw) as T;
 }
 
-/** The customer's X token, renewed. The Ads API uses the same user token the X card holds. */
+/** The customer's X token, renewed. The ads tools use the same user token the X card holds. */
 async function xToken(): Promise<string> {
   const credentials = await loadCredentials('x');
   if (!credentials) throw new HttpsError('failed-precondition', 'Connect X first, on Connected accounts.');
   return xAccessToken(credentials);
 }
 
+/** X answers a list tool with either a bare array or `{ data: [...] }`. Pure. */
+const rows = <T>(answer: unknown): T[] => {
+  if (Array.isArray(answer)) return answer as T[];
+  const data = (answer as { data?: unknown } | null)?.data;
+  return Array.isArray(data) ? (data as T[]) : [];
+};
+
 /** The ad accounts this X user can run campaigns on, for the console to pick from. */
 export async function xAdAccounts(): Promise<{ accountId: string; name: string; currency: string }[]> {
   const token = await xToken();
-  const accounts = await xAds<{ id: string; name?: string; deleted?: boolean }[]>(token, '/accounts', { query: { count: '50' } });
-  const live = (accounts ?? []).filter((a) => !a.deleted);
-  // The account itself does not carry a currency; its funding instrument does.
+  const live = rows<{ id: string; name?: string; deleted?: boolean }>(await xAdsTool(token, 'list_ads_accounts', {})).filter(
+    (a) => !a.deleted,
+  );
+  // An account does not carry a currency; its funding instrument does.
   return Promise.all(
     live.map(async (a) => ({
       accountId: a.id,
@@ -132,12 +176,10 @@ async function xAccess(): Promise<{ link: XAdsLink; token: string }> {
 
 /** The account's money source. Without one, X refuses every campaign. */
 async function fundingInstrument(token: string, accountId: string): Promise<{ id: string; currency: string }> {
-  const list = await xAds<{ id: string; currency?: string; able_to_fund?: boolean; deleted?: boolean }[]>(
-    token,
-    `/accounts/${accountId}/funding_instruments`,
-    { query: { count: '20' } },
+  const list = rows<{ id: string; currency?: string; able_to_fund?: boolean; deleted?: boolean }>(
+    await xAdsTool(token, 'list_funding_instruments', { account_id: accountId }),
   );
-  const usable = (list ?? []).find((f) => f.able_to_fund !== false && !f.deleted) ?? (list ?? [])[0];
+  const usable = list.find((f) => f.able_to_fund !== false && !f.deleted) ?? list[0];
   if (!usable) {
     throw new Error('That X ad account has no funding source. Add a payment method on business.x.com first.');
   }
@@ -155,13 +197,13 @@ export const xTime = (ms: number): string => `${new Date(ms).toISOString().slice
  * the day times the days, so this cannot outspend the owner's limit even if the
  * desk never looks at it again. Pure.
  */
-export function xCampaignBody(p: { name: string; fundingInstrumentId: string; dailyBudget: number; days: number; launch: boolean }) {
+export function xCampaignArgs(p: { accountId: string; name: string; fundingInstrumentId: string; dailyBudget: number; days: number }) {
   return {
+    account_id: p.accountId,
     name: p.name.slice(0, 255),
     funding_instrument_id: p.fundingInstrumentId,
     daily_budget_amount_local_micro: micros(p.dailyBudget),
     total_budget_amount_local_micro: micros(p.dailyBudget * Math.max(1, p.days)),
-    entity_status: p.launch ? 'ACTIVE' : 'PAUSED',
   };
 }
 
@@ -174,8 +216,9 @@ export function xCampaignBody(p: { name: string; fundingInstrumentId: string; da
  * money behind a post that exists. PUBLISHER_NETWORK is deliberately out: it
  * would show the ad on other people's apps.
  */
-export function xLineItemBody(p: { campaignId: string; name: string; startMs: number; endMs: number; launch: boolean }) {
+export function xLineItemArgs(p: { accountId: string; campaignId: string; name: string; startMs: number; endMs: number }) {
   return {
+    account_id: p.accountId,
     campaign_id: p.campaignId,
     name: p.name.slice(0, 255),
     objective: 'ENGAGEMENTS',
@@ -184,26 +227,32 @@ export function xLineItemBody(p: { campaignId: string; name: string; startMs: nu
     bid_strategy: 'AUTO',
     start_time: xTime(p.startMs),
     end_time: xTime(p.endMs),
-    entity_status: p.launch ? 'ACTIVE' : 'PAUSED',
   };
 }
 
 /** The id X uses for a whole country, looked up by its name. */
 async function countryId(token: string, market: string): Promise<string> {
-  const found = await xAds<{ targeting_value: string; name?: string }[]>(token, '/targeting_criteria/locations', {
-    query: { location_type: 'COUNTRIES', q: market, count: '10' },
-  });
-  const id = (found ?? [])[0]?.targeting_value;
+  const found = rows<{ targeting_value?: string; id?: string; name?: string }>(
+    await xAdsTool(token, 'search_targeting_locations', { q: market, location_type: 'COUNTRIES', count: 10 }),
+  );
+  const id = found[0]?.targeting_value ?? found[0]?.id;
   if (!id) throw new Error(`X does not list ${market} as a country it can target.`);
   return id;
 }
 
+const idOf = (answer: unknown): string => {
+  const id = (answer as { id?: string; data?: { id?: string } } | null)?.id ?? (answer as { data?: { id?: string } } | null)?.data?.id;
+  if (!id) throw new Error('X made it but did not say what its id is.');
+  return id;
+};
+
 /**
  * Put money behind a post that is already on X.
  *
- * The campaign is removed again if a later step fails, so a half-made campaign
- * never sits in the account spending nothing and confusing whoever opens
- * ads.x.com. Returns the desk's row id.
+ * Everything is created paused — X's own default, and the reason a failure
+ * halfway through cannot cost anything — and only the last two calls let it
+ * spend. In "ask me first" mode those two never happen until somebody presses
+ * Approve. Returns the desk's row id.
  */
 export async function promoteOnX(input: {
   tweetId: string;
@@ -219,47 +268,53 @@ export async function promoteOnX(input: {
   const budget = inCurrency(input.budget, input.currency, funding.currency);
   if (budget == null) throw new Error(`Your limit is in ${input.currency} and this X ad account bills in ${funding.currency}.`);
 
-  const campaign = await xAds<{ id: string }>(token, `/accounts/${link.accountId}/campaigns`, {
-    form: xCampaignBody({ name: input.name, fundingInstrumentId: funding.id, dailyBudget: budget, days: input.days, launch: input.launch }),
-  });
-  try {
-    const lineItem = await xAds<{ id: string }>(token, `/accounts/${link.accountId}/line_items`, {
-      form: xLineItemBody({
-        campaignId: campaign.id,
+  const campaignId = idOf(
+    await xAdsTool(token, 'create_campaign', xCampaignArgs({ accountId: link.accountId, name: input.name, fundingInstrumentId: funding.id, dailyBudget: budget, days: input.days })),
+  );
+  const lineItemId = idOf(
+    await xAdsTool(
+      token,
+      'create_line_item',
+      xLineItemArgs({
+        accountId: link.accountId,
+        campaignId,
         name: input.name,
         startMs: Date.now() + 10 * 60_000,
         endMs: Date.now() + Math.max(1, input.days) * 86_400_000,
-        launch: input.launch,
       }),
-    });
-    await xAds(token, `/accounts/${link.accountId}/targeting_criteria`, {
-      form: {
-        line_item_id: lineItem.id,
-        operator_type: 'EQ',
-        targeting_type: 'LOCATION',
-        targeting_value: await countryId(token, input.market),
-      },
-    });
-    await xAds(token, `/accounts/${link.accountId}/promoted_tweets`, {
-      form: { line_item_id: lineItem.id, tweet_ids: input.tweetId },
-    });
-  } catch (e) {
-    await xAds(token, `/accounts/${link.accountId}/campaigns/${campaign.id}`, { method: 'DELETE' }).catch(() => undefined);
-    throw e;
+    ),
+  );
+  await xAdsTool(token, 'add_targeting_criterion', {
+    account_id: link.accountId,
+    line_item_id: lineItemId,
+    operator_type: 'EQ',
+    targeting_type: 'LOCATION',
+    targeting_value: await countryId(token, input.market),
+  });
+  await xAdsTool(token, 'promote_post', { account_id: link.accountId, line_item_id: lineItemId, post_id: input.tweetId });
+  if (input.launch) {
+    await xAdsTool(token, 'activate_line_item', { account_id: link.accountId, line_item_id: lineItemId });
+    await xAdsTool(token, 'activate_campaign', { account_id: link.accountId, campaign_id: campaignId });
   }
-  logger.info('ads: promoted a post on X', { campaignId: campaign.id, tweetId: input.tweetId, launched: input.launch });
-  return `x-${campaign.id}`;
+  logger.info('ads: promoted a post on X', { campaignId, tweetId: input.tweetId, launched: input.launch });
+  return `x-${campaignId}`;
 }
 
-/** Switch one on or off, or end it for good. A deleted campaign shows as paused in X's own UI. */
+/**
+ * Switch one on or off.
+ *
+ * X's ads tools have no delete for a campaign, so ending one is pausing it —
+ * which is what ends the spending. Its line item already carries an end time
+ * and the campaign a total budget, so an ended campaign stays ended.
+ */
 export async function setXAdStatus(campaignId: string, what: 'run' | 'pause' | 'end'): Promise<void> {
   const { link, token } = await xAccess();
-  const path = `/accounts/${link.accountId}/campaigns/${campaignId}`;
-  if (what === 'end') {
-    await xAds(token, path, { method: 'DELETE' });
+  const args = { account_id: link.accountId, campaign_id: campaignId };
+  if (what === 'run') {
+    await xAdsTool(token, 'activate_campaign', args);
     return;
   }
-  await xAds(token, path, { method: 'PUT', form: { entity_status: what === 'run' ? 'ACTIVE' : 'PAUSED' } });
+  await xAdsTool(token, 'update_campaign', { ...args, entity_status: 'PAUSED' });
 }
 
 interface Numbers {
@@ -291,10 +346,10 @@ export const xMetrics = (n: Numbers | undefined): AdMetrics =>
 /**
  * The last seven days, by campaign id.
  *
- * Seven days is X's own ceiling on the synchronous endpoint, and twenty ids a
- * call; lifetime would need its asynchronous job endpoint, so the desk's
- * lifetime column is left alone rather than filled with a week pretending to be
- * one. Spend is final within three days, so today's figure moves.
+ * Seven days is X's own ceiling on the synchronous read, and twenty ids a call;
+ * a lifetime would need its asynchronous job, so the desk's lifetime column is
+ * left alone rather than filled with a week pretending to be one. Spend is
+ * final within three days, so today's figure moves.
  */
 export async function xNumbers(ids: string[], currency: string): Promise<Map<string, Numbers>> {
   const { link, token } = await xAccess();
@@ -302,23 +357,23 @@ export async function xNumbers(ids: string[], currency: string): Promise<Map<str
   const end = Math.floor(Date.now() / 3_600_000) * 3_600_000;
   const out = new Map<string, Numbers>();
   for (let from = 0; from < ids.length; from += 20) {
-    const batch = ids.slice(from, from + 20);
-    const rows = await xAds<{ id?: string; id_data?: { metrics?: Record<string, number[] | null> }[] }[]>(
+    const read = await xAdsTool<{ id?: string; id_data?: { metrics?: Record<string, number[] | null> }[] }[]>(
       token,
-      `/stats/accounts/${link.accountId}`,
+      'get_account_stats',
       {
-        query: {
-          entity: 'CAMPAIGN',
-          entity_ids: batch.join(','),
-          metric_groups: 'BILLING,ENGAGEMENT',
-          granularity: 'TOTAL',
-          placement: 'ALL_ON_TWITTER',
-          start_time: xTime(end - 7 * 86_400_000),
-          end_time: xTime(end),
-        },
+        account_id: link.accountId,
+        entity: 'CAMPAIGN',
+        entity_ids: ids.slice(from, from + 20).join(','),
+        metric_groups: 'BILLING,ENGAGEMENT',
+        granularity: 'TOTAL',
+        placement: 'ALL_ON_TWITTER',
+        start_time: xTime(end - 7 * 86_400_000),
+        end_time: xTime(end),
       },
     );
-    for (const row of rows ?? []) if (row.id) out.set(row.id, xRowNumbers(row, funding.currency, currency));
+    for (const row of rows<{ id?: string; id_data?: { metrics?: Record<string, number[] | null> }[] }>(read)) {
+      if (row.id) out.set(row.id, xRowNumbers(row, funding.currency, currency));
+    }
   }
   return out;
 }

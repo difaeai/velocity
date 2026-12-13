@@ -404,9 +404,9 @@ function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 't
             <li>User authentication settings → Callback URI: <code style={{ userSelect: 'all' }}>{redirectUri}</code></li>
             <li>Paste the app&apos;s OAuth 2.0 Client ID and Client Secret below.</li>
             <li>
-              For X ads: submit X&apos;s <strong>Ads API access form</strong> for this app (Standard Access, up to three
-              business days), then tick the box below and sign in again — X requires every user token to be regenerated
-              after it approves an app.
+              For X ads: on the same app open <strong>Project Access &rarr; MANAGE</strong> and select
+              <strong> Ads Project</strong>. That is the whole approval — no form, no waiting — then tick the box below and
+              sign in again, because the ads scopes are only asked for once this box is on.
             </li>
           </>
         ) : posting ? (
@@ -429,7 +429,7 @@ function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 't
       {provider === 'x' ? (
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: colors.muted }}>
           <input type="checkbox" checked={ads} onChange={(e) => setAds(e.target.checked)} />
-          X has approved this app for the Ads API
+          This app is in X&apos;s Ads Project (ads can run)
         </label>
       ) : null}
       <div>
