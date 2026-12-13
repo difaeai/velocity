@@ -69,6 +69,8 @@ const CONFIG_PATH = 'system/socialAds';
 interface App {
   id: string;
   secret: string;
+  /** X only: the app has been approved for the Ads API, so the sign-in may ask for the ads scopes. */
+  ads?: boolean;
 }
 
 interface AdvertiserChoice {
@@ -89,7 +91,7 @@ async function appFor(provider: VideoProvider): Promise<App | null> {
   const sealed = sec.get(secretField) as SealedSecret | undefined;
   if (!id || !sealed) return null;
   try {
-    return { id, secret: open(sealed) };
+    return { id, secret: open(sealed), ads: pub.get('adsApproved') === true };
   } catch {
     logger.error('video connect: the stored app will not decrypt — SOCIAL_TOKEN_KEY rotated?', { provider });
     return null;
@@ -101,8 +103,13 @@ function redirectUri(): string {
   return `${(process.env.VELOCITY_WEB_ORIGIN ?? 'https://velocityrides.app').replace(/\/+$/, '')}/connect/video`;
 }
 
-/** The network's own sign-in page for this provider. Pure. `challenge` is X's PKCE challenge. */
-export function consentUrl(provider: VideoProvider, appId: string, state: string, redirect: string, challenge?: string): string {
+/**
+ * The network's own sign-in page for this provider. Pure. `challenge` is X's
+ * PKCE challenge, and `ads` adds X's ads scopes — only once X has approved the
+ * app for the Ads API, because X refuses a sign-in that asks for a scope the
+ * app does not hold, and that would take the working connect down with it.
+ */
+export function consentUrl(provider: VideoProvider, appId: string, state: string, redirect: string, challenge?: string, ads = false): string {
   const q = (params: Record<string, string>) => new URLSearchParams(params).toString();
   if (provider === 'youtube') {
     return `https://accounts.google.com/o/oauth2/v2/auth?${q({
@@ -155,7 +162,9 @@ export function consentUrl(provider: VideoProvider, appId: string, state: string
       // on the card, and offline.access is the only reason the connection
       // outlives the afternoon: without it X issues no refresh token and the
       // access token is dead in two hours.
-      scope: 'tweet.read tweet.write users.read media offline.access',
+      // ads.read/ads.write are what the Ads API needs; X says to regenerate
+      // every user token after it approves an app, which is this sign-in again.
+      scope: `tweet.read tweet.write users.read media offline.access${ads ? ' ads.read ads.write' : ''}`,
       state,
       code_challenge: challenge ?? '',
       code_challenge_method: 'S256',
@@ -445,7 +454,7 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
           createdAt: FieldValue.serverTimestamp(),
           expiresAt: Timestamp.fromMillis(Date.now() + STATE_TTL_MS),
         });
-        return { url: consentUrl(input.provider, app.id, state, redirectUri(), proof?.challenge), state };
+        return { url: consentUrl(input.provider, app.id, state, redirectUri(), proof?.challenge, app.ads), state };
       }
       case 'finish': {
         const started = await ownState(input.state, ctx.uid);
@@ -502,15 +511,21 @@ export const adminSetVideoApp = onCall(async (req) => {
       provider: z.enum(['tiktok', 'tiktok-ads', 'linkedin', 'x']),
       id: z.string().trim().min(3).max(200),
       secret: z.string().trim().min(8).max(300),
+      /** X only: tick once X has approved this app for the Ads API. */
+      ads: z.boolean().optional(),
     })
     .safeParse(req.data);
   if (!parsed.success) throw new HttpsError('invalid-argument', 'The app ID and the secret are both required.');
   if (!tokenVaultReady()) throw new HttpsError('failed-precondition', 'SOCIAL_TOKEN_KEY is not configured.');
-  const { provider, id, secret } = parsed.data;
+  const { provider, id, secret, ads } = parsed.data;
   const [idField, secretField] = APP_FIELDS[provider];
   await db
     .batch()
-    .set(appRef(provider), { [idField]: id, updatedAt: FieldValue.serverTimestamp(), updatedBy: ctx.uid }, { merge: true })
+    .set(
+      appRef(provider),
+      { [idField]: id, ...(provider === 'x' ? { adsApproved: ads === true } : {}), updatedAt: FieldValue.serverTimestamp(), updatedBy: ctx.uid },
+      { merge: true },
+    )
     .set(appSecretRef(provider), { [secretField]: seal(secret), updatedAt: FieldValue.serverTimestamp() }, { merge: true })
     .commit();
   return { ok: true, redirectUri: redirectUri() };

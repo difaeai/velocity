@@ -1145,7 +1145,7 @@ const X_API = 'https://api.x.com/2';
  * and dies two hours later — which is the whole reason the card has a sign-in
  * button now.
  */
-async function xAccessToken(c: PlatformCredentials): Promise<string> {
+export async function xAccessToken(c: PlatformCredentials): Promise<string> {
   if (!c.clientId) return c.accessToken;
   const res = await call<{ access_token?: string; refresh_token?: string; error?: string; error_description?: string }>(
     'x',

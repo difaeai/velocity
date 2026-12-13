@@ -356,6 +356,8 @@ export function VideoConnect({
 function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 'tiktok' | 'tiktok-ads' | 'linkedin' | 'x'; redirectUri: string; vaultReady: boolean; onSaved: () => void }) {
   const [id, setId] = useState('');
   const [secret, setSecret] = useState('');
+  // X only: ticked once X's Ads API access form has been approved for this app.
+  const [ads, setAds] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const posting = provider === 'tiktok';
@@ -365,7 +367,7 @@ function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 't
     setBusy(true);
     setError(null);
     try {
-      await videoConnectApi.setApp({ provider, id: id.trim(), secret: secret.trim() });
+      await videoConnectApi.setApp({ provider, id: id.trim(), secret: secret.trim(), ...(provider === 'x' ? { ads } : {}) });
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save the app.');
@@ -402,8 +404,9 @@ function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 't
             <li>User authentication settings → Callback URI: <code style={{ userSelect: 'all' }}>{redirectUri}</code></li>
             <li>Paste the app&apos;s OAuth 2.0 Client ID and Client Secret below.</li>
             <li>
-              Not available here: X ads. The Ads API has to be requested per app on X&apos;s Ads API access form and
-              approved first.
+              For X ads: submit X&apos;s <strong>Ads API access form</strong> for this app (Standard Access, up to three
+              business days), then tick the box below and sign in again — X requires every user token to be regenerated
+              after it approves an app.
             </li>
           </>
         ) : posting ? (
@@ -423,6 +426,12 @@ function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 't
       {!vaultReady ? <p style={{ color: colors.danger, margin: 0 }}>SOCIAL_TOKEN_KEY is missing, so nothing can be stored.</p> : null}
       <input style={field} placeholder={names[0]} value={id} onChange={(e) => setId(e.target.value)} aria-label={names[0]} />
       <input style={field} placeholder={names[1]} value={secret} onChange={(e) => setSecret(e.target.value)} aria-label={names[1]} type="password" />
+      {provider === 'x' ? (
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: colors.muted }}>
+          <input type="checkbox" checked={ads} onChange={(e) => setAds(e.target.checked)} />
+          X has approved this app for the Ads API
+        </label>
+      ) : null}
       <div>
         <Button onClick={save} disabled={busy || !vaultReady || id.trim().length < 3 || secret.trim().length < 8}>
           {busy ? 'Saving…' : 'Save'}

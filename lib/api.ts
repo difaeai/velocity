@@ -3094,7 +3094,7 @@ export const videoConnectApi = {
   /** The TikTok account as it stands now: the Post to TikTok screen reads it each time it opens. */
   creator: () => videoConnect<TikTokCreatorInfo>({ action: 'creator' }),
   postToTikTok: callable<TikTokPostRequest, { ok: boolean; url: string }>('adminPostToTikTok', 5 * 60_000),
-  setApp: callable<{ provider: 'tiktok' | 'tiktok-ads' | 'linkedin' | 'x'; id: string; secret: string }, { ok: boolean; redirectUri: string }>('adminSetVideoApp'),
+  setApp: callable<{ provider: 'tiktok' | 'tiktok-ads' | 'linkedin' | 'x'; id: string; secret: string; ads?: boolean }, { ok: boolean; redirectUri: string }>('adminSetVideoApp'),
 };
 
 /**
@@ -3155,11 +3155,23 @@ export const boosterApi = {
   forgetNetwork: callable<Record<string, never>, { ok: boolean; removed: number }>('boosterForgetNetwork', 5 * 60_000),
 };
 
+/** An X ad account the desk may promote posts on. Mirrors `XAdsLink` in backend `social/xAds.ts`. */
+export interface XAdsLink {
+  accountId: string;
+  name: string;
+  currency: string;
+  connectedBy: string;
+  connectedAtMs: number;
+  lastError: string | null;
+}
+
 export interface AdsConfigDoc {
   /** Absent or null until a Google Ads account is connected. */
   google?: GoogleAdsLink | null;
   /** Absent or null until a TikTok ad account is connected. */
   tiktok?: TikTokAdsLink | null;
+  /** Absent or null until an X ad account is chosen. */
+  x?: XAdsLink | null;
   adAccountId: string | null;
   accountName: string | null;
   currency: string;
@@ -3284,6 +3296,29 @@ export interface AdChatTurn {
   from: 'you' | 'expert';
   text: string;
 }
+
+const xAdsCall = callable<
+  | { action: 'accounts' | 'forget' }
+  | { action: 'choose'; accountId: string }
+  | { action: 'promote'; tweetId: string; name: string; dailyBudget?: number; days?: number },
+  never
+>('adminXAds', 2 * 60_000) as unknown as <R>(data: unknown) => Promise<R>;
+
+/**
+ * Ads on X: choose the ad account once, then put money behind a post that is
+ * already up. X's ad product is a promoted post, so there is nothing to design
+ * here — the piece exists, this buys it reach inside the desk's daily limit.
+ */
+export const xAdsApi = {
+  accounts: () => xAdsCall<{ accounts: { accountId: string; name: string; currency: string }[] }>({ action: 'accounts' }),
+  choose: (accountId: string) => xAdsCall<{ ok: boolean; x: XAdsLink }>({ action: 'choose', accountId }),
+  forget: () => xAdsCall<{ ok: boolean; x: null }>({ action: 'forget' }),
+  promote: (p: { tweetId: string; name: string; dailyBudget?: number; days?: number }) =>
+    xAdsCall<{ ok: boolean; id: string; launched: boolean; note: string | null; dailyBudget: number; days: number }>({
+      action: 'promote',
+      ...p,
+    }),
+};
 
 export const adsApi = {
   settings: callable<

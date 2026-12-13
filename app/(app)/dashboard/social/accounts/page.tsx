@@ -59,6 +59,7 @@ import { InstagramOnlyConnect } from '@/components/social/instagramOnlyConnect';
 import { GoogleAdsConnect } from '@/components/social/googleAdsConnect';
 import { VideoConnect } from '@/components/social/videoConnect';
 import { StoreConnect } from '@/components/social/storeConnect';
+import { XAdsConnect } from '@/components/social/xAds';
 import { SkeletonRows } from '@/components/states';
 import { AREA_CSS, Area } from '@/components/social/dashboard';
 import { HowLink, SETUP_CSS, SetupGuide, type GuideKey } from '@/components/social/setupGuide';
@@ -458,6 +459,17 @@ export default function AccountsPage() {
             </Tool>
             <Tool
               i={4}
+              logo={<Logos of={['x']} />}
+              brand="#000000"
+              title="X Ads"
+              status={ads?.x?.accountId ? 'connected' : 'off'}
+              said={ads?.x?.accountId ? ads.x.name : 'Not connected'}
+              says="Put money behind a piece that is already up on X, on your own X ad account, inside your daily limit."
+            >
+              <XAdsConnect link={ads?.x} xConnected={accounts.x?.status === 'connected'} />
+            </Tool>
+            <Tool
+              i={5}
               logo={<NavIcon name="money" size={24} />}
               brand="#11794c"
               title="Your online shop (WooCommerce)"
