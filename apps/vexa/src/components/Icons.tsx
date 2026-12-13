@@ -454,3 +454,13 @@ export const GlobeIcon = ({ size = 20, color = C.text }: P) => (
     <Path d="M3.6 9.4h16.8M3.6 14.6h16.8" {...line(color)} />
   </Svg>
 );
+
+/** Three people and the two lines between them: the shortest way in. */
+export const BoosterIcon = ({ size = 21, color = C.green }: P) => (
+  <Svg {...box(size)} fill="none">
+    <Path d="M6.4 8.2 11 12.6M12.6 11.4 17.6 6.6" {...line(color)} />
+    <Circle cx="4.6" cy="6.4" r="2.8" fill={color} />
+    <Circle cx="11.8" cy="13.4" r="2.6" fill={color} opacity={0.72} />
+    <Circle cx="19.4" cy="5.2" r="2.4" fill={color} opacity={0.5} />
+  </Svg>
+);

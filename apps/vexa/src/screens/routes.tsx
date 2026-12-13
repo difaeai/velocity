@@ -2,6 +2,7 @@ import React from 'react';
 import LiveDesk from './LiveDesk';
 import ActivityScreen from './ActivityScreen';
 import Billing from './Billing';
+import Booster from './Booster';
 import ConnectedAccounts from './ConnectedAccounts';
 import AskVexa from './AskVexa';
 import Meeting from './Meeting';
@@ -42,6 +43,8 @@ export function screenFor(title: string, ctx: Ctx): React.ReactNode {
       return <LiveDesk path="ads" description="Plan campaigns, set your budget and review ad performance." />;
     case 'Sales Team':
       return <LiveDesk path="sales" description="Review leads and work with your sales team." />;
+    case 'Vexa Booster':
+      return <Booster />;
     case 'Connected Accounts':
       return <ConnectedAccounts />;
     case 'Make me Learn':

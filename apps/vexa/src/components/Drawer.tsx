@@ -8,6 +8,7 @@ import Glass from './Glass';
 import {
   ActivityIcon,
   ArrowUpIcon,
+  BoosterIcon,
   CapIcon,
   ChartUpIcon,
   CheckCircleIcon,
@@ -187,6 +188,15 @@ export default function Drawer({
             sub="Find people & write to them"
             badge="New"
             onPress={() => go('Outreach')}
+          />
+          <Row
+            index={next()}
+            open={open}
+            icon={<BoosterIcon size={21} />}
+            label={'Vexa\nBooster'}
+            sub="Reach the person you need"
+            badge="New"
+            onPress={() => go('Vexa Booster')}
           />
           <Row index={next()} open={open} icon={<AccountsMark />} label={'Connected\nAccounts'} onPress={() => go('Connected Accounts')} />
           <Row
