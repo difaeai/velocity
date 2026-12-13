@@ -399,8 +399,17 @@ export function platformsForFormat(format: ContentFormat): Platform[] {
   return PLATFORMS.filter((p) => PLATFORM_FORMATS[p].includes(format));
 }
 
-/** TikTok's rules need a person's own yes on each post, so the team never posts there by itself: `adminPostToTikTok` does. */
-export const postsOnItsOwn = (platform: Platform): boolean => platform !== 'tiktok';
+/**
+ * Which networks the team posts to by itself.
+ *
+ * TikTok's rules need a person's own yes on each post, so `adminPostToTikTok`
+ * does that one. X is off this list for a different reason: X charges for every
+ * post an app creates through its API, and posting from X's own composer is
+ * free — so the desk hands the piece over (the Post on X panel) rather than
+ * spending on each one. `publishX` still exists for anyone who deliberately
+ * chooses to pay; nothing calls it on a schedule.
+ */
+export const postsOnItsOwn = (platform: Platform): boolean => platform !== 'tiktok' && platform !== 'x';
 
 export function supports(platform: Platform, format: ContentFormat): boolean {
   return PLATFORM_FORMATS[platform].includes(format);

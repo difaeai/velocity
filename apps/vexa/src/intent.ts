@@ -31,6 +31,8 @@ export type Mission = {
 const CHANNEL_WORDS: Array<[Channel, RegExp]> = [
   ['instagram', /instagram|insta\b|\big\b|reels?/],
   ['facebook', /facebook|\bfb\b|meta\b/],
+  ['linkedin', /linked ?in/],
+  ['x', /\btwitter\b|\btweet\b|\bon x\b/],
   ['tiktok', /tiktok|tik tok/],
   ['youtube', /youtube|\byt\b/],
   ['gmail', /gmail|e-?mail|mail\b|inbox/],

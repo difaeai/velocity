@@ -29,7 +29,7 @@
  */
 import { onCall, HttpsError } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 
 import { db, FieldValue, Timestamp } from '../lib/firebase';
@@ -42,17 +42,18 @@ import { getSocialSettings, patchSettings } from './settings';
 import { TIKTOK_SECRET_PATH, tiktokAds, type TikTokAdsLink } from './videoAds';
 import { currentWorkspace, deskCall, sdb } from './workspace';
 
-const PROVIDERS = ['youtube', 'tiktok', 'tiktok-ads', 'linkedin'] as const;
+const PROVIDERS = ['youtube', 'tiktok', 'tiktok-ads', 'linkedin', 'x'] as const;
 export type VideoProvider = (typeof PROVIDERS)[number];
 
 /** On the front of every state: which card's sign-in this is, without reading anything. */
-const MARK: Record<VideoProvider, string> = { youtube: 'yt', tiktok: 'tt', 'tiktok-ads': 'ta', linkedin: 'li' };
+const MARK: Record<VideoProvider, string> = { youtube: 'yt', tiktok: 'tt', 'tiktok-ads': 'ta', linkedin: 'li', x: 'xx' };
 
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
 const STATE_TTL_MS = 15 * 60_000;
 
-/** The app an admin stores once, per developer portal. LinkedIn has its own. */
-const appDoc = (provider: VideoProvider) => (provider === 'linkedin' ? 'system/linkedinApp' : 'system/tiktokApp');
+/** The app an admin stores once, per developer portal. LinkedIn and X have their own. */
+const appDoc = (provider: VideoProvider) =>
+  provider === 'linkedin' ? 'system/linkedinApp' : provider === 'x' ? 'system/xApp' : 'system/tiktokApp';
 const appRef = (provider: VideoProvider) => db.doc(appDoc(provider));
 const appSecretRef = (provider: VideoProvider) => db.doc(`${appDoc(provider)}/secret/credentials`);
 /** Which two fields on that document hold this provider's id and secret. */
@@ -60,6 +61,7 @@ const APP_FIELDS: Record<Exclude<VideoProvider, 'youtube'>, [string, string]> = 
   tiktok: ['clientKey', 'clientSecret'],
   'tiktok-ads': ['adsAppId', 'adsSecret'],
   linkedin: ['clientId', 'clientSecret'],
+  x: ['clientId', 'clientSecret'],
 };
 const stateRef = (state: string) => db.doc(`socialOAuthStates/${state}`);
 const CONFIG_PATH = 'system/socialAds';
@@ -99,8 +101,8 @@ function redirectUri(): string {
   return `${(process.env.VELOCITY_WEB_ORIGIN ?? 'https://velocityrides.app').replace(/\/+$/, '')}/connect/video`;
 }
 
-/** The network's own sign-in page for this provider. Pure. */
-export function consentUrl(provider: VideoProvider, appId: string, state: string, redirect: string): string {
+/** The network's own sign-in page for this provider. Pure. `challenge` is X's PKCE challenge. */
+export function consentUrl(provider: VideoProvider, appId: string, state: string, redirect: string, challenge?: string): string {
   const q = (params: Record<string, string>) => new URLSearchParams(params).toString();
   if (provider === 'youtube') {
     return `https://accounts.google.com/o/oauth2/v2/auth?${q({
@@ -135,13 +137,37 @@ export function consentUrl(provider: VideoProvider, appId: string, state: string
       client_id: appId,
       redirect_uri: redirect,
       // openid + profile so /v2/userinfo can name the account on the card;
-      // w_member_social is the one that lets anything be posted. All three are
-      // granted by adding the products in the portal — no review.
-      scope: 'openid profile w_member_social',
+      // w_member_social posts as the person. The two organization scopes are
+      // what make the company Page the default: r_organization_admin lists the
+      // Pages this member administers, w_organization_social posts as one.
+      // Both came with the Advertising API grant (2026-12-13) — on Development
+      // Tier, so they only reach Pages the app's own developers administer.
+      scope: 'openid profile w_member_social r_organization_admin w_organization_social',
       state,
     })}`;
   }
+  if (provider === 'x') {
+    return `https://x.com/i/oauth2/authorize?${q({
+      response_type: 'code',
+      client_id: appId,
+      redirect_uri: redirect,
+      // tweet.write posts, media uploads the reel, users.read names the account
+      // on the card, and offline.access is the only reason the connection
+      // outlives the afternoon: without it X issues no refresh token and the
+      // access token is dead in two hours.
+      scope: 'tweet.read tweet.write users.read media offline.access',
+      state,
+      code_challenge: challenge ?? '',
+      code_challenge_method: 'S256',
+    })}`;
+  }
   return `https://business-api.tiktok.com/portal/auth?${q({ app_id: appId, state, redirect_uri: redirect })}`;
+}
+
+/** X is the one provider that wants PKCE: a verifier it never sees, and its hash. */
+export function pkce(): { verifier: string; challenge: string } {
+  const verifier = randomBytes(48).toString('base64url');
+  return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') };
 }
 
 /** The provider a state was minted for, from its mark. Pure. */
@@ -163,7 +189,7 @@ async function ownState(state: string, uid: string) {
 }
 
 /** Exported for its one test: the header here is what made TikTok work. */
-export async function exchange(url: string, form: Record<string, string>) {
+export async function exchange(url: string, form: Record<string, string>, headers?: Record<string, string>) {
   let res: Response;
   try {
     res = await fetch(url, {
@@ -173,7 +199,7 @@ export async function exchange(url: string, form: Record<string, string>) {
       // that with "The request parameters are malformed" — the same body with
       // the plain type is read fine. It is why no TikTok account could ever be
       // connected. Google accepts either.
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers },
       body: new URLSearchParams(form).toString(),
       signal: AbortSignal.timeout(20_000),
     });
@@ -190,7 +216,7 @@ export async function exchange(url: string, form: Record<string, string>) {
 }
 
 /** Finishing a YouTube or LinkedIn connect means the team posts there from now on. */
-async function postThereFromNowOn(platform: 'youtube' | 'linkedin') {
+async function postThereFromNowOn(platform: 'youtube' | 'linkedin' | 'x') {
   const { platforms } = await getSocialSettings();
   if (!platforms.includes(platform)) await patchSettings({ platforms: [...platforms, platform] });
 }
@@ -210,13 +236,59 @@ async function finishTikTok(app: App, code: string, uid: string): Promise<string
   return String(record.displayName ?? '');
 }
 
+/** One LinkedIn company Page the signed-in member administers. */
+export type LinkedInPage = { id: string; name: string };
+
+/**
+ * The Pages this member administers, newest API shape first.
+ *
+ * An empty list is a real answer, not an error: a member with no Page gets
+ * asked whether to post from their personal profile instead. So a refusal here
+ * (no organization scope, Development Tier, a revoked admin role) also returns
+ * empty rather than failing the whole connect.
+ */
+export async function linkedinPages(token: string): Promise<LinkedInPage[]> {
+  const url =
+    'https://api.linkedin.com/v2/organizationAcls?q=roleAssignee&role=ADMINISTRATOR&state=APPROVED' +
+    '&projection=(elements*(organization~(id,localizedName)))';
+  try {
+    const res = await fetch(url, {
+      headers: { authorization: `Bearer ${token}`, 'x-restli-protocol-version': '2.0.0' },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) {
+      logger.info('linkedin: no Pages listed', { status: res.status });
+      return [];
+    }
+    const body = (await res.json()) as {
+      elements?: { organization?: string; 'organization~'?: { id?: number; localizedName?: string } }[];
+    };
+    const pages: LinkedInPage[] = [];
+    for (const e of body.elements ?? []) {
+      const detail = e['organization~'];
+      const id = e.organization ?? (detail?.id ? `urn:li:organization:${detail.id}` : '');
+      if (id.startsWith('urn:li:organization:')) pages.push({ id, name: detail?.localizedName || id });
+    }
+    return pages.slice(0, 20);
+  } catch (e) {
+    logger.info('linkedin: Pages could not be listed', { error: (e as Error).message });
+    return [];
+  }
+}
+
 /**
  * Spend a LinkedIn code. There is no refresh token to ask for — a self-serve
  * app does not get one — so what is stored is the 60-day access token itself,
  * with its own expiry, which is what makes the card able to say "reconnect by
  * the 9th" instead of failing silently on the 61st day.
+ *
+ * Nothing connects here. The owner's rule (2026-12-13): posts and ads go out
+ * from the company Page, never from somebody's personal profile by accident. So
+ * the token waits in the state while the Pages come back, exactly as YouTube's
+ * channels do — one Page connects itself, several are picked, and none asks the
+ * person whether their personal profile is really what they want.
  */
-async function finishLinkedIn(app: App, code: string, uid: string): Promise<string> {
+async function finishLinkedIn(app: App, code: string, state: string): Promise<LinkedInPage[]> {
   const grant = await exchange('https://www.linkedin.com/oauth/v2/accessToken', {
     grant_type: 'authorization_code',
     code,
@@ -228,8 +300,50 @@ async function finishLinkedIn(app: App, code: string, uid: string): Promise<stri
     throw new HttpsError('failed-precondition', grant.error_description || grant.error || 'LinkedIn gave no access.');
   }
   const days = Math.max(1, Math.round((grant.expires_in ?? 60 * 86400) / 86400));
-  const record = await connectVerifiedAccount('linkedin', { accessToken: grant.access_token }, uid, days);
+  const pages = await linkedinPages(grant.access_token);
+  // shortcut: an unfinished pick leaves this sealed token behind, as YouTube's does; one TTL sweep would clear both.
+  await stateRef(state).set({ token: seal(grant.access_token), days, pages }, { merge: true });
+  return pages;
+}
+
+/** Keep the Page the person chose — or their personal profile, if they said so. */
+async function keepLinkedInPage(state: string, uid: string, pageId: string): Promise<string> {
+  const s = await ownState(state, uid);
+  const pages = (s.pages as LinkedInPage[] | undefined) ?? [];
+  const page = pages.find((o) => o.id === pageId);
+  if (!s.token || (pageId !== 'personal' && !page)) {
+    throw new HttpsError('failed-precondition', 'Pick one of the Pages that sign-in reached.');
+  }
+  const record = await connectVerifiedAccount(
+    'linkedin',
+    { accessToken: open(s.token as SealedSecret), externalId: page?.id },
+    uid,
+    Number(s.days ?? 60),
+  );
   await postThereFromNowOn('linkedin');
+  await stateRef(state).delete();
+  return page?.name ?? String(record.displayName ?? '');
+}
+
+/**
+ * Spend an X code. X's user access token lasts two hours, so the refresh token
+ * is what gets stored, with the app beside it; `offline.access` is what makes
+ * one exist at all. The verifier never left our own state document.
+ */
+async function finishX(app: App, code: string, verifier: string, uid: string): Promise<string> {
+  if (!verifier) throw new HttpsError('failed-precondition', 'That sign-in is missing its proof. Press Continue with X again.');
+  const grant = await exchange('https://api.x.com/2/oauth2/token', {
+    grant_type: 'authorization_code',
+    code,
+    client_id: app.id,
+    redirect_uri: redirectUri(),
+    code_verifier: verifier,
+  }, { authorization: `Basic ${Buffer.from(`${app.id}:${app.secret}`).toString('base64')}` });
+  if (!grant.refresh_token) {
+    throw new HttpsError('failed-precondition', grant.error_description || grant.error || NO_LASTING_ACCESS);
+  }
+  const record = await connectVerifiedAccount('x', { accessToken: grant.refresh_token, clientId: app.id, clientSecret: app.secret }, uid);
+  await postThereFromNowOn('x');
   return String(record.displayName ?? '');
 }
 
@@ -304,6 +418,7 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
       z.object({ action: z.literal('finish'), code: z.string().min(6).max(3000), state: stateSchema }),
       z.object({ action: z.literal('choose'), state: stateSchema, advertiserId: z.string().min(3).max(40) }),
       z.object({ action: z.literal('channel'), state: stateSchema, channelId: z.string().min(3).max(60) }),
+      z.object({ action: z.literal('page'), state: stateSchema, pageId: z.string().min(8).max(80) }),
       z.object({ action: z.literal('disconnect') }),
       z.object({ action: z.literal('creator') }),
     ])
@@ -321,17 +436,19 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
         const app = await appFor(input.provider);
         if (!app) throw new HttpsError('failed-precondition', 'This connection is not set up yet.');
         const state = `${MARK[input.provider]}.${randomBytes(24).toString('base64url')}`;
+        const proof = input.provider === 'x' ? pkce() : null;
         await stateRef(state).set({
           provider: input.provider,
           uid: ctx.uid,
           wid: currentWorkspace(),
+          ...(proof ? { verifier: proof.verifier } : {}),
           createdAt: FieldValue.serverTimestamp(),
           expiresAt: Timestamp.fromMillis(Date.now() + STATE_TTL_MS),
         });
-        return { url: consentUrl(input.provider, app.id, state, redirectUri()), state };
+        return { url: consentUrl(input.provider, app.id, state, redirectUri(), proof?.challenge), state };
       }
       case 'finish': {
-        await ownState(input.state, ctx.uid);
+        const started = await ownState(input.state, ctx.uid);
         const provider = providerOf(input.state)!;
         const app = await appFor(provider);
         if (!app) throw new HttpsError('failed-precondition', 'This connection is not set up yet.');
@@ -341,9 +458,17 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
           return { connected: null, choices };
         }
         if (provider === 'youtube') return { connected: null, choices: [], channels: await finishYouTube(app, input.code, input.state) };
+        if (provider === 'linkedin') {
+          const pages = await finishLinkedIn(app, input.code, input.state);
+          // One Page and no question: that Page is where the work goes.
+          if (pages.length === 1) {
+            return { connected: await keepLinkedInPage(input.state, ctx.uid, pages[0]!.id), choices: [], pages: [] };
+          }
+          return { connected: null, choices: [], pages };
+        }
         const connected =
-          provider === 'linkedin'
-            ? await finishLinkedIn(app, input.code, ctx.uid)
+          provider === 'x'
+            ? await finishX(app, input.code, String(started.verifier ?? ''), ctx.uid)
             : await finishTikTok(app, input.code, ctx.uid);
         await stateRef(input.state).delete();
         return { connected, choices: [] };
@@ -352,6 +477,8 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
         return { connected: await keepAdvertiser(input.state, ctx.uid, input.advertiserId), choices: [] };
       case 'channel':
         return { connected: await keepChannel(input.state, ctx.uid, input.channelId), choices: [] };
+      case 'page':
+        return { connected: await keepLinkedInPage(input.state, ctx.uid, input.pageId), choices: [] };
       case 'creator': {
         const credentials = await loadCredentials('tiktok');
         if (!credentials) throw new HttpsError('failed-precondition', 'Connect TikTok first, on Connected accounts.');
@@ -367,12 +494,12 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
   }
 });
 
-/** Store a TikTok or LinkedIn app once, for every workspace. Admins only. */
+/** Store a TikTok, LinkedIn or X app once, for every workspace. Admins only. */
 export const adminSetVideoApp = onCall(async (req) => {
   const ctx = requireAdmin(req);
   const parsed = z
     .object({
-      provider: z.enum(['tiktok', 'tiktok-ads', 'linkedin']),
+      provider: z.enum(['tiktok', 'tiktok-ads', 'linkedin', 'x']),
       id: z.string().trim().min(3).max(200),
       secret: z.string().trim().min(8).max(300),
     })

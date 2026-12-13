@@ -50,10 +50,10 @@ const STEPS: Step[] = [
     nav: '🎬 Content & calendar',
     page: 'Content & calendar',
     title: 'Your content, made and posted',
-    body: 'Tell the team about your business. It reads your market, plans 30 days of reels, posts and carousels, and posts them at your time — every day.',
+    body: 'Tell the team about your business. It reads your market, plans 30 days of reels, posts and carousels, and posts them at your time — every day, on Instagram, Facebook, LinkedIn, X, YouTube and TikTok.',
     points: [
       'Reels with voice-over and music',
-      'Instagram and Facebook from one sign-in',
+      'Instagram, Facebook, LinkedIn and X from one sign-in each',
       'Change any day on the calendar',
     ],
     film: '/site/step2',

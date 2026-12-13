@@ -27,12 +27,14 @@ export const planVoice = (plan: StudioPlanId) => `plan-${plan}`;
 const VEXA = 'vexa';
 /** The arc over her head, left to right: the file in /site/logos and where it sits (degrees, -180 = her left, 0 = her right). */
 const PLATFORMS = [
-  ['facebook', -160],
-  ['instagram', -132],
-  ['meta', -104],
-  ['google', -76],
-  ['google-ads', -48],
-  ['youtube', -20],
+  ['facebook', -165],
+  ['instagram', -144],
+  ['meta', -123],
+  ['linkedin', -102],
+  ['x', -81],
+  ['google', -60],
+  ['google-ads', -39],
+  ['youtube', -18],
 ] as const;
 
 /** A plan line: which one is playing, and a tap that starts or stops one. */
@@ -152,7 +154,7 @@ export function Vexa({ aboveBar = false, hero = false }: { aboveBar?: boolean; h
         <div
           className={styles.arc}
           role="img"
-          aria-label="Vexa manages Facebook, Instagram, Meta, Google, Google Ads and YouTube"
+          aria-label="Vexa manages Facebook, Instagram, Meta, LinkedIn, X, Google, Google Ads and YouTube, and audits your website’s SEO and search ads"
         >
           {PLATFORMS.map(([file, angle], i) => (
             <span key={file} className={styles.mark} style={{ ['--a' as string]: `${angle}deg`, ['--i' as string]: i }}>

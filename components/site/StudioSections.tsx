@@ -17,7 +17,7 @@ export const STUDIO_FAQ = [
   },
   {
     q: 'Do I need to know anything about marketing or tech?',
-    a: 'No. You answer five questions about your business, connect your Instagram and Facebook with one sign-in, and the team starts. You can tell any agent what you want in plain words.',
+    a: 'No. You answer five questions about your business, connect your Instagram and Facebook with one sign-in — and your LinkedIn and X with one more each — and the team starts. You can tell any agent what you want in plain words.',
   },
   {
     q: 'Will it post without asking me?',
@@ -28,8 +28,16 @@ export const STUDIO_FAQ = [
     a: 'It launches ads inside the daily limit you set, then reads the cost, the conversions and the ROAS every day. Winners keep running and get more budget, losers are paused, and a tired ad gets a fresh creative — or it asks you first, if you prefer.',
   },
   {
+    q: 'Does it do my website’s SEO?',
+    a: 'It audits it. Vexa reads your pages, your robots.txt and your sitemap, and hands you the exact thing to add and the exact place to add it — titles, descriptions, headings, schema, internal links, speed. It never edits your website itself: you, or your developer, paste the changes in. Nothing of yours is touched without you doing it.',
+  },
+  {
+    q: 'And search ads — Google, Bing?',
+    a: 'Same bargain. Vexa writes the search-marketing plan: the keywords worth buying, the ones to exclude, the headlines and descriptions inside each platform’s limits, which page each ad should land on, and what a sensible daily budget is. You run it in your own ad account, so your money and your account stay yours.',
+  },
+  {
     q: 'Which accounts can it post to?',
-    a: 'Instagram (a Business or Creator account) and the Facebook Page it is linked to. The Meta Ad Expert works with your own Meta ad account.',
+    a: 'Instagram (a Business or Creator account), the Facebook Page it is linked to, your LinkedIn company Page, your X account, and your YouTube and TikTok accounts. Instagram, Facebook and LinkedIn go out on their own; X and TikTok arrive ready and go out with one tap from you, because X charges for every post made through its API and TikTok asks for a person’s yes. The Meta Ad Expert works with your own Meta ad account.',
   },
   {
     q: 'Is the music safe to use?',

@@ -11,7 +11,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { consentUrl, exchange, providerOf } from '../videoConnect';
+import { consentUrl, exchange, linkedinPages, pkce, providerOf } from '../videoConnect';
+import { createHash } from 'node:crypto';
 
 const saved = process.env.SOCIAL_TOKEN_KEY;
 
@@ -67,10 +68,10 @@ describe('the token exchange', () => {
 describe('the LinkedIn sign-in', () => {
   const url = consentUrl('linkedin', 'client-123', 'li.abc', 'https://velocityrides.app/connect/video');
 
-  it('asks LinkedIn for the three self-serve scopes, posting included', () => {
+  it('asks LinkedIn for posting as the person and as the Page', () => {
     const q = new URL(url).searchParams;
     expect(new URL(url).origin + new URL(url).pathname).toBe('https://www.linkedin.com/oauth/v2/authorization');
-    expect(q.get('scope')).toBe('openid profile w_member_social');
+    expect(q.get('scope')).toBe('openid profile w_member_social r_organization_admin w_organization_social');
     expect(q.get('response_type')).toBe('code');
     expect(q.get('client_id')).toBe('client-123');
     expect(q.get('redirect_uri')).toBe('https://velocityrides.app/connect/video');
@@ -82,5 +83,73 @@ describe('the LinkedIn sign-in', () => {
     expect(providerOf('yt.abc')).toBe('youtube');
     expect(providerOf('tt.abc')).toBe('tiktok');
     expect(providerOf('ta.abc')).toBe('tiktok-ads');
+  });
+});
+
+/**
+ * Whose name the work goes out under. The owner's rule (2026-12-13): the
+ * company Page, never somebody's personal profile by accident — so an empty
+ * list has to come back as an empty list, because that is what makes the card
+ * ask the question instead of connecting the person.
+ */
+describe('the LinkedIn Pages a member administers', () => {
+  const answer = (body: unknown, ok = true, status = 200) =>
+    vi.stubGlobal('fetch', async (input: unknown, init?: RequestInit) => {
+      sent.push({ url: String(input), headers: Object.fromEntries(new Headers(init?.headers ?? {}).entries()), body: '' });
+      return { ok, status, json: async () => body } as unknown as Response;
+    });
+
+  it('reads the Pages out of the projection, as organization URNs', async () => {
+    answer({
+      elements: [
+        { organization: 'urn:li:organization:100766654', 'organization~': { id: 100766654, localizedName: 'Velocity Rides' } },
+        { 'organization~': { id: 50680787, localizedName: 'Velocity Rides PK' } },
+        { 'organization~': {} },
+      ],
+    });
+
+    const pages = await linkedinPages('token');
+
+    expect(pages).toEqual([
+      { id: 'urn:li:organization:100766654', name: 'Velocity Rides' },
+      { id: 'urn:li:organization:50680787', name: 'Velocity Rides PK' },
+    ]);
+    expect(sent[0].url).toContain('q=roleAssignee');
+    expect(sent[0].url).toContain('role=ADMINISTRATOR');
+    expect(sent[0].headers['x-restli-protocol-version']).toBe('2.0.0');
+  });
+
+  it('returns nothing, rather than failing the connect, when LinkedIn refuses', async () => {
+    answer({ message: 'Not enough permissions' }, false, 403);
+    await expect(linkedinPages('token')).resolves.toEqual([]);
+  });
+});
+
+/**
+ * X's sign-in. Two things here are not optional: `offline.access`, without
+ * which X issues no refresh token and the connection is dead two hours later,
+ * and the PKCE challenge, without which the authorize call is refused.
+ */
+describe('the X sign-in', () => {
+  const proof = pkce();
+  const url = consentUrl('x', 'client-x', 'xx.abc', 'https://velocityrides.app/connect/video', proof.challenge);
+
+  it('asks for posting, media and a refresh token, and carries the PKCE challenge', () => {
+    const q = new URL(url).searchParams;
+    expect(new URL(url).origin + new URL(url).pathname).toBe('https://x.com/i/oauth2/authorize');
+    expect(q.get('scope')).toBe('tweet.read tweet.write users.read media offline.access');
+    expect(q.get('scope')).toContain('offline.access');
+    expect(q.get('code_challenge')).toBe(proof.challenge);
+    expect(q.get('code_challenge_method')).toBe('S256');
+    expect(q.get('redirect_uri')).toBe('https://velocityrides.app/connect/video');
+    expect(q.get('state')).toBe('xx.abc');
+  });
+
+  it('hashes the verifier it keeps, and owns its own mark', () => {
+    expect(proof.challenge).toBe(createHash('sha256').update(proof.verifier).digest('base64url'));
+    expect(proof.verifier.length).toBeGreaterThanOrEqual(43);
+    expect(proof.verifier).not.toBe(proof.challenge);
+    expect(providerOf('xx.abc')).toBe('x');
+    expect(providerOf('li.abc')).toBe('linkedin');
   });
 });

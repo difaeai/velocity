@@ -87,3 +87,25 @@ export const WhatsappMark = ({ size = 18 }: P) => (
     />
   </Svg>
 );
+
+export const LinkedinMark = ({ size = 18 }: P) => (
+  <Svg {...box(size)} fill="none">
+    <Rect x="2" y="2" width="20" height="20" rx="4.4" fill="#0A66C2" />
+    <Circle cx="7.3" cy="7.4" r="1.6" fill="#FFFFFF" />
+    <Rect x="5.9" y="10" width="2.8" height="8.1" rx="0.5" fill="#FFFFFF" />
+    <Path
+      d="M10.6 10h2.7v1.2c.5-.9 1.5-1.4 2.6-1.4 2 0 3.2 1.3 3.2 3.6v4.7h-2.8v-4.2c0-1.1-.5-1.7-1.4-1.7-1 0-1.6.7-1.6 1.8v4.1h-2.7Z"
+      fill="#FFFFFF"
+    />
+  </Svg>
+);
+
+export const XMark = ({ size = 18 }: P) => (
+  <Svg {...box(size)} fill="none">
+    <Rect x="2" y="2" width="20" height="20" rx="4.4" fill="#000000" />
+    <Path
+      d="M15.6 6.2h2.2l-4.8 5.5 5.6 6.1h-4.2l-3.3-4.3-3.8 4.3H5.1l5.1-5.9L4.9 6.2h4.3l3.1 4.1Z"
+      fill="#FFFFFF"
+    />
+  </Svg>
+);

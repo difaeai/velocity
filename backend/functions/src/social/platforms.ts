@@ -25,6 +25,7 @@
  */
 import { logger } from 'firebase-functions';
 
+import { recordAi } from '../ai/usage';
 import { downloadAsset } from './assets';
 import type {
   ContentFormat,
@@ -1132,11 +1133,46 @@ export async function youtubeProcessed(c: PlatformCredentials, videoId: string):
 
 // ── X ───────────────────────────────────────────────────────────────────────
 
+const X_API = 'https://api.x.com/2';
+
+/**
+ * X's user access token lasts two hours, so what is stored is the refresh token
+ * `offline.access` gives, plus the app that issued it; every call mints a fresh
+ * access token. X replaces the refresh token on each refresh and kills the old
+ * one, so the new one is kept before anything else happens.
+ *
+ * A token pasted by hand comes with no app beside it. It is then used as it is
+ * and dies two hours later — which is the whole reason the card has a sign-in
+ * button now.
+ */
+async function xAccessToken(c: PlatformCredentials): Promise<string> {
+  if (!c.clientId) return c.accessToken;
+  const res = await call<{ access_token?: string; refresh_token?: string; error?: string; error_description?: string }>(
+    'x',
+    `${X_API}/oauth2/token`,
+    {
+      form: { grant_type: 'refresh_token', refresh_token: c.accessToken, client_id: c.clientId },
+      ...(c.clientSecret
+        ? { headers: { authorization: `Basic ${Buffer.from(`${c.clientId}:${c.clientSecret}`).toString('base64')}` } }
+        : {}),
+    },
+  );
+  if (!res.access_token) {
+    throw new PlatformError('x', `X refused the stored token: ${res.error_description ?? res.error ?? 'no reason given'}`);
+  }
+  if (res.refresh_token && res.refresh_token !== c.accessToken) {
+    c.accessToken = res.refresh_token;
+    await c.rotate?.(res.refresh_token);
+  }
+  return res.access_token;
+}
+
 async function verifyX(c: PlatformCredentials): Promise<PlatformProfile> {
+  const token = await xAccessToken(c);
   const res = await call<{ data: { id: string; name: string; username: string } }>(
     'x',
-    'https://api.twitter.com/2/users/me?user.fields=public_metrics,profile_image_url',
-    { headers: { authorization: `Bearer ${c.accessToken}` } },
+    `${X_API}/users/me?user.fields=public_metrics,profile_image_url`,
+    { headers: { authorization: `Bearer ${token}` } },
   );
   const d = res.data as typeof res.data & {
     public_metrics?: { followers_count: number };
@@ -1151,16 +1187,16 @@ async function verifyX(c: PlatformCredentials): Promise<PlatformProfile> {
   };
 }
 
-/** X wants the bytes, as multipart, before it will attach anything to a post. */
-async function xUploadImage(c: PlatformCredentials, asset: MediaAsset): Promise<string> {
+/** X wants the bytes, as multipart, before it will attach a still to a post. */
+async function xUploadImage(token: string, asset: MediaAsset): Promise<string> {
   const bytes = await downloadAsset(asset);
   const form = new FormData();
   form.append('media', new Blob([new Uint8Array(bytes)], { type: 'image/png' }), 'image.png');
   form.append('media_category', 'tweet_image');
 
-  const res = await fetch('https://api.x.com/2/media/upload', {
+  const res = await fetch(`${X_API}/media/upload`, {
     method: 'POST',
-    headers: { authorization: `Bearer ${c.accessToken}` },
+    headers: { authorization: `Bearer ${token}` },
     body: form,
   });
   const text = await res.text();
@@ -1171,26 +1207,110 @@ async function xUploadImage(c: PlatformCredentials, asset: MediaAsset): Promise<
   return id;
 }
 
+/** A segment of a chunked upload. X takes up to 8 MB a segment; this stays well under. */
+const X_CHUNK = 4 * MB;
+
+/**
+ * What X charges to create one post, in USD, as its own pricing page states:
+ * $0.015 for a post, and $0.200 for a post carrying a link. It is billed to the
+ * developer account the app belongs to — ours, not the customer's — which is
+ * why nothing posts here on a schedule (`postsOnItsOwn`) and why the link never
+ * goes in: the owner's call, 2026-12-13.
+ */
+const X_POST_USD = 0.015;
+const X_LINK_POST_USD = 0.2;
+
+const hasUrl = (text: string) => /\bhttps?:\/\/\S|\bwww\.\S/i.test(text);
+
+/** The caption as X gets it: no link, inside 280. Pure — the console's Post on X panel applies the same rule. */
+export function captionForX(caption: string): string {
+  return caption
+    .replace(/\bhttps?:\/\/\S+|\bwww\.\S+/gi, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim()
+    .slice(0, 280);
+}
+
+/**
+ * A reel goes up in chunks — initialize, append each segment, finalize — and
+ * then waits while X transcodes it. The one-shot endpoint above takes stills
+ * only, which is why a video posted through it came out as text.
+ */
+async function xUploadVideo(token: string, asset: MediaAsset): Promise<string> {
+  const bytes = await downloadAsset(asset);
+  const init = await call<{ data?: { id?: string } }>('x', `${X_API}/media/upload/initialize`, {
+    headers: { authorization: `Bearer ${token}` },
+    json: { media_type: 'video/mp4', media_category: 'tweet_video', total_bytes: bytes.length },
+  });
+  const id = init.data?.id;
+  if (!id) throw new PlatformError('x', 'X started the upload but returned no media id.');
+
+  for (let at = 0, segment = 0; at < bytes.length; at += X_CHUNK, segment += 1) {
+    const form = new FormData();
+    form.append('media', new Blob([new Uint8Array(bytes.subarray(at, at + X_CHUNK))], { type: 'video/mp4' }), 'chunk.mp4');
+    form.append('segment_index', String(segment));
+    const res = await fetch(`${X_API}/media/upload/${id}/append`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}` },
+      body: form,
+    });
+    if (!res.ok) throw new PlatformError('x', `X rejected part of the video: ${(await res.text()).slice(0, 200)}`);
+  }
+
+  await call('x', `${X_API}/media/upload/${id}/finalize`, { method: 'POST', headers: { authorization: `Bearer ${token}` } });
+  await xAwaitVideo(token, id);
+  return id;
+}
+
+/** X transcodes before a post can carry the video; the id used too early is refused. */
+async function xAwaitVideo(token: string, mediaId: string): Promise<void> {
+  const deadline = Date.now() + INGEST_TIMEOUT_MS;
+  for (;;) {
+    const res = await call<{ data?: { processing_info?: { state?: string; error?: { message?: string } } } }>(
+      'x',
+      `${X_API}/media/upload?command=STATUS&media_id=${mediaId}`,
+      { headers: { authorization: `Bearer ${token}` } },
+    );
+    const info = res.data?.processing_info;
+    if (!info || info.state === 'succeeded') return;
+    if (info.state === 'failed') {
+      throw new PlatformError('x', `X would not take the video: ${info.error?.message ?? 'it could not be processed'}`);
+    }
+    if (Date.now() > deadline) throw new PlatformError('x', 'X is still processing the video after 5 minutes.');
+    await sleep(POLL_INTERVAL_MS);
+  }
+}
+
 async function publishX(c: PlatformCredentials, p: PublishPayload): Promise<{ id: string; url: string }> {
+  const token = await xAccessToken(c);
+  // The link always comes out: X charges more than ten times as much for a post
+  // that carries one, every single time, so it belongs in the profile.
+  const text = captionForX(p.caption);
+  // The reel if there is one, otherwise the still: X takes one or the other here.
+  const video = p.media.find((m) => m.kind === 'video' && m.url);
   const image = p.media.find((m) => m.kind === 'image' && m.url);
   const mediaIds: string[] = [];
-  if (image) {
+  if (video || image) {
     try {
-      mediaIds.push(await xUploadImage(c, image));
+      mediaIds.push(video ? await xUploadVideo(token, video) : await xUploadImage(token, image!));
     } catch (e) {
-      // A text post that goes out beats a post that didn't because the image
-      // endpoint moved. The error is logged, not swallowed silently.
-      logger.warn('social: X would not take the image; posting text only', { error: (e as Error).message });
+      // A text post that goes out beats a post that didn't because the upload
+      // failed. The error is logged, not swallowed silently.
+      logger.warn('social: X would not take the file; posting text only', { error: (e as Error).message });
     }
   }
 
-  const res = await call<{ data: { id: string } }>('x', 'https://api.x.com/2/tweets', {
-    headers: { authorization: `Bearer ${c.accessToken}` },
+  const res = await call<{ data: { id: string } }>('x', `${X_API}/tweets`, {
+    headers: { authorization: `Bearer ${token}` },
     json: {
-      text: p.caption.slice(0, 280),
+      text,
       ...(mediaIds.length ? { media: { media_ids: mediaIds } } : {}),
     },
   });
+  // On the same meter as the models, because it is the same bill: the admin
+  // page can answer "what did X cost us this month" without guessing, and the
+  // workspace's monthly cap stops a runaway the way it stops one on AI.
+  void recordAi({ model: 'x-api', usd: hasUrl(text) ? X_LINK_POST_USD : X_POST_USD, what: 'A post on X' });
   return { id: res.data.id, url: `https://x.com/i/web/status/${res.data.id}` };
 }
 
@@ -1202,8 +1322,21 @@ async function verifyLinkedIn(c: PlatformCredentials): Promise<PlatformProfile> 
     'https://api.linkedin.com/v2/userinfo',
     { headers: { authorization: `Bearer ${c.accessToken}` } },
   );
+  // When the posts will carry the company Page, the card must name the Page —
+  // not the admin who happened to sign in. Falls back to their name if the
+  // organization read is refused, because the credential itself is still good.
+  let displayName = me.name;
+  const orgId = c.externalId?.startsWith('urn:li:organization:') ? c.externalId.split(':').pop() : null;
+  if (orgId) {
+    const page = await call<{ localizedName?: string }>(
+      'linkedin',
+      `https://api.linkedin.com/v2/organizations/${orgId}`,
+      { headers: { authorization: `Bearer ${c.accessToken}`, 'x-restli-protocol-version': '2.0.0' } },
+    ).catch(() => null);
+    displayName = page?.localizedName || `LinkedIn Page ${orgId}`;
+  }
   return {
-    displayName: me.name,
+    displayName,
     handle: null,
     externalId: c.externalId ?? me.sub,
     followers: null,
@@ -1429,8 +1562,8 @@ export const ADAPTERS: Record<Platform, Adapter> = {
     fields: [
       {
         key: 'accessToken',
-        label: 'OAuth 2.0 user token',
-        hint: 'X developer portal, scopes users.read tweet.read tweet.write media.write.',
+        label: 'OAuth 2.0 refresh token',
+        hint: 'Use Continue with X instead: a pasted user token dies two hours later.',
         secret: true,
       },
     ],

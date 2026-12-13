@@ -25,7 +25,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useEnter } from '../anim';
 import { C, R } from '../theme';
-import { GmailMark, GoogleMark, InstagramMark, MetaMark, TiktokMark, WhatsappMark, YoutubeMark } from './BrandMarks';
+import {
+  GmailMark,
+  GoogleMark,
+  InstagramMark,
+  LinkedinMark,
+  MetaMark,
+  TiktokMark,
+  WhatsappMark,
+  XMark,
+  YoutubeMark,
+} from './BrandMarks';
 import Glass from './Glass';
 import { CheckIcon, CloseIcon, PlusIcon, RefreshIcon, WifiOffIcon } from './Icons';
 import type { Channel } from '../store';
@@ -40,6 +50,8 @@ export function PlatformMark({ k, size = 18 }: { k: Channel; size?: number }) {
   if (k === 'facebook') return <MetaMark size={size} />;
   if (k === 'tiktok') return <TiktokMark size={size} />;
   if (k === 'youtube') return <YoutubeMark size={size} />;
+  if (k === 'linkedin') return <LinkedinMark size={size} />;
+  if (k === 'x') return <XMark size={size} />;
   if (k === 'whatsapp') return <WhatsappMark size={size} />;
   if (k === 'gmail') return <GmailMark size={size} />;
   return <GoogleMark size={size} />;

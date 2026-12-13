@@ -71,10 +71,10 @@ export default function SeoPage() {
     }
   }
 
-  async function copy(f: SeoFinding) {
+  async function copy(id: string, text: string) {
     try {
-      await navigator.clipboard.writeText(f.fix);
-      setCopied(f.id);
+      await navigator.clipboard.writeText(text);
+      setCopied(id);
       window.setTimeout(() => setCopied(null), 1500);
     } catch {
       // A browser that refuses the clipboard is not worth an error dialog —
@@ -83,13 +83,16 @@ export default function SeoPage() {
   }
 
   const findings = report?.findings ?? [];
+  const plan = report?.searchAds ?? null;
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">SEO</h1>
+        <h1 className="text-2xl font-bold">SEO &amp; search ads</h1>
         <p className="text-sm text-muted">
-          Vexa reads your website and tells your developer exactly what to add, and where.
+          Vexa reads your website and tells your developer exactly what to add, and where — and
+          writes the search-ads plan to go with it. She never changes your site and never spends in
+          your ad account: both are yours to apply.
         </p>
       </div>
 
@@ -137,6 +140,66 @@ export default function SeoPage() {
         </Card>
       ) : null}
 
+      {plan ? (
+        <Card>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="font-semibold">Search ads — the plan to paste in</p>
+              <p className="mt-1 max-w-2xl text-sm text-muted">
+                Written from this page&apos;s own words, inside Google&apos;s limits (30 characters a
+                headline, 90 a description). Create the campaign in your own Google or Bing account
+                and paste these in — Vexa does not run it for you.
+              </p>
+            </div>
+          </div>
+
+          <SemList
+            label="Keywords — start on phrase match"
+            rows={plan.keywords}
+            empty="Not enough text on the page to pull keywords from."
+            onCopy={() => copy('sem-keywords', plan.keywords.join('\n'))}
+            copied={copied === 'sem-keywords'}
+          />
+          <SemList
+            label="Negatives — exclude these on day one"
+            rows={plan.negatives}
+            onCopy={() => copy('sem-negatives', plan.negatives.join('\n'))}
+            copied={copied === 'sem-negatives'}
+          />
+          <SemList
+            label="Headlines (max 30 characters)"
+            rows={plan.headlines}
+            empty="Add your own: the page gave nothing long enough to use."
+            onCopy={() => copy('sem-headlines', plan.headlines.join('\n'))}
+            copied={copied === 'sem-headlines'}
+          />
+          <SemList
+            label="Descriptions (max 90 characters)"
+            rows={plan.descriptions}
+            empty="Add your own: write one sentence saying what you do and where."
+            onCopy={() => copy('sem-descriptions', plan.descriptions.join('\n'))}
+            copied={copied === 'sem-descriptions'}
+          />
+
+          <p className="mt-4 text-xs uppercase tracking-wide text-muted">Send the clicks to</p>
+          <p className="break-all text-sm">{plan.landing}</p>
+
+          <p className="mt-4 text-xs uppercase tracking-wide text-muted">Daily budget</p>
+          <p className="max-w-2xl text-sm text-muted">{plan.budget}</p>
+
+          {plan.gaps.length > 0 ? (
+            <>
+              <p className="mt-4 text-xs uppercase tracking-wide text-muted">Read this first</p>
+              <ul className="list-disc space-y-1 pl-5 text-sm text-muted">
+                {plan.gaps.map((g) => (
+                  <li key={g}>{g}</li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </Card>
+      ) : null}
+
       {findings.length > 0 ? (
         <div className="space-y-4">
           <p className="text-sm text-muted">
@@ -173,7 +236,7 @@ export default function SeoPage() {
                       <button
                         type="button"
                         className="text-xs underline"
-                        onClick={() => copy(f)}
+                        onClick={() => copy(f.id, f.fix)}
                       >
                         {copied === f.id ? 'Copied ✓' : 'Copy'}
                       </button>
@@ -188,6 +251,48 @@ export default function SeoPage() {
           })}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** One block of the search-ads plan: a label, the lines, and one Copy for the lot. */
+function SemList({
+  label,
+  rows,
+  empty,
+  onCopy,
+  copied,
+}: {
+  label: string;
+  rows: string[];
+  empty?: string;
+  onCopy: () => void;
+  copied: boolean;
+}) {
+  return (
+    <div className="mt-4">
+      <div className="flex items-center justify-between">
+        <p className="text-xs uppercase tracking-wide text-muted">{label}</p>
+        {rows.length > 0 ? (
+          <button type="button" className="text-xs underline" onClick={onCopy}>
+            {copied ? 'Copied \u2713' : 'Copy'}
+          </button>
+        ) : null}
+      </div>
+      {rows.length > 0 ? (
+        <ul className="mt-1 flex flex-wrap gap-2">
+          {rows.map((r) => (
+            <li
+              key={r}
+              className="rounded-lg border border-white/10 bg-black/20 px-2 py-1 text-sm"
+            >
+              {r}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-1 text-sm text-muted">{empty}</p>
+      )}
     </div>
   );
 }
