@@ -399,8 +399,17 @@ export function platformsForFormat(format: ContentFormat): Platform[] {
   return PLATFORMS.filter((p) => PLATFORM_FORMATS[p].includes(format));
 }
 
-/** TikTok's rules need a person's own yes on each post, so the team never posts there by itself: `adminPostToTikTok` does. */
-export const postsOnItsOwn = (platform: Platform): boolean => platform !== 'tiktok';
+/**
+ * Which networks the team posts to by itself.
+ *
+ * TikTok's rules need a person's own yes on each post, so `adminPostToTikTok`
+ * does that one. X is off this list for a different reason: X charges for every
+ * post an app creates through its API, and posting from X's own composer is
+ * free — so the desk hands the piece over (the Post on X panel) rather than
+ * spending on each one. `publishX` still exists for anyone who deliberately
+ * chooses to pay; nothing calls it on a schedule.
+ */
+export const postsOnItsOwn = (platform: Platform): boolean => platform !== 'tiktok' && platform !== 'x';
 
 export function supports(platform: Platform, format: ContentFormat): boolean {
   return PLATFORM_FORMATS[platform].includes(format);
@@ -896,16 +905,6 @@ export interface SocialSettings {
    * already do. So this is its own switch rather than another slot.
    */
   dailyStory: boolean;
-  /**
-   * Whether a post on X may carry a link.
-   *
-   * X bills per post created: $0.015 for one, and $0.200 for one carrying a
-   * link — thirteen times the price, against the credit on the developer
-   * account the app belongs to, which is ours and not the customer's. So the
-   * link lives in the profile and the post does not, unless this is turned on
-   * for a workspace that is willing to pay for the click-through.
-   */
-  xLinks: boolean;
   /** Where a finished post goes — filtered per format by what each takes. */
   platforms: Platform[];
 
@@ -1084,7 +1083,6 @@ export const DEFAULT_SETTINGS: SocialSettings = {
   postsPerDay: 1,
   makeAheadDays: 0,
   dailyStory: true,
-  xLinks: false,
   platforms: ['facebook', 'instagram'],
 
   angles: [...DEFAULT_ANGLES],

@@ -65,8 +65,8 @@ const COPY: Record<VideoProvider, { mark: string; id: string; title: string; but
     button: 'Continue with X',
     // The cost is said here because it is X's own, not ours: X charges per post
     // created, and a post carrying a link costs more than one without.
-    off: 'Sign in and the team posts here too — text, stills and reels, inside X\u2019s 280 characters. X charges per post created, so a link in a post costs more than a post without one.',
-    on: 'The team posts here too, inside 280 characters. X charges per post created, and more when the post carries a link.',
+    off: 'Optional. Nothing posts through this: X charges for every post an app makes, so each piece waits for you on Content & calendar \u2014 Post on X, which is free. Sign in only to show your account and its followers here.',
+    on: 'Shown here so you can see the account. Posting still happens on Content & calendar \u2014 Post on X, free \u2014 because X charges for every post an app makes.',
   },
   linkedin: {
     mark: 'li',

@@ -34,6 +34,7 @@ import { ref, uploadBytes } from 'firebase/storage';
 import { db, storage } from '@/lib/firebase';
 import { useWorkspace } from '@/lib/workspace';
 import { TikTokPost } from '@/components/social/tiktokPost';
+import { XPost } from '@/components/social/xPost';
 import { colors } from '@/lib/config';
 import {
   postAssets,
@@ -594,6 +595,8 @@ function PostCard({ post }: { post: SocialPostDoc }) {
           {assets.some((a) => a.kind === 'video') && (format === 'reel' || format === 'video') ? (
             <TikTokPost post={post} video={assets.find((a) => a.kind === 'video')!} />
           ) : null}
+
+          <XPost post={post} assets={assets} />
 
           <button
             onClick={() => setShowDetail(!showDetail)}

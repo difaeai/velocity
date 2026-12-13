@@ -79,7 +79,6 @@ const settingsSchema = z.object({
   postsPerDay: z.number().int().min(1).max(5).optional(),
   makeAheadDays: z.number().int().min(0).max(31).optional(),
   dailyStory: z.boolean().optional(),
-  xLinks: z.boolean().optional(),
   autoRenderVideo: z.boolean().optional(),
   autoPublish: z.boolean().optional(),
   publishModeChosen: z.boolean().optional(),

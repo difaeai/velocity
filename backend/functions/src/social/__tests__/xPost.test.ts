@@ -10,19 +10,17 @@
  * way came out as a bare text post.
  *
  * And the money: X bills per post created, more than ten times as much when
- * the post carries a link, against our own credit — so the link comes out
- * unless the workspace has turned links on, and every post goes on the meter
- * at what it actually cost.
+ * the post carries a link, against our own credit. So the link always comes
+ * out, and every post that is deliberately paid for goes on the meter at what
+ * it cost. Nothing calls this on a schedule — see `postsOnItsOwn`.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ADAPTERS, type PublishPayload } from '../platforms';
 import type { MediaAsset, PlatformCredentials } from '../types';
 
-/** The one setting this path reads, and the meter it writes to: both stubbed, both asserted. */
-let xLinks = false;
+/** The meter this path writes to, stubbed so what a post cost can be asserted. */
 const metered: { usd: number; what?: string }[] = [];
-vi.mock('../settings', () => ({ getSocialSettings: async () => ({ xLinks }) }));
 vi.mock('../../ai/usage', () => ({ recordAi: async (e: { usd: number; what?: string }) => void metered.push(e) }));
 
 const postToX = ADAPTERS.x.publish!;
@@ -74,7 +72,6 @@ function stubX(options: { states?: string[]; refreshed?: string } = {}) {
 afterEach(() => {
   vi.unstubAllGlobals();
   metered.length = 0;
-  xLinks = false;
 });
 
 describe('posting to X', () => {
@@ -148,11 +145,11 @@ describe('posting to X', () => {
 
 describe('what a post on X costs', () => {
   const creds: PlatformCredentials = { accessToken: 'r', clientId: 'c', clientSecret: 's' };
-  const withLink = (caption: string) => ({ ...payload('image'), media: [], caption }) as PublishPayload;
+  const withCaption = (caption: string) => ({ ...payload('image'), media: [], caption }) as PublishPayload;
 
-  it('takes the link out and is charged the cheap rate', async () => {
+  it('always takes the link out, and is charged the cheap rate', async () => {
     const calls = stubX();
-    await postToX(creds, withLink('Pehli ride muft. Book here: https://velocityrides.app/rides now'));
+    await postToX(creds, withCaption('Pehli ride muft. Book here: https://velocityrides.app/rides now'));
 
     const post = calls.find((c) => c.url.endsWith('/2/tweets'))!.body as { text: string };
     expect(post.text).not.toContain('https://');
@@ -160,13 +157,27 @@ describe('what a post on X costs', () => {
     expect(metered).toEqual([{ model: 'x-api', usd: 0.015, what: 'A post on X' }]);
   });
 
-  it('keeps the link when the workspace has turned links on, and is charged for it', async () => {
-    xLinks = true;
+  it('takes a bare www link out too', async () => {
     const calls = stubX();
-    await postToX(creds, withLink('Book here: https://velocityrides.app/rides'));
+    await postToX(creds, withCaption('Book at www.velocityrides.app today'));
 
     const post = calls.find((c) => c.url.endsWith('/2/tweets'))!.body as { text: string };
-    expect(post.text).toContain('https://velocityrides.app/rides');
-    expect(metered[0]!.usd).toBe(0.2);
+    expect(post.text).toBe('Book at today');
+    expect(metered[0]!.usd).toBe(0.015);
+  });
+});
+
+/**
+ * And the desk never does this by itself: X is off `postsOnItsOwn`, so no
+ * schedule, no distribution step and no catch-up run can spend on a post. Only
+ * a person who deliberately asks for one.
+ */
+describe('who may post to X', () => {
+  it('is nobody on a schedule', async () => {
+    const { postsOnItsOwn } = await import('../types');
+    expect(postsOnItsOwn('x')).toBe(false);
+    expect(postsOnItsOwn('tiktok')).toBe(false);
+    expect(postsOnItsOwn('instagram')).toBe(true);
+    expect(postsOnItsOwn('linkedin')).toBe(true);
   });
 });

@@ -27,7 +27,6 @@ import { logger } from 'firebase-functions';
 
 import { recordAi } from '../ai/usage';
 import { downloadAsset } from './assets';
-import { getSocialSettings } from './settings';
 import type {
   ContentFormat,
   MediaAsset,
@@ -1213,14 +1212,24 @@ const X_CHUNK = 4 * MB;
 
 /**
  * What X charges to create one post, in USD, as its own pricing page states:
- * a post is $0.015 and a post carrying a link is $0.200. It is billed to the
- * developer account the app belongs to — ours — so both go on the meter, and
- * the dear one is the reason `xLinks` is off by default.
+ * $0.015 for a post, and $0.200 for a post carrying a link. It is billed to the
+ * developer account the app belongs to — ours, not the customer's — which is
+ * why nothing posts here on a schedule (`postsOnItsOwn`) and why the link never
+ * goes in: the owner's call, 2026-12-13.
  */
 const X_POST_USD = 0.015;
 const X_LINK_POST_USD = 0.2;
 
 const hasUrl = (text: string) => /\bhttps?:\/\/\S|\bwww\.\S/i.test(text);
+
+/** The caption as X gets it: no link, inside 280. Pure — the console's Post on X panel applies the same rule. */
+export function captionForX(caption: string): string {
+  return caption
+    .replace(/\bhttps?:\/\/\S+|\bwww\.\S+/gi, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim()
+    .slice(0, 280);
+}
 
 /**
  * A reel goes up in chunks — initialize, append each segment, finalize — and
@@ -1274,11 +1283,9 @@ async function xAwaitVideo(token: string, mediaId: string): Promise<void> {
 
 async function publishX(c: PlatformCredentials, p: PublishPayload): Promise<{ id: string; url: string }> {
   const token = await xAccessToken(c);
-  // The link comes out unless this workspace has paid for it: X charges more
-  // than ten times as much for a post that carries one, every single time.
-  const { xLinks } = await getSocialSettings();
-  const text = (xLinks ? p.caption : p.caption.replace(/\bhttps?:\/\/\S+|\bwww\.\S+/gi, '').replace(/[ \t]{2,}/g, ' ').trim())
-    .slice(0, 280);
+  // The link always comes out: X charges more than ten times as much for a post
+  // that carries one, every single time, so it belongs in the profile.
+  const text = captionForX(p.caption);
   // The reel if there is one, otherwise the still: X takes one or the other here.
   const video = p.media.find((m) => m.kind === 'video' && m.url);
   const image = p.media.find((m) => m.kind === 'image' && m.url);
