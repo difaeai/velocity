@@ -7,6 +7,8 @@ export function openVexa(path: string) {
 }
 
 export default function LiveDesk({ path, description }: { path: string; description: string }) {
-  return <Page><Lede text={description} /><Btn label="Open workspace" onPress={() => openVexa('/dashboard/social/' + path)} />
+  return <Page><Lede text={description} />
+    {path === 'ads' && <Btn label="Run an X ad" onPress={() => openVexa('/dashboard/social/ads#x-campaign')} />}
+    <Btn label="Open workspace" onPress={() => openVexa('/dashboard/social/' + path)} />
     <Lede text="Sign in with your Vexa account if your browser asks." /></Page>;
 }

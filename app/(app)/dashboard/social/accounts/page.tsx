@@ -466,7 +466,8 @@ export default function AccountsPage() {
               said={ads?.x?.accountId ? ads.x.name : 'Not connected'}
               says="Put money behind a piece that is already up on X, on your own X ad account, inside your daily limit."
             >
-              <XAdsConnect link={ads?.x} xConnected={accounts.x?.status === 'connected'} />
+              <div id="x-ads"><VideoConnect provider="x" account={accounts.x} xAds adsAuthorized={ads?.xAdsAuthorized ?? !!ads?.x?.accountId} /></div>
+              <XAdsConnect link={ads?.x} xConnected={ads?.xAdsAuthorized ?? !!ads?.x?.accountId} />
             </Tool>
             <Tool
               i={5}

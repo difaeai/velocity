@@ -48,6 +48,11 @@ export default function AskVexa({ goal }: { goal?: string }) {
   async function send() {
     if (!account || !draft.trim()) return;
     const text = draft.trim();
+    if ((me.houseAdmin || me.plan === 'all' || me.plan === 'ads') &&
+        /\b(?:x|twitter)\b/i.test(text) && /\b(?:ads?|campaigns?|boost\w*|promot\w*|ishtihar)\b/i.test(text)) {
+      openVexa('/dashboard/social/ads?xBrief=' + encodeURIComponent(text.slice(0, 2000)) + '#x-campaign');
+      return;
+    }
     const sessionId = selected || newId();
     select(sessionId);
     const prior = pending.current;

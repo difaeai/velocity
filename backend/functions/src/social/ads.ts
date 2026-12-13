@@ -28,6 +28,7 @@
  * same Facebook sign-in as Instagram, started from the Ads page with the ads
  * scopes added (see `meta.ts`), and lasts about sixty days.
  */
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -38,7 +39,7 @@ import { logger } from 'firebase-functions';
 import { z } from 'zod';
 
 import { dateRange, dayKey, statsFor } from '../analytics';
-import { FieldValue } from '../lib/firebase';
+import { db, FieldValue } from '../lib/firebase';
 import { requireAuth } from '../lib/guards';
 import { rateLimit } from '../lib/ratelimit';
 import { currentWorkspace, deskCall, forEachWorkspace, isHouse, sdb, workspaceBrand, wsPath } from './workspace';
@@ -101,7 +102,7 @@ import { googleAdsSpend } from './googleAds';
 import { loadCredentials } from './accounts';
 import { publishTo, youtubeProcessed } from './platforms';
 import { createOnTikTok, createOnYouTube, setVideoAdStatus, syncVideoCampaigns, tiktokAdsSpend, type VideoNetwork } from './videoAds';
-import { promoteOnX, xAdAccounts, type XAdsLink } from './xAds';
+import { X_ADS_SECRET, promoteOnX, setXAdStatus, xAdAccounts, type XAdsLink } from './xAds';
 import { getSocialSettings } from './settings';
 import { planRef, type MonthPlan } from './strategy';
 import { open, tokenVaultReady, type SealedSecret } from './secrets';
@@ -495,9 +496,9 @@ async function committedDaily(exceptId?: string): Promise<number> {
   const now = Date.now();
   return snap.docs
     .filter((d) => d.id !== exceptId)
-    .map((d) => d.data() as { status?: string; dailyBudget?: number; endMs?: number | null })
+    .map((d) => d.data() as { status?: string; xActivationPending?: boolean; dailyBudget?: number; endMs?: number | null })
     // One that has run its days spends nothing, whatever its switch says.
-    .filter((c) => c.status === 'ACTIVE' && !(c.endMs && c.endMs < now))
+    .filter((c) => (c.status === 'ACTIVE' || c.xActivationPending) && !(c.endMs && c.endMs < now))
     .reduce((sum, c) => sum + (c.dailyBudget ?? 0), 0);
 }
 
@@ -1003,6 +1004,8 @@ async function createVideoCampaign(params: { network: VideoNetwork; cfg: AdsConf
 /** What the desk keeps on a campaign it made, beyond what Meta reports. */
 interface CampaignDoc {
   managed?: boolean;
+  xAccountId?: string;
+  status?: string;
   name?: string;
   objectiveKind?: AdObjective;
   video?: boolean;
@@ -1590,7 +1593,7 @@ export const adminSyncAds = deskCall('ads', { timeoutSeconds: 540, memory: '2GiB
   try {
     const cfg = await adsConfig();
     await syncVideoCampaigns(cfg.currency);
-    if (!cfg.adAccountId) return { ok: true, status: 'YouTube and TikTok numbers read.' };
+    if (!cfg.adAccountId) return { ok: true, status: 'Connected ad network reports refreshed.' };
     return { ok: true, status: await syncAndRecord() };
   } catch (e) {
     if (e instanceof HttpsError) throw e;
@@ -1640,20 +1643,8 @@ export const adminCreateAd = deskCall('ads', { timeoutSeconds: 540, memory: '2Gi
   return { ok: true, ...(await launchCampaign({ ...parsed.data, by: ctx.uid })) };
 });
 
-/**
- * Ads on X: pick the ad account once, then put money behind a post that is
- * already up.
- *
- * X has no "make me a creative" road — its ad product is a promoted post — so
- * this does not plan or render anything. It takes a piece the desk already
- * published to X and buys it reach, inside the same daily limit as every other
- * campaign: `clampBudget` against what is already running, `maxDays` as the
- * ceiling on the days, and `mode` deciding whether it starts live or paused
- * waiting for an Approve on the Ads page. The row it writes is the row the Ads
- * page already draws, so pausing, ending and the nightly reading all work
- * through the code that was there.
- */
-export const adminXAds = deskCall('ads', { timeoutSeconds: 120 }, async (req) => {
+/** Connect a customer's X Ads account and prepare campaigns within their desk's spending limits. */
+export const adminXAds = deskCall('ads', { timeoutSeconds: 300 }, async (req) => {
   const ctx = requireAuth(req);
   const parsed = z
     .discriminatedUnion('action', [
@@ -1663,7 +1654,12 @@ export const adminXAds = deskCall('ads', { timeoutSeconds: 120 }, async (req) =>
       z.object({
         action: z.literal('promote'),
         // X's own post id, as the publish result gave it.
-        tweetId: z.string().trim().regex(/^\d{5,25}$/),
+        tweetId: z.string().trim().regex(/^\d{5,25}$/).optional(),
+        adText: z.string().trim().min(1).max(280).optional(),
+        authorId: z.string().regex(/^\d{1,20}$/).optional(),
+        market: z.string().trim().min(2).max(80).optional(),
+        accountId: z.string().trim().min(1).max(40).optional(),
+        requestId: z.string().uuid().optional(),
         name: z.string().trim().min(3).max(120),
         dailyBudget: z.number().positive().max(10_000_000).optional(),
         days: z.number().int().min(1).max(30).optional(),
@@ -1679,67 +1675,92 @@ export const adminXAds = deskCall('ads', { timeoutSeconds: 120 }, async (req) =>
     return { accounts: await xAdAccounts() };
   }
   if (input.action === 'forget') {
-    await sdb.doc(CONFIG_PATH).set({ x: null }, { merge: true });
+    await db.batch().delete(sdb.doc(X_ADS_SECRET)).set(sdb.doc(CONFIG_PATH), { x: null, xAdsAuthorized: false }, { merge: true }).commit();
     return { ok: true, x: null };
   }
   if (input.action === 'choose') {
     const found = (await xAdAccounts()).find((a) => a.accountId === input.accountId);
     if (!found) throw new HttpsError('failed-precondition', 'Pick one of the ad accounts that X account reaches.');
     const x: XAdsLink = { ...found, connectedBy: ctx.uid, connectedAtMs: Date.now(), lastError: null };
-    await sdb.doc(CONFIG_PATH).set({ x }, { merge: true });
+    if (!found.currency) throw new HttpsError('failed-precondition', 'Add an active payment method to this account in X Ads, then try again.');
+    await db.runTransaction(async (tx) => {
+      const ref = sdb.doc(CONFIG_PATH);
+      const current = await tx.get(ref);
+      tx.set(ref, { x, ...(!current.get('currency') ? { currency: current.get('dailyCap') ? cfg.currency : x.currency } : {}) }, { merge: true });
+    });
     return { ok: true, x };
   }
 
+  if (!!input.tweetId === !!input.adText) throw new HttpsError('invalid-argument', 'Select one X post or enter the text for a new ad.');
+  if (!cfg.mode) throw new HttpsError('failed-precondition', 'Choose an approval mode on the Ads page first.');
+  const request = sdb.collection('socialXAdRequests').doc(input.requestId ?? randomUUID());
+  const existing = async () => {
+    const saved = (await request.get()).get('result');
+    if (saved) return saved;
+    throw new HttpsError('aborted', 'This X campaign is being prepared. Check the Ads page before trying again.');
+  };
+  const previous = await request.get();
+  if (previous.exists && (previous.get('result') || previous.get('preparingUntil') > Date.now())) return existing();
   await rateLimit(ctx.uid, 'xAdsPromote', 10, 3600);
   const days = Math.min(input.days ?? 3, cfg.maxDays);
   const committed = await committedDaily();
-  const { budget, note } = clampBudget({
-    requested: input.dailyBudget ?? minDailyFor(cfg.currency),
-    cap: cfg.dailyCap,
-    committed,
-    minDaily: minDailyFor(cfg.currency),
-    currency: cfg.currency,
-  });
-  if (budget == null) throw new HttpsError('failed-precondition', note ?? 'Set a daily limit on the Ads page first.');
-  const launch = cfg.mode === 'direct';
-
-  let docId: string;
+  const asked = input.dailyBudget ?? minDailyFor(cfg.currency);
+  const budget = Math.floor(Math.min(asked, cfg.dailyCap - committed) * 1_000_000) / 1_000_000;
+  if (budget <= 0) throw new HttpsError('failed-precondition', 'Your daily limit has no room for this campaign.');
+  const note = budget < asked ? `Budget limited to ${cfg.currency} ${budget} per day.` : null;
+  const accountId = input.accountId ?? (await sdb.doc(CONFIG_PATH).get()).get('x.accountId');
+  if (!accountId) throw new HttpsError('failed-precondition', 'Connect an X ad account first.');
   try {
-    docId = await promoteOnX({
+    const preparing = { createdAt: FieldValue.serverTimestamp(), preparingUntil: Date.now() + 360_000 };
+    if (previous.exists) {
+      // A stopped preparation can only have left paused objects. A completed request always has a result.
+      await request.update(preparing, { lastUpdateTime: previous.updateTime! });
+    } else await request.create(preparing);
+  } catch (e) {
+    if ([6, 9].includes((e as { code?: number }).code ?? 0)) return existing();
+    throw e;
+  }
+  const market = input.market ?? marketName();
+  let created: Awaited<ReturnType<typeof promoteOnX>>;
+  try {
+    created = await promoteOnX({
+      accountId, adText: input.adText, authorId: input.authorId,
       tweetId: input.tweetId,
       budget,
       currency: cfg.currency,
       days,
-      launch,
       name: input.name,
-      market: marketName(),
+      market,
     });
   } catch (e) {
+    await request.delete(); // All external writes so far are paused.
     if (e instanceof HttpsError) throw e;
     throw new HttpsError('failed-precondition', `X refused the campaign: ${(e as Error).message}`);
   }
 
-  const person = await adsPerson();
-  await campaignRef(docId).set(
+  const { docId, lineItemId, endMs, tweetId } = created;
+  const result = { ok: true, id: docId, launched: false, note, dailyBudget: budget, days };
+  const batch = db.batch();
+  batch.set(campaignRef(docId),
     {
       id: docId.slice(2),
       network: 'x' as VideoNetwork,
       name: input.name,
       objective: 'ENGAGEMENTS',
       objectiveKind: 'engagement' as AdObjective,
-      status: launch ? 'ACTIVE' : 'PAUSED',
-      effectiveStatus: launch ? 'ACTIVE' : 'PAUSED',
+      status: 'PAUSED',
+      effectiveStatus: 'PAUSED',
       managed: true,
-      approval: launch ? 'approved' : 'pending',
+      approval: 'pending',
       dailyBudget: budget,
-      endMs: Date.now() + days * 86_400_000,
-      adsetId: '',
+      endMs, xAccountId: accountId, market,
+      adsetId: lineItemId,
       adId: '',
       video: false,
       previewUrl: null,
       // The same word Meta's boost uses: the creative is a post that exists.
-      source: { kind: 'boost', postId: input.tweetId },
-      brief: `Promote the post ${input.tweetId} on X for ${days} day${days === 1 ? '' : 's'}.`,
+      source: { kind: 'boost', postId: tweetId },
+      brief: `Promote the post ${tweetId} on X for ${days} day${days === 1 ? '' : 's'}.`,
       plan: null,
       targeting: { cities: [], interests: [] },
       forecast: null,
@@ -1747,7 +1768,7 @@ export const adminXAds = deskCall('ads', { timeoutSeconds: 120 }, async (req) =>
       budgetNote: note,
       pretest: null,
       engine: 'the owner asked for it',
-      plannedBy: person?.name ?? 'The desk',
+      plannedBy: 'Vexa',
       createdBy: ctx.uid,
       createdAtMs: Date.now(),
       lastScaledMs: null,
@@ -1756,7 +1777,20 @@ export const adminXAds = deskCall('ads', { timeoutSeconds: 120 }, async (req) =>
     },
     { merge: true },
   );
-  return { ok: true, id: docId, launched: launch, note, dailyBudget: budget, days };
+  batch.update(request, { result });
+  await batch.commit();
+  if (cfg.mode === 'direct') {
+    try {
+      await videoAdAction(docId, 'launch', ctx.uid, true);
+    } catch (e) {
+      result.note = `Check the campaign on the Ads page: ${(e as Error).message}`;
+      await request.update({ result });
+      return result;
+    }
+    result.launched = true;
+    await request.update({ result });
+  }
+  return result;
 });
 
 /**
@@ -1943,22 +1977,43 @@ export async function launchCampaign(params: {
  * The buttons on a YouTube or TikTok row. Going live is refused, never shrunk,
  * when the limit has no room: these budgets are set once, when the ad is made.
  */
-async function videoAdAction(campaignId: string, action: string, uid: string) {
+async function videoAdAction(campaignId: string, action: string, uid: string, autoLaunch = false) {
   const ref = campaignRef(campaignId);
   const doc = (await ref.get()).data() as CampaignDoc | undefined;
   if (!doc) throw new HttpsError('not-found', 'That campaign has not been read yet. Press Refresh.');
   if (action !== 'launch' && action !== 'resume' && action !== 'pause' && action !== 'end') {
-    throw new HttpsError('failed-precondition', 'On YouTube and TikTok a campaign can be started, paused or ended from here.');
+    throw new HttpsError('failed-precondition', 'This campaign can be started, paused or ended here.');
   }
-  if (action === 'launch' || action === 'resume') {
+  const isX = campaignId.startsWith('x-');
+  const running = action === 'launch' || action === 'resume';
+  if (isX) {
+    // Reserve capacity before a remote activation, including simultaneous launches from other tabs.
+    await db.runTransaction(async (tx) => {
+      const row = await tx.get(ref);
+      if (Number(row.get('xActionUntilMs')) > Date.now()) throw new HttpsError('aborted', 'Another change to this campaign is in progress.');
+      if (running) {
+        if (row.get('status') === 'ARCHIVED' || Number(row.get('endMs')) <= Date.now()) throw new HttpsError('failed-precondition', 'This campaign has ended.');
+        const settings = await tx.get(sdb.doc(CONFIG_PATH));
+        if (autoLaunch && settings.get('mode') !== 'direct') throw new HttpsError('failed-precondition', 'Your approval is required.');
+        const others = await tx.get(sdb.collection('socialAds').where('managed', '==', true));
+        const used = others.docs.filter((d) => d.id !== campaignId && (!d.get('endMs') || d.get('endMs') > Date.now()) &&
+          (d.get('status') === 'ACTIVE' || d.get('xActivationPending'))).reduce((sum, d) => sum + (d.get('dailyBudget') || 0), 0);
+        if (used + row.get('dailyBudget') > (settings.get('dailyCap') || 0)) throw new HttpsError('failed-precondition', 'Your daily limit has no room for this campaign.');
+      }
+      tx.update(ref, { xActionUntilMs: Date.now() + 180_000, ...(running ? { xActivationPending: true } : {}) });
+    });
+  } else if (running) {
     const cfg = await adsConfig();
     const asked = doc.dailyBudget ?? 0;
     const { budget } = clampBudget({ requested: asked, cap: cfg.dailyCap, committed: await committedDaily(campaignId), minDaily: minDailyFor(cfg.currency), currency: cfg.currency });
     if (!budget || budget < asked) throw new HttpsError('failed-precondition', 'That would go past your daily limit. End another campaign or raise the limit first.');
   }
   try {
-    await setVideoAdStatus(campaignId, action === 'pause' ? 'pause' : action === 'end' ? 'end' : 'run');
+    const change = action === 'pause' ? 'pause' : action === 'end' ? 'end' : 'run';
+    if (isX) await setXAdStatus(campaignId.slice(2), change, doc.xAccountId, doc.adsetId);
+    else await setVideoAdStatus(campaignId, change);
   } catch (e) {
+    if (isX) await ref.update({ xActionUntilMs: 0 }); // An uncertain activation still reserves its budget until retried or paused.
     if (e instanceof HttpsError) throw e;
     throw new HttpsError('failed-precondition', (e as Error).message);
   }
@@ -1968,6 +2023,7 @@ async function videoAdAction(campaignId: string, action: string, uid: string) {
     {
       status,
       effectiveStatus: status,
+      ...(isX ? { xActionUntilMs: 0, xActivationPending: false } : {}),
       ...(status === 'ACTIVE' ? { approval: 'approved' } : {}),
       manualActions: FieldValue.arrayUnion({ atMs: Date.now(), by: uid, action, detail: message }),
       updatedAt: FieldValue.serverTimestamp(),
@@ -1986,14 +2042,14 @@ export const adminAdAction = deskCall('ads', { timeoutSeconds: 540, memory: '2Gi
   const ctx = requireAuth(req);
   const parsed = z
     .object({
-      campaignId: z.string().regex(/^((yt|tt)-)?\d{5,40}$/),
+      campaignId: z.string().regex(/^(?:(?:(?:yt|tt)-)?\d{5,40}|x-[a-zA-Z0-9]{1,40})$/),
       action: z.enum(['launch', 'pause', 'resume', 'budget', 'apply', 'end', 'trim']),
       dailyBudget: z.number().positive().max(10_000_000).optional(),
     })
     .safeParse(req.data);
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Invalid request.');
   const { campaignId, action } = parsed.data;
-  if (/^(yt|tt)-/.test(campaignId)) return videoAdAction(campaignId, action, ctx.uid);
+  if (/^(yt|tt|x)-/.test(campaignId)) return videoAdAction(campaignId, action, ctx.uid);
 
   const { cfg, token } = await ready();
   const ref = campaignRef(campaignId);

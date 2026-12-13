@@ -40,6 +40,7 @@ import { tiktokCreatorInfo, youtubeChannels, type YouTubeChannel } from './platf
 import { open, seal, tokenVaultReady, type SealedSecret } from './secrets';
 import { getSocialSettings, patchSettings } from './settings';
 import { TIKTOK_SECRET_PATH, tiktokAds, type TikTokAdsLink } from './videoAds';
+import { X_ADS_SECRET } from './xAds';
 import { currentWorkspace, deskCall, sdb } from './workspace';
 
 const PROVIDERS = ['youtube', 'tiktok', 'tiktok-ads', 'linkedin', 'x'] as const;
@@ -109,7 +110,7 @@ function redirectUri(): string {
  * app for the Ads API, because X refuses a sign-in that asks for a scope the
  * app does not hold, and that would take the working connect down with it.
  */
-export function consentUrl(provider: VideoProvider, appId: string, state: string, redirect: string, challenge?: string, ads = false): string {
+export function consentUrl(provider: VideoProvider, appId: string, state: string, redirect: string, challenge?: string, ads = false, adsOnly = false): string {
   const q = (params: Record<string, string>) => new URLSearchParams(params).toString();
   if (provider === 'youtube') {
     return `https://accounts.google.com/o/oauth2/v2/auth?${q({
@@ -164,7 +165,7 @@ export function consentUrl(provider: VideoProvider, appId: string, state: string
       // access token is dead in two hours.
       // ads.read/ads.write are what the Ads API needs; X says to regenerate
       // every user token after it approves an app, which is this sign-in again.
-      scope: `tweet.read tweet.write users.read media offline.access${ads ? ' ads.read ads.write' : ''}`,
+      scope: adsOnly ? 'ads.read ads.write offline.access' : `tweet.read tweet.write users.read media offline.access${ads ? ' ads.read ads.write' : ''}`,
       state,
       code_challenge: challenge ?? '',
       code_challenge_method: 'S256',
@@ -181,6 +182,7 @@ export function pkce(): { verifier: string; challenge: string } {
 
 /** The provider a state was minted for, from its mark. Pure. */
 export function providerOf(state: string): VideoProvider | null {
+  if (state.startsWith('xa.')) return 'x';
   return PROVIDERS.find((p) => state.startsWith(`${MARK[p]}.`)) ?? null;
 }
 
@@ -339,7 +341,7 @@ async function keepLinkedInPage(state: string, uid: string, pageId: string): Pro
  * is what gets stored, with the app beside it; `offline.access` is what makes
  * one exist at all. The verifier never left our own state document.
  */
-async function finishX(app: App, code: string, verifier: string, uid: string): Promise<string> {
+async function finishX(app: App, code: string, verifier: string, uid: string, adsOnly: boolean): Promise<string> {
   if (!verifier) throw new HttpsError('failed-precondition', 'That sign-in is missing its proof. Press Continue with X again.');
   const grant = await exchange('https://api.x.com/2/oauth2/token', {
     grant_type: 'authorization_code',
@@ -351,7 +353,19 @@ async function finishX(app: App, code: string, verifier: string, uid: string): P
   if (!grant.refresh_token) {
     throw new HttpsError('failed-precondition', grant.error_description || grant.error || NO_LASTING_ACCESS);
   }
+  if (adsOnly) {
+    if (!grant.access_token) throw new HttpsError('failed-precondition', 'X did not grant ads access.');
+    await db.batch()
+      .set(sdb.doc(X_ADS_SECRET), {
+        access: seal(grant.access_token), refresh: seal(grant.refresh_token), expiresMs: Date.now() + (grant.expires_in ?? 7200) * 1000,
+        clientId: app.id, secret: seal(app.secret),
+      })
+      .set(sdb.doc(CONFIG_PATH), { x: null, xAdsAuthorized: true }, { merge: true }).commit();
+    return 'X Ads';
+  }
   const record = await connectVerifiedAccount('x', { accessToken: grant.refresh_token, clientId: app.id, clientSecret: app.secret }, uid);
+  await db.batch().delete(sdb.doc(X_ADS_SECRET))
+    .set(sdb.doc(CONFIG_PATH), { xAdsAuthorized: app.ads === true }, { merge: true }).commit();
   await postThereFromNowOn('x');
   return String(record.displayName ?? '');
 }
@@ -423,7 +437,7 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
   const parsed = z
     .discriminatedUnion('action', [
       z.object({ action: z.literal('state'), provider: providerSchema }),
-      z.object({ action: z.literal('start'), provider: providerSchema }),
+      z.object({ action: z.literal('start'), provider: providerSchema, xAds: z.boolean().optional() }),
       z.object({ action: z.literal('finish'), code: z.string().min(6).max(3000), state: stateSchema }),
       z.object({ action: z.literal('choose'), state: stateSchema, advertiserId: z.string().min(3).max(40) }),
       z.object({ action: z.literal('channel'), state: stateSchema, channelId: z.string().min(3).max(60) }),
@@ -439,22 +453,25 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
     switch (input.action) {
       case 'state': {
         const app = await appFor(input.provider);
-        return { ready: Boolean(app), vaultReady: tokenVaultReady(), redirectUri: redirectUri() };
+        return { ready: Boolean(app), adsEnabled: app?.ads === true, vaultReady: tokenVaultReady(), redirectUri: redirectUri() };
       }
       case 'start': {
         const app = await appFor(input.provider);
         if (!app) throw new HttpsError('failed-precondition', 'This connection is not set up yet.');
-        const state = `${MARK[input.provider]}.${randomBytes(24).toString('base64url')}`;
+        if (input.xAds && (input.provider !== 'x' || !app.ads)) throw new HttpsError('failed-precondition', 'X Ads is not enabled for this Vexa app yet.');
+        const state = `${input.xAds ? 'xa' : MARK[input.provider]}.${randomBytes(24).toString('base64url')}`;
         const proof = input.provider === 'x' ? pkce() : null;
+        // Preserve a previously connected publishing profile. New ads-only customers need no paid profile lookup.
+        const adsOnly = !!input.xAds && (await sdb.doc('socialAccounts/x').get()).get('status') !== 'connected';
         await stateRef(state).set({
-          provider: input.provider,
+          provider: input.provider, adsOnly,
           uid: ctx.uid,
           wid: currentWorkspace(),
           ...(proof ? { verifier: proof.verifier } : {}),
           createdAt: FieldValue.serverTimestamp(),
           expiresAt: Timestamp.fromMillis(Date.now() + STATE_TTL_MS),
         });
-        return { url: consentUrl(input.provider, app.id, state, redirectUri(), proof?.challenge, app.ads), state };
+        return { url: consentUrl(input.provider, app.id, state, redirectUri(), proof?.challenge, app.ads, adsOnly), state };
       }
       case 'finish': {
         const started = await ownState(input.state, ctx.uid);
@@ -477,7 +494,7 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
         }
         const connected =
           provider === 'x'
-            ? await finishX(app, input.code, String(started.verifier ?? ''), ctx.uid)
+            ? await finishX(app, input.code, String(started.verifier ?? ''), ctx.uid, started.adsOnly === true)
             : await finishTikTok(app, input.code, ctx.uid);
         await stateRef(input.state).delete();
         return { connected, choices: [] };
@@ -506,6 +523,11 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
 /** Store a TikTok, LinkedIn or X app once, for every workspace. Admins only. */
 export const adminSetVideoApp = onCall(async (req) => {
   const ctx = requireAdmin(req);
+  if (req.data?.action === 'enableXAds') {
+    if (!(await appFor('x'))) throw new HttpsError('failed-precondition', 'Set up the X OAuth app first.');
+    await appRef('x').set({ adsApproved: true, updatedBy: ctx.uid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    return { ok: true, redirectUri: redirectUri() };
+  }
   const parsed = z
     .object({
       provider: z.enum(['tiktok', 'tiktok-ads', 'linkedin', 'x']),
