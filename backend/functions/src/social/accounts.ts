@@ -90,6 +90,7 @@ export async function loadCredentials(platform: Platform, externalId?: string): 
     externalId?: string;
     clientId?: string;
     noPage?: boolean;
+    viaBuffer?: boolean;
   };
   try {
     return {
@@ -99,6 +100,8 @@ export async function loadCredentials(platform: Platform, externalId?: string): 
       clientSecret: data.clientSecret ? open(data.clientSecret) : undefined,
       // Absent on every credential connected through a Page, which is correct.
       noPage: data.noPage,
+      // X: set when the connection is Buffer's rather than X's own paid API.
+      viaBuffer: data.viaBuffer,
       rotate: async (refreshToken) => {
         await db.runTransaction(async (tx) => {
           const active = credentialRef(platform);
@@ -229,6 +232,7 @@ async function verifyAndStore(
     // would actually work: "Reconnect with Facebook" on an account connected
     // without a Page asks for a Page the customer does not have.
     ...(platform === 'instagram' ? { noPage: Boolean(credentials.noPage) } : {}),
+    ...(platform === 'x' ? { viaBuffer: Boolean(credentials.viaBuffer) } : {}),
     tokenHint: fingerprint(credentials.accessToken),
     tokenExpiresAt: opts.expiresInDays
       ? Timestamp.fromMillis(now.toMillis() + opts.expiresInDays * 86_400_000)
@@ -249,6 +253,7 @@ async function verifyAndStore(
       ...(credentials.clientSecret ? { clientSecret: seal(credentials.clientSecret) } : {}),
       ...(credentials.clientId ? { clientId: credentials.clientId } : {}),
       ...(credentials.noPage ? { noPage: true } : {}),
+      ...(credentials.viaBuffer ? { viaBuffer: true } : {}),
       // The id the network *confirmed*, not the one that was typed — Instagram
       // and Facebook both echo back the canonical id, and publishing must use it.
       externalId: profile.externalId,

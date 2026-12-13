@@ -68,6 +68,18 @@ const COPY: Record<VideoProvider, { mark: string; id: string; title: string; but
     off: 'Optional. Nothing posts through this: X charges for every post an app makes, so each piece waits for you on Content & calendar \u2014 Post on X, which is free. Sign in only to show your account and its followers here.',
     on: 'Shown here so you can see the account. Posting still happens on Content & calendar \u2014 Post on X, free \u2014 because X charges for every post an app makes.',
   },
+  buffer: {
+    mark: 'bf',
+    id: 'x',
+    title: 'X',
+    button: 'Continue with Buffer',
+    // Buffer rather than X's own API, because X charges for every post an app
+    // makes and the desk posts every day. Buffer is an authorised X partner
+    // whose free plan publishes to X automatically, so this costs nothing and
+    // needs nobody to tap anything.
+    off: 'Add your X account inside Buffer (buffer.com, free), then sign in here and pick it. The team posts to X on its own after that, free \u2014 Buffer is X\u2019s own partner, so no per-post charge and nothing for you to tap. Posts on X never carry a link.',
+    on: 'The team posts to X here on its own, through Buffer, free. Posts on X never carry a link.',
+  },
   linkedin: {
     mark: 'li',
     id: 'linkedin',
@@ -218,7 +230,7 @@ export function VideoConnect({
       setChannels(null);
       setNote(`Connected: ${res.connected}.`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'YouTube would not keep that channel.');
+      setError(e instanceof Error ? e.message : 'That account could not be kept.');
     } finally {
       setBusy(false);
     }
@@ -230,7 +242,8 @@ export function VideoConnect({
     setError(null);
     try {
       if (provider === 'tiktok-ads') await videoConnectApi.disconnect();
-      else await socialApi.disconnect({ platform: provider, externalId: account?.externalId ?? undefined });
+      // Buffer's card is the X account's card: that is the connection to remove.
+      else await socialApi.disconnect({ platform: provider === 'buffer' ? 'x' : provider, externalId: account?.externalId ?? undefined });
       setNote('Disconnected. The stored access has been deleted.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not disconnect.');
@@ -253,7 +266,15 @@ export function VideoConnect({
           )
         ) : channels ? (
           <div style={{ display: 'grid', gap: 8 }}>
-            <span style={{ fontWeight: 700 }}>{channels.list.length > 1 ? 'Which channel should the team post to?' : 'Is this the channel the team should post to?'}</span>
+            <span style={{ fontWeight: 700 }}>
+              {provider === 'buffer'
+                ? channels.list.length > 1
+                  ? 'Which X account should the team post to?'
+                  : 'Is this the X account the team should post to?'
+                : channels.list.length > 1
+                  ? 'Which channel should the team post to?'
+                  : 'Is this the channel the team should post to?'}
+            </span>
             {channels.list.map((c) => (
               <button key={c.channelId} type="button" disabled={busy} onClick={() => void keepChannel(c.channelId)} style={channelRow}>
                 {c.avatarUrl ? (
@@ -267,16 +288,18 @@ export function VideoConnect({
                     {[c.handle, c.subscribers === null ? null : `${c.subscribers.toLocaleString()} subscribers`].filter(Boolean).join(' · ')}
                   </span>
                 </span>
-                <span style={{ color: colors.primary, fontWeight: 800, fontSize: 13, flexShrink: 0 }}>Use this channel</span>
+                <span style={{ color: colors.primary, fontWeight: 800, fontSize: 13, flexShrink: 0 }}>{provider === 'buffer' ? 'Use this account' : 'Use this channel'}</span>
               </button>
             ))}
             <div>
               <Button variant="ghost" onClick={start} disabled={busy}>
-                Not this one? Choose a different channel
+                {provider === 'buffer' ? 'Not this one? Choose a different account' : 'Not this one? Choose a different channel'}
               </Button>
             </div>
             <p style={{ margin: 0, fontSize: 12.5, color: colors.muted, lineHeight: 1.5 }}>
-              Google lists every channel on your account after you choose the account. Each sign-in connects the one channel you pick there.
+              {provider === 'buffer'
+                ? 'These are the X accounts your Buffer account can post to. Each sign-in connects the one you pick here.'
+                : 'Google lists every channel on your account after you choose the account. Each sign-in connects the one channel you pick there.'}
             </p>
           </div>
         ) : pages ? (
@@ -353,13 +376,13 @@ export function VideoConnect({
 }
 
 /** A TikTok app, stored once by an admin. */
-function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 'tiktok' | 'tiktok-ads' | 'linkedin' | 'x'; redirectUri: string; vaultReady: boolean; onSaved: () => void }) {
+function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 'tiktok' | 'tiktok-ads' | 'linkedin' | 'x' | 'buffer'; redirectUri: string; vaultReady: boolean; onSaved: () => void }) {
   const [id, setId] = useState('');
   const [secret, setSecret] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const posting = provider === 'tiktok';
-  const names = provider === 'linkedin' || provider === 'x' ? ['Client ID', 'Client Secret'] : posting ? ['Client key', 'Client secret'] : ['App ID', 'Secret'];
+  const names = provider === 'linkedin' || provider === 'x' || provider === 'buffer' ? ['Client ID', 'Client Secret'] : posting ? ['Client key', 'Client secret'] : ['App ID', 'Secret'];
 
   async function save() {
     setBusy(true);
@@ -390,6 +413,19 @@ function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 't
             <li>
               Not available here: posting as the company Page (LinkedIn&apos;s Community Management API) and LinkedIn ads
               (Marketing Developer Platform). Both need LinkedIn to approve an application first.
+            </li>
+          </>
+        ) : provider === 'buffer' ? (
+          <>
+            <li>
+              buffer.com — sign in, then Settings → Developers → <strong>App clients</strong> → create one. Buffer&apos;s free plan
+              includes the API and publishes to X automatically, so there is nothing to pay.
+            </li>
+            <li>Redirect URL on that app client: <code style={{ userSelect: 'all' }}>{redirectUri}</code></li>
+            <li>Paste its Client ID and Client Secret below.</li>
+            <li>
+              Each customer adds their own X account inside their own Buffer account, then signs in here. X ads are not
+              available this way — those need X&apos;s Ads API, approved per app.
             </li>
           </>
         ) : provider === 'x' ? (

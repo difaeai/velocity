@@ -27,6 +27,8 @@ import { logger } from 'firebase-functions';
 
 import { recordAi } from '../ai/usage';
 import { downloadAsset } from './assets';
+import { bufferAccessToken, bufferChannel, bufferCreatePost, bufferOrganisation, bufferUpload } from './buffer';
+import { PlatformError } from './types';
 import type {
   ContentFormat,
   MediaAsset,
@@ -42,15 +44,8 @@ const THREADS = 'https://graph.threads.net/v1.0';
 const INGEST_TIMEOUT_MS = 5 * 60 * 1000;
 const POLL_INTERVAL_MS = 5000;
 
-export class PlatformError extends Error {
-  constructor(
-    readonly platform: Platform,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'PlatformError';
-  }
-}
+/** Re-exported: every caller imports it from here, the class itself lives in types.ts. */
+export { PlatformError };
 
 async function call<T>(
   platform: Platform,
@@ -1168,6 +1163,15 @@ async function xAccessToken(c: PlatformCredentials): Promise<string> {
 }
 
 async function verifyX(c: PlatformCredentials): Promise<PlatformProfile> {
+  // Connected through Buffer: Buffer holds the X account, so Buffer is what can
+  // be asked whether it is still there.
+  if (c.viaBuffer) {
+    const bufferToken = await bufferAccessToken(c);
+    const org = await bufferOrganisation(bufferToken);
+    const channel = c.externalId ? await bufferChannel(bufferToken, org, c.externalId) : null;
+    if (!channel) throw new PlatformError('x', 'That X channel is no longer connected in Buffer. Connect Buffer again.');
+    return { displayName: channel.name, handle: null, externalId: channel.id, followers: null, avatarUrl: channel.avatarUrl };
+  }
   const token = await xAccessToken(c);
   const res = await call<{ data: { id: string; name: string; username: string } }>(
     'x',
@@ -1282,13 +1286,42 @@ async function xAwaitVideo(token: string, mediaId: string): Promise<void> {
 }
 
 async function publishX(c: PlatformCredentials, p: PublishPayload): Promise<{ id: string; url: string }> {
-  const token = await xAccessToken(c);
   // The link always comes out: X charges more than ten times as much for a post
   // that carries one, every single time, so it belongs in the profile.
   const text = captionForX(p.caption);
   // The reel if there is one, otherwise the still: X takes one or the other here.
   const video = p.media.find((m) => m.kind === 'video' && m.url);
   const image = p.media.find((m) => m.kind === 'image' && m.url);
+
+  // The free road, and the one the console connects: Buffer publishes to X for
+  // nothing, so the desk takes it every day with nobody tapping anything.
+  if (c.viaBuffer) {
+    if (!c.externalId) throw new PlatformError('x', 'This Buffer connection has no X channel. Connect Buffer again.');
+    const bufferToken = await bufferAccessToken(c);
+    const org = await bufferOrganisation(bufferToken);
+    const asset = video ?? image;
+    let assetId: string | undefined;
+    if (asset) {
+      try {
+        assetId = await bufferUpload(bufferToken, org, asset);
+      } catch (e) {
+        // The words still go out: a piece that never posted because an upload
+        // failed is worse than one that posted without its picture.
+        logger.warn('social: Buffer would not take the file; posting text only', { error: (e as Error).message });
+      }
+    }
+    const posted = await bufferCreatePost(bufferToken, {
+      channelId: c.externalId,
+      text,
+      ...(assetId && asset ? { assetId, kind: asset.kind === 'video' ? ('video' as const) : ('image' as const) } : {}),
+    });
+    return { id: posted, url: `https://buffer.com/app/post/${posted}` };
+  }
+
+  // The paid road, which only a hand-pasted X token reaches: every post here is
+  // billed to us, so it says so before it spends.
+  logger.warn('social: posting to X through its paid API — connect Buffer and it costs nothing');
+  const token = await xAccessToken(c);
   const mediaIds: string[] = [];
   if (video || image) {
     try {

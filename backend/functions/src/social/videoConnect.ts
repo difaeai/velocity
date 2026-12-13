@@ -35,6 +35,7 @@ import { z } from 'zod';
 import { db, FieldValue, Timestamp } from '../lib/firebase';
 import { requireAdmin, requireAuth } from '../lib/guards';
 import { connectVerifiedAccount, loadCredentials } from './accounts';
+import { BUFFER_AUTHORIZE, BUFFER_SCOPES, BUFFER_TOKEN, bufferOrganisation, bufferXChannels, type BufferChannel } from './buffer';
 import { googleApp } from './googleAds';
 import { tiktokCreatorInfo, youtubeChannels, type YouTubeChannel } from './platforms';
 import { open, seal, tokenVaultReady, type SealedSecret } from './secrets';
@@ -42,18 +43,24 @@ import { getSocialSettings, patchSettings } from './settings';
 import { TIKTOK_SECRET_PATH, tiktokAds, type TikTokAdsLink } from './videoAds';
 import { currentWorkspace, deskCall, sdb } from './workspace';
 
-const PROVIDERS = ['youtube', 'tiktok', 'tiktok-ads', 'linkedin', 'x'] as const;
+const PROVIDERS = ['youtube', 'tiktok', 'tiktok-ads', 'linkedin', 'x', 'buffer'] as const;
 export type VideoProvider = (typeof PROVIDERS)[number];
 
 /** On the front of every state: which card's sign-in this is, without reading anything. */
-const MARK: Record<VideoProvider, string> = { youtube: 'yt', tiktok: 'tt', 'tiktok-ads': 'ta', linkedin: 'li', x: 'xx' };
+const MARK: Record<VideoProvider, string> = { youtube: 'yt', tiktok: 'tt', 'tiktok-ads': 'ta', linkedin: 'li', x: 'xx', buffer: 'bf' };
 
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
 const STATE_TTL_MS = 15 * 60_000;
 
 /** The app an admin stores once, per developer portal. LinkedIn and X have their own. */
 const appDoc = (provider: VideoProvider) =>
-  provider === 'linkedin' ? 'system/linkedinApp' : provider === 'x' ? 'system/xApp' : 'system/tiktokApp';
+  provider === 'linkedin'
+    ? 'system/linkedinApp'
+    : provider === 'x'
+      ? 'system/xApp'
+      : provider === 'buffer'
+        ? 'system/bufferApp'
+        : 'system/tiktokApp';
 const appRef = (provider: VideoProvider) => db.doc(appDoc(provider));
 const appSecretRef = (provider: VideoProvider) => db.doc(`${appDoc(provider)}/secret/credentials`);
 /** Which two fields on that document hold this provider's id and secret. */
@@ -62,6 +69,7 @@ const APP_FIELDS: Record<Exclude<VideoProvider, 'youtube'>, [string, string]> = 
   'tiktok-ads': ['adsAppId', 'adsSecret'],
   linkedin: ['clientId', 'clientSecret'],
   x: ['clientId', 'clientSecret'],
+  buffer: ['clientId', 'clientSecret'],
 };
 const stateRef = (state: string) => db.doc(`socialOAuthStates/${state}`);
 const CONFIG_PATH = 'system/socialAds';
@@ -161,10 +169,27 @@ export function consentUrl(provider: VideoProvider, appId: string, state: string
       code_challenge_method: 'S256',
     })}`;
   }
+  if (provider === 'buffer') {
+    // Buffer is how a post reaches X for nothing: Buffer's free plan publishes
+    // to X automatically, and its API is on the free plan too, so the desk
+    // posts every day without X's per-post charge and without anybody tapping
+    // anything. PKCE is not optional here, and `prompt=consent` is what makes
+    // Buffer issue the refresh token even to someone who has authorised before.
+    return `${BUFFER_AUTHORIZE}?${q({
+      response_type: 'code',
+      client_id: appId,
+      redirect_uri: redirect,
+      scope: BUFFER_SCOPES,
+      state,
+      prompt: 'consent',
+      code_challenge: challenge ?? '',
+      code_challenge_method: 'S256',
+    })}`;
+  }
   return `https://business-api.tiktok.com/portal/auth?${q({ app_id: appId, state, redirect_uri: redirect })}`;
 }
 
-/** X is the one provider that wants PKCE: a verifier it never sees, and its hash. */
+/** X and Buffer both want PKCE: a verifier they never see, and its hash. */
 export function pkce(): { verifier: string; challenge: string } {
   const verifier = randomBytes(48).toString('base64url');
   return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') };
@@ -347,6 +372,64 @@ async function finishX(app: App, code: string, verifier: string, uid: string): P
   return String(record.displayName ?? '');
 }
 
+/**
+ * Spend a Buffer code and list the X channels that Buffer account can post to.
+ *
+ * Nothing connects yet: which X account the desk posts to is the customer's
+ * pick, exactly as YouTube's channel is, so the sealed refresh token waits in
+ * the state document until they make it. Buffer's own access token lasts about
+ * an hour, so the refresh token is the one worth keeping.
+ */
+async function finishBuffer(app: App, code: string, verifier: string, state: string): Promise<YouTubeChannel[]> {
+  if (!verifier) throw new HttpsError('failed-precondition', 'That sign-in is missing its proof. Press Continue with Buffer again.');
+  const grant = await exchange(BUFFER_TOKEN, {
+    grant_type: 'authorization_code',
+    code,
+    client_id: app.id,
+    // In the body, not a Basic header: Buffer's token endpoint reads it there.
+    client_secret: app.secret,
+    redirect_uri: redirectUri(),
+    code_verifier: verifier,
+  });
+  if (!grant.refresh_token) {
+    throw new HttpsError('failed-precondition', grant.error_description || grant.error || NO_LASTING_ACCESS);
+  }
+  const org = await bufferOrganisation(grant.access_token ?? '');
+  const channels = await bufferXChannels(grant.access_token ?? '', org);
+  if (!channels.length) {
+    throw new HttpsError('failed-precondition', 'That Buffer account has no X channel. Add X inside Buffer first, then come back.');
+  }
+  // shortcut: an unfinished pick leaves this sealed token behind, as YouTube's does; one TTL sweep would clear both.
+  await stateRef(state).set({ token: seal(grant.refresh_token), organisationId: org, channels: asChoices(channels) }, { merge: true });
+  return asChoices(channels);
+}
+
+/** Buffer's channels, in the shape the console's channel picker already draws. */
+const asChoices = (channels: BufferChannel[]): YouTubeChannel[] =>
+  channels.map((ch) => ({ channelId: ch.id, name: ch.name, handle: null, subscribers: null, avatarUrl: ch.avatarUrl }));
+
+/**
+ * Keep the X channel the person picked. It is stored as the X account — because
+ * that is what it is — with `viaBuffer` so the adapter posts through Buffer
+ * instead of paying X per post.
+ */
+async function keepBufferChannel(state: string, uid: string, channelId: string): Promise<string> {
+  const s = await ownState(state, uid);
+  const app = await appFor('buffer');
+  if (!app) throw new HttpsError('failed-precondition', 'This connection is not set up yet.');
+  if (!s.token || !(s.channels as YouTubeChannel[] | undefined)?.some((c) => c.channelId === channelId)) {
+    throw new HttpsError('failed-precondition', 'Pick one of the X accounts that sign-in reached.');
+  }
+  const record = await connectVerifiedAccount(
+    'x',
+    { accessToken: open(s.token as SealedSecret), clientId: app.id, clientSecret: app.secret, externalId: channelId, viaBuffer: true },
+    uid,
+  );
+  await postThereFromNowOn('x');
+  await stateRef(state).delete();
+  return String(record.displayName ?? '');
+}
+
 /** Spend a Google code and hold the access until the person says which channel: nothing connects by itself. */
 async function finishYouTube(app: App, code: string, state: string): Promise<YouTubeChannel[]> {
   const grant = await exchange(GOOGLE_TOKEN, { grant_type: 'authorization_code', code, client_id: app.id, client_secret: app.secret, redirect_uri: redirectUri() });
@@ -436,7 +519,7 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
         const app = await appFor(input.provider);
         if (!app) throw new HttpsError('failed-precondition', 'This connection is not set up yet.');
         const state = `${MARK[input.provider]}.${randomBytes(24).toString('base64url')}`;
-        const proof = input.provider === 'x' ? pkce() : null;
+        const proof = input.provider === 'x' || input.provider === 'buffer' ? pkce() : null;
         await stateRef(state).set({
           provider: input.provider,
           uid: ctx.uid,
@@ -458,6 +541,10 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
           return { connected: null, choices };
         }
         if (provider === 'youtube') return { connected: null, choices: [], channels: await finishYouTube(app, input.code, input.state) };
+        if (provider === 'buffer') {
+          const channels = await finishBuffer(app, input.code, String(started.verifier ?? ''), input.state);
+          return { connected: null, choices: [], channels };
+        }
         if (provider === 'linkedin') {
           const pages = await finishLinkedIn(app, input.code, input.state);
           // One Page and no question: that Page is where the work goes.
@@ -476,7 +563,13 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
       case 'choose':
         return { connected: await keepAdvertiser(input.state, ctx.uid, input.advertiserId), choices: [] };
       case 'channel':
-        return { connected: await keepChannel(input.state, ctx.uid, input.channelId), choices: [] };
+        return {
+          connected:
+            providerOf(input.state) === 'buffer'
+              ? await keepBufferChannel(input.state, ctx.uid, input.channelId)
+              : await keepChannel(input.state, ctx.uid, input.channelId),
+          choices: [],
+        };
       case 'page':
         return { connected: await keepLinkedInPage(input.state, ctx.uid, input.pageId), choices: [] };
       case 'creator': {
@@ -494,12 +587,12 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
   }
 });
 
-/** Store a TikTok, LinkedIn or X app once, for every workspace. Admins only. */
+/** Store a TikTok, LinkedIn, X or Buffer app once, for every workspace. Admins only. */
 export const adminSetVideoApp = onCall(async (req) => {
   const ctx = requireAdmin(req);
   const parsed = z
     .object({
-      provider: z.enum(['tiktok', 'tiktok-ads', 'linkedin', 'x']),
+      provider: z.enum(['tiktok', 'tiktok-ads', 'linkedin', 'x', 'buffer']),
       id: z.string().trim().min(3).max(200),
       secret: z.string().trim().min(8).max(300),
     })

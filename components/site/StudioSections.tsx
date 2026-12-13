@@ -37,7 +37,7 @@ export const STUDIO_FAQ = [
   },
   {
     q: 'Which accounts can it post to?',
-    a: 'Instagram (a Business or Creator account), the Facebook Page it is linked to, your LinkedIn company Page, your X account, and your YouTube and TikTok accounts. Instagram, Facebook and LinkedIn go out on their own; X and TikTok arrive ready and go out with one tap from you, because X charges for every post made through its API and TikTok asks for a person’s yes. The Meta Ad Expert works with your own Meta ad account.',
+    a: 'Instagram (a Business or Creator account), the Facebook Page it is linked to, your LinkedIn company Page, your X account, and your YouTube and TikTok accounts. Instagram, Facebook, LinkedIn and X go out on their own — X through Buffer, X’s own partner, so there is no per-post charge; TikTok arrives ready and goes out with one tap from you, because TikTok asks for a person’s yes. The Meta Ad Expert works with your own Meta ad account.',
   },
   {
     q: 'Is the music safe to use?',

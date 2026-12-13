@@ -168,14 +168,104 @@ describe('what a post on X costs', () => {
 });
 
 /**
- * And the desk never does this by itself: X is off `postsOnItsOwn`, so no
- * schedule, no distribution step and no catch-up run can spend on a post. Only
- * a person who deliberately asks for one.
+ * Through Buffer instead: free, automatic, and the only road the console offers.
+ *
+ * Buffer is an authorised X partner whose free plan publishes to X on its own,
+ * so a Buffer-routed account never touches X's paid endpoint — which is what
+ * makes a daily post on X cost nothing and need nobody. Two things here would
+ * fail silently: Buffer's refresh tokens are single-use, so the replacement has
+ * to be kept or the whole grant dies; and a post whose file Buffer refuses must
+ * still go out as text rather than vanish.
+ */
+function stubBuffer(options: { file?: 'ok' | 'refused'; refreshed?: string } = {}) {
+  const calls: { url: string; body: unknown }[] = [];
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const raw = init?.body;
+    const body =
+      typeof raw === 'string' ? (raw.startsWith('{') ? JSON.parse(raw) : Object.fromEntries(new URLSearchParams(raw))) : raw;
+    calls.push({ url, body });
+    const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200 });
+    if (url === 'https://auth.buffer.com/token') {
+      return json({ access_token: 'buffer-access', refresh_token: options.refreshed ?? 'buffer-refresh-1' });
+    }
+    if (url === 'https://uploads.buffer.com/uploads/url') {
+      if (options.file === 'refused') return new Response(JSON.stringify({ message: 'too big' }), { status: 413 });
+      return json({ id: 'asset-1', status: 'ready' });
+    }
+    if (url === 'https://api.buffer.com') {
+      const query = String((body as { query?: string }).query ?? '');
+      if (query.includes('organizations')) return json({ data: { account: { organizations: [{ id: 'org-1' }] } } });
+      if (query.includes('createPost')) return json({ data: { createPost: { post: { id: 'post-9' } } } });
+      throw new Error(`unexpected query: ${query}`);
+    }
+    throw new Error(`unexpected call: ${url}`);
+  });
+  return calls;
+}
+
+describe('posting to X through Buffer', () => {
+  it('renews with the stored refresh token, keeps the single-use replacement, attaches the reel, and pays nothing', async () => {
+    const kept: string[] = [];
+    const creds: PlatformCredentials = {
+      accessToken: 'buffer-refresh-0',
+      clientId: 'buffer-client',
+      clientSecret: 'buffer-secret',
+      externalId: 'channel-1',
+      viaBuffer: true,
+      rotate: async (t) => void kept.push(t),
+    };
+    const calls = stubBuffer();
+
+    const res = await postToX(creds, payload('video'));
+
+    const token = calls.find((c) => c.url === 'https://auth.buffer.com/token')!.body as Record<string, string>;
+    expect(token.grant_type).toBe('refresh_token');
+    expect(token.refresh_token).toBe('buffer-refresh-0');
+    // Re-sending a dead Buffer refresh token revokes the grant, so the new one is kept.
+    expect(kept).toEqual(['buffer-refresh-1']);
+
+    // Buffer fetches the file itself from the signed URL; we never stream bytes.
+    const upload = calls.find((c) => c.url === 'https://uploads.buffer.com/uploads/url')!.body as { url: string };
+    expect(upload.url).toBe('https://files.example/piece.mp4');
+
+    const mutation = String((calls.find((c) => String((c.body as { query?: string }).query ?? '').includes('createPost'))!.body as { query: string }).query);
+    expect(mutation).toContain('channelId: "channel-1"');
+    expect(mutation).toContain('video: { id: "asset-1" }');
+    expect(res).toEqual({ id: 'post-9', url: 'https://buffer.com/app/post/post-9' });
+
+    // X's own API was never called, so there is nothing to meter.
+    expect(calls.some((c) => c.url.includes('api.x.com'))).toBe(false);
+    expect(metered).toEqual([]);
+  });
+
+  it('still posts the text when Buffer will not take the file, and never carries a link', async () => {
+    const calls = stubBuffer({ file: 'refused' });
+    await postToX(
+      { accessToken: 'r', clientId: 'c', clientSecret: 's', externalId: 'channel-1', viaBuffer: true },
+      { ...payload('image'), caption: 'Pehli ride muft. https://velocityrides.app/rides' } as PublishPayload,
+    );
+
+    const mutation = String((calls.find((c) => String((c.body as { query?: string }).query ?? '').includes('createPost'))!.body as { query: string }).query);
+    expect(mutation).not.toContain('assets:');
+    expect(mutation).not.toContain('https://velocityrides.app');
+    expect(mutation).toContain('text: "Pehli ride muft."');
+  });
+
+  it('refuses a Buffer connection with no X channel rather than posting nowhere', async () => {
+    stubBuffer();
+    await expect(postToX({ accessToken: 'r', clientId: 'c', viaBuffer: true }, payload('image'))).rejects.toThrow(/channel/i);
+  });
+});
+
+/**
+ * And the desk does post to X by itself now — through Buffer, which is free.
+ * `postsOnItsOwn` is what the schedule reads; TikTok is the one network still
+ * out, because TikTok asks a person for their yes on every post.
  */
 describe('who may post to X', () => {
-  it('is nobody on a schedule', async () => {
+  it('is the schedule, through Buffer', async () => {
     const { postsOnItsOwn } = await import('../types');
-    expect(postsOnItsOwn('x')).toBe(false);
+    expect(postsOnItsOwn('x')).toBe(true);
     expect(postsOnItsOwn('tiktok')).toBe(false);
     expect(postsOnItsOwn('instagram')).toBe(true);
     expect(postsOnItsOwn('linkedin')).toBe(true);

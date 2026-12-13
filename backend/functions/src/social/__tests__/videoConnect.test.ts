@@ -153,3 +153,30 @@ describe('the X sign-in', () => {
     expect(providerOf('li.abc')).toBe('linkedin');
   });
 });
+
+/**
+ * Buffer is the road the console actually offers for X: free, automatic, and an
+ * authorised X partner, so no post is ever charged to us. It needs PKCE like X
+ * does, and `prompt=consent` or Buffer hands back no refresh token to someone
+ * who has authorised before — which would make the connection last an hour.
+ */
+describe('the Buffer sign-in', () => {
+  const proof = pkce();
+  const url = consentUrl('buffer', 'client-b', 'bf.abc', 'https://velocityrides.app/connect/video', proof.challenge);
+
+  it('asks for posting, uploads and a refresh token, with PKCE and a forced consent', () => {
+    const q = new URL(url).searchParams;
+    expect(new URL(url).origin + new URL(url).pathname).toBe('https://auth.buffer.com/auth');
+    expect(q.get('scope')).toBe('posts:write assets:write assets:read account:read offline_access');
+    expect(q.get('prompt')).toBe('consent');
+    expect(q.get('code_challenge')).toBe(proof.challenge);
+    expect(q.get('code_challenge_method')).toBe('S256');
+    expect(q.get('redirect_uri')).toBe('https://velocityrides.app/connect/video');
+    expect(q.get('state')).toBe('bf.abc');
+  });
+
+  it('has its own mark, so the X card only picks up its own sign-in', () => {
+    expect(providerOf('bf.abc')).toBe('buffer');
+    expect(providerOf('xx.abc')).toBe('x');
+  });
+});

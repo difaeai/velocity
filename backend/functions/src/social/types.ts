@@ -26,6 +26,21 @@ export const PLATFORMS = [
 export type Platform = (typeof PLATFORMS)[number];
 
 /**
+ * What any adapter throws when a network refuses. It lives here rather than in
+ * platforms.ts so the per-network modules (buffer.ts) can throw it without
+ * importing their own caller.
+ */
+export class PlatformError extends Error {
+  constructor(
+    readonly platform: Platform,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'PlatformError';
+  }
+}
+
+/**
  * Where a caption stops being a caption on each network.
  *
  * Here rather than in `manager.ts` because two writers need it now: the model
@@ -76,6 +91,13 @@ export interface PlatformCredentials {
    * so the console offers the reconnect button that would actually work.
    */
   noPage?: boolean;
+  /**
+   * X only: this connection goes through Buffer, not X's own API. The stored
+   * token is Buffer's refresh token and `externalId` is the Buffer channel id.
+   * It is how a post on X costs nothing: Buffer is an authorised X partner and
+   * its free plan publishes to X, where X's own API bills per post.
+   */
+  viaBuffer?: boolean;
 }
 
 export type AccountStatus = 'connected' | 'error' | 'disconnected';
@@ -402,14 +424,16 @@ export function platformsForFormat(format: ContentFormat): Platform[] {
 /**
  * Which networks the team posts to by itself.
  *
- * TikTok's rules need a person's own yes on each post, so `adminPostToTikTok`
- * does that one. X is off this list for a different reason: X charges for every
- * post an app creates through its API, and posting from X's own composer is
- * free — so the desk hands the piece over (the Post on X panel) rather than
- * spending on each one. `publishX` still exists for anyone who deliberately
- * chooses to pay; nothing calls it on a schedule.
+ * Only TikTok is out: its rules need a person's own yes on each post, so
+ * `adminPostToTikTok` does that one.
+ *
+ * X is in, because of how it is connected rather than how it is posted to. X
+ * bills per post through its own API, so the console connects X through Buffer
+ * — an authorised partner whose free plan publishes to X at no charge — and the
+ * desk posts there every day with nobody tapping anything. A credential that is
+ * not Buffer's is X's paid API, and `publishX` says so out loud.
  */
-export const postsOnItsOwn = (platform: Platform): boolean => platform !== 'tiktok' && platform !== 'x';
+export const postsOnItsOwn = (platform: Platform): boolean => platform !== 'tiktok';
 
 export function supports(platform: Platform, format: ContentFormat): boolean {
   return PLATFORM_FORMATS[platform].includes(format);
