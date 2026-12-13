@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useEnter } from '../anim';
-import { GoogleMark, InstagramMark, MetaMark, TiktokMark, YoutubeMark } from '../components/BrandMarks';
+import { GoogleMark, InstagramMark, LinkedinMark, MetaMark, TiktokMark, YoutubeMark } from '../components/BrandMarks';
 import Glass from '../components/Glass';
 import {
   BarsIcon,
@@ -115,6 +115,7 @@ function Orb({ onPress }: { onPress: () => void }) {
             <MetaMark size={21} />
           </View>
           <View style={st.orbRow}>
+            <LinkedinMark size={19} />
             <YoutubeMark size={19} />
             <TiktokMark size={18} />
           </View>

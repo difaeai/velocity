@@ -381,6 +381,185 @@ Sitemap: ${host}/sitemap.xml`,
   return out;
 }
 
+/* ───────────────────────── search ads (SEM) ─────────────────────────────────
+ * The owner's rule (2026-12-13): Vexa never edits the customer's website and
+ * never runs their search ads. It reads the page and hands over the plan —
+ * keywords, negatives, ad text inside Google's limits, which page the clicks
+ * go to, and how to set the daily budget — for the customer (or their agency)
+ * to paste into their own Google or Bing ads account.
+ *
+ * Mechanical, like the audit above: every line comes out of the page's own
+ * words, so this needs no model, no key and no keyword tool.
+ */
+export interface SearchAdsPlan {
+  /** Keywords to start on, in the site's own words. Phrase match. */
+  keywords: string[];
+  /** Searches to exclude on day one, so the budget is not spent on the wrong intent. */
+  negatives: string[];
+  /** Headlines, each already inside Google's 30-character limit. */
+  headlines: string[];
+  /** Descriptions, each already inside the 90-character limit. */
+  descriptions: string[];
+  /** The page the ads should send clicks to. */
+  landing: string;
+  /** How to set the daily budget. */
+  budget: string;
+  /** What the page did not give us, in plain words. */
+  gaps: string[];
+}
+
+const H2_RE = /<h2[^>]*>([\s\S]*?)<\/h2>/gi;
+
+/** Google Ads' own limits on a responsive search ad. */
+const HEADLINE_MAX = 30;
+const DESCRIPTION_MAX = 90;
+
+/** Words nobody searches on their own; trimmed off the ends of a phrase. */
+const STOP = new Set(
+  ('a an and are as at be been best but by call can come do for from get give go has have her here his how i if in into is' +
+    ' it its me more most my new no not of on once one only or other our out over own same she so some such than that the' +
+    ' their them then there these they this those to too up us very was we welcome what when where which who why will with' +
+    ' you your').split(' '),
+);
+
+const strip = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&(?:nbsp|amp|quot|#\d+|[a-z]+);/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** Cut to `max` characters on a word boundary — an ad cut mid-word is rejected by hand anyway. */
+function clamp(text: string, max: number): string {
+  const t = text.trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max + 1);
+  const space = cut.lastIndexOf(' ');
+  return (space > 10 ? cut.slice(0, space) : cut.slice(0, max)).replace(/[\s,;:|–—-]+$/, '');
+}
+
+const dedupe = (rows: string[]) => {
+  const seen = new Set<string>();
+  return rows.filter((r) => {
+    const k = r.toLowerCase();
+    if (!r || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+};
+
+/** The page's own phrases — what a person would actually type into a search box. */
+function phrases(sources: string[]): string[] {
+  const out: string[] = [];
+  for (const source of sources) {
+    for (const chunk of strip(source).split(/[|•·,:;.!?()[\]/]|\s[-–—]\s/)) {
+      const words = chunk
+        .toLowerCase()
+        .replace(/[^a-z0-9\s&']/g, ' ')
+        .split(/\s+/)
+        .filter(Boolean);
+      while (words.length && STOP.has(words[0]!)) words.shift();
+      while (words.length && STOP.has(words[words.length - 1]!)) words.pop();
+      if (words.length >= 2 && words.length <= 5) out.push(words.join(' '));
+    }
+  }
+  return dedupe(out);
+}
+
+/** The searches that waste a small budget whatever the business is. */
+const UNIVERSAL_NEGATIVES = [
+  'free',
+  'jobs',
+  'job',
+  'salary',
+  'vacancy',
+  'internship',
+  'wikipedia',
+  'meaning',
+  'definition',
+  'pdf',
+  'download',
+  'how to make',
+  'diy',
+  'complaint',
+  'scam',
+];
+
+/**
+ * The plan, from one page. Pure: hand it the HTML and it returns the plan, so
+ * every rule here is testable without a network.
+ */
+export function searchAdsPlan(args: { url: string; html: string }): SearchAdsPlan {
+  const { url, html } = args;
+  const gaps: string[] = [];
+
+  const title = tag(html, TITLE_RE) ?? '';
+  const desc = tag(html, DESC_RE) ?? '';
+  const h1s = [...html.matchAll(H1_RE)].map((m) => m[1] ?? '');
+  const h2s = [...html.matchAll(H2_RE)].map((m) => m[1] ?? '');
+
+  let brand = '';
+  let landing = url;
+  let homepage = false;
+  try {
+    const u = new URL(url);
+    brand = u.hostname.replace(/^www\./, '').split('.')[0] ?? '';
+    homepage = u.pathname === '/' || u.pathname === '';
+    landing = u.toString();
+  } catch {
+    /* a URL this far in has already been validated; a bad one just loses the brand word */
+  }
+
+  const keywords = phrases([title, ...h1s, ...h2s, desc]).slice(0, 12);
+
+  const headlines = dedupe(
+    [...strip(title).split(/[|•·–—]/), ...h1s.map(strip), ...h2s.map(strip)]
+      .map((s) => clamp(s, HEADLINE_MAX))
+      .filter((s) => s.length >= 12),
+  ).slice(0, 4);
+  if (brand) headlines.push(clamp(brand[0]!.toUpperCase() + brand.slice(1), HEADLINE_MAX));
+
+  const body = strip(
+    html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' '),
+  );
+  const descriptions = dedupe(
+    [desc, ...body.split(/(?<=[.!?])\s+/)]
+      .map((s) => clamp(s, DESCRIPTION_MAX))
+      .filter((s) => s.length >= 40),
+  ).slice(0, 3);
+
+  if (!title) gaps.push('The page has no title, so there was nothing to write the first headline from.');
+  if (!desc) gaps.push('The page has no meta description — the descriptions below come from its body text instead.');
+  if (keywords.length < 4) {
+    gaps.push(
+      'There is too little text on this page to pull keywords from. Write the page first — an ad that lands on a thin page is paid for twice.',
+    );
+  }
+  if (headlines.length < 3) {
+    gaps.push('Google wants at least three headlines on a responsive search ad. Add your own until there are three.');
+  }
+  if (homepage) {
+    gaps.push(
+      'These ads point at your home page. Each ad group should land on the page about that one thing instead — the same search on a matching page costs less per click.',
+    );
+  }
+  gaps.push('Add your own negatives too: the neighbouring trade, the city you do not serve, the product you do not stock.');
+
+  return {
+    keywords,
+    negatives: UNIVERSAL_NEGATIVES,
+    headlines,
+    descriptions,
+    landing,
+    budget:
+      'Set the daily budget at what buys about ten clicks a day — below that the account never collects enough to learn from. ' +
+      'Google can spend up to twice the daily budget on a busy day and settles over the month, so pick a number you can hold ' +
+      'for thirty days rather than one you can spend today. Start on phrase match, read the search terms report after a week, ' +
+      'and move what worked to exact.',
+    gaps,
+  };
+}
+
 const RANK: Record<SeoSeverity, number> = { critical: 0, important: 1, polish: 2 };
 
 const siteSchema = z.object({ url: z.string().trim().min(4).max(300) });
@@ -429,6 +608,7 @@ export const runSeoAudit = accountCall(async (req) => {
     url: u.toString(),
     ranAt: FieldValue.serverTimestamp(),
     findings,
+    searchAds: searchAdsPlan({ url: u.toString(), html: page!.body }),
     counts: {
       critical: findings.filter((f) => f.severity === 'critical').length,
       important: findings.filter((f) => f.severity === 'important').length,
@@ -450,6 +630,7 @@ export const getSeoReport = accountCall(async (req) => {
     ok: true,
     url: (snap.get('url') as string | undefined) ?? null,
     findings: (snap.get('findings') as SeoFinding[] | undefined) ?? [],
+    searchAds: (snap.get('searchAds') as SearchAdsPlan | undefined) ?? null,
     counts:
       (snap.get('counts') as { critical: number; important: number; polish: number } | undefined) ??
       { critical: 0, important: 0, polish: 0 },

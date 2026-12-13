@@ -82,15 +82,16 @@ export const uid = () => Math.random().toString(36).slice(2, 9);
 
 /* ───────────────────────────── what things are ───────────────────────────── */
 
-export type Platform = 'instagram' | 'facebook' | 'tiktok' | 'youtube' | 'google';
+export type Platform = 'instagram' | 'facebook' | 'linkedin' | 'tiktok' | 'youtube' | 'google';
 export type Channel = Platform | 'gmail' | 'whatsapp';
 
-export const PLATFORMS: Platform[] = ['instagram', 'facebook', 'tiktok', 'youtube', 'google'];
+export const PLATFORMS: Platform[] = ['instagram', 'facebook', 'linkedin', 'tiktok', 'youtube', 'google'];
 export const CHANNELS: Channel[] = [...PLATFORMS, 'gmail', 'whatsapp'];
 
 export const CHANNEL_NAME: Record<Channel, string> = {
   instagram: 'Instagram',
   facebook: 'Facebook',
+  linkedin: 'LinkedIn',
   tiktok: 'TikTok',
   youtube: 'YouTube',
   google: 'Google',

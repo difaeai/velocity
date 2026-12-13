@@ -3,7 +3,7 @@ import React, { useEffect, useRef } from 'react';
 import { Animated, Dimensions, Easing, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Avatar from './Avatar';
-import { GoogleMark, InstagramMark, MetaMark, TiktokMark, YoutubeMark } from './BrandMarks';
+import { GoogleMark, InstagramMark, LinkedinMark, MetaMark, TiktokMark, YoutubeMark } from './BrandMarks';
 import Glass from './Glass';
 import {
   ActivityIcon,
@@ -38,6 +38,7 @@ function AccountsMark() {
         <MetaMark size={12} />
       </View>
       <View style={st.accountsRow}>
+        <LinkedinMark size={12} />
         <YoutubeMark size={12} />
         <TiktokMark size={12} />
       </View>

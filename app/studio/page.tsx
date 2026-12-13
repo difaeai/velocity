@@ -71,14 +71,16 @@ import s from './studio.module.css';
 export const metadata: Metadata = {
   title: { absolute: 'Vexa — Your Social Media Virtual Assistant' },
   description:
-    `Connect Instagram and Facebook and Vexa plans your month, makes reels with voice-over and music, posts every day, runs your Meta ads and finds you customers. From $${STUDIO_FROM_USD} a month.`,
+    `Connect Instagram, Facebook and LinkedIn and Vexa plans your month, makes reels with voice-over and music, posts every day, runs your Meta ads, audits your website’s SEO, writes your search-ads plan and finds you customers. From $${STUDIO_FROM_USD} a month.`,
   applicationName: 'Vexa',
   keywords: [
     'social media virtual assistant',
     'social media manager for small business',
-    'Instagram and Facebook posting',
+    'Instagram, Facebook and LinkedIn posting',
     'AI reels with voice-over',
     'Meta ads management',
+    'website SEO audit',
+    'search engine marketing plan',
     'Vexa',
   ],
   // /vexa and /studio are the same page; the policy and TikTok's app form name /vexa, so that is the one.
@@ -108,7 +110,11 @@ const TEAM = [
   { name: 'Qalam', role: 'Writer', does: 'Writes the hook, the script, the voice-over and the caption — in the language your customers speak.' },
   { name: 'Rang', role: 'Designer', does: 'Makes the post, story and carousel pictures, in your look.' },
   { name: 'Raftar', role: 'Video editor', does: 'Cuts reels with real footage, music and a spoken voice-over.' },
-  { name: 'Talha', role: 'SEO', does: 'Chooses the words and hashtags people actually search on Instagram, TikTok and YouTube.' },
+  {
+    name: 'Talha',
+    role: 'SEO & search ads',
+    does: 'Chooses the words and hashtags people actually search on Instagram, TikTok and YouTube, audits your website and hands you the exact fixes, and writes the search-ads plan you run in your own account.',
+  },
   { name: 'Awaaz', role: 'Social media manager', does: 'Posts at the right time, answers comments, and learns from your best posts.' },
   {
     name: 'Bilal',
@@ -128,7 +134,7 @@ const REPLACES: { label: string; icon: typeof Search }[] = [
   { label: 'Content writer', icon: Pencil },
   { label: 'Designer', icon: Palette },
   { label: 'Video editor', icon: Play },
-  { label: 'SEO', icon: TrendingUp },
+  { label: 'SEO & search ads', icon: TrendingUp },
   { label: 'Social media manager', icon: Users },
   { label: 'Meta & Google ads expert', icon: Megaphone },
   { label: 'Sales & email', icon: Mail },
@@ -149,7 +155,7 @@ const TRUST: { label: string; icon: typeof Search }[] = [
 /* Google's own mark rides beside the Ads one: the Ads triangle on its own
    means nothing to a shopkeeper (owner, 2026-11-14). The whole-team plan does
    cover both — its research reads Google, its ads run on Google Ads. */
-const HERO_LOGOS = ['facebook', 'instagram', 'google', 'google-ads', 'youtube', 'tiktok', 'gmail'];
+const HERO_LOGOS = ['facebook', 'instagram', 'linkedin', 'google', 'google-ads', 'youtube', 'tiktok', 'gmail'];
 
 const MAKES = [
   { icon: Mic, text: 'Reels with real footage, music and a voice-over' },
@@ -157,6 +163,8 @@ const MAKES = [
   { icon: Clock, text: 'A whole month planned on a content calendar' },
   { icon: TrendingUp, text: 'What is going viral in your niche — and a version of your own' },
   { icon: Megaphone, text: 'Facebook and Instagram ads, with your budget guarded in code' },
+  // The audit and the plan are handed to you: Vexa never touches the website itself.
+  { icon: Search, text: 'Your website’s SEO audited, and a search-ads plan to run yourself' },
   { icon: Handshake, text: 'New customers found and emailed for you' },
 ];
 

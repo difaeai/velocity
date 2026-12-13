@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEnter, useLoop } from '../anim';
 import Avatar from '../components/Avatar';
 import Backdrop from '../components/Backdrop';
-import { GoogleMark, InstagramMark, MetaMark, TiktokMark, WhatsappMark } from '../components/BrandMarks';
+import { GoogleMark, InstagramMark, LinkedinMark, MetaMark, TiktokMark, WhatsappMark } from '../components/BrandMarks';
 import Glass from '../components/Glass';
 import { ChevronRight } from '../components/Icons';
 import { Waveform } from '../components/kit';
@@ -42,7 +42,7 @@ const PAGES: Array<{
   key: string;
   title: Part[];
   line: string;
-  marks: Array<'instagram' | 'facebook' | 'tiktok' | 'google' | 'whatsapp'>;
+  marks: Array<'instagram' | 'facebook' | 'linkedin' | 'tiktok' | 'google' | 'whatsapp'>;
   scene: (size: number) => React.ReactNode;
   said: string;
 }> = [
@@ -50,9 +50,10 @@ const PAGES: Array<{
     key: 'content',
     title: [{ t: 'I create your ' }, { t: 'content', hot: true }, { t: ' and manage your ' }, { t: 'social media', hot: true }, { t: '.' }],
     line: 'Reels, photos and stories — written and posted on time.',
-    marks: ['instagram', 'tiktok', 'facebook'],
+    marks: ['instagram', 'linkedin', 'facebook'],
     scene: (s) => <ContentScene size={s} />,
-    said: 'I create your content and manage your social media. Reels, photos and stories, written and posted on time.',
+    said:
+      'I create your content and manage your social media. Reels, photos and stories, written and posted on time, on Instagram, Facebook and LinkedIn.',
   },
   {
     key: 'ads',
@@ -75,6 +76,7 @@ const PAGES: Array<{
 const MARK: Record<string, (size: number) => React.ReactNode> = {
   instagram: (s) => <InstagramMark size={s} />,
   facebook: (s) => <MetaMark size={s} />,
+  linkedin: (s) => <LinkedinMark size={s} />,
   tiktok: (s) => <TiktokMark size={s} />,
   google: (s) => <GoogleMark size={s} />,
   whatsapp: (s) => <WhatsappMark size={s} />,

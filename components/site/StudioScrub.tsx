@@ -66,7 +66,7 @@ const CHAPTERS = [
     chord: [98, 146.83, 246.94, 293.66, 329.63],
     kicker: '03 · Posts and advertises',
     title: 'Posted at your time. Ads improved daily.',
-    body: 'It posts to Instagram and Facebook at the hour you pick, and the Meta Ad Expert keeps the winners running and stops the losers, inside the daily limit you set.',
+    body: 'It posts to Instagram, Facebook and LinkedIn at the hour you pick, and the Meta Ad Expert keeps the winners running and stops the losers, inside the daily limit you set.',
   },
   {
     at: 8.4,

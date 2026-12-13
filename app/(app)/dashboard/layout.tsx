@@ -178,7 +178,7 @@ const SOCIAL_NAV: NavGroup[] = [
     items: [
       { href: '/dashboard/social/research', label: 'Research Assistant', icon: 'research' },
       // Reads the customer's own site and tells their developer what to add.
-      { href: '/dashboard/social/seo', label: 'SEO', icon: 'seo' },
+      { href: '/dashboard/social/seo', label: 'SEO & search ads', icon: 'seo' },
     ],
   },
   {

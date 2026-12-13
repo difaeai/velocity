@@ -2656,11 +2656,26 @@ export interface SeoFinding {
   fix: string;
 }
 
+/**
+ * The search-ads plan that comes back with the audit. Vexa writes it; the
+ * customer pastes it into their own ad account — she never runs it for them.
+ */
+export interface SearchAdsPlan {
+  keywords: string[];
+  negatives: string[];
+  headlines: string[];
+  descriptions: string[];
+  landing: string;
+  budget: string;
+  gaps: string[];
+}
+
 export interface SeoReport {
   ok: boolean;
   url: string | null;
   findings: SeoFinding[];
   counts: { critical: number; important: number; polish: number };
+  searchAds?: SearchAdsPlan | null;
   ranAtMs?: number | null;
 }
 
@@ -3018,6 +3033,12 @@ export interface YouTubeChannelChoice {
   avatarUrl: string | null;
 }
 
+/** A LinkedIn company Page the person administers — where their posts should go out from. */
+export interface LinkedInPageChoice {
+  id: string;
+  name: string;
+}
+
 export interface TikTokCreatorInfo {
   accountId?: string;
   creator_username?: string;
@@ -3058,10 +3079,17 @@ export const videoConnectApi = {
   state: (provider: VideoProvider) => videoConnect<{ ready: boolean; vaultReady: boolean; redirectUri: string }>({ action: 'state', provider }),
   start: (provider: VideoProvider) => videoConnect<{ url: string; state: string }>({ action: 'start', provider }),
   finish: (code: string, state: string) =>
-    videoConnect<{ connected: string | null; choices: TikTokAdvertiserChoice[]; channels?: YouTubeChannelChoice[] }>({ action: 'finish', code, state }),
+    videoConnect<{
+      connected: string | null;
+      choices: TikTokAdvertiserChoice[];
+      channels?: YouTubeChannelChoice[];
+      pages?: LinkedInPageChoice[];
+    }>({ action: 'finish', code, state }),
   choose: (state: string, advertiserId: string) =>
     videoConnect<{ connected: string | null; choices: TikTokAdvertiserChoice[] }>({ action: 'choose', state, advertiserId }),
   channel: (state: string, channelId: string) => videoConnect<{ connected: string | null }>({ action: 'channel', state, channelId }),
+  /** Which LinkedIn Page the posts go out from — or 'personal' when there is no Page. */
+  page: (state: string, pageId: string) => videoConnect<{ connected: string | null }>({ action: 'page', state, pageId }),
   disconnect: () => videoConnect<{ ok: boolean }>({ action: 'disconnect' }),
   /** The TikTok account as it stands now: the Post to TikTok screen reads it each time it opens. */
   creator: () => videoConnect<TikTokCreatorInfo>({ action: 'creator' }),
