@@ -10,20 +10,36 @@
  * WHAT IT IS ALLOWED TO KNOW
  * --------------------------
  * This is the part worth reading before changing anything, because the whole
- * feature's honesty lives here. There are exactly two sources of people, and
- * neither of them is a scrape:
+ * feature's honesty lives here. A row is either somebody the owner already has
+ * a relationship with, or a real public stranger. Nothing is scraped, and
+ * nothing is inferred about a relationship that did not happen.
  *
- *  1. **The owner's own network, which they hand over themselves.** LinkedIn
- *     has no connections API for anybody outside its partner programme — not
- *     for us, not for anyone — so the only lawful way to read somebody's
- *     connections is the export LinkedIn itself gives them ("Get a copy of your
- *     data" → Connections.csv). They drop that file on the page and it lands in
- *     `boosterPeople` under their workspace. Alongside it sit the people this
- *     desk has genuinely spoken to already: every `salesChats` contact, which
- *     is a real channel to a real person.
+ *  1. **The owner's own network.** Four places, because a network nobody had to
+ *     assemble by hand is the difference between a page that works on day one
+ *     and a page that asks for homework first:
+ *
+ *       `import`   — a LinkedIn Connections.csv they exported themselves.
+ *                    LinkedIn has no connections API for anybody outside its
+ *                    partner programme, so the export is the only lawful road.
+ *                    It carries names, companies, titles and profiles — and no
+ *                    indication of how well anybody is known.
+ *       `desk`     — every `salesChats` contact: a real conversation on a real
+ *                    channel, with its message count and its last date.
+ *       `mail`     — the connected mailbox, **headers only**: who the owner
+ *                    corresponds with, how often, and when last. No message
+ *                    body is ever downloaded (see `readContacts`).
+ *       `audience` — the people who keep commenting on the owner's own posts,
+ *                    counted per person.
+ *
  *  2. **The open web, through the engine's own grounded search.** Used only
  *     when the network has nobody near the target. These people are strangers
  *     and are labelled strangers.
+ *
+ * The three live sources carry `talks` and `lastAtMs`, and `closeness` turns
+ * those into rank — which is what lets Booster put the warmest door first
+ * rather than merely printing the word "warm" next to a name. An imported row
+ * has neither number and scores zero for closeness, because the export really
+ * does not say, and guessing would be the one lie this feature exists to avoid.
  *
  * So a row is one of two things and never pretends to be the other:
  *
@@ -59,6 +75,8 @@ import { z } from 'zod';
 import { db, FieldValue } from '../lib/firebase';
 import { requireAuth } from '../lib/guards';
 import { rateLimit } from '../lib/ratelimit';
+import { getSales, mailboxPassword } from '../sales';
+import { companyFromEmail, imapHostFor, readContacts } from '../sales/inbox';
 import { brandBlock, brandName, marketName } from './crew';
 import { generateJson } from './engine';
 import { looksRomanUrdu } from './local';
@@ -69,7 +87,7 @@ import { deskCall, sdb } from './workspace';
 export type BoosterRoute = 'linkedin' | 'instagram' | 'facebook' | 'x' | 'whatsapp' | 'email' | 'web';
 
 /** Where this desk got the person from. */
-export type BoosterSource = 'import' | 'desk' | 'web';
+export type BoosterSource = 'import' | 'desk' | 'mail' | 'audience' | 'web';
 
 export interface BoosterPerson {
   name: string;
@@ -81,6 +99,14 @@ export interface BoosterPerson {
   /** How this desk knows them, in the owner's terms. Empty for a stranger. */
   how: string;
   source: BoosterSource;
+  /**
+   * How many exchanges there have actually been with this person. A LinkedIn
+   * export carries no such number, so an imported row leaves it undefined —
+   * which is the honest answer, not zero.
+   */
+  talks?: number;
+  /** When the last of those exchanges was. */
+  lastAtMs?: number;
 }
 
 /** What the ask actually wants, once it has been read. */
@@ -262,9 +288,54 @@ export function scorePerson(p: BoosterPerson, ask: Ask): number {
   score += Math.min(36, ask.roles.flatMap(words).filter((w) => hasWord(p.title, w)).length * 12);
   score += Math.min(24, ask.keywords.flatMap(words).filter((w) => hasWord(where, w)).length * 6);
   if (ask.place && words(ask.place).some((w) => hasWord(where, w))) score += 8;
-  // A tie between somebody you have messaged and somebody on a list goes to the one you have messaged.
-  if (score > 0 && p.source === 'desk') score += 5;
+  // Only once a person answers the ask at all: how well you know them decides
+  // between two people who both fit, and can never put a stranger on the page.
+  if (score > 0) score += closeness(p);
   return score;
+}
+
+/**
+ * How well the owner actually knows this person, 0–30. Pure.
+ *
+ * Match alone answers "who fits the ask". It does not answer the question the
+ * owner is really asking, which is "who do I ask *first*" — and between two
+ * people who both fit, the one you have exchanged forty emails with this month
+ * is worth more than a name you connected with in 2019 and never spoke to.
+ * This is the only part of the ranking that is about the relationship rather
+ * than the job, and it is why Booster can put the warmest door first instead of
+ * merely labelling one.
+ *
+ * Two halves, because both matter and neither is enough:
+ *
+ *  - **how often** (0–18), on a log scale: the step from one exchange to five
+ *    says far more than the step from forty to fifty, and a linear count would
+ *    let one mailing list outrank every real friendship.
+ *  - **how recently** (0–12), decaying over two years: somebody you spoke to
+ *    last week will reply; somebody you last spoke to in 2022 is a cold
+ *    approach wearing a warm label.
+ *
+ * A row with neither number — every row of a LinkedIn export — scores 0 and is
+ * ranked on the job alone. That is deliberate: the export genuinely does not
+ * say how well you know anybody, and inventing a number for it would be the
+ * one lie this whole feature exists to avoid.
+ */
+export function closeness(p: Pick<BoosterPerson, 'talks' | 'lastAtMs'>, nowMs = Date.now()): number {
+  const talks = typeof p.talks === 'number' && p.talks > 0 ? p.talks : 0;
+  const often = talks ? Math.min(18, Math.round(Math.log2(talks + 1) * 5)) : 0;
+  const ageMs = typeof p.lastAtMs === 'number' && p.lastAtMs > 0 ? Math.max(0, nowMs - p.lastAtMs) : null;
+  const TWO_YEARS = 730 * 86_400_000;
+  const recent = ageMs === null ? 0 : Math.round(12 * Math.max(0, 1 - ageMs / TWO_YEARS));
+  return often + recent;
+}
+
+/** "You have exchanged 14 messages, the last in March 2026." Pure, and only ever true. */
+export function knownFor(p: Pick<BoosterPerson, 'talks' | 'lastAtMs'>): string {
+  if (!p.talks) return '';
+  const when =
+    typeof p.lastAtMs === 'number' && p.lastAtMs > 0
+      ? `, the last in ${new Date(p.lastAtMs).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })}`
+      : '';
+  return `${p.talks} ${p.talks === 1 ? 'message' : 'messages'} between you${when}`;
 }
 
 /**
@@ -295,7 +366,19 @@ export function nearest(network: BoosterPerson[], ask: Ask): BoosterPerson | nul
 async function deskContacts(): Promise<BoosterPerson[]> {
   const snap = await sdb.collection('salesChats').limit(500).get();
   return snap.docs
-    .map((d) => d.data() as { waId?: string; name?: string | null; source?: string; summary?: string; wants?: string; blocked?: boolean })
+    .map(
+      (d) =>
+        d.data() as {
+          waId?: string;
+          name?: string | null;
+          source?: string;
+          summary?: string;
+          wants?: string;
+          blocked?: boolean;
+          messages?: unknown[];
+          lastInboundAtMs?: number | null;
+        },
+    )
     .filter((c) => c.name && !c.blocked)
     .map((c) => ({
       name: String(c.name).slice(0, 120),
@@ -305,16 +388,120 @@ async function deskContacts(): Promise<BoosterPerson[]> {
       route: (c.source === 'instagram' || c.source === 'facebook' ? c.source : 'whatsapp') as BoosterRoute,
       how: `You have spoken to them on ${c.source === 'instagram' ? 'Instagram' : c.source === 'facebook' ? 'Facebook' : 'WhatsApp'}${c.summary ? ` — ${String(c.summary).slice(0, 120)}` : ''}`,
       source: 'desk' as const,
+      talks: Array.isArray(c.messages) ? c.messages.length : undefined,
+      lastAtMs: typeof c.lastInboundAtMs === 'number' ? c.lastInboundAtMs : undefined,
     }));
 }
 
-/** The whole network: what was imported, plus who the desk talks to. */
+/**
+ * The people the owner's own mailbox says they know — **headers only**.
+ *
+ * This is the source that makes Booster worth opening on day one. An imported
+ * LinkedIn export is a list of names with no weight to them; a mailbox is the
+ * record of who the owner actually deals with, how often, and how recently, and
+ * that is the difference between "here are eight people who match" and "ask
+ * this one, you spoke last week".
+ *
+ * `readContacts` never downloads a message body (see its own comment). What
+ * lands here is an address, a display name, a count and a date.
+ *
+ * Nothing if no mailbox is connected, which is also the state of every account
+ * today — so this path is written to be skipped silently rather than to fail.
+ */
+async function mailContacts(): Promise<BoosterPerson[]> {
+  const s = await getSales();
+  if (s.mode !== 'mailbox' || !s.smtp) return [];
+  const pass = await mailboxPassword();
+  if (!pass) return [];
+  const read = readContacts({
+    host: s.imapHost || imapHostFor(s.smtp.host),
+    user: s.smtp.user,
+    pass,
+    own: [s.smtp.user, s.smtp.from],
+    // Two years: far enough back to hold a working relationship, near enough
+    // that the walk is bounded on a mailbox nobody has ever tidied.
+    sinceMs: Date.now() - 730 * 86_400_000,
+    max: 1500,
+  });
+  // A mailbox that stops answering mid-fetch must not spend the search's whole
+  // budget: IMAP has no deadline of its own, and the two model calls still have
+  // to happen afterwards. Ninety seconds is far more than a bounded walk needs.
+  const rows = await Promise.race([
+    read,
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('the mailbox took too long')), 90_000)),
+  ]);
+  return rows.map((c) => ({
+    name: c.name || c.email.split('@')[0],
+    // Read from the domain, so "someone at Google" can match ali@google.com.
+    company: companyFromEmail(c.email),
+    title: '',
+    url: `mailto:${c.email}`,
+    route: 'email' as BoosterRoute,
+    how: `You email them — ${knownFor(c)}`,
+    source: 'mail' as const,
+    talks: c.talks,
+    lastAtMs: c.lastAtMs,
+  }));
+}
+
+/**
+ * The people who keep turning up under the owner's own posts.
+ *
+ * Not strangers and not customers: an audience member who has commented eleven
+ * times is somebody who already knows the business, and for a surprising number
+ * of asks they are the warmest door in the building. Counted per person so the
+ * eleven-time commenter outranks the one-time one, which is the same closeness
+ * rule as everywhere else.
+ */
+async function audienceContacts(): Promise<BoosterPerson[]> {
+  const snap = await sdb.collection('socialComments').limit(1000).get();
+  const found = new Map<string, BoosterPerson>();
+  for (const doc of snap.docs) {
+    const c = doc.data() as { authorName?: string; platform?: string; permalink?: string | null; createdAtMs?: number };
+    const name = String(c.authorName ?? '').trim().slice(0, 120);
+    if (!name) continue;
+    const key = `${c.platform}:${name.toLowerCase()}`;
+    const had = found.get(key);
+    const atMs = typeof c.createdAtMs === 'number' ? c.createdAtMs : 0;
+    found.set(key, {
+      name,
+      company: '',
+      title: '',
+      url: had?.url || c.permalink || '',
+      route: (c.platform === 'instagram' || c.platform === 'facebook' || c.platform === 'x' ? c.platform : 'web') as BoosterRoute,
+      how: '',
+      source: 'audience' as const,
+      talks: (had?.talks ?? 0) + 1,
+      lastAtMs: Math.max(had?.lastAtMs ?? 0, atMs),
+    });
+  }
+  return [...found.values()].map((p) => ({
+    ...p,
+    how: `They comment on your posts — ${knownFor(p)}`,
+  }));
+}
+
+/**
+ * The whole network, from every place this desk honestly has one.
+ *
+ * Four sources, and the point of having four is that the owner does not have to
+ * assemble their network by hand: the import is the only one they do any work
+ * for. Each is independently optional and each failure is swallowed, because a
+ * mailbox that will not answer must not take the search down with it.
+ */
 async function loadNetwork(): Promise<BoosterPerson[]> {
-  const [imported, desk] = await Promise.all([
+  const [imported, desk, mail, audience] = await Promise.all([
     peopleRef().limit(MAX_NETWORK).get(),
     deskContacts().catch(() => [] as BoosterPerson[]),
+    mailContacts().catch((e: unknown) => {
+      logger.warn('booster: the mailbox could not be read; the rest of the network still answers', {
+        error: e instanceof Error ? e.message : String(e),
+      });
+      return [] as BoosterPerson[];
+    }),
+    audienceContacts().catch(() => [] as BoosterPerson[]),
   ]);
-  return [...imported.docs.map((d) => d.data() as BoosterPerson), ...desk];
+  return [...imported.docs.map((d) => d.data() as BoosterPerson), ...desk, ...mail, ...audience];
 }
 
 // ── the two model calls ─────────────────────────────────────────────────────

@@ -3085,7 +3085,11 @@ export interface BoosterPerson {
   url: string;
   route: BoosterRoute;
   how: string;
-  source: 'import' | 'desk' | 'web';
+  /** Where the person came from: your export, the closer, your mailbox, your post comments, or the web. */
+  source: 'import' | 'desk' | 'mail' | 'audience' | 'web';
+  /** Exchanges there have actually been. Absent on an imported row, which cannot know. */
+  talks?: number;
+  lastAtMs?: number;
 }
 
 export interface BoosterHit {

@@ -162,12 +162,13 @@ export default function Booster() {
       {busy ? <Lede text="This takes a few minutes. Leave the screen open." /> : null}
       <Chips items={EXAMPLES} on={[]} onToggle={(v) => setAsk(v)} />
 
-      <SectionTitle text="Your connections" />
+      <SectionTitle text="Your network" />
+      <Lede text="Booster already searches everyone your desk has messaged, everyone your connected mailbox corresponds with (who and when only, never the contents of an email), and the people who keep commenting on your posts. It ranks by how well you actually know someone, so the warmest door comes first." />
       <Lede
         text={
           network?.people
-            ? `${network.people} ${network.people === 1 ? 'person' : 'people'} from your LinkedIn export. Booster searches these before it searches the web.`
-            : 'Booster has none of your connections yet, so it can only search the web. LinkedIn gives nobody else access to your connection list, so you hand it over yourself — and the file has to be dropped on a computer, not a phone.'
+            ? `Your LinkedIn export adds ${network.people} more ${network.people === 1 ? 'connection' : 'connections'}.`
+            : 'Your LinkedIn export would add the rest. LinkedIn gives nobody else access to your connection list, so you hand it over yourself — and the file has to be dropped on a computer, not a phone.'
         }
       />
       <Btn

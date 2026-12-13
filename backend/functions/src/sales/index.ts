@@ -319,7 +319,7 @@ async function writeFor(ids: string[] | null, max: number): Promise<number> {
 }
 
 /** The mailbox password, opened from the vault; null when none is stored. */
-async function mailboxPassword(): Promise<string | null> {
+export async function mailboxPassword(): Promise<string | null> {
   const secret = (await sdb.doc(SECRET).get()).data() as { pass?: SealedSecret } | undefined;
   return secret?.pass ? open(secret.pass) : null;
 }

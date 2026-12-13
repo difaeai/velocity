@@ -213,13 +213,21 @@ export default function BoosterPage() {
               {network === null
                 ? 'Your network'
                 : network.people
-                  ? `Your network: ${network.people.toLocaleString()} connections`
-                  : 'Your network is empty'}
+                  ? `Your LinkedIn export: ${network.people.toLocaleString()} connections`
+                  : 'Your LinkedIn export is not loaded'}
             </strong>
             <p style={{ margin: '3px 0 0', fontSize: 12.5, color: colors.muted, lineHeight: 1.5 }}>
               {network?.people
-                ? 'Booster looks here first. Upload a newer export any time — it replaces this one.'
-                : 'Booster searches your own connections before it searches the web. LinkedIn gives nobody else access to your connection list, so you hand it over yourself: Settings → Data privacy → Get a copy of your data → Connections. LinkedIn emails you a Connections.csv; drop it here.'}
+                ? 'Upload a newer export any time — it replaces this one.'
+                : 'LinkedIn gives nobody else access to your connection list, so you hand it over yourself: Settings → Data privacy → Get a copy of your data → Connections. LinkedIn emails you a Connections.csv; drop it here.'}
+            </p>
+            {/* The export is the only source the owner does any work for, so the
+                other three are spelled out here — otherwise an empty export card
+                reads as "Booster has nothing", which is usually untrue. */}
+            <p style={{ margin: '7px 0 0', fontSize: 12, color: colors.muted, lineHeight: 1.5 }}>
+              Booster also searches, with no upload needed: everyone your desk has messaged, everyone your connected
+              mailbox corresponds with (who and when only — never the contents of an email), and the people who keep
+              commenting on your posts. It ranks by how well you actually know someone, so the warmest door comes first.
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

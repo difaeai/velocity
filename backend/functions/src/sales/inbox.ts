@@ -43,6 +43,25 @@ const FREE_MAIL = new Set([
   'mail.com',
 ]);
 
+/**
+ * The organisation an address belongs to, or '' when it belongs to nobody. Pure.
+ *
+ * The domain is the only company signal an address carries, and on a free-mail
+ * address it carries none — so `ali@google.com` is worth reading as Google and
+ * `ali@gmail.com` is worth reading as nothing at all. The public suffix is
+ * dropped ('khanco.pk' → 'khanco') because the ask names a company, not a
+ * domain. This is a reading of the address, never a claim of employment: it is
+ * used for matching and is not shown as a job.
+ */
+export function companyFromEmail(email: string): string {
+  const domain = email.trim().toLowerCase().split('@')[1] ?? '';
+  if (!domain || FREE_MAIL.has(domain)) return '';
+  const labels = domain.split('.').filter(Boolean);
+  // Drop the suffix, and a second label for the two-part ones ('co.uk', 'com.pk').
+  const keep = labels.length > 2 && labels[labels.length - 2].length <= 3 ? labels.length - 2 : labels.length - 1;
+  return labels.slice(0, keep).join(' ').slice(0, 80);
+}
+
 /** The IMAP server that goes with an SMTP server, for the mailboxes people actually use. Pure. */
 export function imapHostFor(smtpHost: string): string {
   const h = smtpHost.trim().toLowerCase();
@@ -258,4 +277,108 @@ export async function readReplies(params: {
     await client.logout().catch(() => client.close());
   }
   return { replies, mail, cursorMs };
+}
+
+/** One person this mailbox has actually corresponded with, counted from envelopes alone. */
+export interface MailContact {
+  email: string;
+  name: string;
+  /** Messages that passed between you — the "how well do you know them" signal. */
+  talks: number;
+  /** The most recent of those messages. */
+  lastAtMs: number;
+}
+
+/** A correspondent, folded into the tally. Pure, so the counting is tested without a mailbox. */
+export function foldContact(
+  into: Map<string, MailContact>,
+  who: { address?: string | null; name?: string | null },
+  atMs: number,
+  own: string[],
+): void {
+  const email = (who.address ?? '').trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(email)) return;
+  if (own.some((o) => o.trim().toLowerCase() === email)) return;
+  const had = into.get(email);
+  into.set(email, {
+    email,
+    // The first name seen wins, unless we had none: a display name changes between clients.
+    name: (had?.name || (who.name ?? '').trim()).slice(0, 80),
+    talks: (had?.talks ?? 0) + 1,
+    lastAtMs: Math.max(had?.lastAtMs ?? 0, atMs),
+  });
+}
+
+/**
+ * Who this mailbox talks to, how often, and when last — **from envelopes only**.
+ *
+ * This is Booster's second source of real people, and the reason it reads
+ * headers and nothing else: the address, the display name and the date are what
+ * answer "who do you know, and how well". A message body would answer nothing
+ * extra and would put the owner's correspondence on our servers, so no body is
+ * downloaded here — there is no `client.download` call in this function, and
+ * that absence is the whole promise.
+ *
+ * Both directions count. The inbox says who writes to you; the Sent folder says
+ * who you write to, which is the stronger signal of the two and the one a
+ * contact list usually misses. The Sent folder is found by its IMAP special-use
+ * flag because its name is different on every provider ("Sent", "Sent Items",
+ * "[Gmail]/Sent Mail"); when the server does not flag one, the inbox alone is
+ * used rather than guessing at folder names.
+ *
+ * Bulk mail is excluded by the same `fromPerson` test the agent uses, or a
+ * network fills up with newsletters that nobody can be introduced to.
+ */
+export async function readContacts(params: {
+  host: string;
+  user: string;
+  pass: string;
+  /** This mailbox's own addresses, which are never contacts. */
+  own: string[];
+  sinceMs: number;
+  /** Most contacts to return, best known first. */
+  max?: number;
+}): Promise<MailContact[]> {
+  const client = new ImapFlow({
+    host: params.host,
+    port: 993,
+    secure: true,
+    auth: { user: params.user, pass: params.pass },
+    logger: false,
+  });
+  await client.connect();
+  const found = new Map<string, MailContact>();
+  try {
+    const sent = (await client.list()).find((m) => m.specialUse === '\\Sent')?.path ?? null;
+    for (const box of ['INBOX', ...(sent ? [sent] : [])]) {
+      const lock = await client.getMailboxLock(box, { readOnly: true });
+      try {
+        const messages = await client.fetchAll(
+          { since: new Date(params.sinceMs) },
+          { envelope: true, internalDate: true, headers: ['list-id', 'list-unsubscribe', 'precedence', 'auto-submitted'] },
+        );
+        // Newest first, so a mailbox too big to walk gives up its most recent correspondence.
+        for (const msg of messages.slice(-4000)) {
+          const atMs = msg.internalDate ? new Date(msg.internalDate).getTime() : 0;
+          if (!atMs) continue;
+          const headers = msg.headers?.toString('utf8') ?? '';
+          if (box === 'INBOX') {
+            const who = msg.envelope?.replyTo?.[0] ?? msg.envelope?.from?.[0];
+            if (!who?.address) continue;
+            if (!fromPerson({ from: who.address, own: params.own, headers })) continue;
+            foldContact(found, who, atMs, params.own);
+          } else {
+            // Our own outbound: the people we chose to write to, up to a handful
+            // per message so one mass mail does not look like ten friendships.
+            for (const who of (msg.envelope?.to ?? []).slice(0, 5)) foldContact(found, who, atMs, params.own);
+          }
+        }
+      } finally {
+        lock.release();
+      }
+    }
+  } finally {
+    await client.logout().catch(() => client.close());
+  }
+  return [...found.values()].sort((a, b) => b.talks - a.talks || b.lastAtMs - a.lastAtMs).slice(0, params.max ?? 1500);
 }
