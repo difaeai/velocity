@@ -145,6 +145,22 @@ describe('the X sign-in', () => {
     expect(q.get('state')).toBe('xx.abc');
   });
 
+  it('connects an ads-only customer without requesting paid social profile access', () => {
+    const ads = new URL(consentUrl('x', 'app', 'xa.state', 'https://example.com/connect/video', 'challenge', true, true));
+    expect(ads.searchParams.get('scope')).toBe('ads.read ads.write offline.access');
+    expect(providerOf('xa.state')).toBe('x');
+  });
+
+  it('asks for the ads scopes only once X has approved the app for them', () => {
+    // X refuses a sign-in that asks for a scope the app does not hold, so an
+    // unapproved app must not ask — it would take the working connect down.
+    expect(new URL(url).searchParams.get('scope')).not.toContain('ads.read');
+    const approved = consentUrl('x', 'client-x', 'xx.abc', 'https://velocityrides.app/connect/video', proof.challenge, true);
+    expect(new URL(approved).searchParams.get('scope')).toBe(
+      'tweet.read tweet.write users.read media offline.access ads.read ads.write',
+    );
+  });
+
   it('hashes the verifier it keeps, and owns its own mark', () => {
     expect(proof.challenge).toBe(createHash('sha256').update(proof.verifier).digest('base64url'));
     expect(proof.verifier.length).toBeGreaterThanOrEqual(43);

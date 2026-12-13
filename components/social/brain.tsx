@@ -53,7 +53,8 @@ const agentYs = (n: number) => (n === 1 ? [190] : Array.from({ length: n }, (_, 
 const FORMATS: SocialFormat[] = ['reel', 'post', 'story', 'carousel'];
 
 /** Where the New campaign agent can run an ad. */
-const NETWORKS: Record<AdNetwork, string> = { meta: 'Facebook & Instagram', youtube: 'YouTube', tiktok: 'TikTok' };
+type CampaignNetwork = AdNetwork | 'x';
+const NETWORKS: Record<CampaignNetwork, string> = { meta: 'Facebook & Instagram', youtube: 'YouTube', tiktok: 'TikTok', x: 'X' };
 
 /**
  * Four answers that cover most businesses, so nobody has to invent the words —
@@ -99,11 +100,12 @@ const FORMAT_WORDS: [SocialFormat, RegExp][] = [
  * a new campaign otherwise; the rest is the AI team's, with the kind of piece
  * if the sentence names one.
  */
-export function readIntent(text: string): { agent: Agent; format: SocialFormat | null; network: AdNetwork | null } {
+export function readIntent(text: string): { agent: Agent; format: SocialFormat | null; network: CampaignNetwork | null } {
   const t = text.toLowerCase();
   const format = FORMAT_WORDS.find(([, re]) => re.test(t))?.[0] ?? null;
-  const network: AdNetwork | null = /\byou\s?tube\b/.test(t) ? 'youtube' : /\btik\s?tok\b/.test(t) ? 'tiktok' : /\b(meta|facebook|instagram)\b/.test(t) ? 'meta' : null;
+  const network: CampaignNetwork | null = /\b(?:x|twitter)\b/.test(t) ? 'x' : /\byou\s?tube\b/.test(t) ? 'youtube' : /\btik\s?tok\b/.test(t) ? 'tiktok' : /\b(meta|facebook|instagram)\b/.test(t) ? 'meta' : null;
   if (EMAIL.test(t)) return { agent: 'email', format, network };
+  if (network === 'x' && (AD.test(t) || /\bpromot\w*/.test(t))) return { agent: 'campaign', format, network };
   if (/\bexpert\b/.test(t) || (AD.test(t) && PLAN.test(t))) return { agent: 'expert', format, network };
   if (AD.test(t)) return { agent: 'campaign', format, network };
   return { agent: 'team', format, network };
@@ -372,7 +374,8 @@ export function Brain({
   const [direct, setDirect] = useState<boolean | null>(null);
   const [budget, setBudget] = useState('');
   const [days, setDays] = useState('');
-  const [network, setNetwork] = useState<AdNetwork>('meta');
+  const [pickedNetwork, setNetwork] = useState<CampaignNetwork | null>(null);
+  const network = pickedNetwork ?? (ads?.x && !ads.adAccountId && !ads.google && !ads.tiktok ? 'x' : 'meta');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [example, setExample] = useState(0);
@@ -391,7 +394,7 @@ export function Brain({
   const postDirect = direct ?? settings.autoPublish;
   const channelLive = accounts.some((a) => a.platform === 'youtube' && a.status === 'connected');
   const networkReady =
-    network === 'meta' ? Boolean(ads?.adAccountId) : network === 'youtube' ? Boolean(ads?.google?.customerId) && channelLive : Boolean(ads?.tiktok?.advertiserId);
+    network === 'x' ? Boolean(ads?.x?.accountId) : network === 'meta' ? Boolean(ads?.adAccountId) : network === 'youtube' ? Boolean(ads?.google?.customerId) && channelLive : Boolean(ads?.tiktok?.advertiserId);
   const adsReady = networkReady && (ads?.dailyCap ?? 0) > 0 && ads?.mode != null;
   // Folded away until wanted: most pieces need only the kind and a sentence.
   const showRef = refAsked || Boolean(refLink.trim()) || Boolean(refFile);
@@ -441,6 +444,13 @@ export function Brain({
             (res.direct ? 'They go out within your daily limit.' : 'Approve them on the Email agent page.'),
         );
       } else if (agent === 'campaign') {
+        if (network === 'x') {
+          const query = new URLSearchParams({ xBrief: said });
+          if (budget) query.set('daily', budget);
+          if (days) query.set('days', days);
+          router.push(`/dashboard/social/ads?${query}#x-campaign`);
+          return;
+        }
         const res = await adsApi.create({
           brief: said,
           dailyBudget: Number(budget) > 0 ? Number(budget) : undefined,
@@ -620,7 +630,7 @@ export function Brain({
               : agent === 'expert'
                 ? 'Plan it with the expert'
                 : agent === 'campaign'
-                  ? 'Make the campaign'
+                  ? network === 'x' ? 'Review X ad' : 'Make the campaign'
                   : agent === 'email'
                     ? toInbox
                       ? 'Open the inbox'
@@ -761,7 +771,7 @@ export function Brain({
 
         {agent === 'campaign' ? (
           <div className="bn-chips" role="radiogroup" aria-label="Where it runs" style={{ marginTop: 12 }}>
-            {(Object.keys(NETWORKS) as AdNetwork[]).map((n) => (
+            {(Object.keys(NETWORKS) as CampaignNetwork[]).map((n) => (
               <button key={n} type="button" role="radio" aria-checked={n === network} onClick={() => setNetwork(n)}>
                 {NETWORKS[n]}
               </button>
@@ -801,7 +811,7 @@ export function Brain({
                 : network === 'tiktok'
                   ? 'TikTok ads need your TikTok ad account connected, and a daily limit.'
                   : 'The ads desk needs the ad account connected and a daily limit first.'}{' '}
-              <Link href={networkReady ? '/dashboard/social/ads' : '/dashboard/social/accounts'}>Set it up</Link>
+              <Link href={networkReady ? '/dashboard/social/ads' : network === 'x' ? '/dashboard/social/accounts#x-ads' : '/dashboard/social/accounts'}>Set it up</Link>
               {network === 'meta' ? (
                 <>
                   {' '}

@@ -611,6 +611,7 @@ export {
   adminCreateAd,
   adminDesignAd,
   adminAdAction,
+  adminXAds,
   socialEngagement,
   adminSyncSocialComments,
   adminReplySocialComment,

@@ -45,6 +45,7 @@ import { Button, Card, glass } from '@/components/ui';
 import { ChartCard, Stat, TimeSeries, SERIES } from '@/components/charts';
 import { GRADE_META, adMoney, campaignState, tone } from '@/components/social/ads';
 import { LaunchSequence } from '@/components/social/launch';
+import { XCampaign } from '@/components/social/xAds';
 import { CampaignDesigner, DESIGNER_CSS } from '@/components/social/designer';
 import { FX_CSS } from '@/components/social/fx';
 
@@ -112,8 +113,15 @@ export default function AdsPage() {
   // The ad account is connected on Connected accounts; with none, that is where this page sends you.
   const router = useRouter();
   useEffect(() => {
-    if (loaded && !cfg?.adAccountId && !cfg?.google && !cfg?.tiktok) router.replace('/dashboard/social/accounts#meta-ads');
-  }, [loaded, cfg, router]);
+    if (!loaded) return;
+    if (window.location.hash === '#x-campaign') {
+      if (window.location.search) {
+        try { sessionStorage.setItem(path('xAdBrief'), window.location.search); } catch { /* private browsing */ }
+      }
+      return;
+    }
+    if (!cfg?.adAccountId && !cfg?.google && !cfg?.tiktok && !cfg?.x?.accountId) router.replace('/dashboard/social/accounts');
+  }, [loaded, cfg, router, path]);
 
   useEffect(
     () =>
@@ -140,7 +148,7 @@ export default function AdsPage() {
   }, []);
 
   // Any one ad account is enough to set a limit and see campaigns; Meta's own tools ask for Meta when pressed.
-  const connected = Boolean(cfg?.adAccountId || cfg?.google?.customerId || cfg?.tiktok?.advertiserId);
+  const connected = Boolean(cfg?.adAccountId || cfg?.google?.customerId || cfg?.tiktok?.advertiserId || cfg?.x?.accountId);
   const setUp = connected && cfg!.mode != null && cfg!.dailyCap > 0;
   const daysLeft =
     cfg?.tokenExpiresAtMs && nowMs ? Math.floor((cfg.tokenExpiresAtMs - nowMs) / DAY_MS) : null;
@@ -160,7 +168,7 @@ export default function AdsPage() {
     setError(null);
     try {
       const res = await adsApi.sync({});
-      setNotice(`Read from Meta: ${res.status}`);
+      setNotice(res.status);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not read the account.');
     } finally {
@@ -176,8 +184,7 @@ export default function AdsPage() {
         <span className="fx-orb b" />
         <div style={{ display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 260 }}>
-            <div className="fx-eyebrow">Facebook + Instagram ads · Google Ads</div>
-            <h1 style={{ fontSize: 26 }}>Meta &amp; Google Ad Expert</h1>
+            <h1 style={{ fontSize: 26 }}>Ads</h1>
             <p style={{ maxWidth: 680 }}>
               {manager ? `${manager} plans` : 'Your expert plans'} your ads, launches them and watches every rupee:
               winners keep running, losers are paused.
@@ -186,7 +193,7 @@ export default function AdsPage() {
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <span className="fx-hero-chip">
               <span className={connected && !expired ? 'fx-live lime' : 'fx-live off'} />
-              {connected ? (expired ? 'Sign-in expired' : `Connected · ${cfg?.accountName ?? ''}`) : 'Not connected'}
+              {connected ? (expired ? 'Sign-in expired' : `Connected · ${cfg?.accountName ?? cfg?.x?.name ?? ''}`) : 'Not connected'}
             </span>
             {setUp ? (
               <span className="fx-hero-chip">
@@ -199,7 +206,7 @@ export default function AdsPage() {
             </Link>
             {connected ? (
               <button type="button" className="fx-btn lime small" onClick={refresh} disabled={syncing}>
-                {syncing ? 'Reading Meta…' : '↻ Refresh numbers'}
+                {syncing ? 'Reading campaigns…' : '↻ Refresh numbers'}
               </button>
             ) : null}
           </div>
@@ -228,7 +235,9 @@ export default function AdsPage() {
       {connected && !setUp ? <Limits cfg={cfg!} first onSaved={setNotice} onError={setError} /> : null}
 
       {/* 3 — the campaign, designed in conversation; works before connecting, creates only once set up */}
-      <CampaignDesigner
+      {!cfg?.x && <p><Link id="x-campaign" href="/dashboard/social/accounts#x-ads">Connect your X Ads account →</Link></p>}
+      {cfg?.x && setUp ? <XCampaign cfg={cfg} posts={posts} /> : null}
+      {cfg?.adAccountId || cfg?.google || cfg?.tiktok ? <CampaignDesigner
         cfg={cfg}
         ready={setUp}
         blocked={
@@ -245,7 +254,7 @@ export default function AdsPage() {
         onHanded={clearHanded}
         onDone={setNotice}
         onError={setError}
-      />
+      /> : null}
 
       {/* 4 — the account at a glance, and what each of its numbers means */}
       {connected && cfg?.account ? <Account cfg={cfg} /> : null}
@@ -301,7 +310,7 @@ function Limits({
   const suggested = cfg.currency === 'USD' ? 10 : 3000;
   const [cap, setCap] = useState(String(cfg.dailyCap || suggested));
   const [days, setDays] = useState(String(cfg.maxDays || 14));
-  const [link, setLink] = useState(cfg.link);
+  const [link, setLink] = useState(cfg.link ?? '');
   const [worth, setWorth] = useState(cfg.valuePerConversion ? String(cfg.valuePerConversion) : '');
   const [busy, setBusy] = useState(false);
 
@@ -586,7 +595,7 @@ function CampaignRow({
   const grade = c.verdict ? GRADE_META[c.verdict.grade] : null;
   const m = c.week && c.week.impressions ? c.week : c.lifetime;
   const cur = cfg.currency;
-  const pending = c.approval === 'pending' && c.status !== 'ACTIVE';
+  const pending = c.approval === 'pending' && c.status === 'PAUSED';
   const next = c.verdict?.action;
 
   async function act(action: 'launch' | 'pause' | 'resume' | 'budget' | 'apply' | 'end' | 'trim', dailyBudget?: number) {
@@ -613,9 +622,9 @@ function CampaignRow({
         <div style={{ flex: 1, minWidth: 220 }}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 4 }}>
             <strong style={{ fontSize: 14.5 }}>{c.name}</strong>
-            <Pill text={state.label} colour={state.colour} />
+            <Pill text={c.xActivationPending ? 'Checking activation' : state.label} colour={state.colour} />
             {grade && c.verdict?.grade !== 'idle' ? <Pill text={grade.label} colour={grade.colour} /> : null}
-            {c.network ? <Pill text={c.network === 'youtube' ? 'YouTube' : 'TikTok'} colour={c.network === 'youtube' ? '#ff0000' : '#010101'} /> : null}
+            {c.network ? <Pill text={c.network === 'youtube' ? 'YouTube' : c.network === 'x' ? 'X' : 'TikTok'} colour={c.network === 'youtube' ? '#ff0000' : '#010101'} /> : null}
             {c.managed ? <Pill text={`by ${c.plannedBy ?? 'the desk'}`} colour={colors.secondary} /> : null}
           </div>
           <div style={{ fontSize: 12.5, color: colors.muted }}>
@@ -669,6 +678,9 @@ function CampaignRow({
       </div>
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 12 }}>
+        {c.xActivationPending && (
+          <Button variant="ghost" onClick={() => act('pause')} disabled={!!busy}>Pause on X</Button>
+        )}
         {pending ? (
           <Button onClick={() => act('launch')} disabled={!!busy}>
             {busy === 'launch' ? 'Launching…' : 'Approve & launch'}

@@ -22,6 +22,7 @@ import {
   VIDEO_CONNECT_RETURN_KEY,
   socialApi,
   videoConnectApi,
+  xAdsApi,
   type SocialAccountDoc,
   type TikTokAdsLink,
   type LinkedInPageChoice,
@@ -88,13 +89,18 @@ export function VideoConnect({
   provider,
   account,
   link,
+  xAds = false,
+  adsAuthorized = false,
 }: {
   provider: VideoProvider;
   account?: SocialAccountDoc;
+  xAds?: boolean;
+  adsAuthorized?: boolean;
   link?: TikTokAdsLink | null;
 }) {
   const { isAdmin } = useAuth();
   const copy = COPY[provider];
+  const mark = xAds ? 'xa' : copy.mark;
   const [app, setApp] = useState<Awaited<ReturnType<typeof videoConnectApi.state>> | null>(null);
   const [choices, setChoices] = useState<{ state: string; list: TikTokAdvertiserChoice[] } | null>(null);
   const [channels, setChannels] = useState<{ state: string; list: YouTubeChannelChoice[] } | null>(null);
@@ -112,7 +118,7 @@ export function VideoConnect({
   useEffect(load, [load]);
 
   const name = provider === 'tiktok-ads' ? (link?.name ?? null) : account?.status === 'connected' ? account.displayName : null;
-  const connected = Boolean(name);
+  const connected = xAds ? adsAuthorized : Boolean(name);
   const problem = provider === 'tiktok-ads' ? (link?.lastError ?? null) : account?.status === 'error' ? account.lastError : null;
 
   const exchange = useCallback(
@@ -141,7 +147,7 @@ export function VideoConnect({
   );
 
   useEffect(() => {
-    const mine = (h: VideoConnectHandoff | undefined) => Boolean(h?.state?.startsWith(`${copy.mark}.`));
+    const mine = (h: VideoConnectHandoff | undefined) => Boolean(h?.state?.startsWith(`${mark}.`));
     function onMessage(ev: MessageEvent) {
       if (ev.origin !== window.location.origin) return;
       const data = ev.data as VideoConnectHandoff | undefined;
@@ -159,7 +165,7 @@ export function VideoConnect({
       // blocked storage or a malformed note: only the popup path works
     }
     return () => window.removeEventListener('message', onMessage);
-  }, [copy.mark, exchange]);
+  }, [mark, exchange]);
 
   async function start() {
     setError(null);
@@ -167,7 +173,7 @@ export function VideoConnect({
     setChannels(null);
     setPages(null);
     try {
-      const { url } = await videoConnectApi.start(provider);
+      const { url } = await videoConnectApi.start(provider, xAds);
       try {
         window.localStorage.setItem(VIDEO_CONNECT_RETURN_KEY, window.location.pathname);
       } catch {
@@ -229,7 +235,8 @@ export function VideoConnect({
     setBusy(true);
     setError(null);
     try {
-      if (provider === 'tiktok-ads') await videoConnectApi.disconnect();
+      if (provider === 'x' && xAds) await xAdsApi.forget();
+      else if (provider === 'tiktok-ads') await videoConnectApi.disconnect();
       else await socialApi.disconnect({ platform: provider, externalId: account?.externalId ?? undefined });
       setNote('Disconnected. The stored access has been deleted.');
     } catch (e) {
@@ -241,9 +248,9 @@ export function VideoConnect({
 
   return (
     <section id={copy.id} style={{ marginBottom: 22 }}>
-      <h2 style={{ fontSize: 17, fontWeight: 900, margin: '0 0 4px' }}>{copy.title}</h2>
+      <h2 style={{ fontSize: 17, fontWeight: 900, margin: '0 0 4px' }}>{xAds ? 'Connect X Ads' : copy.title}</h2>
       <p style={{ color: colors.muted, margin: '0 0 12px', fontSize: 13.5, lineHeight: 1.5 }}>
-        {connected ? `Connected to ${name}${account?.handle ? ` (${account.handle})` : ''}. ${copy.on}` : copy.off}
+        {xAds ? (connected ? `Connected to ${name || 'X Ads'}.` : 'Sign in to X and allow Vexa to manage campaigns on your ad account.') : connected ? `Connected to ${name}${account?.handle ? ` (${account.handle})` : ''}. ${copy.on}` : copy.off}
       </p>
       <Card>
         {problem ? <p style={{ margin: '0 0 10px', color: colors.danger, fontSize: 13.5 }}>{problem}</p> : null}
@@ -318,10 +325,17 @@ export function VideoConnect({
               </Button>
             ))}
           </div>
+        ) : xAds && app.ready && !app.adsEnabled ? (
+          isAdmin ? <Button disabled={busy} onClick={async () => {
+            setBusy(true);
+            try { await videoConnectApi.enableXAds({ action: 'enableXAds' }); load(); }
+            catch (e) { setError(e instanceof Error ? e.message : 'Could not enable X Ads.'); }
+            finally { setBusy(false); }
+          }}>I enabled Ads Project in X Developer Console</Button> : <p>X Ads setup is pending with Vexa.</p>
         ) : connected ? (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <Button variant="ghost" onClick={start} disabled={busy}>
-              {provider === 'youtube' ? 'Choose a different channel' : 'Connect a different account'}
+              {xAds ? 'Reconnect X Ads' : provider === 'youtube' ? 'Choose a different channel' : 'Connect a different account'}
             </Button>
             <Button variant="danger" onClick={disconnect} disabled={busy}>
               Disconnect
@@ -329,7 +343,7 @@ export function VideoConnect({
           </div>
         ) : app.ready ? (
           <Button onClick={start} disabled={busy}>
-            {busy ? 'Finishing…' : copy.button}
+            {busy ? 'Finishing…' : xAds ? 'Connect X Ads' : copy.button}
           </Button>
         ) : provider === 'youtube' ? (
           <p style={{ color: colors.muted, margin: 0, fontSize: 13.5 }}>
@@ -356,6 +370,8 @@ export function VideoConnect({
 function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 'tiktok' | 'tiktok-ads' | 'linkedin' | 'x'; redirectUri: string; vaultReady: boolean; onSaved: () => void }) {
   const [id, setId] = useState('');
   const [secret, setSecret] = useState('');
+  // X only: ticked once X's Ads API access form has been approved for this app.
+  const [ads, setAds] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const posting = provider === 'tiktok';
@@ -365,7 +381,7 @@ function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 't
     setBusy(true);
     setError(null);
     try {
-      await videoConnectApi.setApp({ provider, id: id.trim(), secret: secret.trim() });
+      await videoConnectApi.setApp({ provider, id: id.trim(), secret: secret.trim(), ...(provider === 'x' ? { ads } : {}) });
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save the app.');
@@ -395,15 +411,14 @@ function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 't
         ) : provider === 'x' ? (
           <>
             <li>
-              console.x.com → create a project and an app, type <strong>Web App, Automated App or Bot</strong>, with
-              <strong> Read and write</strong> permissions. X API v2 is pay-per-usage: buy credits on the console, or
-              nothing posts.
+              In your Vexa app on console.x.com, open User authentication settings → Set up. Choose <strong>Web App, Automated App or Bot</strong>, with
+              <strong> Read and write</strong> permissions. Each advertiser pays for campaigns through their own X Ads account.
             </li>
             <li>User authentication settings → Callback URI: <code style={{ userSelect: 'all' }}>{redirectUri}</code></li>
-            <li>Paste the app&apos;s OAuth 2.0 Client ID and Client Secret below.</li>
+            <li>Save, then open Keys &amp; Tokens → OAuth 2.0. Copy the Client ID and Client Secret into the fields below.</li>
             <li>
-              Not available here: X ads. The Ads API has to be requested per app on X&apos;s Ads API access form and
-              approved first.
+              Under <strong>Access → Ads</strong>, choose <strong>Start plan</strong>. On the same app open <strong>Project Access &rarr; MANAGE</strong> and select
+              <strong> Ads Project</strong>. Enable the option below. Customers can then connect their own X Ads accounts.
             </li>
           </>
         ) : posting ? (
@@ -423,6 +438,12 @@ function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 't
       {!vaultReady ? <p style={{ color: colors.danger, margin: 0 }}>SOCIAL_TOKEN_KEY is missing, so nothing can be stored.</p> : null}
       <input style={field} placeholder={names[0]} value={id} onChange={(e) => setId(e.target.value)} aria-label={names[0]} />
       <input style={field} placeholder={names[1]} value={secret} onChange={(e) => setSecret(e.target.value)} aria-label={names[1]} type="password" />
+      {provider === 'x' ? (
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: colors.muted }}>
+          <input type="checkbox" checked={ads} onChange={(e) => setAds(e.target.checked)} />
+          This app is in X&apos;s Ads Project (ads can run)
+        </label>
+      ) : null}
       <div>
         <Button onClick={save} disabled={busy || !vaultReady || id.trim().length < 3 || secret.trim().length < 8}>
           {busy ? 'Saving…' : 'Save'}

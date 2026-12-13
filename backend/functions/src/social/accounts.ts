@@ -56,6 +56,7 @@ async function storeConnection(platform: Platform, profile: FirebaseFirestore.Do
   await db.runTransaction(async (tx) => {
     const active = accountRef(platform);
     const credential = credentialRef(platform);
+    const xChanged = platform === 'x' && (await tx.get(active)).get('externalId') !== profile.externalId;
     if (isHouse()) {
       const [old, token] = await tx.getAll(active, credential);
       const oldId = (old.get('externalId') || token.get('externalId')) as string | undefined;
@@ -70,6 +71,7 @@ async function storeConnection(platform: Platform, profile: FirebaseFirestore.Do
       tx.delete(returning);
       tx.delete(returning.collection('secret').doc('credentials'));
     }
+    if (xChanged) tx.set(sdb.doc('system/socialAds'), { x: null }, { merge: true });
     tx.set(active, profile);
     tx.set(credential, secret);
   });
@@ -438,6 +440,7 @@ export const adminDisconnectSocialAccount = accountCall(async (req) => {
   const batch = db.batch();
   if (previous.exists) batch.delete(credential, { lastUpdateTime: previous.updateTime });
   else return { ok: true };
+  if (platform === 'x') batch.delete(sdb.doc('system/socialAds/secret/xOAuth')).set(sdb.doc('system/socialAds'), { x: null, xAdsAuthorized: false }, { merge: true });
   batch.set(
     accountRef(platform),
     {

@@ -39,9 +39,10 @@ import { FieldValue } from '../lib/firebase';
 import { metricsFrom, type AdMetrics, type AdPlanSpec } from './adsExpert';
 import { gads, GoogleAdsError, inCurrency, linked, search, sumMetrics, type GoogleApp } from './googleAds';
 import { open, tokenVaultReady, type SealedSecret } from './secrets';
+import { setXAdStatus, xNumbers } from './xAds';
 import { sdb } from './workspace';
 
-export type VideoNetwork = 'youtube' | 'tiktok';
+export type VideoNetwork = 'youtube' | 'tiktok' | 'x';
 
 const CONFIG_PATH = 'system/socialAds';
 /** Beside Meta's `secret/credentials` and Google's `secret/google`. */
@@ -387,8 +388,9 @@ export async function createOnTikTok(input: VideoAdInput & { videoUrl: string; c
 
 // ── running them ────────────────────────────────────────────────────────────
 
-/** Switch one on or off, or end it for good. `docId` is the desk's `yt-…` or `tt-…`. */
+/** Switch one on or off, or end it for good. `docId` is the desk's `yt-…`, `tt-…` or `x-…`. */
 export async function setVideoAdStatus(docId: string, what: 'run' | 'pause' | 'end'): Promise<void> {
+  if (docId.startsWith('x-')) return setXAdStatus(docId.slice(2), what);
   const id = docId.slice(3);
   if (docId.startsWith('yt-')) {
     const { app, token, link } = await linked();
@@ -482,19 +484,25 @@ async function tiktokNumbers(currency: string) {
  */
 export async function syncVideoCampaigns(currency: string): Promise<void> {
   const snap = await sdb.collection('socialAds').where('managed', '==', true).get();
-  const rows = snap.docs.filter((d) => /^(yt|tt)-/.test(d.id) && d.get('status') !== 'ARCHIVED');
+  const rows = snap.docs.filter((d) => /^(yt|tt|x)-/.test(d.id) && d.get('status') !== 'ARCHIVED');
   for (const [prefix, read] of [
     ['yt-', (ids: string[]) => youtubeNumbers(ids, currency)],
     ['tt-', () => tiktokNumbers(currency)],
+    // X's synchronous stats endpoint allows seven days at most, so there is no
+    // lifetime to read; that column keeps whatever it had rather than showing a
+    // week dressed up as a lifetime.
+    ['x-', async (ids: string[]) => ({ week: await xNumbers(ids, currency), life: new Map<string, Numbers>() })],
   ] as const) {
     const mine = rows.filter((d) => d.id.startsWith(prefix));
     if (!mine.length) continue;
     try {
-      const { week, life } = await read(mine.map((d) => d.id.slice(3)));
+      const cut = prefix.length;
+      const { week, life } = await read(mine.map((d) => d.id.slice(cut)));
       await Promise.all(
         mine.map((d) => {
-          const id = d.id.slice(3);
-          return d.ref.set({ week: videoMetrics(week.get(id)), lifetime: videoMetrics(life.get(id)), syncedAtMs: Date.now(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+          const id = d.id.slice(cut);
+          const seen = life.get(id);
+          return d.ref.set({ week: videoMetrics(week.get(id)), ...(seen ? { lifetime: videoMetrics(seen) } : {}), syncedAtMs: Date.now(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
         }),
       );
     } catch (e) {

@@ -10,7 +10,7 @@ type Platform = { platform: string; label: string; active: { name: string; statu
 type Accounts = { multiple: boolean; platforms: Platform[] };
 
 export default function ConnectedAccounts() {
-  const { account } = useDb();
+  const { account, me } = useDb();
   const [data, setData] = useState<Accounts | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -37,6 +37,8 @@ export default function ConnectedAccounts() {
   }
   return <Page>
     <Lede text={data?.multiple ? 'Connect another profile to make it active. Switch back to any saved profile here.' : 'Connect your business profiles through the provider sign-in in your Vexa workspace.'} />
+    {(me.houseAdmin || me.plan === 'all' || me.plan === 'ads') &&
+      <Btn label="Connect X Ads" onPress={() => openVexa('/dashboard/social/accounts#x-ads')} />}
     <Btn label={data?.multiple ? 'Connect or manage accounts' : 'Manage connections'} onPress={() => openVexa('/dashboard/social/accounts')} />
     {error ? <Text accessibilityRole="alert" style={{ color: C.text }}>{error}</Text> : null}
     {!data && !error && <Lede text="Loading connections…" />}
