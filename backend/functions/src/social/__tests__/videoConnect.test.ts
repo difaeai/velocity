@@ -68,14 +68,25 @@ describe('the token exchange', () => {
 describe('the LinkedIn sign-in', () => {
   const url = consentUrl('linkedin', 'client-123', 'li.abc', 'https://velocityrides.app/connect/video');
 
-  it('asks LinkedIn for posting as the person and as the Page', () => {
+  it('asks the first app only for what it holds: posting as the person', () => {
     const q = new URL(url).searchParams;
     expect(new URL(url).origin + new URL(url).pathname).toBe('https://www.linkedin.com/oauth/v2/authorization');
-    expect(q.get('scope')).toBe('openid profile w_member_social r_organization_admin w_organization_social');
+    // Not the organization scopes: this app holds Share on LinkedIn and Sign
+    // In, never Community Management, and LinkedIn refuses a sign-in that asks
+    // for a scope the app was not granted.
+    expect(q.get('scope')).toBe('openid profile w_member_social');
     expect(q.get('response_type')).toBe('code');
     expect(q.get('client_id')).toBe('client-123');
     expect(q.get('redirect_uri')).toBe('https://velocityrides.app/connect/video');
     expect(q.get('state')).toBe('li.abc');
+  });
+
+  it('asks the Pages app for the Page scopes, and for nothing it cannot hold', () => {
+    const q = new URL(
+      consentUrl('linkedin', 'pages-456', 'li.abc', 'https://velocityrides.app/connect/video', undefined, false, false, true),
+    ).searchParams;
+    expect(q.get('scope')).toBe('r_organization_admin w_organization_social');
+    expect(q.get('client_id')).toBe('pages-456');
   });
 
   it('owns its own mark on the shared return page', () => {
