@@ -1320,30 +1320,37 @@ async function publishX(c: PlatformCredentials, p: PublishPayload): Promise<{ id
 // ── LinkedIn ────────────────────────────────────────────────────────────────
 
 async function verifyLinkedIn(c: PlatformCredentials): Promise<PlatformProfile> {
+  const orgId = c.externalId?.startsWith('urn:li:organization:') ? c.externalId.split(':').pop() : null;
+  // A Page connection may come from the Pages app, which holds Community
+  // Management and nothing else: no openid, so /v2/userinfo answers 403. The
+  // person is not what that connection is about anyway — the Page is — so the
+  // member read is attempted but never required once a Page URN is in hand.
   const me = await call<{ sub: string; name: string; picture?: string }>(
     'linkedin',
     'https://api.linkedin.com/v2/userinfo',
     { headers: { authorization: `Bearer ${c.accessToken}` } },
-  );
+  ).catch((e) => {
+    if (!orgId) throw e;
+    return null;
+  });
   // When the posts will carry the company Page, the card must name the Page —
   // not the admin who happened to sign in. Falls back to their name if the
   // organization read is refused, because the credential itself is still good.
-  let displayName = me.name;
-  const orgId = c.externalId?.startsWith('urn:li:organization:') ? c.externalId.split(':').pop() : null;
+  let displayName = me?.name ?? '';
   if (orgId) {
     const page = await call<{ localizedName?: string }>(
       'linkedin',
       `https://api.linkedin.com/v2/organizations/${orgId}`,
       { headers: { authorization: `Bearer ${c.accessToken}`, 'x-restli-protocol-version': '2.0.0' } },
     ).catch(() => null);
-    displayName = page?.localizedName || `LinkedIn Page ${orgId}`;
+    displayName = page?.localizedName || displayName || `LinkedIn Page ${orgId}`;
   }
   return {
     displayName,
     handle: null,
-    externalId: c.externalId ?? me.sub,
+    externalId: c.externalId ?? me?.sub ?? '',
     followers: null,
-    avatarUrl: me.picture ?? null,
+    avatarUrl: me?.picture ?? null,
   };
 }
 

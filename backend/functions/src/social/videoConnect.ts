@@ -22,10 +22,13 @@
  * privilege. So there is nothing to renew in the background, and the honest
  * thing is to store the token with its 60 days (`connectVerifiedAccount`'s
  * `expiresInDays`) so the console can ask for one more sign-in before it dies
- * rather than after. Two further things LinkedIn gates behind review, for
- * whoever reads this next: posting as a company Page (Community Management
- * API), and anything to do with ads (Marketing Developer Platform). Neither is
- * reachable from here, and neither should be faked.
+ * rather than after. Posting as a company Page is the other half, and LinkedIn
+ * puts it behind both a review and a rule: Community Management is granted
+ * only to an app holding no other product. So LinkedIn here is two apps, not
+ * one — the member app above, and a Pages app stored beside it (`pagesClientId`)
+ * whose sign-in asks for the organization scopes alone. Whichever is stored
+ * last is the one a sign-in uses. Ads (Marketing Developer Platform) remain
+ * out of reach from here, and should not be faked.
  */
 import { onCall, HttpsError } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
@@ -64,6 +67,16 @@ const APP_FIELDS: Record<Exclude<VideoProvider, 'youtube'>, [string, string]> = 
   linkedin: ['clientId', 'clientSecret'],
   x: ['clientId', 'clientSecret'],
 };
+/**
+ * LinkedIn's second app. Community Management — posting as a company Page — is
+ * only granted to an application that holds no other product (LinkedIn's own
+ * words on the Products tab, 2026-12-16), and the first app already holds Share
+ * on LinkedIn, Sign In and the Advertising API. So the Page half lives in its
+ * own app, stored beside the first on the same document, and the sign-in uses
+ * it when it is there. Nothing else changes: a post is made with the stored
+ * token, which carries its own app with it.
+ */
+const LINKEDIN_PAGES_FIELDS: [string, string] = ['pagesClientId', 'pagesClientSecret'];
 const stateRef = (state: string) => db.doc(`socialOAuthStates/${state}`);
 const CONFIG_PATH = 'system/socialAds';
 
@@ -72,6 +85,8 @@ interface App {
   secret: string;
   /** X only: the app has been approved for the Ads API, so the sign-in may ask for the ads scopes. */
   ads?: boolean;
+  /** LinkedIn only: these are the Pages app's credentials, so the sign-in asks for the organization scopes. */
+  pages?: boolean;
 }
 
 interface AdvertiserChoice {
@@ -87,6 +102,19 @@ async function appFor(provider: VideoProvider): Promise<App | null> {
   }
   if (!tokenVaultReady()) return null;
   const [pub, sec] = await Promise.all([appRef(provider).get(), appSecretRef(provider).get()]);
+  if (provider === 'linkedin') {
+    const [pagesId, pagesSecret] = LINKEDIN_PAGES_FIELDS;
+    const id = pub.get(pagesId) as string | undefined;
+    const sealed = sec.get(pagesSecret) as SealedSecret | undefined;
+    if (id && sealed) {
+      try {
+        return { id, secret: open(sealed), pages: true };
+      } catch {
+        logger.error('video connect: the stored LinkedIn Pages app will not decrypt — SOCIAL_TOKEN_KEY rotated?');
+        return null;
+      }
+    }
+  }
   const [idField, secretField] = APP_FIELDS[provider];
   const id = pub.get(idField) as string | undefined;
   const sealed = sec.get(secretField) as SealedSecret | undefined;
@@ -110,7 +138,7 @@ function redirectUri(): string {
  * app for the Ads API, because X refuses a sign-in that asks for a scope the
  * app does not hold, and that would take the working connect down with it.
  */
-export function consentUrl(provider: VideoProvider, appId: string, state: string, redirect: string, challenge?: string, ads = false, adsOnly = false): string {
+export function consentUrl(provider: VideoProvider, appId: string, state: string, redirect: string, challenge?: string, ads = false, adsOnly = false, pages = false): string {
   const q = (params: Record<string, string>) => new URLSearchParams(params).toString();
   if (provider === 'youtube') {
     return `https://accounts.google.com/o/oauth2/v2/auth?${q({
@@ -144,13 +172,22 @@ export function consentUrl(provider: VideoProvider, appId: string, state: string
       response_type: 'code',
       client_id: appId,
       redirect_uri: redirect,
-      // openid + profile so /v2/userinfo can name the account on the card;
-      // w_member_social posts as the person. The two organization scopes are
-      // what make the company Page the default: r_organization_admin lists the
-      // Pages this member administers, w_organization_social posts as one.
-      // Both came with the Advertising API grant (2026-12-13) — on Development
-      // Tier, so they only reach Pages the app's own developers administer.
-      scope: 'openid profile w_member_social r_organization_admin w_organization_social',
+      // Only what the app in use actually holds: LinkedIn refuses a sign-in
+      // that asks for a scope the app was never granted, and that would take
+      // the working connect down with it.
+      //
+      // The Pages app holds Community Management alone, so it asks for the two
+      // organization scopes and nothing else: r_organization_admin lists the
+      // Pages this member administers, w_organization_social posts as one. It
+      // cannot ask for openid, profile or w_member_social, because Sign In and
+      // Share on LinkedIn are products it is not allowed to hold.
+      //
+      // The first app holds Share on LinkedIn and Sign In, so it asks for
+      // openid + profile (so /v2/userinfo can name the account on the card) and
+      // w_member_social, which posts as the person. It never held the
+      // organization scopes — the Advertising API did not bring them, whatever
+      // the comment here used to say, which is why no Page ever came back.
+      scope: pages ? 'r_organization_admin w_organization_social' : 'openid profile w_member_social',
       state,
     })}`;
   }
@@ -325,6 +362,11 @@ async function keepLinkedInPage(state: string, uid: string, pageId: string): Pro
   if (!s.token || (pageId !== 'personal' && !page)) {
     throw new HttpsError('failed-precondition', 'Pick one of the Pages that sign-in reached.');
   }
+  // The Pages app cannot hold Share on LinkedIn, so its token posts nowhere but
+  // a Page. Storing it against a personal profile would fail on the first post.
+  if (pageId === 'personal' && (await appFor('linkedin'))?.pages) {
+    throw new HttpsError('failed-precondition', 'This LinkedIn app posts as a company Page only. Pick the Page.');
+  }
   const record = await connectVerifiedAccount(
     'linkedin',
     { accessToken: open(s.token as SealedSecret), externalId: page?.id },
@@ -453,7 +495,7 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
     switch (input.action) {
       case 'state': {
         const app = await appFor(input.provider);
-        return { ready: Boolean(app), adsEnabled: app?.ads === true, vaultReady: tokenVaultReady(), redirectUri: redirectUri() };
+        return { ready: Boolean(app), adsEnabled: app?.ads === true, pagesReady: app?.pages === true, vaultReady: tokenVaultReady(), redirectUri: redirectUri() };
       }
       case 'start': {
         const app = await appFor(input.provider);
@@ -471,7 +513,7 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
           createdAt: FieldValue.serverTimestamp(),
           expiresAt: Timestamp.fromMillis(Date.now() + STATE_TTL_MS),
         });
-        return { url: consentUrl(input.provider, app.id, state, redirectUri(), proof?.challenge, app.ads, adsOnly), state };
+        return { url: consentUrl(input.provider, app.id, state, redirectUri(), proof?.challenge, app.ads, adsOnly, app.pages), state };
       }
       case 'finish': {
         const started = await ownState(input.state, ctx.uid);
@@ -486,6 +528,12 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
         if (provider === 'youtube') return { connected: null, choices: [], channels: await finishYouTube(app, input.code, input.state) };
         if (provider === 'linkedin') {
           const pages = await finishLinkedIn(app, input.code, input.state);
+          if (app.pages && !pages.length) {
+            throw new HttpsError(
+              'failed-precondition',
+              'That sign-in reached no company Page. On Development Tier LinkedIn only lists Pages administered by this app’s own developers.',
+            );
+          }
           // One Page and no question: that Page is where the work goes.
           if (pages.length === 1) {
             return { connected: await keepLinkedInPage(input.state, ctx.uid, pages[0]!.id), choices: [], pages: [] };
@@ -530,7 +578,7 @@ export const adminSetVideoApp = onCall(async (req) => {
   }
   const parsed = z
     .object({
-      provider: z.enum(['tiktok', 'tiktok-ads', 'linkedin', 'x']),
+      provider: z.enum(['tiktok', 'tiktok-ads', 'linkedin', 'linkedin-pages', 'x']),
       id: z.string().trim().min(3).max(200),
       secret: z.string().trim().min(8).max(300),
       /** X only: tick once X has approved this app for the Ads API. */
@@ -540,15 +588,17 @@ export const adminSetVideoApp = onCall(async (req) => {
   if (!parsed.success) throw new HttpsError('invalid-argument', 'The app ID and the secret are both required.');
   if (!tokenVaultReady()) throw new HttpsError('failed-precondition', 'SOCIAL_TOKEN_KEY is not configured.');
   const { provider, id, secret, ads } = parsed.data;
-  const [idField, secretField] = APP_FIELDS[provider];
+  // The Pages app shares LinkedIn's document — two apps, one card to set up.
+  const target: VideoProvider = provider === 'linkedin-pages' ? 'linkedin' : provider;
+  const [idField, secretField] = provider === 'linkedin-pages' ? LINKEDIN_PAGES_FIELDS : APP_FIELDS[provider];
   await db
     .batch()
     .set(
-      appRef(provider),
+      appRef(target),
       { [idField]: id, ...(provider === 'x' ? { adsApproved: ads === true } : {}), updatedAt: FieldValue.serverTimestamp(), updatedBy: ctx.uid },
       { merge: true },
     )
-    .set(appSecretRef(provider), { [secretField]: seal(secret), updatedAt: FieldValue.serverTimestamp() }, { merge: true })
+    .set(appSecretRef(target), { [secretField]: seal(secret), updatedAt: FieldValue.serverTimestamp() }, { merge: true })
     .commit();
   return { ok: true, redirectUri: redirectUri() };
 });

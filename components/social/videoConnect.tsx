@@ -354,6 +354,11 @@ export function VideoConnect({
         ) : (
           <p style={{ color: colors.muted, margin: 0, fontSize: 13.5 }}>{copy.title} is not available on this desk yet.</p>
         )}
+        {provider === 'linkedin' && isAdmin && app?.ready && !app.pagesReady ? (
+          <div style={{ marginTop: 14, paddingTop: 14, borderTop: `1px solid ${colors.border}` }}>
+            <AppSetup provider="linkedin-pages" redirectUri={app.redirectUri} vaultReady={app.vaultReady} onSaved={load} />
+          </div>
+        ) : null}
         {isAdmin && app && !connected ? (
           <p style={{ margin: '10px 0 0', fontSize: 12.5, color: colors.muted }}>
             Redirect address for this app: <code style={{ userSelect: 'all' }}>{app.redirectUri}</code>
@@ -367,7 +372,17 @@ export function VideoConnect({
 }
 
 /** A TikTok app, stored once by an admin. */
-function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 'tiktok' | 'tiktok-ads' | 'linkedin' | 'x'; redirectUri: string; vaultReady: boolean; onSaved: () => void }) {
+function AppSetup({
+  provider,
+  redirectUri,
+  vaultReady,
+  onSaved,
+}: {
+  provider: 'tiktok' | 'tiktok-ads' | 'linkedin' | 'linkedin-pages' | 'x';
+  redirectUri: string;
+  vaultReady: boolean;
+  onSaved: () => void;
+}) {
   const [id, setId] = useState('');
   const [secret, setSecret] = useState('');
   // X only: ticked once X's Ads API access form has been approved for this app.
@@ -375,7 +390,12 @@ function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 't
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const posting = provider === 'tiktok';
-  const names = provider === 'linkedin' || provider === 'x' ? ['Client ID', 'Client Secret'] : posting ? ['Client key', 'Client secret'] : ['App ID', 'Secret'];
+  const names =
+    provider === 'linkedin' || provider === 'linkedin-pages' || provider === 'x'
+      ? ['Client ID', 'Client Secret']
+      : posting
+        ? ['Client key', 'Client secret']
+        : ['App ID', 'Secret'];
 
   async function save() {
     setBusy(true);
@@ -404,8 +424,22 @@ function AppSetup({ provider, redirectUri, vaultReady, onSaved }: { provider: 't
             <li>Auth → Authorized redirect URLs → add: <code style={{ userSelect: 'all' }}>{redirectUri}</code></li>
             <li>Paste the app&apos;s Client ID and Client Secret below.</li>
             <li>
-              Not available here: posting as the company Page (LinkedIn&apos;s Community Management API) and LinkedIn ads
-              (Marketing Developer Platform). Both need LinkedIn to approve an application first.
+              This app posts as the person who signs in. Posting as the company Page needs a second app — the Pages app, set up
+              below once this one is saved.
+            </li>
+          </>
+        ) : provider === 'linkedin-pages' ? (
+          <>
+            <li>
+              LinkedIn grants <strong>Community Management API</strong> only to an app that holds no other product, so the Page
+              side needs an app of its own: linkedin.com/developers → Create app, against the same company Page.
+            </li>
+            <li>Settings → verify the app against the Page (a Page admin approves the link LinkedIn generates).</li>
+            <li>Products → <strong>Community Management API</strong> → Access request form. Add nothing else to this app.</li>
+            <li>Auth → Authorized redirect URLs → add: <code style={{ userSelect: 'all' }}>{redirectUri}</code></li>
+            <li>
+              Once LinkedIn approves it, paste that app&apos;s Client ID and Client Secret below. The sign-in then asks for the
+              Page scopes and the posts go out as the Page.
             </li>
           </>
         ) : provider === 'x' ? (
