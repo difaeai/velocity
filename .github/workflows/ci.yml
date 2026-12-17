@@ -44,10 +44,13 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: tests/package-lock.json
+      # 25, not 21: firebase-tools refuses to start the emulators on anything
+      # older ("no longer supports Java version before 25"), which turned both
+      # emulator jobs red on 17 Dec 2026 without a line of our code changing.
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
       - name: Install test dependencies
         working-directory: tests
         run: npm ci
@@ -83,10 +86,13 @@ jobs:
           cache-dependency-path: backend/functions/package-lock.json
       # The Firestore and Auth emulators are Java processes. Without this the
       # whole suite dies on "Could not spawn `java -version`".
+      # 25, not 21: firebase-tools refuses to start the emulators on anything
+      # older ("no longer supports Java version before 25"), which turned both
+      # emulator jobs red on 17 Dec 2026 without a line of our code changing.
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
       - name: Install function dependencies
         working-directory: backend/functions
         run: npm ci
