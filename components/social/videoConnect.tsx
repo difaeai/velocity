@@ -107,6 +107,8 @@ export function VideoConnect({
   const [pages, setPages] = useState<{ state: string; list: LinkedInPageChoice[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The set-up form, reopened on a card whose app is already stored. */
+  const [replacing, setReplacing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -354,6 +356,32 @@ export function VideoConnect({
         ) : (
           <p style={{ color: colors.muted, margin: 0, fontSize: 13.5 }}>{copy.title} is not available on this desk yet.</p>
         )}
+        {isAdmin && app?.ready && !connected && provider !== 'youtube' ? (
+          replacing ? (
+            <div style={{ marginTop: 14, paddingTop: 14, borderTop: `1px solid ${colors.border}` }}>
+              <AppSetup
+                provider={provider}
+                redirectUri={app.redirectUri}
+                vaultReady={app.vaultReady}
+                onSaved={() => {
+                  setReplacing(false);
+                  load();
+                }}
+              />
+            </div>
+          ) : (
+            // An app saved with the wrong id or secret used to be unreachable: the
+            // set-up form only showed while nothing was stored, so a bad value could
+            // only be fixed in the database. This is the way back to that form.
+            <button
+              type="button"
+              onClick={() => setReplacing(true)}
+              style={{ margin: '10px 0 0', padding: 0, border: 0, background: 'none', color: colors.muted, fontSize: 12.5, textDecoration: 'underline', cursor: 'pointer' }}
+            >
+              Saved the wrong app? Replace its ID and secret
+            </button>
+          )
+        ) : null}
         {provider === 'linkedin' && isAdmin && app?.ready && !app.pagesReady ? (
           <div style={{ marginTop: 14, paddingTop: 14, borderTop: `1px solid ${colors.border}` }}>
             <AppSetup provider="linkedin-pages" redirectUri={app.redirectUri} vaultReady={app.vaultReady} onSaved={load} />
