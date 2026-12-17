@@ -250,6 +250,12 @@ export default function AccountsPage() {
         </Card>
       ) : null}
 
+      {/* Two columns on a wide screen: what Vexa posts and sells with on the
+          left, what it spends money through on the right. They are different
+          jobs and different people's questions — stacked, the ads boxes sat
+          below a scroll of posting tiles. One column under 1180px. */}
+      <div className="ac-split">
+        <div className="ac-col">
       {showContent ? (
         <Area
           n={1}
@@ -398,6 +404,8 @@ export default function AccountsPage() {
         </Area>
       ) : null}
 
+        </div>
+        <div className="ac-col">
       {showAds ? (
         <Area
           n={(showContent ? 1 : 0) + (showSales ? 1 : 0) + 1}
@@ -482,6 +490,9 @@ export default function AccountsPage() {
           </div>
         </Area>
       ) : null}
+
+        </div>
+      </div>
 
       {guide !== false ? (
         <SetupGuide which={guide} admin={pasteHere} onClose={() => setGuide(false)} onPick={(k) => setGuide(k ?? null)} />
@@ -1031,6 +1042,11 @@ const ACC_CSS = `
 .ac-prog-n { font-size: 25px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; color: #fff; }
 .ac-prog-n i { font-style: normal; font-size: 14px; color: #8fb3a0; }
 .ac-prog-k { font-size: 10.5px; font-weight: 900; letter-spacing: .09em; text-transform: uppercase; color: #8fb3a0; }
+
+/* posting and selling on one side, the money on the other */
+.ac-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-items: start; }
+.ac-col { min-width: 0; }
+@media (min-width: 1180px) { .ac-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; } }
 
 /* the catalogue: one tile per connector, two across */
 .ac-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; align-items: start; }
