@@ -86,7 +86,17 @@ export {
 } from './pipeline';
 
 /** The paid side: Meta campaigns planned, made, measured and steered here. */
-export { socialAdsSync, adminSyncAds, adminSetAdsSettings, adminCreateAd, adminDesignAd, adminAdAction, adminXAds } from './ads';
+export {
+  socialAdsSync,
+  adminSyncAds,
+  adminSetAdsSettings,
+  adminCreateAd,
+  adminDesignAd,
+  adminAdAction,
+  adminXAds,
+  adminDraftAd,
+  adminDiscardAdDraft,
+} from './ads';
 
 /** The Research Assistant's own job: a campaign run on a simulated audience before anything is spent. */
 export { researchDummyCampaign } from './researchAssistant';
@@ -98,6 +108,12 @@ export { researchFetchCompetitorAds, researchAdLibraryState, adminSetAdLibraryKe
  * out of their own network first and the open web only after that.
  */
 export { boosterSearch, boosterImportNetwork, boosterForgetNetwork } from './booster';
+
+/**
+ * Product Hunt: what is worth selling and where to buy it, with every number
+ * one a page actually stated and the verdict over them computed, never guessed.
+ */
+export { productHuntSearch, productHuntForget } from './productHunt';
 
 /** The owner's WooCommerce store: real orders per campaign, totals only. */
 export { storeStartConnect, storeWooCallback, storeSyncNow, storeDisconnect, storeSalesSync } from './store';

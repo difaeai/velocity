@@ -9,6 +9,15 @@
  * what a click should cost in Pakistan — pausing what wastes money and putting
  * more behind what works, if the owner chose to let it.
  *
+ * **The owner sees the ad before any network does.** A creative the desk draws
+ * itself is drawn, tested and stored as a draft (`adDrafts`, `draftCampaign`),
+ * and nothing is created at Meta, YouTube or TikTok until they have looked at
+ * it and pressed Approve — at which point the campaign is made with *that*
+ * creative, not a freshly drawn one. Before this, the campaign was created
+ * paused and the owner first met their own ad after it had been filed, with no
+ * answer available but "end it". A piece they already published, boosted as it
+ * is, skips the draft: they have seen it.
+ *
  * Money is the reason this file is careful:
  *
  * - **Nothing spends without a limit.** `dailyCap` is set by the owner and is
@@ -18,7 +27,8 @@
  * - **The owner chooses once how much rope it has.** `mode` is asked the first
  *   time the Ads page opens: `ask` makes every new campaign wait paused for an
  *   Approve and every recommendation wait for an Apply; `direct` launches and
- *   applies them — still inside the limit.
+ *   applies them — still inside the limit. `mode` governs what happens *after*
+ *   Approve; it never lets a creative the owner has not seen reach a network.
  * - **Numbers that spend money are decided in code** (`adsExpert.ts`), never
  *   by the model. The model writes copy and argues strategy.
  * - **Campaigns made elsewhere are read and judged, never auto-steered.** The
@@ -86,7 +96,7 @@ import {
   type CostRead,
   type RankingRow,
 } from './adsCost';
-import { downloadAsset, refreshAssetUrls, storeFile, type StoredFile } from './assets';
+import { downloadAsset, refreshAssetUrl, refreshAssetUrls, storeFile, type StoredFile } from './assets';
 import { competitorAdsBlock } from './competitorAds';
 import { brandBlock, brandName, briefBlock, hardRules, learnedBlock, marketName, researchBlock, standingInstructions, wordmark } from './crew';
 import { activeTeam, employeeIntro } from './employees';
@@ -307,6 +317,10 @@ const sourceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('make') }),
   z.object({ kind: z.literal('post'), postId: z.string().min(1).max(64) }),
   z.object({ kind: z.literal('boost'), mediaId: z.string().regex(/^\d{5,40}$/) }),
+  // The creative the owner has already looked at and approved (`adDrafts`). It is
+  // re-used rather than re-drawn, because a picture chosen from stock at approve
+  // time would not be the picture they said yes to.
+  z.object({ kind: z.literal('draft'), draftId: z.string().min(1).max(64) }),
 ]);
 type CreativeSource = z.infer<typeof sourceSchema>;
 
@@ -366,6 +380,38 @@ async function renderAdReel(plan: AdPlanSpec, stamp: string, dir: string, accent
 }
 
 /**
+ * The creative the plan asks for, drawn into our own bucket: a typographic card
+ * over a real photograph, or a twenty-second kinetic reel over real footage with
+ * a track and a voice under it — the same two renderers the organic desk uses.
+ *
+ * It sits on its own, apart from `buildCreative`, because the owner now sees the
+ * creative before Meta does (`draftCampaign`) and the two must draw the same
+ * thing. Nothing here talks to any network.
+ */
+async function makeCreativeMedia(plan: AdPlanSpec, stamp: string): Promise<{ still: Buffer; video: StoredFile | null }> {
+  const accent = accentFor(isHouse() ? null : currentWorkspace());
+  const dir = await mkdtemp(path.join(tmpdir(), 'velocity-ad-'));
+  try {
+    if (plan.format === 'video') {
+      const made = await renderAdReel(plan, stamp, dir, accent);
+      return { still: made.still, video: made.video };
+    }
+    // What the photograph shows: the expert's own idea, else the ad's words as a scene.
+    const scene = plan.picture?.trim() || `${plan.headline}. ${plan.lines.join('. ')}`;
+    const body = plan.lines.slice(1).join(' ') || (plan.headline !== plan.lines[0] ? plan.headline : null);
+    const pic = await pictureFor({ scene, query: stockQuery(scene), aspect: '4:5', out: path.join(dir, 'picture.jpg') });
+    const still = await renderStill(planStill({ headline: plan.lines[0], body, aspect: '4:5', layout: 'bottom' }), {
+      wordmark: wordmark(),
+      photo: pic?.path,
+      accent,
+    });
+    return { still, video: null };
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/**
  * An app store address, which Meta will not accept as a link ad's destination.
  * Pure.
  *
@@ -418,42 +464,35 @@ async function buildCreative(
     return { spec: { creative_id: res.id }, video: false, previewUrl: null };
   }
 
-  // The picture: drawn here, or taken from a piece the desk already made.
+  // The picture: drawn here, re-used from a creative the owner approved, or
+  // taken from a piece the desk already made.
   let still: Buffer;
   let videoUrl: string | null = null;
-  // What the photograph shows: the expert's own idea, else the ad's words as a scene.
-  const scene = plan.picture?.trim() || `${plan.headline}. ${plan.lines.join('. ')}`;
-  const accent = accentFor(isHouse() ? null : currentWorkspace());
-  const dir = await mkdtemp(path.join(tmpdir(), 'velocity-ad-'));
 
-  try {
-    if (source.kind === 'post') {
-      const post = (await sdb.doc(`socialPosts/${source.postId}`).get()).data() as SocialPost | undefined;
-      if (!post) throw new HttpsError('not-found', 'No such piece.');
-      const media = await refreshAssetUrls(postMedia(post));
-      const video = media.find((m) => m.kind === 'video' && m.url);
-      // A reel's cover is its picture; a still piece's first slide is.
-      const image = media.find((m) => m.kind === 'image') ?? (post.cover?.storagePath ? post.cover : undefined);
-      if (!video && !image) throw new HttpsError('failed-precondition', 'That piece has no picture or video yet.');
-      videoUrl = video?.url ?? null;
-      still = image
-        ? await downloadAsset(image)
-        : await renderStill(planStill({ headline: post.script?.hook || plan.lines[0], aspect: '9:16', layout: 'top' }), { wordmark: wordmark(), accent });
-    } else if (plan.format === 'video') {
-      const made = await renderAdReel(plan, stamp, dir, accent);
-      videoUrl = made.video.url;
-      still = made.still;
-    } else {
-      const body = plan.lines.slice(1).join(' ') || (plan.headline !== plan.lines[0] ? plan.headline : null);
-      const pic = await pictureFor({ scene, query: stockQuery(scene), aspect: '4:5', out: path.join(dir, 'picture.jpg') });
-      still = await renderStill(planStill({ headline: plan.lines[0], body, aspect: '4:5', layout: 'bottom' }), {
-        wordmark: wordmark(),
-        photo: pic?.path,
-        accent,
-      });
-    }
-  } finally {
-    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  if (source.kind === 'draft') {
+    const draft = await loadDraft(source.draftId);
+    const [picture, video] = await Promise.all([refreshAssetUrl(draft.still), draft.video ? refreshAssetUrl(draft.video) : null]);
+    still = await downloadAsset(picture);
+    videoUrl = video?.url ?? null;
+  } else if (source.kind === 'post') {
+    const post = (await sdb.doc(`socialPosts/${source.postId}`).get()).data() as SocialPost | undefined;
+    if (!post) throw new HttpsError('not-found', 'No such piece.');
+    const media = await refreshAssetUrls(postMedia(post));
+    const video = media.find((m) => m.kind === 'video' && m.url);
+    // A reel's cover is its picture; a still piece's first slide is.
+    const image = media.find((m) => m.kind === 'image') ?? (post.cover?.storagePath ? post.cover : undefined);
+    if (!video && !image) throw new HttpsError('failed-precondition', 'That piece has no picture or video yet.');
+    videoUrl = video?.url ?? null;
+    still = image
+      ? await downloadAsset(image)
+      : await renderStill(planStill({ headline: post.script?.hook || plan.lines[0], aspect: '9:16', layout: 'top' }), {
+          wordmark: wordmark(),
+          accent: accentFor(isHouse() ? null : currentWorkspace()),
+        });
+  } else {
+    const made = await makeCreativeMedia(plan, stamp);
+    still = made.still;
+    videoUrl = made.video?.url ?? null;
   }
 
   const preview = await storeFile({ path: wsPath(`socialAds/${stamp}/preview.jpg`), bytes: still, contentType: 'image/jpeg' });
@@ -956,14 +995,25 @@ async function createAtMeta(params: {
 
 /**
  * The same plan and limit as Meta's, on YouTube or TikTok: render the reel, put
- * it where that network needs it, and make the campaign. Always a new reel.
+ * it where that network needs it, and make the campaign. A new reel unless the
+ * owner has already approved one (`made`), in which case that is the reel —
+ * approving a video and then uploading a different one would make the approval
+ * meaningless.
  */
-async function createVideoCampaign(params: { network: VideoNetwork; cfg: AdsConfig; plan: AdPlanSpec; budget: number; launch: boolean; stamp: string }) {
+async function createVideoCampaign(params: {
+  network: VideoNetwork;
+  cfg: AdsConfig;
+  plan: AdPlanSpec;
+  budget: number;
+  launch: boolean;
+  stamp: string;
+  made?: { video: StoredFile; still: Buffer };
+}) {
   const { network, cfg, plan, stamp } = params;
   const accent = accentFor(isHouse() ? null : currentWorkspace());
   const dir = await mkdtemp(path.join(tmpdir(), 'velocity-ad-'));
   try {
-    const { video, still } = await renderAdReel(plan, stamp, dir, accent);
+    const { video, still } = params.made ?? (await renderAdReel(plan, stamp, dir, accent));
     const preview = await storeFile({ path: wsPath(`socialAds/${stamp}/preview.jpg`), bytes: still, contentType: 'image/jpeg' });
     // Square, with the brand's name on it: what both networks show as who the ad is from.
     const { default: sharp } = await import('sharp');
@@ -1436,13 +1486,21 @@ const PROPOSE_EVERY_MS = 7 * 86_400_000;
 
 /**
  * The expert does not wait to be asked. When none of the desk's own campaigns
- * is running or waiting for an Approve, it proposes one — at most once a week:
- * boosting our best recent Instagram post (the cheapest result there is: it
- * already proved it lands with nobody paying for it), or, with none, the first
- * paid campaign the month plan named. `ask` mode creates it paused for Approve,
- * so nothing is spent until a person says so; `direct` launches it inside the
- * daily limit, which is what the owner chose that mode for. Every rupee still
- * goes through `clampBudget` inside `launchCampaign`.
+ * is running, waiting for an Approve, or already drawn and waiting to be looked
+ * at, it proposes one — at most once a week, and in one of two ways:
+ *
+ *  - **Boosting our best recent Instagram post** — the cheapest result there is,
+ *    because it already proved it lands with nobody paying for it. This one may
+ *    be created: it is the owner's own published post, so they have seen the
+ *    creative. `ask` mode still creates it paused for an Approve; `direct`
+ *    launches it inside the daily limit, which is what that mode is for.
+ *  - **A campaign the desk draws itself**, from the month plan, when there is no
+ *    post worth boosting. This one is only ever a draft (`adDrafts`). The owner
+ *    has never seen it, and a creative that writes itself at three in the
+ *    morning and files itself at Meta under their brand name is the thing this
+ *    desk is not allowed to do.
+ *
+ * Every rupee still goes through `clampBudget` either way.
  */
 async function proposeIfIdle(cfg: AdsConfig, now: number): Promise<string | null> {
   if (!cfg.pageId || !cfg.mode || cfg.dailyCap <= 0 || !cfg.link) return null;
@@ -1451,6 +1509,9 @@ async function proposeIfIdle(cfg: AdsConfig, now: number): Promise<string | null
     (d) => d.data() as CampaignDoc & { status?: string; approval?: string },
   );
   if (ours.some((c) => (c.status === 'ACTIVE' && !(c.endMs && c.endMs < now)) || c.approval === 'pending')) return null;
+  // A proposal the owner has not looked at yet is a proposal. Without this the
+  // expert would draw a fresh one every three hours and bury them in drafts.
+  if (!(await sdb.collection('adDrafts').limit(1).get()).empty) return null;
 
   const read = await latestPageRead().catch(() => null);
   const best = (read?.best ?? []).find(
@@ -1467,15 +1528,23 @@ async function proposeIfIdle(cfg: AdsConfig, now: number): Promise<string | null
     ? `Boost our best recent Instagram post — on its own it reached ${best.multiple}x our usual audience: "${best.hook.slice(0, 160)}". Put money behind it to reach new people in ${marketName()} who would ${goal}.`
     : `${idea} (from this month's plan)`;
   try {
-    const made = await launchCampaign({
-      brief,
-      by: 'meta-ad-expert',
-      days: Math.min(7, cfg.maxDays),
-      ...(best ? { source: { kind: 'boost' as const, mediaId: best.mediaId } } : {}),
-    });
-    return `Proposed "${made.plan.name}" (${best ? `boosting our best post, ${best.multiple}x our normal` : "from this month's plan"}) — ${
-      made.launched ? `live at ${money(made.budget, cfg.currency)} a day` : 'waiting for your Approve'
-    }.`;
+    // Boosting a post the owner published is a campaign the desk may make: they
+    // have seen that creative, and `mode` decides whether it waits paused.
+    // Anything the desk would *draw itself* is a draft, because the owner has
+    // never seen it and should not meet it for the first time at Meta.
+    if (best) {
+      const made = await launchCampaign({
+        brief,
+        by: 'meta-ad-expert',
+        days: Math.min(7, cfg.maxDays),
+        source: { kind: 'boost' as const, mediaId: best.mediaId },
+      });
+      return `Proposed "${made.plan.name}" (boosting our best post, ${best.multiple}x our normal) — ${
+        made.launched ? `live at ${money(made.budget, cfg.currency)} a day` : 'waiting for your Approve'
+      }.`;
+    }
+    const drafted = await draftCampaign({ brief, by: 'meta-ad-expert', days: Math.min(7, cfg.maxDays) });
+    return `Drew a campaign from this month's plan — "${drafted.plan.name}", ${money(drafted.budget, cfg.currency)} a day. Nothing is at Meta: it is waiting for you to look at it on the Ads page.`;
   } catch (e) {
     logger.warn('ads: the expert could not propose a campaign', { error: (e as Error).message });
     return `Tried to propose a campaign but could not: ${(e as Error).message}`.slice(0, 300);
@@ -1831,6 +1900,232 @@ export async function adsReady(): Promise<boolean> {
   return Boolean(cfg.adAccountId && cfg.pageId && cfg.dailyCap > 0 && cfg.mode && cfg.link);
 }
 
+// ── the creative the owner approves before Meta sees it ─────────────────────
+
+/**
+ * `adDrafts/{id}` — a campaign worked out in full and drawn in full, with
+ * nothing created on any network and nothing spent.
+ *
+ * Until this, "Make an ad" created the campaign at Meta straight away and left
+ * it PAUSED for an Approve. That is honest about the money — a paused campaign
+ * spends nothing — but it is not honest about the *work*: the creative was
+ * uploaded, the ad entered Meta's review, and the first time the owner saw what
+ * their brand was about to say was after it had already been filed. There was
+ * no way to answer "no, not that one" except to end the campaign.
+ *
+ * So the order is now the owner's: the brief is planned, the picture or the reel
+ * is drawn into our own bucket, the test panel reads it, and the whole thing —
+ * the creative, the words, who it targets and why — waits on the Ads page.
+ * Approve creates it at Meta with *that* creative; "Make another" throws it away
+ * and draws a fresh one against whatever the owner said was wrong with it.
+ *
+ * Two things are deliberately checked here rather than at Approve: the ad
+ * account's Page and link, and the app-store-link refusal (`appStoreLink`).
+ * Showing somebody a creative they cannot launch is worse than refusing early.
+ */
+export interface AdDraftDoc {
+  id: string;
+  network: 'meta' | VideoNetwork;
+  brief: string;
+  /** What the owner said when they sent the last one back. Empty on a first draft. */
+  note: string;
+  plan: AdPlanSpec;
+  /**
+   * Held to the daily limit as it stood when this was drawn. Approve clamps it
+   * again against the limit at that moment — another campaign may have launched
+   * in between — and says so when it had to lower it.
+   */
+  budget: number;
+  budgetNote: string | null;
+  currency: string;
+  /** The picture of the ad, in our own bucket. What Meta is handed on Approve. */
+  still: MediaAsset;
+  /** The reel, when the plan is a video ad. */
+  video: MediaAsset | null;
+  forecast: ReturnType<typeof forecast> | null;
+  pretest: AdPretest | null;
+  engine: string;
+  plannedBy: string;
+  /** 1 for the first try, 2 for the first "make another", and so on. */
+  attempt: number;
+  atMs: number;
+  by: string;
+}
+
+const draftRef = (id: string) => sdb.doc(`adDrafts/${id}`);
+
+/** A draft the owner is approving or remaking. Throws when it is gone. */
+async function loadDraft(id: string): Promise<AdDraftDoc> {
+  const doc = (await draftRef(id).get()).data() as AdDraftDoc | undefined;
+  if (!doc) throw new HttpsError('not-found', 'That draft is no longer here. Make another one.');
+  return doc;
+}
+
+/** One of our own rendered files as the asset shape the rest of the desk re-signs and reads back. */
+const asAsset = (file: StoredFile, kind: 'image' | 'video'): MediaAsset =>
+  ({
+    kind,
+    provider: 'desk',
+    model: null,
+    jobId: null,
+    storagePath: file.path,
+    url: file.url,
+    urlExpiresAtMs: file.expiresAtMs,
+    slide: 0,
+  }) as unknown as MediaAsset;
+
+/** The approved reel, read back out of our bucket in the shape the video networks want. */
+async function draftReel(draft: AdDraftDoc): Promise<{ video: StoredFile; still: Buffer } | undefined> {
+  if (!draft.video?.storagePath) return undefined;
+  const video = await refreshAssetUrl(draft.video);
+  if (!video.url) return undefined;
+  return {
+    video: { path: video.storagePath!, url: video.url, expiresAtMs: video.urlExpiresAtMs ?? 0 },
+    still: await downloadAsset(await refreshAssetUrl(draft.still)),
+  };
+}
+
+/**
+ * Work out a campaign and draw it, and stop there. Nothing is created on any
+ * network, so this is the one step in the ads desk that cannot cost money
+ * however it goes wrong — only model calls, which the AI month already caps.
+ */
+async function draftCampaign(params: {
+  brief: string;
+  by: string;
+  note?: string;
+  dailyBudget?: number;
+  days?: number;
+  network?: 'meta' | VideoNetwork;
+  /** The draft this one replaces, removed once the new one is stored. */
+  replaces?: string;
+}): Promise<{ draftId: string; plan: AdPlanSpec; budget: number; note: string | null; pretest: AdPretest | null }> {
+  const network = params.network ?? 'meta';
+  const cfg = await adsConfig();
+  // The same preconditions Approve will meet, met now: a creative nobody can
+  // launch is a waste of the owner's attention and of a render.
+  if (!cfg.dailyCap) throw new HttpsError('failed-precondition', 'Set the most the ads may spend in a day on the Ads page first.');
+  if (network === 'meta' && !cfg.adAccountId) throw new HttpsError('failed-precondition', 'Connect your Meta ad account on the Ads page first.');
+  if (network === 'meta' && !cfg.pageId) {
+    throw new HttpsError('failed-precondition', 'The ad account has no Facebook Page attached. Connect the Page on Connected accounts.');
+  }
+  if (!cfg.link) throw new HttpsError('failed-precondition', 'Say where the ads should send people — your website or WhatsApp link — on the Ads page.');
+
+  const bench = await benchmarksNow(cfg);
+  const label = network === 'meta' ? 'Meta' : network === 'youtube' ? 'YouTube' : 'TikTok';
+  const previous = params.replaces ? await loadDraft(params.replaces).catch(() => null) : null;
+  const brief = [
+    params.brief,
+    network === 'meta' ? '' : `This ad runs on ${label} as a short vertical video, sending people to a link.`,
+    // The owner's own words on the last attempt carry more than any rule we could write.
+    previous && params.note
+      ? `The owner has already seen a version of this and sent it back. What they said: "${params.note}". The previous hook was "${previous.plan.lines[0] ?? ''}" and the previous headline was "${previous.plan.headline}". Write a genuinely different one — not the same idea reworded.`
+      : params.note
+        ? `The owner asks for this specifically: "${params.note}".`
+        : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  const { plan, engine } = await planAd({
+    brief,
+    cfg,
+    bench,
+    requestedBudget: params.dailyBudget,
+    requestedDays: params.days,
+    source: { kind: 'make' },
+  });
+
+  const requested = params.dailyBudget ?? plan.dailyBudget;
+  const { budget, note } = clampBudget({
+    requested,
+    cap: cfg.dailyCap,
+    committed: await committedDaily(),
+    minDaily: minDailyFor(cfg.currency),
+    currency: cfg.currency,
+  });
+  if (!budget) throw new HttpsError('failed-precondition', note ?? 'There is no room in the daily limit.');
+  plan.dailyBudget = budget;
+  if (params.days) plan.days = Math.min(params.days, cfg.maxDays);
+  if (network !== 'meta') Object.assign(plan, { format: 'video', objective: 'traffic' });
+
+  // Refused before a rupee of model time goes into a picture nobody can run (see `appStoreLink`).
+  const store = network === 'meta' && plan.objective === 'traffic' ? appStoreLink(cfg.link) : null;
+  if (store) {
+    throw new HttpsError(
+      'failed-precondition',
+      `Meta will not send ad traffic to ${store === 'play' ? 'a Google Play listing' : 'an App Store listing'}: it accepts the campaign and then delivers nothing, which is worse than refusing it. ` +
+        'Point the ads at a page on your own website instead — people can download from a button there — and change the address on the Ads page.',
+    );
+  }
+
+  // The panel reads it before the owner does, and may rewrite it once: the owner
+  // should be approving the better of the two, not refereeing them.
+  const pretest = await pretestAd(plan);
+  const stamp = `${Date.now()}`;
+  const made = await makeCreativeMedia(plan, stamp);
+  const still = await storeFile({ path: wsPath(`adDrafts/${stamp}/preview.jpg`), bytes: made.still, contentType: 'image/jpeg' });
+
+  const id = draftRef(stamp).id;
+  const doc: AdDraftDoc = {
+    id,
+    network,
+    brief: params.brief,
+    note: params.note?.trim() ?? '',
+    plan,
+    budget,
+    budgetNote: note ?? null,
+    currency: cfg.currency,
+    still: asAsset(still, 'image'),
+    video: made.video ? asAsset(made.video, 'video') : null,
+    forecast: bench ? forecast({ objective: plan.objective, dailyBudget: budget, days: plan.days, bench }) : null,
+    pretest,
+    engine,
+    plannedBy: (await adsPerson())?.name ?? 'The desk',
+    attempt: (previous?.attempt ?? 0) + 1,
+    atMs: Date.now(),
+    by: params.by,
+  };
+  await draftRef(id).set(doc);
+  // Only once the replacement is safely stored: a failed remake must leave the
+  // owner the version they already had rather than an empty page.
+  if (previous) await draftRef(previous.id).delete().catch(() => {});
+  return { draftId: id, plan, budget, note: note ?? null, pretest };
+}
+
+/**
+ * "Make an ad" — the brief in, a finished campaign the owner can look at out.
+ * Nothing on any network until they approve it.
+ */
+export const adminDraftAd = deskCall('ads', { timeoutSeconds: 540, memory: '2GiB' }, async (req) => {
+  const ctx = requireAuth(req);
+  // A draft costs two or three model calls and a render. Twenty an hour is a
+  // day's real deciding and not a runaway tab.
+  await rateLimit(ctx.uid, 'adsDraft', 20, 3600);
+  const parsed = z
+    .object({
+      brief: z.string().trim().min(5).max(2000),
+      /** What the owner said when they sent the last one back, or asked for up front. */
+      note: z.string().trim().max(600).optional(),
+      dailyBudget: z.number().positive().max(10_000_000).optional(),
+      days: z.number().int().min(1).max(30).optional(),
+      network: z.enum(['meta', 'youtube', 'tiktok']).optional(),
+      replaces: z.string().min(1).max(64).optional(),
+    })
+    .safeParse(req.data);
+  if (!parsed.success) throw new HttpsError('invalid-argument', 'Say what the ad should do.');
+  return { ok: true, ...(await draftCampaign({ ...parsed.data, by: ctx.uid })) };
+});
+
+/** Throw a draft away. It was never on a network, so there is nothing to undo. */
+export const adminDiscardAdDraft = deskCall('ads', async (req) => {
+  requireAuth(req);
+  const parsed = z.object({ draftId: z.string().min(1).max(64) }).safeParse(req.data);
+  if (!parsed.success) throw new HttpsError('invalid-argument', 'Say which draft.');
+  await draftRef(parsed.data.draftId).delete();
+  return { ok: true };
+});
+
 /**
  * Plan, make and create one campaign: "Make an ad" on the console, and the
  * launch sequence's first campaign. Launched straight away when the owner
@@ -1855,8 +2150,12 @@ export async function launchCampaign(params: {
   const { cfg, token } = network === 'meta' ? await ready() : { cfg: await adsConfig(), token: '' };
   if (network === 'meta' && !cfg.pageId) throw new HttpsError('failed-precondition', 'The ad account has no Facebook Page attached. Connect the Page on Connected accounts.');
   if (!cfg.link) throw new HttpsError('failed-precondition', 'Say where the ads should send people — your website or WhatsApp link — on the Ads page.');
-  // YouTube and TikTok always get a new reel of the plan.
-  const source: CreativeSource = network === 'meta' ? (params.source ?? { kind: 'make' }) : { kind: 'make' };
+  // YouTube and TikTok get a new reel of the plan, unless the owner approved one.
+  const source: CreativeSource =
+    network === 'meta' || params.source?.kind === 'draft' ? (params.source ?? { kind: 'make' }) : { kind: 'make' };
+  // Read once here for the panel's verdict and the approved reel; `buildCreative`
+  // reads it again for the picture's bytes. One small document, twice.
+  const draft = source.kind === 'draft' ? await loadDraft(source.draftId) : null;
   const label = network === 'meta' ? 'Meta' : network === 'youtube' ? 'YouTube' : 'TikTok';
   const bench = await benchmarksNow(cfg);
 
@@ -1901,8 +2200,11 @@ export async function launchCampaign(params: {
     );
   }
 
-  // Before Meta sees it: the test audience, and one rewrite if it is weak. A boost keeps the live post's own words.
-  const pretest = source.kind === 'boost' ? null : await pretestAd(plan);
+  // Before Meta sees it: the test audience, and one rewrite if it is weak. A boost
+  // keeps the live post's own words, and an approved draft keeps the panel's
+  // reading of the very creative the owner said yes to — testing it twice would
+  // cost a model call to tell us something we already printed on the page.
+  const pretest = draft ? draft.pretest : source.kind === 'boost' ? null : await pretestAd(plan);
   // The owner's own Launch stands; an automatic one waits for an Approve when the panel was not convinced.
   const launch = params.launch ?? (cfg.mode === 'direct' && pretest?.verdict !== 'not_yet');
   const stamp = `${Date.now()}`;
@@ -1911,7 +2213,7 @@ export async function launchCampaign(params: {
     made =
       network === 'meta'
         ? await createAtMeta({ token, cfg, plan, budget, source, launch, stamp })
-        : await createVideoCampaign({ network, cfg, plan, budget, launch, stamp });
+        : await createVideoCampaign({ network, cfg, plan, budget, launch, stamp, made: draft ? await draftReel(draft) : undefined });
   } catch (e) {
     if (e instanceof HttpsError) throw e;
     throw new HttpsError('failed-precondition', `${label} refused the campaign: ${(e as Error).message}`);
@@ -1969,6 +2271,10 @@ export async function launchCampaign(params: {
       } satisfies DummyCampaign)
       .catch((e: Error) => logger.warn('ads: could not keep the dummy run', { error: e.message }));
   }
+
+  // The draft has become a campaign. Kept until here so a refusal from Meta
+  // leaves the owner their approved creative to try again with.
+  if (draft) await draftRef(draft.id).delete().catch(() => {});
 
   return { campaignId: made.campaignId, launched: launch, budget, note, plan, forecast: expected, pretest };
 }

@@ -756,6 +756,16 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ----- productHunts/{id} ------------------------------------------------
+    // Product Hunt: one search for things worth selling, with the ratings,
+    // prices, local vendors and pages it actually found. Backend writes only —
+    // a client that could write here could write a price next to a vendor link,
+    // and a price somebody acts on has to have come from a page we read.
+    match /productHunts/{huntId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // ----- socialPlans/{YYYY-MM} -------------------------------------------
     // The month's content strategy: goal, pillars, weekly themes, a slot per
     // day, paid campaigns and sales moves. Written only by the backend.
@@ -812,6 +822,17 @@ service cloud.firestore {
     // daily limit. The ad token itself sits under system/socialAds/secret,
     // which the system rule above already shuts to every client.
     match /socialAds/{campaignId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // ----- adDrafts/{id} ----------------------------------------------------
+    // A campaign worked out and drawn in full with nothing created on any
+    // network: the creative, the words, the audience and the budget, waiting for
+    // the owner to approve it. Backend writes only — Approve goes through the
+    // callable that holds the budget to the owner's daily limit, and a draft a
+    // client could edit would be a creative nobody actually approved.
+    match /adDrafts/{draftId} {
       allow read: if isAdmin();
       allow write: if false;
     }

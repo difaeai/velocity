@@ -5,9 +5,12 @@
  *
  * Meta ads, run by the social media manager. You say what an ad should do; the
  * desk decides the objective, the audience and the budget, makes the picture or
- * the reel, creates the campaign at Meta, and every three hours reads how it is
- * doing against what a click should cost in Pakistan — pausing what wastes
- * money and putting more behind what works, if you let it.
+ * the reel, and shows you the finished ad — under "Waiting for you" — before
+ * any network has heard of it. Approve it and the campaign is created with that
+ * exact creative; send it back and the expert draws another against your reason.
+ * After that the desk reads it every three hours against what a click should
+ * cost in Pakistan, pausing what wastes money and putting more behind what
+ * works, if you let it.
  *
  * The ad account is connected on Connected accounts, and this page sends you
  * there until it is. Then it walks the rest in order: set the daily limit and
@@ -36,6 +39,7 @@ import {
   type AdRanking,
   type AdSlice,
   type AdPlan,
+  type AdDraftDoc,
   type AdForecast,
   type AdsConfigDoc,
   type SocialEmployee,
@@ -47,15 +51,17 @@ import { GRADE_META, adMoney, campaignState, tone } from '@/components/social/ad
 import { LaunchSequence } from '@/components/social/launch';
 import { XCampaign } from '@/components/social/xAds';
 import { CampaignDesigner, DESIGNER_CSS } from '@/components/social/designer';
+import { AdDrafts } from '@/components/social/adDraft';
 import { FX_CSS } from '@/components/social/fx';
 
 const DAY_MS = 86_400_000;
 
 export default function AdsPage() {
-  const { path, house, includes } = useWorkspace();
+  const { path, house, includes, ws } = useWorkspace();
   const [cfg, setCfg] = useState<AdsConfigDoc | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [campaigns, setCampaigns] = useState<AdCampaignDoc[]>([]);
+  const [drafts, setDrafts] = useState<AdDraftDoc[]>([]);
   const [posts, setPosts] = useState<SocialPostDoc[]>([]);
   const [manager, setManager] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +87,18 @@ export default function AdsPage() {
         collection(db, path('socialAds')),
         (snap) => setCampaigns(snap.docs.map((d) => ({ ...(d.data() as AdCampaignDoc), id: d.id }))),
         (e) => setError(e.message),
+      ),
+    [path],
+  );
+
+  // The ads waiting to be looked at. Newest first: the one just asked for is the
+  // one the owner is standing there waiting for.
+  useEffect(
+    () =>
+      onSnapshot(
+        query(collection(db, path('adDrafts')), orderBy('atMs', 'desc'), limit(10)),
+        (snap) => setDrafts(snap.docs.map((d) => ({ ...(d.data() as AdDraftDoc), id: d.id }))),
+        () => undefined,
       ),
     [path],
   );
@@ -255,6 +273,9 @@ export default function AdsPage() {
         onDone={setNotice}
         onError={setError}
       /> : null}
+
+      {/* 3.5 — the finished ad, before any network has heard of it: the owner's yes or no */}
+      <AdDrafts drafts={drafts} market={ws?.brand?.market || 'Pakistan'} onDone={setNotice} onError={setError} />
 
       {/* 4 — the account at a glance, and what each of its numbers means */}
       {connected && cfg?.account ? <Account cfg={cfg} /> : null}

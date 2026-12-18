@@ -17,6 +17,7 @@ import {
   CrownIcon,
   DocIcon,
   GlobeWireIcon,
+  HuntIcon,
   LogoutIcon,
   MegaphoneIcon,
   SearchIcon,
@@ -199,6 +200,15 @@ export default function Drawer({
             sub="Reach the person you need"
             badge="New"
             onPress={() => go('Vexa Booster')}
+          />
+          <Row
+            index={next()}
+            open={open}
+            icon={<HuntIcon size={21} />}
+            label={'Product\nHunt'}
+            sub="What to sell & where to buy it"
+            badge="New"
+            onPress={() => go('Product Hunt')}
           />
           <Row index={next()} open={open} icon={<AccountsMark />} label={'Connected\nAccounts'} onPress={() => go('Connected Accounts')} />
           <Row

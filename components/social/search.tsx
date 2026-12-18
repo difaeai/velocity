@@ -48,6 +48,7 @@ const SPOTS: Spot[] = [
   { href: '/dashboard/social/email', label: 'Email agent', dept: 'Sales', icon: 'email', need: 'sales', keys: 'email mail mailbox gmail smtp inbox outreach' },
   { href: '/dashboard/social/sales', label: 'Finding customers', dept: 'Sales', icon: 'calls', need: 'sales', keys: 'calls calling voice agents cold prospects businesses finding' },
   { href: '/dashboard/social/research', label: 'Research Assistant', dept: 'Research', icon: 'research', need: 'research', keys: 'research market competitors rivals trends what is working' },
+  { href: '/dashboard/social/product-hunt', label: 'Product Hunt', dept: 'Research', icon: 'hunt', need: 'research', keys: 'product hunt products winning sell selling source supplier vendor wholesale import dropship niche what to sell' },
   { href: '/dashboard/social/accounts', label: 'Connected accounts', dept: 'Set up', icon: 'plug', need: 'any', keys: 'connect connected accounts instagram facebook youtube tiktok token plug link' },
   { href: '/dashboard/social/employees', label: 'Your AI team', dept: 'Set up', icon: 'agents', need: 'content', keys: 'team employees staff hire writer designer editor' },
   { href: '/dashboard/social/automation', label: 'Settings', dept: 'Set up', icon: 'settings', need: 'content', keys: 'settings goal time run daily automation language pause' },

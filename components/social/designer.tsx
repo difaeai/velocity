@@ -142,13 +142,34 @@ export function CampaignDesigner({
     }
   }
 
+  /**
+   * Build it.
+   *
+   * A creative the desk draws is drawn first and shown to the owner before any
+   * network hears of it (`adsApi.draft`) — they have never seen it, and the
+   * first time they do should not be after it was filed at Meta. A piece the
+   * desk already made, or a live post being boosted, skips that: the owner is
+   * looking at the creative already, so a second "approve this picture" step
+   * would only be a click.
+   */
   async function create() {
     if (!plan) return;
     setCreating(true);
     try {
       if (kind !== 'make' && !pick) throw new Error('Pick the post to use.');
-      const source: AdSource =
-        kind === 'post' ? { kind: 'post', postId: pick } : kind === 'boost' ? { kind: 'boost', mediaId: pick } : { kind: 'make' };
+      if (kind === 'make') {
+        const res = await adsApi.draft({ brief, dailyBudget: plan.dailyBudget, days: plan.days });
+        const t = res.pretest;
+        const said =
+          `Ready for you to look at — "${res.plan.name}", ${adMoney(res.budget, currency)} a day for ${res.plan.days} days. ` +
+          'Nothing has been created at Meta. Check the ad under "Waiting for you" below and approve it, or send it back.' +
+          (t ? ` A test audience read it first: ${Math.round(t.score * 100)}% would act${t.rewritten ? ', after one rewrite' : ''}.` : '');
+        setChat((c) => [...c, { from: 'expert', text: `${said}${res.note ? ` ${res.note}` : ''}` }]);
+        onDone(said);
+        setTimeout(() => document.getElementById('ad-drafts')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+        return;
+      }
+      const source: AdSource = kind === 'post' ? { kind: 'post', postId: pick } : { kind: 'boost', mediaId: pick };
       const res = await adsApi.create({ brief, plan, source, launch: goLive });
       const t = res.pretest;
       const said =
@@ -400,10 +421,16 @@ export function CampaignDesigner({
                     <PiecePreview post={(kind === 'post' ? reusable : live).find((p) => (kind === 'post' ? p.id : p.results.instagram?.id) === pick)} />
                   </>
                 ) : null}
-                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12.5 }}>
-                  <input type="checkbox" checked={goLive} onChange={(e) => setLaunch(e.target.checked)} disabled={!ready} />
-                  Launch it straight away{cfg?.dailyCap ? ` (within your ${adMoney(cfg.dailyCap, currency)} daily limit)` : ''}
-                </label>
+                {kind === 'make' ? (
+                  <span className="fx-muted" style={{ fontSize: 12.5 }}>
+                    You see the finished ad before Meta does. Nothing is created and nothing is spent until you approve it.
+                  </span>
+                ) : (
+                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12.5 }}>
+                    <input type="checkbox" checked={goLive} onChange={(e) => setLaunch(e.target.checked)} disabled={!ready} />
+                    Launch it straight away{cfg?.dailyCap ? ` (within your ${adMoney(cfg.dailyCap, currency)} daily limit)` : ''}
+                  </label>
+                )}
                 <button type="button" className="fx-btn" onClick={create} disabled={!ready || creating || thinking || brief.length < 5 || !plan.dailyBudget}>
                   {creating ? (
                     <span className="fx-typing" aria-hidden>
@@ -414,12 +441,20 @@ export function CampaignDesigner({
                   ) : (
                     <span aria-hidden>🚀</span>
                   )}
-                  {creating ? 'Building it at Meta…' : 'Create this campaign'}
+                  {creating
+                    ? kind === 'make'
+                      ? 'Drawing the ad for you…'
+                      : 'Building it at Meta…'
+                    : kind === 'make'
+                      ? 'Build it and show me'
+                      : 'Create this campaign'}
                 </button>
                 {blocked ? <span style={{ fontSize: 12, color: colors.warn }}>{blocked}</span> : null}
                 {creating ? (
                   <span className="fx-muted" style={{ fontSize: 12 }}>
-                    Drawing the picture and setting it up at Meta — a minute or three. You can leave this page.
+                    {kind === 'make'
+                      ? 'Writing it, drawing the picture and testing it on an audience — a minute or three. Nothing at Meta yet.'
+                      : 'Setting it up at Meta — a minute or three. You can leave this page.'}
                   </span>
                 ) : null}
               </div>

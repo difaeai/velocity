@@ -37,6 +37,7 @@ export type NavIconName =
   | 'usage'
   | 'people'
   | 'booster'
+  | 'hunt'
   | 'money'
   | 'map'
   | 'shield'
@@ -195,6 +196,15 @@ const ART: Record<NavIconName, React.ReactNode> = {
       <path className="ni-route" d="M6.6 15.8 10.6 8.2M13.6 7.6l3.9 6" pathLength={1} />
     </>
   ),
+  // Product Hunt: a box, with a lens over it looking for the one worth selling.
+  hunt: (
+    <>
+      <path d="M4.3 8.1 12 4.2l7.7 3.9v7.8L12 19.8l-7.7-3.9z" />
+      <path d="M4.3 8.1 12 12l7.7-3.9M12 12v7.8" />
+      <circle className="ni-lens" cx="15.6" cy="9.2" r="3.1" />
+      <path className="ni-lens" d="m18 11.6 2.4 2.4" />
+    </>
+  ),
   money: (
     <>
       <rect x="3" y="6" width="18" height="12" rx="2.4" />
@@ -315,6 +325,10 @@ export const NAV_ICON_CSS = `
 .ni-live .ni-usage .ni-hand { transform-origin: 12px 12px; animation: ni-turn 4s linear infinite; }
 .ni-live .ni-people .ni-second { transform: translateX(1.2px); opacity: .85; }
 .ni-live .ni-money .ni-coin { transform-origin: 12px 12px; animation: ni-flip 2.4s ease-in-out infinite; }
+/* The lens looks around the box rather than sitting on it. */
+.ni-hunt .ni-lens { transform-origin: 15.6px 9.2px; transition: transform .3s cubic-bezier(.3,1.5,.5,1); }
+.ni-live .ni-hunt .ni-lens { animation: ni-hunt 2.6s ease-in-out infinite; }
+@keyframes ni-hunt { 0%,100% { transform: translate(0,0); } 35% { transform: translate(-2.4px,1.6px); } 70% { transform: translate(-1px,-1.4px); } }
 @keyframes ni-flip { 0%,100% { transform: scaleX(1); } 50% { transform: scaleX(.18); } }
 .ni-route { stroke-dasharray: 1; }
 .ni-live .ni-map .ni-route { animation: ni-draw 1s ease both; }
