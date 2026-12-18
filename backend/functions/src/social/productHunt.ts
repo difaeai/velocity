@@ -27,7 +27,14 @@
  *                      volume that needs no model behind it.
  *   retail           — what it sells for in the owner's own country, in their
  *                      own currency, as a listing stated it.
- *   cost             — the cheapest source price found in that country.
+ *   cost             — the cheapest price a SELLER could buy at there:
+ *                      wholesale, importer, factory, a named market. Never
+ *                      another shop's retail price (`isSupplySource`), because
+ *                      a margin computed from two retail prices is money nobody
+ *                      can earn. A live check in December 2026 found Pakistani
+ *                      retail prices everywhere and wholesale prices nowhere,
+ *                      so this is the field most often absent — and absent is
+ *                      what it then says.
  *   sellers          — how many distinct sellers the search actually turned up.
  *   vendors          — real, openable listing pages, local first.
  *
@@ -104,6 +111,15 @@ export interface ProductVendor {
   where: 'local' | 'import';
   /** Retail shop, wholesale market, importer, manufacturer — as the page described it. */
   kind: string;
+  /**
+   * Whether this vendor sells to a *seller* rather than to a shopper, read off
+   * `kind`. The margin check only counts a price from one of these: two retail
+   * listings compared against each other produce a margin that does not exist
+   * (a live check on 18 Dec 2026 found Pakistani retail prices everywhere and
+   * wholesale prices nowhere, which is precisely how that bug would have
+   * shipped).
+   */
+  supply: boolean;
   /** The city, when the page named one. */
   city: string;
 }
@@ -116,7 +132,7 @@ export interface ProductSignals {
   reviews: number | null;
   /** What it retails for where the owner sells, in the hunt's currency. */
   retail: number | null;
-  /** The cheapest source price found, same currency. */
+  /** The cheapest price a *seller* could buy at — wholesale, importer, factory. Never another shop's retail price. */
   cost: number | null;
   /** How many distinct sellers the search turned up for it. */
   sellers: number | null;
@@ -210,6 +226,8 @@ export function scoreProduct(s: ProductSignals, sourceCount: number): ProductSco
         ? `It costs more to source than it sells for here — there is no margin in it at these prices`
         : `About ${Math.round(margin * 100)}% gross margin at the prices found (sells ${Math.round(s.retail)}, sourced ${Math.round(s.cost)})`,
     );
+  } else if (s.retail != null) {
+    gaps.push('No wholesale, importer or factory price was found — only shop prices, and two shop prices do not make a margin');
   } else {
     gaps.push('Either the selling price or the source price is missing, so the margin is unknown');
   }
@@ -273,6 +291,18 @@ export function believableListing(url: string): boolean {
   return /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(?:\/\S*)?$/i.test(url) && !/\/(search|s\?|\?q=)/i.test(url);
 }
 
+/**
+ * Whether a vendor sells to somebody who intends to resell. Pure.
+ *
+ * The word the page used for itself is all we have to go on, so the test is on
+ * that word. Anything that does not say it is a supply source is treated as a
+ * shop — the safe way round, because mistaking a shop for a wholesaler invents
+ * a margin and mistaking a wholesaler for a shop only loses one.
+ */
+export function isSupplySource(kind: string): boolean {
+  return /\b(wholesale\w*|whole\s*sale|bulk|importer?s?|import\s*(house|agent)|distributor\w*|manufactur\w*|factory|supplier?s?|trader?s?|mandi|market)\b/i.test(kind);
+}
+
 /** One vendor row, or null when it is not one anybody could use. Pure. */
 export function readVendor(raw: unknown, currencyMax: number): ProductVendor | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -280,13 +310,15 @@ export function readVendor(raw: unknown, currencyMax: number): ProductVendor | n
   const url = str(v.url, 500);
   const name = str(v.name, 120);
   if (!name || !believableListing(url)) return null;
+  const kind = str(v.kind, 60);
   return {
     name,
     url,
     price: num(v.price, 1, currencyMax),
     where: str(v.where, 10).toLowerCase() === 'import' ? 'import' : 'local',
-    kind: str(v.kind, 60),
+    kind,
     city: str(v.city, 60),
+    supply: isSupplySource(kind),
   };
 }
 
@@ -309,10 +341,11 @@ function readProduct(raw: unknown, fallbackCategory: HuntCategory, currencyMax: 
     .filter((v): v is ProductVendor => v !== null)
     .slice(0, MAX_VENDORS);
 
-  // The cheapest price actually quoted by a vendor is the source price; what the
-  // model says it retails for is the selling price. Where no vendor quoted
-  // anything, there is no source price, and the margin check simply does not run.
-  const quoted = vendors.map((v) => v.price).filter((n): n is number => n !== null);
+  // What a *seller* could buy at is the source price. Another shop's retail
+  // price is not: comparing two retail prices yields a margin nobody can earn.
+  // So only a wholesaler, importer, factory or market quote counts here, and
+  // where there is none the margin check simply does not run.
+  const quoted = vendors.filter((v) => v.supply).map((v) => v.price).filter((n): n is number => n !== null);
   const signals: ProductSignals = {
     // Both or neither: a star average with no count behind it is dropped.
     rating: rating != null && reviews != null ? rating : null,
@@ -367,9 +400,9 @@ Search for things like: best selling ${category?.label ?? 'products'} ${country}
 
 For every product, report ONLY what a page you actually read stated:
 
-- "rating" and "reviews": the star average AND how many ratings it is from. Report BOTH or NEITHER. A rating without its count is useless to us and must be left out — do not supply a count you did not see.
+- "rating" and "reviews": the star average AND how many ratings it is from, **for the product itself**. Report BOTH or NEITHER. A rating without its count is useless to us and must be left out — do not supply a count you did not see. Marketplace CATEGORY and TAG pages show an aggregate rating for the whole category ("4.9 from 155 ratings" across every air fryer): that is not a product's rating and must never be reported as one. Take the rating from the product's own listing page or not at all.
 - "retail": what it currently sells for to a customer in ${country}, in ${currency}. Leave it out if you only saw a foreign price.
-- "cost": the lowest wholesale or landed source price you found in ${country}, in ${currency}.
+- "cost": the lowest price a SELLER could buy at in ${country} — wholesale, bulk, importer, distributor, factory or a named wholesale market — in ${currency}. **Another shop's retail price is not a source price.** If you only found shop prices, leave "cost" out; a margin computed from two retail prices is money nobody can earn.
 - "sellers": roughly how many different sellers you actually counted offering it in ${country}. Leave it out rather than guessing.
 - "vendors": real places to buy it — a marketplace listing, a wholesaler, an importer or a manufacturer. Give each one's real page address, exactly as you read it, and its price in ${currency} if the page showed one. Put ${country} vendors first and mark them "local"; mark anything abroad "import". Never write an address you did not read — leave the list short or empty instead.
 - "demand": what the pages actually showed about demand — a best-seller position, rising searches, a season, a trend somebody reported. One or two sentences. Say if the evidence was thin.
@@ -379,6 +412,8 @@ For every product, report ONLY what a page you actually read stated:
 
 NEVER estimate monthly sales, units sold or revenue. We do not have the data that would make such a number true and a reader would spend real money against it. Report ratings, review counts and prices, and nothing beyond them.
 
+Where a page is itself AI-written filler — a "Top 10 best selling products in ${country} ${new Date().getFullYear()}" blog with no figures, no dates and no sources, sometimes with a stray "Sure, here is a table" left in it — it is not evidence of anything and must not be cited. Prefer the marketplace's own listing page, the manufacturer, a price-tracking page or a dated news or trade report. A real check in December 2026 found this kind of filler dominating exactly these searches for Pakistan, so expect it.
+
 If the search gives you little, return fewer products. Returning three products you can stand behind is a good answer. Returning eight with made-up numbers is worse than returning none.
 
 Reply with ONE JSON object and nothing else:
@@ -387,6 +422,7 @@ Reply with ONE JSON object and nothing else:
   "products": [{
     "name": "", "what": "", "buyer": "", "category": "${category?.id ?? HUNT_CATEGORIES[0].id}",
     "rating": 4.5, "reviews": 1200, "retail": 2500, "cost": 1100, "sellers": 6,
+    "_cost_note": "cost is a wholesale/importer price only — omit it if you only found shop prices",
     "demand": "", "risks": [""],
     "vendors": [{ "name": "", "url": "https://…", "price": 1100, "where": "local", "kind": "wholesaler", "city": "" }],
     "sources": [{ "title": "", "url": "https://…" }]

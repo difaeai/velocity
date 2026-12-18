@@ -346,7 +346,7 @@ function Product({ product: p, currency, country }: { product: HuntProduct; curr
         <Num label="Rating" value={s.rating != null ? `${s.rating.toFixed(1)}★` : '—'} />
         <Num label="Ratings counted" value={s.reviews != null ? s.reviews.toLocaleString('en-US') : '—'} />
         <Num label="Sells for" value={price(s.retail, currency)} />
-        <Num label="Cheapest source" value={price(s.cost, currency)} />
+        <Num label="Wholesale price" value={price(s.cost, currency)} />
         <Num label="Gross margin" value={margin != null ? `${Math.round(margin * 100)}%` : '—'} />
         <Num label="Sellers found" value={s.sellers != null ? String(s.sellers) : '—'} />
       </div>
@@ -405,7 +405,11 @@ function Product({ product: p, currency, country }: { product: HuntProduct; curr
                     <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 7px', borderRadius: 6, color: v.where === 'local' ? colors.success : colors.warn, background: v.where === 'local' ? `${colors.success}14` : `${colors.warn}14` }}>
                       {v.where === 'local' ? country : 'Import'}
                     </span>
-                    {v.kind ? <span style={{ fontSize: 12.5, color: colors.muted }}>{v.kind}</span> : null}
+                    {v.kind ? (
+                      <span style={{ fontSize: 12.5, color: v.supply ? colors.success : colors.muted, fontWeight: v.supply ? 700 : 400 }}>
+                        {v.kind}
+                      </span>
+                    ) : null}
                     {v.city ? <span style={{ fontSize: 12.5, color: colors.muted }}>· {v.city}</span> : null}
                     <strong style={{ marginLeft: 'auto', fontSize: 13.5 }}>{price(v.price, currency)}</strong>
                   </div>

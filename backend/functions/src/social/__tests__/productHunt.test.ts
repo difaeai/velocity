@@ -23,6 +23,7 @@ import { describe, expect, it } from 'vitest';
 import {
   believableListing,
   currencyFor,
+  isSupplySource,
   num,
   priceCeiling,
   rankProducts,
@@ -77,8 +78,45 @@ describe('scoreProduct — the margin', () => {
   });
 
   it('leaves the margin unscored when only one of the two prices was found', () => {
-    expect(scoreProduct(signals({ retail: 2500 }), 1).gaps.join(' ')).toContain('margin is unknown');
+    // A retail price with no wholesale price behind it is the common case in
+    // Pakistan, and it gets the specific gap rather than the vague one.
+    expect(scoreProduct(signals({ retail: 2500 }), 1).gaps.join(' ')).toContain('two shop prices do not make a margin');
     expect(scoreProduct(signals({ cost: 900 }), 1).gaps.join(' ')).toContain('margin is unknown');
+  });
+});
+
+describe('isSupplySource — what may be used as a source price', () => {
+  it('recognises the words a page uses for selling to a reseller', () => {
+    for (const kind of ['wholesaler', 'wholesale market', 'importer', 'Importers', 'distributor', 'manufacturer', 'factory', 'supplier', 'bulk dealer', 'Shah Alam Market']) {
+      expect(isSupplySource(kind), kind).toBe(true);
+    }
+  });
+
+  it('treats a shop as a shop, which is the safe way round', () => {
+    // Mistaking a shop for a wholesaler invents a margin; mistaking a
+    // wholesaler for a shop only loses one.
+    for (const kind of ['retail shop', 'marketplace listing', 'online store', 'brand website', '']) {
+      expect(isSupplySource(kind), kind).toBe(false);
+    }
+  });
+});
+
+describe('readVendor — a source price must come from a supply source', () => {
+  const vendor = (kind: string, price: number) =>
+    readVendor({ name: 'V', url: 'https://example.pk/item.html', price, kind }, 100_000_000);
+
+  it('marks a wholesaler as supply and a shop as not', () => {
+    expect(vendor('wholesale market', 900)?.supply).toBe(true);
+    expect(vendor('retail shop', 2400)?.supply).toBe(false);
+  });
+
+  it('does not let two retail prices become a margin', () => {
+    // This is the bug a live search on 18 Dec 2026 would have shipped: Pakistani
+    // retail prices are everywhere and wholesale prices are nowhere, so every
+    // product would have shown a healthy margin against another shop's price.
+    const shops = [vendor('retail shop', 2400)!, vendor('marketplace listing', 2200)!];
+    const quoted = shops.filter((v) => v.supply).map((v) => v.price);
+    expect(quoted).toHaveLength(0);
   });
 });
 
