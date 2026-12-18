@@ -333,18 +333,63 @@ shown on each reel in the queue for whoever posts it by hand from the Instagram
 app. No clips is typography, an empty library is silence; neither ever fails the
 render. The work log says which it got.
 
+
+### The captions, and why they cost nothing
+
+How the words are *set* is [`captions.ts`](../backend/functions/src/social/captions.ts),
+and it is a separate decision from what the video shows. Four looks, each a
+different answer to "where do the eyes go":
+
+| Look | What it is | When the desk picks it |
+|---|---|---|
+| **Kinetic** | Big display type, left-set, a line at a time, with the accent rule. | Nothing behind the words — the type *is* the video. |
+| **Spotlight** | Word by word, the whole line readable, the spoken word lit in lime. | Real footage behind the words. The default over video. |
+| **Subtitle** | Clean, centred, lower third, outlined, out of the way. | A landscape video, watched with the sound on, on something bigger. |
+| **Boxed** | Uppercase in a solid band. | Pinned only — for a clip too bright or busy for outlined white text. |
+
+The owner can pin one in **Automation → Captions on the videos**
+(`settings.captionStyle`); left on *Let the desk choose*, `pickCaptionStyle`
+decides per video from what that video turned out to be. A pin is for a brand
+whose videos have to look the same as each other more than they have to look
+right one at a time.
+
+**Vexa needs no transcription, and that is the whole advantage.** Every product
+in this space — Samsaam, Submagic, Captions — is handed a finished file and has
+to work out what was said, so its timing is only as good as a speech model, it
+pays for that model on every video, and on Urdu or Roman Urdu it mishears. This
+desk *wrote the script*, and `beatSheet` already knows how long each line takes
+to say. Word-level timing is therefore arithmetic over our own words
+(`wordTimings`): no speech model, no per-video cost, nothing to mishear.
+
+Words drawn one at a time cannot be laid out by ffmpeg, which centres a single
+piece of text exactly and cannot lay several in a row. So each word keeps
+ffmpeg's own exact centring and is *moved* by an offset `wordRow` computes from
+the same character-width estimate the wrapping uses — an estimate where it does
+not matter, exact where it does.
+
+**The footage is cut, not just played.** Each beat's clip is scaled 8% past the
+frame and the crop window travels across the overscan, a different direction on
+each cut (`clipMove`), so four cuts in a row do not read as one static shot. A
+zoom would mean `zoompan` per frame — minutes, not seconds, on the machines this
+runs on, for a move nobody would name.
+
+All four looks are rendered for real by the test suite, over footage and over
+nothing, because a filter graph ffmpeg refuses is a reel that never renders and
+the refusal is one line about a colon in the middle of 4,000 characters.
+
 | Decision | Why |
 |---|---|
 | The hook is capped at 2.5–4s | Sharing the clock by line length gives the longest line the most time, and the longest line is the hook. Seven seconds of opening would contradict the one rule the playbook is built on. |
 | Nothing is drawn in the top 240px, below y=1470, or in the right-hand column | Instagram's own interface sits there. Text placed there is text nobody reads. |
 | Moving parts are `overlay`, never `drawbox` | `drawbox` reads `t` as its thickness option and leaves an animated expression frozen at frame one. It renders a bar that never moves and looks fine until you check a later frame. |
 | The words go in files, not in the filter graph | A caption with an apostrophe in it is otherwise a quoting problem three layers deep. |
+| Captions are timed from the script, never from the finished file | We wrote the words and we know how long each line takes to say. Transcribing our own video back would cost a speech model per render and mishear Urdu. |
 | An attached video is never overwritten | If somebody shot the real thing, that is the piece. |
 | A failed render is not a failed run | The brief, the script and the frames survive, and the queue still offers the upload control. |
 
-`planReel` and `filterGraph` are pure functions, so the timings, the wrapping
-and the safe zone are tested in CI, which has no ffmpeg in it. Only the render
-itself spawns anything.
+`planReel`, `filterGraph` and everything in `captions.ts` are pure functions, so
+the timings, the wrapping, the word layout and the safe zone are tested in CI.
+Only the render itself spawns anything.
 
 ---
 

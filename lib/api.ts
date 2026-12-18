@@ -1186,6 +1186,21 @@ export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number];
 export const SOCIAL_FORMATS = ['reel', 'video', 'carousel', 'post', 'story'] as const;
 export type SocialFormat = (typeof SOCIAL_FORMATS)[number];
 
+/**
+ * How the words are set on a video the desk makes. Mirrors CAPTION_STYLES in
+ * the backend's social/captions.ts — four looks, because each one is a
+ * different answer to "where do the eyes go", and a list of twenty nobody can
+ * tell apart is a menu rather than a choice.
+ */
+export const CAPTION_STYLES = [
+  { id: 'kinetic', label: 'Kinetic', what: 'Big type, a line at a time, left-set. The type is the video.' },
+  { id: 'spotlight', label: 'Spotlight', what: 'Word by word, the spoken word lit. What most short-form creators use.' },
+  { id: 'subtitle', label: 'Subtitle', what: 'Clean, lower third, stays out of the way of the picture.' },
+  { id: 'boxed', label: 'Boxed', what: 'Uppercase in a solid band. Reads at a glance on a bright or busy clip.' },
+] as const;
+
+export type CaptionStyleId = (typeof CAPTION_STYLES)[number]['id'];
+
 /** The jobs you can hire for. Mirrors ROLES in the backend's social/types.ts. */
 export const SOCIAL_ROLES = [
   'research-assistant',
@@ -1368,6 +1383,8 @@ export interface SocialSettings {
   goal: string;
   /** Render the reel here rather than stopping at the cut brief. */
   autoRenderVideo: boolean;
+  /** The caption look pinned for every video; null lets the desk pick one per video. */
+  captionStyle: CaptionStyleId | null;
   /** Publish the moment the team is finished, with no gate in front of it. */
   autoPublish: boolean;
   /** The owner has answered "ask me first, or post directly?" once. */
@@ -3187,6 +3204,8 @@ export interface ProductVendor {
   where: 'local' | 'import';
   kind: string;
   city: string;
+  /** Sells to a seller, not a shopper. Only these count toward the margin. */
+  supply: boolean;
 }
 
 /**
@@ -3198,6 +3217,7 @@ export interface ProductSignals {
   rating: number | null;
   reviews: number | null;
   retail: number | null;
+  /** What a seller could buy at — wholesale, importer, factory. Never another shop's price. */
   cost: number | null;
   sellers: number | null;
 }

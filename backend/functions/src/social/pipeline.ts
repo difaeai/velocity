@@ -63,7 +63,7 @@ import { stockQuery } from './stockSearch';
 import { IMAGE_MODEL, geminiReady } from './gemini';
 import { pictureFor } from './picture';
 import { nextShape } from './playbook';
-import { planReel, renderReel } from './reel';
+import { captionLook, planReel, renderReel } from './reel';
 import { referenceBrief, watchReference, youtubeLink } from './reference';
 import { runResearch } from './research';
 import { accentFor, planStill, renderStill, stillCards } from './still';
@@ -781,7 +781,10 @@ async function renderAndAttach(params: {
     const images = media.filter((m) => m.kind === 'image' && m.storagePath).slice(0, 6);
     const local = await downloadForRender(images);
 
-    const plan = planReel({ script: params.script, format: params.format });
+    // One read, on a path that is about to spend a minute in ffmpeg: the owner
+    // may have pinned a caption look, and null means the desk picks per video.
+    const { captionStyle } = await getSocialSettings();
+    const plan = planReel({ script: params.script, format: params.format, captionStyle });
     // A reel always speaks: a writer who left the voice-over empty still wrote every line on screen.
     const spoken = params.script.voiceover.trim() || spokenFrom(params.script);
     const under = await underlay({
@@ -832,7 +835,13 @@ async function renderAndAttach(params: {
         error: null,
       });
       const backdropNote = under.clips.length || local.paths.length ? '' : art.picture ? `, backdrop: ${art.source} picture` : '';
-      return { line: `${plan.seconds}s, ${(bytes.length / 1024 / 1024).toFixed(1)} MB, ${under.note}${backdropNote}`, error: null };
+      // Resolved from the same clips and slides the render saw, so the log names
+      // the look that was actually drawn.
+      const caption = captionLook({ ...plan, clips: under.clips, images: backdrop });
+      return {
+        line: `${plan.seconds}s, ${(bytes.length / 1024 / 1024).toFixed(1)} MB, ${under.note}${backdropNote}, ${caption.id} captions`,
+        error: null,
+      };
     } finally {
       await under.cleanup();
       await local.cleanup();

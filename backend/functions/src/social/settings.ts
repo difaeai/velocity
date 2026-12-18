@@ -18,6 +18,7 @@ import { z } from 'zod';
 import { FieldValue } from '../lib/firebase';
 import { requireAuth } from '../lib/guards';
 import { deskCall, sdb } from './workspace';
+import { CAPTION_STYLE_IDS, type CaptionStyleId } from './captions';
 import { activeTeam, coverageGaps } from './employees';
 import { activeEngine } from './engine';
 import { tokenVaultReady } from './secrets';
@@ -80,6 +81,8 @@ const settingsSchema = z.object({
   makeAheadDays: z.number().int().min(0).max(31).optional(),
   dailyStory: z.boolean().optional(),
   autoRenderVideo: z.boolean().optional(),
+  /** Null is "let the desk choose per video", which is the default. */
+  captionStyle: z.enum(CAPTION_STYLE_IDS as [CaptionStyleId, ...CaptionStyleId[]]).nullable().optional(),
   autoPublish: z.boolean().optional(),
   publishModeChosen: z.boolean().optional(),
   learnFromOwnPage: z.boolean().optional(),

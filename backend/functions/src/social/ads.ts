@@ -337,6 +337,8 @@ async function renderAdReel(plan: AdPlanSpec, stamp: string, dir: string, accent
   const scene = plan.picture?.trim() || `${plan.headline}. ${plan.lines.join('. ')}`;
   const reel = planReel({
     format: 'reel',
+    // An ad is brand too: it gets the caption look the owner pinned for the desk.
+    captionStyle: (await getSocialSettings()).captionStyle,
     script: {
       hook: plan.lines[0],
       hookVariants: [],
