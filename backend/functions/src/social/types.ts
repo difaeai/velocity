@@ -8,6 +8,7 @@
  * Hire nobody who designs and the design stage honestly reports that there is
  * no designer, rather than silently producing nothing.
  */
+import type { CaptionStyleId } from './captions';
 import type { QualityReport } from './lint';
 
 export type { QualityReport };
@@ -940,6 +941,18 @@ export interface SocialSettings {
   autoRenderVideo: boolean;
 
   /**
+   * The caption look pinned for every video, or null to let the desk choose one
+   * per video from what that video turns out to be.
+   *
+   * Null is the default and the better answer for most workspaces: the desk
+   * knows whether a piece ended up with real footage behind the words or an
+   * empty background, and those want different captions. A pin is for a brand
+   * whose videos have to look the same as each other more than they have to
+   * look right one at a time. See `CAPTION_STYLES` in `captions.ts`.
+   */
+  captionStyle: CaptionStyleId | null;
+
+  /**
    * Publish without waiting for anybody.
    *
    * The desk was built to stop at the queue, and that is still the default.
@@ -1094,6 +1107,7 @@ export const DEFAULT_SETTINGS: SocialSettings = {
   brief: { ...EMPTY_BRIEF },
   goal: '',
   autoRenderVideo: true,
+  captionStyle: null,
   autoPublish: false,
   publishModeChosen: false,
   learnFromOwnPage: true,

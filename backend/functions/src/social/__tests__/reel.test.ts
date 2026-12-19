@@ -9,10 +9,27 @@
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { escapeArg, ffmpegPath, filterGraph, planReel, voiceTempo, wrap } from '../reel';
+import { CAPTION_STYLE_IDS, type CaptionStyleId } from '../captions';
+import {
+  clipMove,
+  escapeArg,
+  ffmpegPath,
+  filterGraph,
+  INK,
+  LIME,
+  PAPER,
+  planReel,
+  renderReel,
+  voiceTempo,
+  wrap,
+  type ReelPlan,
+} from '../reel';
 import type { PostScript } from '../types';
 
 const script = (over: Partial<PostScript> = {}): PostScript => ({
@@ -230,8 +247,12 @@ describe('filterGraph', () => {
       { ...paths, textFiles: plan.beats.map((b) => b.lines.map((_, i) => `/tmp/${i}.txt`)) },
     );
     plan.beats.forEach((beat, i) => {
-      expect(graph).toContain(`[${i}:v]scale=1080:1920`);
-      expect(graph).toContain(`trim=duration=${Math.round((beat.end - beat.start) * 1000) / 1000},`);
+      // Scaled past the frame, then cropped back to it with a moving window.
+      expect(graph).toContain(`[${i}:v]scale=1166:2074`);
+      const span = Math.round((beat.end - beat.start) * 1000) / 1000;
+      expect(graph).toContain(`trim=duration=${span},`);
+      // The pan reaches the edge of the overscan exactly as the clip ends.
+      expect(graph).toContain(`crop=1080:1920:${clipMove(i, 86, 154, span)}`);
     });
     expect(graph).toContain(`concat=n=${plan.beats.length}:v=1:a=0[slides]`);
     expect(graph).not.toContain('zoompan');
@@ -253,6 +274,91 @@ describe('filterGraph', () => {
     expect(graph).toMatch(/^\[0:a\]volume=0\.22\[bed\];\[1:a\]aresample=44100[^;]*atempo=1\.1,adelay=300:all=1\[vo\]/);
     expect(graph).toContain('[bed][vo]amix=inputs=2:duration=first');
     expect(graph).toMatch(/afade=t=out:st=18\.5:d=1\.5\[aout\]/);
+  });
+});
+
+/**
+ * The four caption looks, as they come out of the graph.
+ *
+ * Each one is a different answer to "where do the eyes go", so what is checked
+ * is the thing that makes it that answer — and, for all four, that none of them
+ * puts a word under Instagram's own interface.
+ */
+describe('caption looks', () => {
+  const base = {
+    displayFont: '/fonts/Outfit-Black.ttf',
+    bodyFont: '/fonts/WorkSans-SemiBold.ttf',
+  };
+
+  const graphFor = (opts: { pinned?: CaptionStyleId; clips?: boolean; words?: boolean } = {}) => {
+    const plan = planReel({ script: script(), format: 'reel', captionStyle: opts.pinned ?? null });
+    const words = (line: string) => line.trim().split(/\s+/).filter(Boolean);
+    return filterGraph(
+      { ...plan, clips: opts.clips ? plan.beats.map((_, i) => `/clip-${i}.mp4`) : [] },
+      {
+        ...base,
+        textFiles: plan.beats.map((b) => b.lines.map((_, li) => `/line/${li}.txt`)),
+        wordFiles: opts.words
+          ? plan.beats.map((b, bi) => b.lines.map((l, li) => words(l).map((_, wi) => `/word/${bi}-${li}-${wi}.txt`)))
+          : undefined,
+      },
+    );
+  };
+
+  it('draws each word twice over footage — white underneath, lit on top while it is spoken', () => {
+    const graph = graphFor({ clips: true, words: true });
+    const draws = graph.split(';').filter((s) => s.includes("textfile='/word/0-0-0.txt'"));
+    expect(draws).toHaveLength(2);
+    expect(draws[0]).toContain(`fontcolor=${PAPER}`);
+    expect(draws[1]).toContain(`fontcolor=${LIME}`);
+    // The lit copy sits on exactly the same x and y as the white one, or it reads as double text.
+    const place = (s: string) => s.match(/x=([^:]+):y='([^']+)'/)?.slice(1);
+    expect(place(draws[0])).toEqual(place(draws[1]));
+    // The lit copy is on screen only for its own word.
+    expect(draws[1]).not.toEqual(draws[0]);
+    expect(graph).not.toContain('/line/');
+  });
+
+  it('falls back to whole lines when no word files were written', () => {
+    const graph = graphFor({ clips: true });
+    expect(graph).toContain("textfile='/line/0.txt'");
+    expect(graph).not.toContain('/word/');
+  });
+
+  it('lays the row out around the centre rather than stacking every word on it', () => {
+    const graph = graphFor({ clips: true, words: true });
+    const xs = [...graph.matchAll(/x=\(w-text_w\)\/2([+-]\d+):/g)].map(([, by]) => Number(by));
+    expect(new Set(xs).size).toBeGreaterThan(1);
+  });
+
+  it('puts a solid band behind the boxed look, with the words in the near-black', () => {
+    const graph = graphFor({ pinned: 'boxed', clips: true });
+    expect(graph).toMatch(/box=1:boxcolor=0x(ccff00|f4f6f3)@0\.92/);
+    expect(graph).toContain(`fontcolor=${INK}`);
+    // A band needs neither an outline nor a shadow, and both on top of one is mud.
+    expect(graph).not.toContain(':borderw=');
+    expect(graph).not.toContain('shadowcolor=');
+  });
+
+  it('keeps a subtitle low and still, and drops the accent rule the typography reel has', () => {
+    const graph = graphFor({ pinned: 'subtitle', clips: true });
+    const ys = [...graph.matchAll(/:y='(\d+)['+]/g)].map(([, y]) => Number(y));
+    expect(Math.min(...ys)).toBeGreaterThan(900);
+    expect(graph).not.toMatch(/drawbox=[^;]*color=0xccff00/);
+    // Words sliding up under a picture read as a bug, not as the design.
+    expect(graph).not.toContain('+34*max(0,1-');
+  });
+
+  it('never draws under Instagram’s interface, whichever look it is', () => {
+    for (const pinned of CAPTION_STYLE_IDS) {
+      const graph = graphFor({ pinned, clips: true, words: true });
+      const ys = [...graph.matchAll(/:y='(\d+)['+]/g)].map(([, y]) => Number(y));
+      expect(ys.length).toBeGreaterThan(0);
+      for (const y of ys) {
+        expect(y).toBeGreaterThanOrEqual(240);
+        expect(y).toBeLessThan(1470);
+      }
+    }
   });
 });
 
@@ -280,4 +386,45 @@ describe('the bundled ffmpeg', () => {
   it.skipIf(!existsSync(bin))('can draw text', () => {
     expect(execFileSync(bin, ['-hide_banner', '-filters']).toString()).toMatch(/\bdrawtext\b/);
   });
+
+  // Every look has to be something ffmpeg actually accepts. A graph it refuses
+  // is a reel that never renders, and the refusal reads as one line about a
+  // colon in the middle of 4,000 characters — so each of the four is rendered
+  // here, tiny and short, where a syntax error fails a test instead of a day's
+  // posting.
+  const tiny = (): ReelPlan => ({
+    size: { width: 270, height: 480 },
+    fps: 15,
+    seconds: 2,
+    format: 'reel',
+    beats: [
+      { kind: 'hook', lines: ['No surge', 'in Lahore'], start: 0, end: 1, size: 40, scene: 'traffic' },
+      { kind: 'cta', lines: ['Book it'], start: 1, end: 2, size: 32, scene: 'phone' },
+    ],
+    images: [],
+    clips: [],
+  });
+
+  it.skipIf(!existsSync(bin))(
+    'renders every caption look, over footage and over nothing',
+    async () => {
+      const dir = await mkdtemp(path.join(tmpdir(), 'velocity-reel-test-'));
+      try {
+        const clip = path.join(dir, 'clip.mp4');
+        execFileSync(bin, [
+          '-hide_banner', '-f', 'lavfi', '-i', 'testsrc=size=320x568:rate=15:duration=2',
+          '-pix_fmt', 'yuv420p', '-y', clip,
+        ]);
+        for (const captionStyle of CAPTION_STYLE_IDS) {
+          const bare = await renderReel({ ...tiny(), captionStyle });
+          expect(bare.length).toBeGreaterThan(1000);
+          const over = await renderReel({ ...tiny(), captionStyle }, { localClips: [clip] });
+          expect(over.length).toBeGreaterThan(1000);
+        }
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+    180_000,
+  );
 });

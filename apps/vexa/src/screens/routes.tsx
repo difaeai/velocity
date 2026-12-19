@@ -45,6 +45,13 @@ export function screenFor(title: string, ctx: Ctx): React.ReactNode {
       return <LiveDesk path="sales" description="Review leads and work with your sales team." />;
     case 'Vexa Booster':
       return <Booster />;
+    case 'Product Hunt':
+      return (
+        <LiveDesk
+          path="product-hunt"
+          description="Find products worth selling where you are, with real ratings, real prices and the local vendors to buy from."
+        />
+      );
     case 'Connected Accounts':
       return <ConnectedAccounts />;
     case 'Make me Learn':

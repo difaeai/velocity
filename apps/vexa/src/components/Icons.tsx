@@ -455,6 +455,16 @@ export const GlobeIcon = ({ size = 20, color = C.text }: P) => (
   </Svg>
 );
 
+/** A box with a lens over it: looking for the one product worth selling. */
+export const HuntIcon = ({ size = 21, color = C.green }: P) => (
+  <Svg {...box(size)} fill="none">
+    <Path d="M4.3 8.1 12 4.2l7.7 3.9v7.8L12 19.8l-7.7-3.9z" {...line(color)} />
+    <Path d="M4.3 8.1 12 12l7.7-3.9M12 12v7.8" {...line(color)} />
+    <Circle cx="15.6" cy="9.2" r="3.1" {...line(color)} />
+    <Path d="m18 11.6 2.4 2.4" {...line(color)} />
+  </Svg>
+);
+
 /** Three people and the two lines between them: the shortest way in. */
 export const BoosterIcon = ({ size = 21, color = C.green }: P) => (
   <Svg {...box(size)} fill="none">

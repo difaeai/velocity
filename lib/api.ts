@@ -1186,6 +1186,21 @@ export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number];
 export const SOCIAL_FORMATS = ['reel', 'video', 'carousel', 'post', 'story'] as const;
 export type SocialFormat = (typeof SOCIAL_FORMATS)[number];
 
+/**
+ * How the words are set on a video the desk makes. Mirrors CAPTION_STYLES in
+ * the backend's social/captions.ts — four looks, because each one is a
+ * different answer to "where do the eyes go", and a list of twenty nobody can
+ * tell apart is a menu rather than a choice.
+ */
+export const CAPTION_STYLES = [
+  { id: 'kinetic', label: 'Kinetic', what: 'Big type, a line at a time, left-set. The type is the video.' },
+  { id: 'spotlight', label: 'Spotlight', what: 'Word by word, the spoken word lit. What most short-form creators use.' },
+  { id: 'subtitle', label: 'Subtitle', what: 'Clean, lower third, stays out of the way of the picture.' },
+  { id: 'boxed', label: 'Boxed', what: 'Uppercase in a solid band. Reads at a glance on a bright or busy clip.' },
+] as const;
+
+export type CaptionStyleId = (typeof CAPTION_STYLES)[number]['id'];
+
 /** The jobs you can hire for. Mirrors ROLES in the backend's social/types.ts. */
 export const SOCIAL_ROLES = [
   'research-assistant',
@@ -1368,6 +1383,8 @@ export interface SocialSettings {
   goal: string;
   /** Render the reel here rather than stopping at the cut brief. */
   autoRenderVideo: boolean;
+  /** The caption look pinned for every video; null lets the desk pick one per video. */
+  captionStyle: CaptionStyleId | null;
   /** Publish the moment the team is finished, with no gate in front of it. */
   autoPublish: boolean;
   /** The owner has answered "ask me first, or post directly?" once. */
@@ -3160,6 +3177,96 @@ export const boosterApi = {
   forgetNetwork: callable<Record<string, never>, { ok: boolean; removed: number }>('boosterForgetNetwork', 5 * 60_000),
 };
 
+// ── Product Hunt: what is worth selling, and where to buy it ────────────────
+
+/** Mirrors `HUNT_CATEGORIES` in backend `social/productHunt.ts`. */
+export const HUNT_CATEGORIES = [
+  { id: 'home', label: 'Home & kitchen', hint: 'storage, cookware, cleaning, small appliances' },
+  { id: 'beauty', label: 'Beauty & personal care', hint: 'skincare, hair, grooming tools' },
+  { id: 'fashion', label: 'Clothing & accessories', hint: 'everyday wear, bags, jewellery, watches' },
+  { id: 'electronics', label: 'Phone & electronics accessories', hint: 'chargers, audio, cables, smart gadgets' },
+  { id: 'baby', label: 'Baby & kids', hint: 'feeding, toys, safety, school' },
+  { id: 'fitness', label: 'Fitness & outdoors', hint: 'home gym, sports, camping, cycling' },
+  { id: 'pet', label: 'Pet supplies', hint: 'food accessories, grooming, toys' },
+  { id: 'auto', label: 'Car & bike accessories', hint: 'interior, care, tools, safety' },
+  { id: 'office', label: 'Office & stationery', hint: 'desk, study, printing, organisers' },
+  { id: 'health', label: 'Health & wellness', hint: 'supplements, devices, mobility, sleep' },
+] as const;
+
+export type HuntCategory = (typeof HUNT_CATEGORIES)[number]['id'];
+
+/** Where one product can actually be bought. Mirrors backend `ProductVendor`. */
+export interface ProductVendor {
+  name: string;
+  url: string;
+  /** What this vendor asks. Null when the page did not say — shown as "—", never as a guess. */
+  price: number | null;
+  where: 'local' | 'import';
+  kind: string;
+  city: string;
+  /** Sells to a seller, not a shopper. Only these count toward the margin. */
+  supply: boolean;
+}
+
+/**
+ * The numbers a hunt found. Every one of them is a figure a page stated; there
+ * is deliberately no estimated sales volume here (see the backend file header).
+ */
+export interface ProductSignals {
+  /** Only ever present together with `reviews`. */
+  rating: number | null;
+  reviews: number | null;
+  retail: number | null;
+  /** What a seller could buy at — wholesale, importer, factory. Never another shop's price. */
+  cost: number | null;
+  sellers: number | null;
+}
+
+/** The verdict over those numbers — computed in the backend, never the model's. */
+export interface ProductScore {
+  score: number;
+  /** How many of the four checks had anything real behind them. Printed beside the score. */
+  known: number;
+  reasons: string[];
+  /** What the score is blind to. */
+  gaps: string[];
+}
+
+export interface HuntProduct {
+  name: string;
+  what: string;
+  /** Who buys it and why — the target market for this one product. */
+  buyer: string;
+  category: HuntCategory;
+  signals: ProductSignals;
+  vendors: ProductVendor[];
+  demand: string;
+  risks: string[];
+  score: ProductScore;
+  sources: { title: string; url: string }[];
+}
+
+/** `productHunts/{id}` — one hunt. Mirrors backend `ProductHuntDoc`. */
+export interface ProductHuntDoc {
+  ask: string;
+  category: HuntCategory | null;
+  country: string;
+  currency: string;
+  products: HuntProduct[];
+  sources: { title: string; url: string }[];
+  atMs: number;
+  by: string;
+}
+
+export const productHuntApi = {
+  /** Up to nine minutes: one grounded search for real products and real vendors. */
+  search: callable<
+    { category?: HuntCategory; ask?: string; country?: string },
+    { ok: boolean; id: string; products: number }
+  >('productHuntSearch', 9 * 60_000),
+  forget: callable<{ huntId: string }, { ok: boolean }>('productHuntForget'),
+};
+
 /** An X ad account the desk may promote posts on. Mirrors `XAdsLink` in backend `social/xAds.ts`. */
 export interface XAdsLink {
   accountId: string;
@@ -3297,7 +3404,43 @@ export interface AdCampaignDoc {
   syncedAtMs?: number;
 }
 
-export type AdSource = { kind: 'make' } | { kind: 'post'; postId: string } | { kind: 'boost'; mediaId: string };
+export type AdSource =
+  | { kind: 'make' }
+  | { kind: 'post'; postId: string }
+  | { kind: 'boost'; mediaId: string }
+  /** The creative the owner already looked at and approved. */
+  | { kind: 'draft'; draftId: string };
+
+/**
+ * `adDrafts/{id}` — a campaign worked out and drawn in full, with nothing
+ * created on any network and nothing spent. Mirrors backend `AdDraftDoc`
+ * (social/ads.ts). This is what the owner approves; until they do, Meta,
+ * YouTube and TikTok have never heard of it.
+ */
+export interface AdDraftDoc {
+  id: string;
+  network: AdNetwork;
+  brief: string;
+  /** What the owner said when they sent the last one back. */
+  note: string;
+  plan: AdPlan;
+  /** Held to the daily limit when it was drawn; Approve clamps it again and says if it lowered it. */
+  budget: number;
+  budgetNote: string | null;
+  currency: string;
+  /** The picture of the ad. A signed link into our own bucket. */
+  still: { url: string | null; storagePath: string | null };
+  /** The reel, when it is a video ad. */
+  video: { url: string | null; storagePath: string | null } | null;
+  forecast: AdForecast | null;
+  pretest: AdPretest | null;
+  engine: string;
+  plannedBy: string;
+  /** 1 for the first try, 2 for the first "make another", and so on. */
+  attempt: number;
+  atMs: number;
+  by: string;
+}
 
 export interface AdChatTurn {
   from: 'you' | 'expert';
@@ -3353,6 +3496,17 @@ export const adsApi = {
       pretest: AdPretest | null;
     }
   >('adminCreateAd', 10 * 60_000),
+  /**
+   * The brief in, a finished campaign the owner can look at out: the creative
+   * drawn, the audience decided, the budget held to the limit — and nothing on
+   * any network. `note` is what they said when they sent the last one back.
+   */
+  draft: callable<
+    { brief: string; note?: string; dailyBudget?: number; days?: number; network?: AdNetwork; replaces?: string },
+    { ok: boolean; draftId: string; plan: AdPlan; budget: number; note: string | null; pretest: AdPretest | null }
+  >('adminDraftAd', 10 * 60_000),
+  /** Throw a draft away. It was never on a network, so there is nothing to undo. */
+  discardDraft: callable<{ draftId: string }, { ok: boolean }>('adminDiscardAdDraft'),
   /** One turn of "design a campaign with me": the expert's answer, its questions and the plan so far. Spends nothing. */
   design: callable<
     { chat: AdChatTurn[]; draft?: AdPlan },

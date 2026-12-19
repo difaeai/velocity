@@ -333,18 +333,63 @@ shown on each reel in the queue for whoever posts it by hand from the Instagram
 app. No clips is typography, an empty library is silence; neither ever fails the
 render. The work log says which it got.
 
+
+### The captions, and why they cost nothing
+
+How the words are *set* is [`captions.ts`](../backend/functions/src/social/captions.ts),
+and it is a separate decision from what the video shows. Four looks, each a
+different answer to "where do the eyes go":
+
+| Look | What it is | When the desk picks it |
+|---|---|---|
+| **Kinetic** | Big display type, left-set, a line at a time, with the accent rule. | Nothing behind the words — the type *is* the video. |
+| **Spotlight** | Word by word, the whole line readable, the spoken word lit in lime. | Real footage behind the words. The default over video. |
+| **Subtitle** | Clean, centred, lower third, outlined, out of the way. | A landscape video, watched with the sound on, on something bigger. |
+| **Boxed** | Uppercase in a solid band. | Pinned only — for a clip too bright or busy for outlined white text. |
+
+The owner can pin one in **Automation → Captions on the videos**
+(`settings.captionStyle`); left on *Let the desk choose*, `pickCaptionStyle`
+decides per video from what that video turned out to be. A pin is for a brand
+whose videos have to look the same as each other more than they have to look
+right one at a time.
+
+**Vexa needs no transcription, and that is the whole advantage.** Every product
+in this space — Samsaam, Submagic, Captions — is handed a finished file and has
+to work out what was said, so its timing is only as good as a speech model, it
+pays for that model on every video, and on Urdu or Roman Urdu it mishears. This
+desk *wrote the script*, and `beatSheet` already knows how long each line takes
+to say. Word-level timing is therefore arithmetic over our own words
+(`wordTimings`): no speech model, no per-video cost, nothing to mishear.
+
+Words drawn one at a time cannot be laid out by ffmpeg, which centres a single
+piece of text exactly and cannot lay several in a row. So each word keeps
+ffmpeg's own exact centring and is *moved* by an offset `wordRow` computes from
+the same character-width estimate the wrapping uses — an estimate where it does
+not matter, exact where it does.
+
+**The footage is cut, not just played.** Each beat's clip is scaled 8% past the
+frame and the crop window travels across the overscan, a different direction on
+each cut (`clipMove`), so four cuts in a row do not read as one static shot. A
+zoom would mean `zoompan` per frame — minutes, not seconds, on the machines this
+runs on, for a move nobody would name.
+
+All four looks are rendered for real by the test suite, over footage and over
+nothing, because a filter graph ffmpeg refuses is a reel that never renders and
+the refusal is one line about a colon in the middle of 4,000 characters.
+
 | Decision | Why |
 |---|---|
 | The hook is capped at 2.5–4s | Sharing the clock by line length gives the longest line the most time, and the longest line is the hook. Seven seconds of opening would contradict the one rule the playbook is built on. |
 | Nothing is drawn in the top 240px, below y=1470, or in the right-hand column | Instagram's own interface sits there. Text placed there is text nobody reads. |
 | Moving parts are `overlay`, never `drawbox` | `drawbox` reads `t` as its thickness option and leaves an animated expression frozen at frame one. It renders a bar that never moves and looks fine until you check a later frame. |
 | The words go in files, not in the filter graph | A caption with an apostrophe in it is otherwise a quoting problem three layers deep. |
+| Captions are timed from the script, never from the finished file | We wrote the words and we know how long each line takes to say. Transcribing our own video back would cost a speech model per render and mishear Urdu. |
 | An attached video is never overwritten | If somebody shot the real thing, that is the piece. |
 | A failed render is not a failed run | The brief, the script and the frames survive, and the queue still offers the upload control. |
 
-`planReel` and `filterGraph` are pure functions, so the timings, the wrapping
-and the safe zone are tested in CI, which has no ffmpeg in it. Only the render
-itself spawns anything.
+`planReel`, `filterGraph` and everything in `captions.ts` are pure functions, so
+the timings, the wrapping, the word layout and the safe zone are tested in CI.
+Only the render itself spawns anything.
 
 ---
 
@@ -547,9 +592,9 @@ lives on the employee record rather than in settings, so it leaves when they do.
 
 **Manage social → Ads.** You say what an ad should do ("get car owners in Lahore
 to sign up as drivers this week"); the desk picks the objective, the audience and
-the budget, makes the picture or the reel, creates the campaign at Meta, and
-every three hours reads how it is doing against what a click should cost in
-Pakistan. Code: [`ads.ts`](../backend/functions/src/social/ads.ts) (Meta, the
+the budget, makes the picture or the reel, **shows you the finished ad before any
+network has heard of it**, and once you approve it creates the campaign and reads
+it every three hours against what a click should cost in Pakistan. Code: [`ads.ts`](../backend/functions/src/social/ads.ts) (Meta, the
 callables, the schedule) and [`adsExpert.ts`](../backend/functions/src/social/adsExpert.ts)
 (the judgement, pure and tested).
 
@@ -561,7 +606,7 @@ still for Google Ads, by hand. The paid desk is Meta only.
 | | |
 |---|---|
 | **Its own credential** | A Facebook **user** token with `ads_management` + `ads_read` — the Marketing API does not take a Page token. Captured by the same Facebook Login as Instagram, started from the Ads page, which is the only place the ads scopes are requested (an app without the Marketing API can still connect Instagram). Sealed at `system/socialAds/secret/credentials`. Lasts about sixty days; the page warns a week before and the sync says when it has expired. |
-| **Its own approval step** | `mode`, asked the first time the page opens. `ask`: a new campaign is created **paused** and waits for **Approve & launch**; a recommended pause or budget rise waits for **Apply**. `direct`: it launches at once and the desk applies its own pauses and raises. |
+| **Its own approval step** | Two of them, and they answer different questions. **The creative** — anything the desk draws itself is stored as a draft (`adDrafts`) with nothing created at Meta, YouTube or TikTok, and shown on the Ads page under *Waiting for you*: the picture or the reel at a size you can read, the words, who it targets, the expert's case, and what a test audience made of it. **Approve & launch** creates the campaign with that exact creative; **Not this one** takes your reason and draws another against it; **Throw it away** costs nothing, because nothing was created. A post you already published, boosted as it is, skips the draft — you have seen it. **Then the money** — `mode`, asked the first time the page opens. `ask`: a recommended pause or budget rise waits for **Apply**. `direct`: the desk applies its own pauses and raises. `mode` governs what happens after Approve; it never lets an unseen creative reach a network. |
 | **Its own budget ceiling** | `dailyCap`, set by the owner before anything can be made: the most the desk's own campaigns may spend in a day **together**. Every campaign also ends after at most `maxDays`, so the worst case is the cap times the days. `clampBudget` holds every launch, resume and raise to what is left of the cap, and refuses rather than shrinking below Meta's minimum. |
 
 ### Who decides what
@@ -818,6 +863,67 @@ lays the rotation over it and stores that, so the calendar shows every day;
 "Plan the month" replaces it with the team's own plan. The plan only uses the
 formats the owner chose (`settings.formats`): the model is told so, and
 `normalisePlan` / `plannedSlots` drop any other.
+
+## 6a-2. Product Hunt — what to sell, and where to buy it
+
+**Vexa → Product Hunt** (`research` plan). Every other page assumes the business
+already has something to sell. This one runs before that: pick a category (or
+type what you are drawn to), say which country, and get back real products with
+the evidence that people buy them, what they retail for there, what they cost to
+source there, and the vendors to buy from — with links and prices.
+Code: [`productHunt.ts`](../backend/functions/src/social/productHunt.ts).
+
+### What it will not print, and why that is the feature
+
+Jungle Scout and its kind show an **estimated monthly sales** figure beside every
+product. That number comes from Amazon's Best Sellers Rank through a proprietary
+model fitted on seller-reported data. We have neither the rank feed nor the
+model. A plausible-looking "1,400 units a month" from us would be the single most
+damaging thing on this desk, because it is precisely the number somebody bets
+their savings against. So there isn't one.
+
+What there is instead is only ever what a page actually stated:
+
+| | |
+|---|---|
+| **rating + reviews** | a star average **and** the number of ratings it is from. One without the other is dropped — a rating with no count is a rumour. 4.6 from 12,000 reviews is proof of volume that needs no model behind it. |
+| **retail / cost** | what it sells for in the owner's country, and the cheapest source price found there, both in that country's currency. |
+| **sellers** | how many distinct sellers the search actually counted. |
+| **vendors** | real, openable listing or supplier pages — local first, imports marked. `believableListing` drops anything that is not a page somebody can read a price on, including the model handing back its own search query. |
+
+### Who decides what
+
+Same split as the ads desk, for the same reason. **The model searches and
+reports; `scoreProduct` scores, and it is plain arithmetic in that file, tested.**
+A model asked to rank products will rank them confidently whether or not it found
+anything.
+
+Four checks, each worth the same, **each scored only when something real is
+behind it**: proof people buy it (review count on a log scale, qualified by the
+rating), the margin between the two prices, room to get in (and *nobody* selling
+it scores low — in a real market an unsold product usually has a reason), and how
+many pages back any of it. The score is the mean of the checks that could be
+made, and `known` — how many of four — is printed beside it, because 80 from one
+check and 80 from four are different answers and only the owner can tell them
+apart. `gaps` says in words what the score is blind to.
+
+A hunt is **one grounded search**, and with no engine that can search it refuses
+rather than composing a product list out of the model's memory. Ten an hour per
+user on top of the workspace's AI month.
+
+### The workflow, which is the page
+
+Pick → the ranked short list (best-*evidenced* first, not highest-scoring) → open
+one for its vendors, its risks and its sources → hand it on. Every product
+carries **Plan an ad for it** and **Make content for it**, which write the
+product's own brief into `?brief=` for the Ads page and the overview's one box.
+A product nobody can act on is a bookmark.
+
+The one box hears it too: "what should I sell", "winning product", "kya bechun",
+"supplier", "dropship" route to Product Hunt (`readIntent`, `HUNT`) before the ad
+words are tried — somebody asking what to sell has nothing to advertise yet.
+
+---
 
 ## 6b. The sales agent closes
 
@@ -1355,6 +1461,8 @@ question — asked once on the overview, then a button on the desk card. **Pause
 | `vexaNumbers/{phoneNumberId}` | which workspace a connected number belongs to, so the one webhook can route an inbound. Root level, **no client access** |
 | `vexaLessons/{industry}` | what the desk has learned about one kind of business, pooled across every workspace: shapes only, no name, handle or figure |
 | `socialAds/{campaignId}` | every Meta campaign in the ad account: status, budget, this week and lifetime numbers, the verdict, and — for the desk's own — the plan, the preview and every action taken |
+| `adDrafts/{id}` | a campaign worked out and drawn in full with **nothing created on any network**: the plan, the rendered picture and reel, the budget already held to the limit, the forecast and the test panel. Deleted when it is approved, redrawn or thrown away |
+| `productHunts/{id}` | one Product Hunt search: the products, their ratings, review counts and prices, the local vendors with links, the risks, the score (computed, never the model's) and every page it read |
 | `system/socialAds` | the ad account, the owner's limit and mode, the account's week and daily series, and the expert's note |
 | `system/socialAds/secret/credentials` | the sealed ads user token; **no client access** |
 | `socialComments/{platform}_{commentId}` | one comment, its reading, and the reply |
@@ -1416,9 +1524,13 @@ like a new one buys nothing.
 | `adminDeleteSocialPost` | remove a piece |
 | `adminRenderSocialPost` | draw the pictures, or cut the reel, for a piece that has none |
 | `adminSetAdsSettings` | the daily limit, the longest campaign, the link, ask-first or direct |
-| `adminCreateAd` | a brief in, a campaign at Meta out — launched or waiting, held to the limit |
+| `adminDraftAd` | a brief in, a finished ad out — planned, drawn, tested and stored for the owner to look at. **Nothing on any network**, so this one cannot spend |
+| `adminDiscardAdDraft` | throw a draft away; there is nothing to undo |
+| `adminCreateAd` | a brief in, a campaign at Meta out — launched or waiting, held to the limit. Handed `source: { kind: 'draft' }` it re-uses the creative the owner approved rather than drawing a new one |
 | `adminAdAction` | launch, pause, resume, set budget, apply the recommendation, end |
 | `adminSyncAds` | read the ad account now and judge every campaign |
+| `productHuntSearch` | one grounded search for products worth selling in a country, with their real ratings, prices, local vendors and risks |
+| `productHuntForget` | throw a hunt away |
 | `adminSyncSocialComments` | read the comments now, and draft replies |
 | `adminReplySocialComment` | send one reply |
 | `adminSetCommentStatus` | close a comment without answering it |

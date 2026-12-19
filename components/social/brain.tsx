@@ -6,8 +6,9 @@
  * Say what you want in your own words. The brain reads it (`readIntent`, plain
  * word rules, shown before anything runs) and lights the agent it will send it
  * to — the AI team for posts and reels, the Meta Ad Expert to plan a campaign
- * with you, a new campaign made at once on Meta, YouTube or TikTok, or the email agent to write to every
- * customer. Tap another agent to overrule it.
+ * with you, a new campaign drawn in full for Meta, YouTube or TikTok and held
+ * for your approval before any of them hears of it, or the email agent to write
+ * to every customer. Tap another agent to overrule it.
  * Its wires run on into the Approval box, which decides how the work goes out.
  *
  * The drawing is inline SVG built once from fixed numbers (the same on the
@@ -39,13 +40,14 @@ import { adMoney } from './ads';
 import { OWN_ACCEPT, hasVideo, ownFilesProblem, uploadOwnFiles } from './ownMedia';
 import { BRAIN_ART_CSS, BrainArt, r1, vars } from './brainArt';
 
-export type Agent = 'team' | 'expert' | 'campaign' | 'email';
+export type Agent = 'team' | 'expert' | 'campaign' | 'email' | 'hunt';
 
 const AGENTS: Record<Agent, { icon: string; name: string; does: string }> = {
   team: { icon: '🎬', name: 'Content team', does: 'Reels, posts, stories, carousels' },
   expert: { icon: '📣', name: 'Meta Ad Expert', does: 'Plans a campaign with you' },
-  campaign: { icon: '🚀', name: 'New campaign', does: 'Meta, YouTube or TikTok, now' },
+  campaign: { icon: '🚀', name: 'New campaign', does: 'Drawn for your approval — Meta, YouTube or TikTok' },
   email: { icon: '✉️', name: 'Email agent', does: 'Gmail inbox + customers' },
+  hunt: { icon: '🔍', name: 'Product Hunt', does: 'What to sell, and where to buy it' },
 };
 /** Where each of `n` agents sits on the 760×380 stage: one in the middle, more spread from 70 to 310. */
 const agentYs = (n: number) => (n === 1 ? [190] : Array.from({ length: n }, (_, i) => 70 + (240 * i) / (n - 1)));
@@ -78,6 +80,7 @@ const EXAMPLES = [
   'run a YouTube ad for riders in Karachi, Rs 2,000 a day for 5 days',
   'five carousel slides on how a shared ride splits the fare per seat',
   'a story telling drivers the weekend is the busiest time',
+  'what should I sell — find me a winning product I can source locally',
 ];
 
 // ── what the brain hears ────────────────────────────────────────────────────
@@ -87,6 +90,14 @@ const EMAIL = /\b(e-?mails?|gmail|inbox|newsletters?)\b/;
 const INBOX_ASK = /\b(inbox|repl(y|ies)|answer\w*|unread)\b/i;
 const AD = /\b(ads?|adverts?|advertis\w*|campaigns?|boost\w*|sponsor\w*|ishtihar)\b|\b(rs\.?|pkr|rupees?)\s*[\d,]+|[\d,]+\s*(rs|pkr|rupees?)\b|per day|a day for/;
 const PLAN = /\b(plan\w*|strateg\w*|advi[cs]e|suggest\w*|expert|ideas?|review|analy[sz]\w*|discuss|mashwar\w*|how much)\b/;
+/**
+ * Looking for something to sell, rather than for something to say about what
+ * they already sell. "product hunt" by name, or the question underneath it —
+ * what should I sell, what is selling, where do I buy it, who supplies it.
+ * Checked before the ad words, because "winning product to advertise" is a hunt.
+ */
+const HUNT =
+  /\b(product\s*hunt|winning\s*products?|trending\s*products?|what\s*(should\s*i|to)\s*sell|kya\s*bech|product\s*research|source\s*(a\s*)?products?|suppliers?|wholesalers?|dropship\w*|niche\s*products?)\b/;
 const FORMAT_WORDS: [SocialFormat, RegExp][] = [
   ['carousel', /\b(carousels?|slides?|swipe)\b/],
   ['story', /\bstor(y|ies)\b/],
@@ -95,7 +106,9 @@ const FORMAT_WORDS: [SocialFormat, RegExp][] = [
 ];
 
 /**
- * Who a sentence is for. Email words go to the email agent. Ad words go to the
+ * Who a sentence is for. "What should I sell" goes to Product Hunt — it is asked
+ * before the business has anything to advertise, so it is read first. Email
+ * words go to the email agent. Ad words go to the
  * ads desk — to the expert when it also asks for a plan or advice, straight to
  * a new campaign otherwise; the rest is the AI team's, with the kind of piece
  * if the sentence names one.
@@ -104,6 +117,7 @@ export function readIntent(text: string): { agent: Agent; format: SocialFormat |
   const t = text.toLowerCase();
   const format = FORMAT_WORDS.find(([, re]) => re.test(t))?.[0] ?? null;
   const network: CampaignNetwork | null = /\b(?:x|twitter)\b/.test(t) ? 'x' : /\byou\s?tube\b/.test(t) ? 'youtube' : /\btik\s?tok\b/.test(t) ? 'tiktok' : /\b(meta|facebook|instagram)\b/.test(t) ? 'meta' : null;
+  if (HUNT.test(t)) return { agent: 'hunt', format: null, network: null };
   if (EMAIL.test(t)) return { agent: 'email', format, network };
   if (network === 'x' && (AD.test(t) || /\bpromot\w*/.test(t))) return { agent: 'campaign', format, network };
   if (/\bexpert\b/.test(t) || (AD.test(t) && PLAN.test(t))) return { agent: 'expert', format, network };
@@ -356,7 +370,14 @@ export function Brain({
   // Each plan sees only its own agents: no ad agents without the Ad Expert, no email agent without sales.
   const adsPaid = includes('ads');
   const salesPaid = includes('sales');
-  const order: Agent[] = ['team', ...(adsPaid ? (['expert', 'campaign'] as const) : []), ...(salesPaid ? (['email'] as const) : [])];
+  // Product Hunt is research, and it is the one agent somebody with nothing to
+  // sell yet needs, so it sits on the end rather than behind the ads plan.
+  const order: Agent[] = [
+    'team',
+    ...(adsPaid ? (['expert', 'campaign'] as const) : []),
+    ...(salesPaid ? (['email'] as const) : []),
+    ...(includes('research') ? (['hunt'] as const) : []),
+  ];
   const ys = agentYs(order.length);
   const examples = EXAMPLES.filter((e) => order.includes(readIntent(e).agent));
   const router = useRouter();
@@ -427,6 +448,12 @@ export function Brain({
   }
 
   async function go() {
+    if (agent === 'hunt') {
+      // The hunt itself is one grounded search on its own page, where its
+      // categories, its evidence and its vendor links live.
+      router.push(`/dashboard/social/product-hunt?ask=${encodeURIComponent(said.slice(0, 400))}`);
+      return;
+    }
     if (agent === 'expert') {
       router.push(`/dashboard/social/ads?brief=${encodeURIComponent(said)}#design`);
       return;
@@ -451,7 +478,9 @@ export function Brain({
           router.push(`/dashboard/social/ads?${query}#x-campaign`);
           return;
         }
-        const res = await adsApi.create({
+        // Drawn, tested and shown to the owner first: nothing is created on any
+        // network until they have seen the ad and approved it (`adDrafts`).
+        const res = await adsApi.draft({
           brief: said,
           dailyBudget: Number(budget) > 0 ? Number(budget) : undefined,
           days: Number(days) > 0 ? Math.round(Number(days)) : undefined,
@@ -459,10 +488,12 @@ export function Brain({
         });
         const t = res.pretest;
         onDone(
-          `${res.launched ? 'Launched' : 'Made and waiting for your Approve on the Ads page'}: "${res.plan.name}", ` +
-            `${adMoney(res.budget, ads?.currency ?? 'PKR')} a day for ${res.plan.days} days on ${NETWORKS[network]}.${res.note ? ` ${res.note}` : ''}` +
+          `"${res.plan.name}" is drawn and waiting for you on the Ads page — ` +
+            `${adMoney(res.budget, ads?.currency ?? 'PKR')} a day for ${res.plan.days} days on ${NETWORKS[network]}. ` +
+            `Nothing has been created on ${NETWORKS[network]} yet: look at the ad and approve it there.${res.note ? ` ${res.note}` : ''}` +
             (t ? ` Test audience first: ${Math.round(t.score * 100)}% would act${t.rewritten ? ', after one rewrite' : ''}.` : ''),
         );
+        router.push('/dashboard/social/ads#ad-drafts');
       } else {
         // "Make it like this": the file goes to Storage first and the backend reads it from there.
         let reference: { youtube: string } | { storagePath: string } | undefined;

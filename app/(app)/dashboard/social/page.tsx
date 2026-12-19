@@ -94,6 +94,21 @@ export default function SocialOverview() {
   // this browser until the piece is made, so a reload or a sign-in that ended loses nothing.
   const [brief, setBrief] = useDraft(`composer.brief.${workspaceId ?? user?.uid ?? 'signed-out'}`);
   const [refLink, setRefLink] = useState('');
+
+  // A brief handed over as ?brief= — from Product Hunt's "make content for this
+  // product", the same way the Ads page takes one. Out of the effect body on a
+  // timeout: setting state inside an effect cascades a render.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const params = new URLSearchParams(window.location.search);
+      const handed = params.get('brief');
+      if (!handed) return;
+      setBrief(handed.slice(0, 2000));
+      params.delete('brief');
+      history.replaceState(null, '', `${location.pathname}${params.size ? `?${params}` : ''}${location.hash}`);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [setBrief]);
   const showAds = includes('ads');
   const showSales = includes('sales');
 

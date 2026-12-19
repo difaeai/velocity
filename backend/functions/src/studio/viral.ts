@@ -284,7 +284,11 @@ export const vexaViralRender = onDocumentWritten(
           prompt: JSON.stringify(prompt),
         });
         const script = creative.parse(data);
-        const plan = planReel({ format: 'reel', script: { ...script, hookVariants: [], viralHook: script.rationale } });
+        const plan = planReel({
+          format: 'reel',
+          script: { ...script, hookVariants: [], viralHook: script.rationale },
+          captionStyle: settings.captionStyle,
+        });
         const postId = 'viral-' + ref.id;
         const media = await underlay({
           postId,

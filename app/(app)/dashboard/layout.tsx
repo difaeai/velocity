@@ -177,6 +177,9 @@ const SOCIAL_NAV: NavGroup[] = [
     tint: TINT.research,
     items: [
       { href: '/dashboard/social/research', label: 'Research Assistant', icon: 'research' },
+      // Runs before the business has anything to sell: what is worth selling in
+      // their country, and which local vendor to buy it from.
+      { href: '/dashboard/social/product-hunt', label: 'Product Hunt', icon: 'hunt' },
       // Reads the customer's own site and tells their developer what to add.
       { href: '/dashboard/social/seo', label: 'SEO & search ads', icon: 'seo' },
     ],
@@ -223,6 +226,7 @@ const NEED_OF: Record<string, StudioNeeds> = {
   '/dashboard/social/whatsapp': 'sales',
   '/dashboard/social/performance': ['content', 'research'],
   '/dashboard/social/research': 'research',
+  '/dashboard/social/product-hunt': 'research',
   '/dashboard/social/seo': 'any',
   '/dashboard/social/accounts': 'any',
   '/dashboard/social/chats': 'any',

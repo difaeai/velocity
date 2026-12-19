@@ -21,10 +21,12 @@ import { colors } from '@/lib/config';
 import { storage } from '@/lib/firebase';
 import { useWorkspace } from '@/lib/workspace';
 import {
+  CAPTION_STYLES,
   SOCIAL_FORMATS,
   SOCIAL_PLATFORMS,
   platformTakes,
   socialApi,
+  type CaptionStyleId,
   type SocialFormat,
   type SocialPlatform,
   type SocialReadiness,
@@ -75,6 +77,7 @@ export default function AutomationPage() {
         postsPerDay: settings.postsPerDay,
         dailyStory: settings.dailyStory,
         autoRenderVideo: settings.autoRenderVideo,
+        captionStyle: settings.captionStyle,
         autoPublish: settings.autoPublish,
         learnFromOwnPage: settings.learnFromOwnPage,
         platforms: settings.platforms,
@@ -224,6 +227,33 @@ export default function AutomationPage() {
             </span>
           </span>
         </label>
+
+        {settings.autoRenderVideo && (
+          <div style={{ marginTop: 12, marginLeft: 26 }}>
+            <Field
+              label="Captions on the videos"
+              hint="Vexa writes the script, so she knows how long every word takes to say — the words are timed from that, not from listening back to the video."
+            >
+              <select
+                value={settings.captionStyle ?? ''}
+                onChange={(e) => edit({ captionStyle: (e.target.value || null) as CaptionStyleId | null })}
+                style={inputStyle}
+              >
+                <option value="">Let the desk choose, video by video</option>
+                {CAPTION_STYLES.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <p style={{ fontSize: 12, color: colors.muted, marginTop: 6, lineHeight: 1.5 }}>
+              {settings.captionStyle
+                ? CAPTION_STYLES.find((s) => s.id === settings.captionStyle)?.what
+                : 'Real footage behind the words gets Spotlight, a landscape video gets Subtitle, and a bare background keeps the big Kinetic type. Pin one instead if your videos have to look the same as each other.'}
+            </p>
+          </div>
+        )}
 
         <label
           style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginTop: 12, cursor: 'pointer' }}

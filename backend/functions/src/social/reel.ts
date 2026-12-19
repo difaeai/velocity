@@ -24,6 +24,13 @@
  * (`footage.ts` finds all three). None is required — no clips is typography,
  * no track is silence, no speech key is no voice.
  *
+ * How the words are *set* — one line at a time, word by word with the spoken
+ * word lit, a lower third, a solid band — is `captions.ts`, which also picks
+ * the look per video from what the video turned out to be. The timing of each
+ * word is arithmetic over the script the writer wrote rather than a
+ * transcription of the finished file, which is why it costs nothing and cannot
+ * mishear.
+ *
  * Three things worth knowing before changing anything:
  *
  * 1. **The planning is pure, the rendering is not.** `planReel` and
@@ -47,6 +54,14 @@ import path from 'node:path';
 
 import { logger } from 'firebase-functions';
 
+import {
+  captionText,
+  pickCaptionStyle,
+  wordRow,
+  wordTimings,
+  type CaptionStyle,
+  type CaptionStyleId,
+} from './captions';
 import { beatSheet } from './lint';
 import { stockQuery } from './stockSearch';
 import { FORMAT_SPECS, type ContentFormat, type PostScript } from './types';
@@ -96,6 +111,12 @@ export interface ReelPlan {
   size: ReelSize;
   fps: number;
   seconds: number;
+  format: ContentFormat;
+  /**
+   * The caption look the owner pinned, or null to let the desk choose per video
+   * from what the video turns out to be. See `captionLook`.
+   */
+  captionStyle?: CaptionStyleId | null;
   beats: PlannedBeat[];
   /** The slide images to sit behind the words, in order. May be empty. */
   images: string[];
@@ -178,6 +199,8 @@ export function planReel(params: {
   script: PostScript;
   format: ContentFormat;
   images?: string[];
+  /** The owner's pinned caption look; absent lets the desk choose. */
+  captionStyle?: CaptionStyleId | null;
 }): ReelPlan {
   const spec = FORMAT_SPECS[params.format];
   const size = SIZES[params.format === 'video' ? 'video' : 'reel'];
@@ -239,10 +262,32 @@ export function planReel(params: {
   // 19.999, which drops a frame of the closing line.
   if (beats.length) beats[beats.length - 1].end = seconds;
 
-  return { size, fps: FPS, seconds, beats, images: params.images ?? [], clips: [] };
+  return {
+    size,
+    fps: FPS,
+    seconds,
+    format: params.format,
+    captionStyle: params.captionStyle ?? null,
+    beats,
+    images: params.images ?? [],
+    clips: [],
+  };
 }
 
 const round = (n: number): number => Math.round(n * 1000) / 1000;
+
+/**
+ * Which caption look this video gets. Pure, and the single place it is decided
+ * — the renderer writes the text files and the graph draws them, and if those
+ * two disagreed about whether the words are uppercase or drawn word by word
+ * the video would come out with the wrong files in the wrong places.
+ */
+export const captionLook = (plan: ReelPlan): CaptionStyle =>
+  pickCaptionStyle({
+    format: plan.format,
+    hasFootage: Boolean(plan.clips.length || plan.images.length),
+    pinned: plan.captionStyle ?? null,
+  });
 
 // ── the filter graph ────────────────────────────────────────────────────────
 
@@ -280,10 +325,41 @@ function riseExpr(baseY: number, start: number): string {
 export interface GraphPaths {
   /** One file per line of text, already written out. */
   textFiles: string[][];
+  /**
+   * One file per word — beat, then line, then word — for the looks that draw
+   * words one at a time. Absent falls back to drawing whole lines, which is a
+   * plainer video rather than a broken one.
+   */
+  wordFiles?: string[][][];
   displayFont: string;
   bodyFont: string;
   /** The brand line at the foot, as a file; absent means Velocity's own. */
   wordmarkFile?: string;
+}
+
+/**
+ * How the footage behind one beat moves, so two cuts in a row are not the same
+ * shot with different words on it.
+ *
+ * This is the cheap half of editing: the clip is scaled a little larger than
+ * the frame and the crop window travels across the overscan, which costs one
+ * filter and no extra decoding. A zoom would need `zoompan` per frame, which on
+ * the machines this runs on is minutes, not seconds, for a move nobody would
+ * name. Pure.
+ */
+export function clipMove(i: number, dx: number, dy: number, seconds: number): string {
+  const d = Math.max(0.4, seconds);
+  const mid = { x: Math.round(dx / 2), y: Math.round(dy / 2) };
+  switch (i % 4) {
+    case 0:
+      return `x='${dx}*t/${d}':y=${mid.y}`;
+    case 1:
+      return `x=${mid.x}:y='${dy}*(1-t/${d})'`;
+    case 2:
+      return `x='${dx}*(1-t/${d})':y=${mid.y}`;
+    default:
+      return `x=${mid.x}:y='${dy}*t/${d}'`;
+  }
 }
 
 /**
@@ -295,6 +371,7 @@ export interface GraphPaths {
  */
 export function filterGraph(plan: ReelPlan, paths: GraphPaths): string {
   const { width, height } = plan.size;
+  const style = captionLook(plan);
   const steps: string[] = [];
 
   // The inputs are the clips (one per beat) or the slides, then the sound.
@@ -320,14 +397,21 @@ export function filterGraph(plan: ReelPlan, paths: GraphPaths): string {
   // the brand's near-black carries it.
   if (backdrops) {
     if (plan.clips.length) {
+      // Scaled past the frame so the crop below has somewhere to travel.
+      const over = 1.08;
+      const wide = Math.round(width * over);
+      const tall = Math.round(height * over);
       plan.beats.forEach((beat, i) => {
-        // A cut on every line is what makes it read as edited by somebody.
-        // format= because stock arrives in whatever pixel format it was shot
-        // in, and concat refuses to join two that differ.
+        // A cut on every line is what makes it read as edited by somebody, and
+        // a different move on each cut is what stops four cuts reading as one
+        // long static shot. format= because stock arrives in whatever pixel
+        // format it was shot in, and concat refuses to join two that differ.
+        const span = round(beat.end - beat.start);
         steps.push(
-          `[${i}:v]scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},` +
+          `[${i}:v]scale=${wide}:${tall}:force_original_aspect_ratio=increase,crop=${wide}:${tall},` +
             `setsar=1,fps=${plan.fps},format=yuv420p,` +
-            `trim=duration=${round(beat.end - beat.start)},setpts=PTS-STARTPTS[img${i}]`,
+            `trim=duration=${span},setpts=PTS-STARTPTS,` +
+            `crop=${width}:${height}:${clipMove(i, wide - width, tall - height, span)}[img${i}]`,
         );
       });
     } else {
@@ -385,24 +469,50 @@ export function filterGraph(plan: ReelPlan, paths: GraphPaths): string {
   );
   last = `p${n++}`;
 
+  const font = paths.displayFont;
+  // Centring: ffmpeg's own `(w-text_w)/2` is exact, because it knows the width
+  // it really drew. On a reel the right-hand column of buttons is not ours, so
+  // the true middle of the space we own is half that column to the left.
+  const shift = plan.size.width === 1080 ? -Math.round(SAFE.rightColumn / 2) : 0;
+  const textX = (offset = 0): string => {
+    if (style.align === 'left') return `${SAFE.side}`;
+    const by = Math.round(shift + offset);
+    return `(w-text_w)/2${by >= 0 ? '+' : ''}${by}`;
+  };
+  // An outline is what keeps white words readable over daylight footage; a drop
+  // shadow is what gives them weight on a flat background. A solid band needs
+  // neither, and both on top of a band is mud.
+  const deco = style.box
+    ? ''
+    : (style.outline ? `borderw=${style.outline}:bordercolor=0x000000@0.85:` : '') +
+      `shadowcolor=0x000000@0.5:shadowx=0:shadowy=4:`;
+
   plan.beats.forEach((beat, bi) => {
-    const lineHeight = Math.round(beat.size * 1.14);
+    const size = Math.max(30, Math.round(beat.size * style.scale));
+    const lineHeight = Math.round(size * (style.box ? 1.46 : 1.14));
     const blockHeight = lineHeight * beat.lines.length;
-    // Sit the block in the band between the header and the caption row, a
-    // little above centre — which is where a thumb is not covering the screen.
     const band = SAFE.bottom - SAFE.top;
-    const top = SAFE.top + Math.max(0, Math.round((band - blockHeight) / 2) - 120);
+    // Lower third sits above the caption row; otherwise the block sits in the
+    // band between the header and that row, a little above centre — which is
+    // where a thumb is not covering the screen.
+    // Clamped at the top: a block tall enough to push a lower third up past the
+    // header would start drawing under Instagram's own buttons.
+    const top =
+      style.place === 'lower'
+        ? Math.max(SAFE.top, SAFE.bottom - 170 - blockHeight)
+        : SAFE.top + Math.max(0, Math.round((band - blockHeight) / 2) - 120);
     // One display face throughout, two colours. A lighter body face read as
     // weak next to the hook at this size, and the hierarchy a reel needs is
     // lime against white, not bold against semibold.
-    const colour = beat.kind === 'body' ? PAPER : LIME;
-    const font = paths.displayFont;
+    const accent = beat.kind === 'body' ? PAPER : LIME;
+    // Behind a solid band the words are the near-black; the band takes the colour.
+    const colour = style.box ? INK : accent;
 
     // The accent rule above the hook and the call to action. It gives the eye
     // somewhere to arrive before the words resolve. Static, because an
     // animated one would need its own overlay pass per beat for a detail
     // nobody would notice.
-    if (beat.kind !== 'body') {
+    if (style.rule && beat.kind !== 'body') {
       const ruleY = top - 46;
       steps.push(
         `[${last}]drawbox=x=${SAFE.side}:y=${ruleY}:w=180:h=8:color=${LIME}:t=fill:` +
@@ -411,7 +521,10 @@ export function filterGraph(plan: ReelPlan, paths: GraphPaths): string {
       last = `r${n++}`;
     }
 
-    beat.lines.forEach((_, li) => {
+    const wordFiles = style.perWord ? paths.wordFiles?.[bi] : undefined;
+    const timed = wordFiles ? wordTimings(beat.lines, beat.start, beat.end) : [];
+
+    beat.lines.forEach((line, li) => {
       const y = top + li * lineHeight;
       // Each line arrives a beat after the one above it, which is what makes
       // it read as typed rather than pasted — except the hook, which is on
@@ -420,13 +533,46 @@ export function filterGraph(plan: ReelPlan, paths: GraphPaths): string {
       // from nothing made every reel's first frame a black screen.
       const first = bi === 0;
       const start = round(beat.start + li * 0.09);
+      // A lower third stays still: words sliding up under a picture reads as a
+      // bug, where in the middle of the frame it reads as the design.
+      const yExpr = first || style.place === 'lower' ? `${y}` : riseExpr(y, start);
+      const alpha = first
+        ? `if(lt(t,${round(beat.end - 0.22)}),1,max(0,(${beat.end}-t)/0.22))`
+        : alphaExpr(start, beat.end);
+
+      if (wordFiles) {
+        // Word by word. The whole line is on screen for the beat so a muted
+        // viewer can read ahead to the end of the sentence; the word being
+        // spoken is lit on top of its own white copy, same file, same size,
+        // same offset, so it covers it exactly.
+        const words = line.trim().split(/\s+/).filter(Boolean);
+        const offsets = wordRow(words, size, CHAR_WIDTH);
+        words.forEach((_, wi) => {
+          const file = wordFiles[li]?.[wi];
+          const word = timed.find((t) => t.line === li && t.at === wi);
+          if (!file || !word) return;
+          const draw = (fontcolor: string, from: number, to: number): string =>
+            `[${last}]drawtext=fontfile='${escapeArg(font)}':textfile='${escapeArg(file)}':` +
+            `fontcolor=${fontcolor}:fontsize=${size}:${deco}` +
+            `x=${textX(offsets[wi])}:y='${yExpr}':alpha='${alpha}':` +
+            `enable='between(t,${from},${to})'[t${n}]`;
+          steps.push(draw(style.highlight ? PAPER : colour, start, beat.end));
+          last = `t${n++}`;
+          if (style.highlight) {
+            steps.push(draw(LIME, word.start, word.end));
+            last = `t${n++}`;
+          }
+        });
+        return;
+      }
+
       steps.push(
         `[${last}]drawtext=fontfile='${escapeArg(font)}':` +
           `textfile='${escapeArg(paths.textFiles[bi][li])}':` +
-          `fontcolor=${colour}:fontsize=${beat.size}:` +
-          `shadowcolor=0x000000@0.5:shadowx=0:shadowy=4:` +
-          `x=${SAFE.side}:y='${first ? y : riseExpr(y, start)}':` +
-          `alpha='${first ? `if(lt(t,${round(beat.end - 0.22)}),1,max(0,(${beat.end}-t)/0.22))` : alphaExpr(start, beat.end)}':` +
+          `fontcolor=${colour}:fontsize=${size}:${deco}` +
+          (style.box ? `box=1:boxcolor=${accent}@0.92:boxborderw=${Math.round(size * 0.3)}:` : '') +
+          `x=${textX()}:y='${yExpr}':` +
+          `alpha='${alpha}':` +
           `enable='between(t,${beat.start},${beat.end})'[t${n}]`,
       );
       last = `t${n++}`;
@@ -496,28 +642,48 @@ export async function renderReel(
 ): Promise<Buffer> {
   const dir = await mkdtemp(path.join(tmpdir(), 'velocity-reel-'));
   try {
-    // Text goes to files rather than into the graph: a caption with an
-    // apostrophe in it is otherwise a quoting problem with three layers.
-    const textFiles: string[][] = [];
-    for (const [bi, beat] of plan.beats.entries()) {
-      const files: string[] = [];
-      for (const [li, line] of beat.lines.entries()) {
-        const file = path.join(dir, `b${bi}-l${li}.txt`);
-        await writeFile(file, line, 'utf8');
-        files.push(file);
-      }
-      textFiles.push(files);
-    }
-
     // One clip per beat, reusing clips when fewer were found than there are beats.
     const found = opts.localClips ?? [];
     const clips = found.length ? plan.beats.map((_, i) => found[i % found.length]) : [];
     const images = clips.length ? [] : (opts.localImages ?? []);
+    const voice = opts.voice ? { tempo: voiceTempo(opts.voice.seconds, plan.seconds) } : null;
+    const full: ReelPlan = { ...plan, images, clips, voice };
+    // Decided once, here, and handed to the graph through the same plan: the
+    // files written below have to be the files it expects to draw.
+    const style = captionLook(full);
+
+    // Text goes to files rather than into the graph: a caption with an
+    // apostrophe in it is otherwise a quoting problem with three layers. The
+    // word files are the same thing one word at a time, for the looks that
+    // light the word being spoken.
+    const textFiles: string[][] = [];
+    const wordFiles: string[][][] = [];
+    for (const [bi, beat] of plan.beats.entries()) {
+      const files: string[] = [];
+      const words: string[][] = [];
+      for (const [li, line] of beat.lines.entries()) {
+        const file = path.join(dir, `b${bi}-l${li}.txt`);
+        await writeFile(file, captionText(line, style), 'utf8');
+        files.push(file);
+        const row: string[] = [];
+        if (style.perWord) {
+          for (const [wi, word] of line.trim().split(/\s+/).filter(Boolean).entries()) {
+            const wordFile = path.join(dir, `b${bi}-l${li}-w${wi}.txt`);
+            await writeFile(wordFile, captionText(word, style), 'utf8');
+            row.push(wordFile);
+          }
+        }
+        words.push(row);
+      }
+      textFiles.push(files);
+      wordFiles.push(words);
+    }
+
     const wordmarkFile = opts.wordmark ? path.join(dir, 'wordmark.txt') : undefined;
     if (wordmarkFile) await writeFile(wordmarkFile, opts.wordmark as string, 'utf8');
-    const voice = opts.voice ? { tempo: voiceTempo(opts.voice.seconds, plan.seconds) } : null;
-    const graph = filterGraph({ ...plan, images, clips, voice }, {
+    const graph = filterGraph(full, {
       textFiles,
+      wordFiles: style.perWord ? wordFiles : undefined,
       displayFont: path.join(fontDir(), 'Outfit-Black.ttf'),
       bodyFont: path.join(fontDir(), 'WorkSans-SemiBold.ttf'),
       wordmarkFile,
