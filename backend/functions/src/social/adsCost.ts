@@ -82,6 +82,7 @@ const PLATFORM: Record<string, string> = {
   instagram: 'Instagram',
   audience_network: 'Audience Network',
   messenger: 'Messenger',
+  threads: 'Threads',
 };
 
 const POSITION: Record<string, string> = {
@@ -103,6 +104,10 @@ const POSITION: Record<string, string> = {
   rewarded_video: 'rewarded video',
   messenger_inbox: 'inbox',
   messenger_stories: 'Stories',
+  // Meta's ad set calls this slot `threads_stream` and its insights call the
+  // same slot `threads_feed`. Both are here because both turn up.
+  threads_feed: 'Feed',
+  threads_stream: 'Feed',
 };
 
 const titleCase = (s: string) => s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -306,14 +311,27 @@ export function readCost(input: {
 }
 
 /**
- * The ad set's targeting without one platform. Messenger needs Facebook, so
- * dropping Facebook drops it too, and at least one of Facebook or Instagram is
- * always left. Null when the cut would leave nothing worth running.
+ * The ad set's targeting without one platform. Messenger needs Facebook and
+ * Threads needs Instagram ("include both `instagram` and `threads` under
+ * `publisher_platforms`" — a Threads-only ad set is rejected), so dropping
+ * either carrier drops its passenger too, and at least one of Facebook or
+ * Instagram is always left. Null when the cut would leave nothing worth
+ * running.
+ *
+ * `all` is the fallback for an ad set that never named its platforms, which is
+ * every ad set this desk creates — they run on automatic placements. Leaving
+ * `threads` out of that list was the bug: the first time the expert stopped a
+ * wasteful platform it wrote the remaining four back explicitly and Threads
+ * was quietly gone for good.
  */
 export function withoutPlatform(targeting: Record<string, unknown>, platform: string): Record<string, unknown> | null {
-  const all = ['facebook', 'instagram', 'messenger', 'audience_network'];
+  const all = ['facebook', 'instagram', 'messenger', 'audience_network', 'threads'];
   const current = Array.isArray(targeting.publisher_platforms) ? (targeting.publisher_platforms as string[]) : all;
-  const gone = new Set([platform, ...(platform === 'facebook' ? ['messenger'] : [])]);
+  const gone = new Set([
+    platform,
+    ...(platform === 'facebook' ? ['messenger'] : []),
+    ...(platform === 'instagram' ? ['threads'] : []),
+  ]);
   const left = current.filter((p) => !gone.has(p));
   if (!left.includes('facebook') && !left.includes('instagram')) return null;
   if (left.length === current.length) return null;

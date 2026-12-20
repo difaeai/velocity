@@ -159,7 +159,9 @@ describe('withoutPlatform', () => {
     expect(t).toEqual({
       geo_locations: { countries: ['PK'] },
       age_min: 18,
-      publisher_platforms: ['facebook', 'instagram', 'messenger'],
+      // Threads rides along with Instagram: leaving it out of this list was a
+      // bug that deleted Threads from the ad set on the first cut.
+      publisher_platforms: ['facebook', 'instagram', 'messenger', 'threads'],
     });
   });
 

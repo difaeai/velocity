@@ -56,6 +56,7 @@ import {
 } from '@/lib/api';
 import { InstagramConnect } from '@/components/social/instagramConnect';
 import { InstagramOnlyConnect } from '@/components/social/instagramOnlyConnect';
+import { ThreadsConnect } from '@/components/social/threadsConnect';
 import { useStudioMoney } from '@/lib/useStudioMoney';
 import { useStudioPriceRaised } from '@/lib/useStudioPriceRaised';
 import {
@@ -1079,6 +1080,7 @@ function ConnectCard({ wid, onDone }: { wid: string; onDone: (c: Connected, foun
       <div className={s.connectHost}>
         {ig?.status === 'connected' && ig.noPage ? null : <InstagramConnect account={ig} />}
         {ig?.status === 'connected' && !ig.noPage ? null : <InstagramOnlyConnect account={ig} />}
+        <ThreadsConnect account={accounts.find((a) => a.platform === 'threads')} />
       </div>
 
       {from ? (

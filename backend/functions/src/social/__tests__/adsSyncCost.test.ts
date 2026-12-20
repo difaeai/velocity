@@ -121,7 +121,9 @@ describe('the sync reads why it costs what it does', () => {
     expect(JSON.parse(cut!.form.targeting)).toEqual({
       geo_locations: { countries: ['PK'] },
       age_min: 22,
-      publisher_platforms: ['facebook', 'instagram', 'messenger'],
+      // Threads stays: the cut was Audience Network, and Threads only goes when
+      // Instagram does.
+      publisher_platforms: ['facebook', 'instagram', 'messenger', 'threads'],
     });
     expect(c.trimmedAtMs).toBeGreaterThan(0);
     expect(c.autoActions.map((a: { kind: string }) => a.kind)).toContain('trim');

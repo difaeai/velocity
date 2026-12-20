@@ -36,6 +36,9 @@ import type {
 } from './types';
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
+// Both hosts are live: Meta's overview says "The Threads API can be accessed
+// by either graph.threads.com or graph.threads.net". Its examples all use
+// .com now, so this looks stale and is not — leave it.
 const THREADS = 'https://graph.threads.net/v1.0';
 
 /** How long to wait for a network to finish ingesting media before giving up. */
