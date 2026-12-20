@@ -56,6 +56,7 @@ import { NavIcon, type NavIconName } from '@/components/social/navIcons';
 import { FX_CSS, Ring } from '@/components/social/fx';
 import { InstagramConnect } from '@/components/social/instagramConnect';
 import { InstagramOnlyConnect } from '@/components/social/instagramOnlyConnect';
+import { ThreadsConnect } from '@/components/social/threadsConnect';
 import { GoogleAdsConnect } from '@/components/social/googleAdsConnect';
 import { VideoConnect } from '@/components/social/videoConnect';
 import { StoreConnect } from '@/components/social/storeConnect';
@@ -285,6 +286,9 @@ export default function AccountsPage() {
               {accounts.instagram?.status === 'connected' && !accounts.instagram.noPage ? null : (
                 <InstagramOnlyConnect account={accounts.instagram} />
               )}
+              {/* Its own sign-in, not a second Instagram button: Threads is a
+                  separate API on a separate app id. */}
+              <ThreadsConnect account={accounts.threads} />
             </Tool>
 
             {includes('content') ? (

@@ -537,3 +537,45 @@ export function longDate(iso: string): string {
 export function postSummary(post: SocialPostDoc): string {
   return post.script?.hook || post.plan?.concept || post.caption || '(nothing written yet)';
 }
+
+/**
+ * The dots a connect card walks through while a sign-in is in flight. Lifted
+ * out of the Instagram-only card when Threads needed the same strip; `reached`
+ * is how many are behind you, so a caller with three steps just passes a label
+ * more.
+ */
+export function ConnectSteps({ reached, labels }: { reached: number; labels: string[] }) {
+  return (
+    <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
+      {labels.map((label, i) => {
+        const done = i < reached;
+        const live = i === reached;
+        return (
+          <span
+            key={label}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 7,
+              fontSize: 12.5,
+              fontWeight: 700,
+              color: done ? colors.success : live ? colors.text : colors.muted,
+            }}
+          >
+            <span
+              style={{
+                width: 9,
+                height: 9,
+                borderRadius: '50%',
+                background: done ? colors.success : live ? colors.primary : colors.border,
+                animation: live ? 'velocity-pulse 1.1s ease-in-out infinite' : undefined,
+              }}
+            />
+            {label}
+          </span>
+        );
+      })}
+      <style>{'@keyframes velocity-pulse { 0%,100% { opacity: 1 } 50% { opacity: .25 } }'}</style>
+    </div>
+  );
+}

@@ -24,7 +24,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { colors } from '@/lib/config';
 import { socialApi, type InstagramLoginState, type MetaHandoff, type SocialAccountDoc } from '@/lib/api';
 import { Button, Card } from '@/components/ui';
-import { PlatformBadge } from './shared';
+import { ConnectSteps, PlatformBadge } from './shared';
 import { useMetaHandoff } from './metaHandoff';
 
 type Step = 'idle' | 'waiting' | 'connecting' | 'done';
@@ -140,7 +140,7 @@ export function InstagramOnlyConnect({ account }: { account?: SocialAccountDoc }
       </div>
 
       {busy ? (
-        <Steps step={step} labels={['Signing in with Instagram', 'Connected']} />
+        <ConnectSteps reached={step === 'waiting' ? 0 : step === 'connecting' ? 1 : 2} labels={['Signing in with Instagram', 'Connected']} />
       ) : null}
 
       {error ? (
@@ -164,43 +164,5 @@ export function InstagramOnlyConnect({ account }: { account?: SocialAccountDoc }
         </p>
       ) : null}
     </Card>
-  );
-}
-
-/** Two dots. The same shape as the Facebook card's three, one step shorter. */
-function Steps({ step, labels }: { step: Step; labels: string[] }) {
-  const reached = step === 'waiting' ? 0 : step === 'connecting' ? 1 : 2;
-  return (
-    <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
-      {labels.map((label, i) => {
-        const done = i < reached;
-        const live = i === reached;
-        return (
-          <span
-            key={label}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 7,
-              fontSize: 12.5,
-              fontWeight: 700,
-              color: done ? colors.success : live ? colors.text : colors.muted,
-            }}
-          >
-            <span
-              style={{
-                width: 9,
-                height: 9,
-                borderRadius: '50%',
-                background: done ? colors.success : live ? colors.primary : colors.border,
-                animation: live ? 'velocity-pulse 1.1s ease-in-out infinite' : undefined,
-              }}
-            />
-            {label}
-          </span>
-        );
-      })}
-      <style>{'@keyframes velocity-pulse { 0%,100% { opacity: 1 } 50% { opacity: .25 } }'}</style>
-    </div>
   );
 }

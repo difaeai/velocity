@@ -2011,6 +2011,22 @@ export interface InstagramLoginState {
   webhookFields: string[];
 }
 
+/**
+ * Whether the console can offer a Threads sign-in.
+ * See backend/functions/src/social/threadsLogin.ts.
+ */
+export interface ThreadsLoginState {
+  ready: boolean;
+  vaultReady: boolean;
+  /** The THREADS app id, which is not the Facebook one. Not a secret. */
+  appId: string | null;
+  redirectUri: string;
+  /** The scopes the sign-in asks for, to say so before they press it. */
+  asks: string[];
+  /** How long the token Threads hands back lasts, before the nightly refresh. */
+  tokenDays: number;
+}
+
 /** One ad account the signed-in admin can run, as the grant reported it. */
 export interface MetaAdAccountChoice {
   id: string;
@@ -2748,6 +2764,20 @@ export const socialApi = {
     { code: string; state: string },
     { ok: boolean; instagramId: string; handle: string | null; extra: number; dms: boolean; note: string | null }
   >('adminFinishInstagramLogin'),
+
+  /**
+   * Threads, which is its own API on its own app id — not Instagram with a
+   * second button. The token it hands back expires, so `threadsTokenRefresh`
+   * keeps it alive; nothing here has to.
+   */
+  threadsLoginState: callable<Record<string, never>, ThreadsLoginState>('adminGetThreadsLoginState'),
+  startThreadsLogin: callable<Record<string, never>, { url: string; state: string; redirectUri: string }>(
+    'adminStartThreadsLogin',
+  ),
+  finishThreadsLogin: callable<
+    { code: string; state: string },
+    { ok: boolean; handle: string | null; threadsId: string | null; expiresInDays: number }
+  >('adminFinishThreadsLogin'),
 
   connect: callable<
     {

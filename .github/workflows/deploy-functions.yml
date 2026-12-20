@@ -152,6 +152,8 @@ jobs:
           SOCIAL_TOKEN_KEY: ${{ secrets.SOCIAL_TOKEN_KEY }}
           META_APP_ID: ${{ secrets.META_APP_ID }}
           META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+          THREADS_APP_ID: ${{ secrets.THREADS_APP_ID }}
+          THREADS_APP_SECRET: ${{ secrets.THREADS_APP_SECRET }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_KEY_RESEARCH: ${{ secrets.GEMINI_KEY_RESEARCH }}
@@ -224,6 +226,20 @@ jobs:
             echo "· social: META_APP_ID/META_APP_SECRET — only one is set, so BOTH are ignored"
           else
             echo "· social: no META_APP_ID — sign-in falls back to the WhatsApp app"
+          fi
+          # Threads signs in against its OWN app id and secret: Meta gives a
+          # Threads app two of each and the Facebook one is rejected here. Both
+          # or neither, same reasoning as above; absent → the console shows the
+          # Threads card as "not set up" and nobody can connect, which is the
+          # honest state rather than a sign-in that fails at the last step.
+          if [ -n "$THREADS_APP_ID" ] && [ -n "$THREADS_APP_SECRET" ]; then
+            printf 'THREADS_APP_ID=%s\n' "$THREADS_APP_ID" >> .env.velocity-fe379
+            printf 'THREADS_APP_SECRET=%s\n' "$THREADS_APP_SECRET" >> .env.velocity-fe379
+            echo "· social: Threads sign-in READY (THREADS_APP_ID set)"
+          elif [ -n "$THREADS_APP_ID" ] || [ -n "$THREADS_APP_SECRET" ]; then
+            echo "· social: THREADS_APP_ID/THREADS_APP_SECRET — only one is set, so BOTH are ignored"
+          else
+            echo "· social: no THREADS_APP_ID — Threads can only be connected by pasting a token"
           fi
           # Stock footage under the reels (free key), for the beats our own
           # clip library does not cover.
