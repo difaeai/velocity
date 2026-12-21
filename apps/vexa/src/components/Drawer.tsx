@@ -24,7 +24,6 @@ import {
   MegaphoneIcon,
   SearchIcon,
   SparkleIcon,
-  UsersIcon,
 } from './Icons';
 import { PLANS } from '../plans';
 import { useDb } from '../store';
@@ -181,9 +180,30 @@ export default function Drawer({
           <Row index={next()} open={open} icon={<ActivityIcon size={21} />} label="Chat history" onPress={() => go('Ask Vexa')} />
 
           <Text style={st.section}>MAIN FEATURES</Text>
-          <Row index={next()} open={open} icon={<SearchIcon size={21} />} label={'Research\nTeam'} onPress={() => go('Research Team')} />
-          <Row index={next()} open={open} icon={<DocIcon size={21} />} label={'Content\nTeam'} onPress={() => go('Content Team')} />
-          <Row index={next()} open={open} icon={<MegaphoneIcon size={21} />} label="Ads Expert" onPress={() => go('Ads Expert')} />
+          <Row
+            index={next()}
+            open={open}
+            icon={<SearchIcon size={21} />}
+            label={'Research\nTeam'}
+            sub="Your market & what is going viral"
+            onPress={() => go('Research Team')}
+          />
+          <Row
+            index={next()}
+            open={open}
+            icon={<DocIcon size={21} />}
+            label={'Content\nTeam'}
+            sub="Read it, then approve or change it"
+            onPress={() => go('Content Team')}
+          />
+          <Row
+            index={next()}
+            open={open}
+            icon={<MegaphoneIcon size={21} />}
+            label="Ads Expert"
+            sub="What is running & what it cost"
+            onPress={() => go('Ads Expert')}
+          />
           <Row
             index={next()}
             open={open}
@@ -202,15 +222,13 @@ export default function Drawer({
             badge="New"
             onPress={() => go('My media')}
           />
-          <Row index={next()} open={open} icon={<ChartUpIcon size={21} />} label="Sales Team" onPress={() => go('Sales Team')} />
           <Row
             index={next()}
             open={open}
-            icon={<UsersIcon size={21} />}
-            label="Outreach"
-            sub="Find people & write to them"
-            badge="New"
-            onPress={() => go('Outreach')}
+            icon={<ChartUpIcon size={21} />}
+            label={'Sales\nTeam'}
+            sub="Approve every email before it goes"
+            onPress={() => go('Sales Team')}
           />
           <Row
             index={next()}

@@ -61,7 +61,7 @@ export function MyMedia() {
         title="Your videos"
         accept="video/mp4,video/quicktime,video/*"
         maxMb={MAX_CLIP_MB}
-        blurb="Short clips from your phone — 5 to 15 seconds each work best. Every reel cuts to one clip per line, taking yours first. This is the same library as Our clips on Automation."
+        blurb="Short clips from your phone — 5 to 15 seconds each work best, and a longer raw video is fine too. Every reel cuts to one clip per line, taking yours first, and it is cut in the style the research desk measured from the short videos actually travelling in your market. This is the same library as Our clips on Automation."
       />
       <Voice />
     </Card>

@@ -20,7 +20,7 @@ import { BoosterIcon, LinkIcon, UsersIcon } from '../components/Icons';
 import { Btn, Chips, Empty, Field, Lede, Page, SectionTitle, SkeletonList, Stagger, Tag } from '../components/kit';
 import { useDb } from '../store';
 import { C } from '../theme';
-import { openVexa } from './LiveDesk';
+import { openVexa } from '../web';
 
 type Route = 'linkedin' | 'instagram' | 'facebook' | 'x' | 'whatsapp' | 'email' | 'web';
 type Person = { name: string; company: string; title: string; url: string; route: Route; how: string };

@@ -986,6 +986,104 @@ async function youtubeAccessToken(c: PlatformCredentials): Promise<string> {
   return res.access_token;
 }
 
+/** One public Short, as the research desk finds it: real numbers, nothing inferred. */
+export interface ViralShort {
+  videoId: string;
+  url: string;
+  title: string;
+  channel: string;
+  views: number;
+  likes: number;
+  seconds: number;
+  publishedAtMs: number;
+}
+
+/** `PT1M3S` → 63. Pure. */
+export function isoSeconds(iso: string): number {
+  const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?$/.exec(iso.trim());
+  if (!m) return 0;
+  return Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0);
+}
+
+/**
+ * The most-viewed recent Shorts for a topic in one country — what the research
+ * desk studies.
+ *
+ * Public data, so either the connected channel's own token (the `youtube.force-ssl`
+ * scope it already has, no new consent) or a plain `YOUTUBE_API_KEY` will do.
+ * With neither, this answers with nothing rather than guessing: an invented
+ * video id is a reel nobody can watch.
+ *
+ * Two calls, because search does not return view counts and a view count is the
+ * only reason to call one of these viral.
+ */
+export async function youtubeViralShorts(params: {
+  query: string;
+  /** ISO-3166 like `PK`. */
+  country: string;
+  credentials: PlatformCredentials | null;
+  /** Nothing older than this many days: last year's hit teaches last year's edit. */
+  days?: number;
+  want?: number;
+}): Promise<ViralShort[]> {
+  const key = process.env.YOUTUBE_API_KEY?.trim();
+  const token = params.credentials ? await youtubeAccessToken(params.credentials).catch(() => null) : null;
+  if (!token && !key) return [];
+  const auth = (url: URL): RequestInit => {
+    if (token) return { headers: { authorization: `Bearer ${token}` } };
+    url.searchParams.set('key', key as string);
+    return {};
+  };
+
+  const since = new Date(Date.now() - (params.days ?? 45) * 86_400_000).toISOString();
+  const find = new URL('https://www.googleapis.com/youtube/v3/search');
+  for (const [k, v] of Object.entries({
+    part: 'id',
+    q: params.query.slice(0, 120),
+    type: 'video',
+    // `short` is under four minutes; the real Shorts cut happens on duration below.
+    videoDuration: 'short',
+    order: 'viewCount',
+    publishedAfter: since,
+    regionCode: params.country,
+    maxResults: '25',
+  })) {
+    find.searchParams.set(k, v);
+  }
+  const found = await call<{ items?: { id?: { videoId?: string } }[] }>('youtube', find.toString(), auth(find));
+  const ids = (found.items ?? []).map((i) => i.id?.videoId).filter((v): v is string => /^[\w-]{11}$/.test(v ?? ''));
+  if (!ids.length) return [];
+
+  const read = new URL('https://www.googleapis.com/youtube/v3/videos');
+  read.searchParams.set('part', 'snippet,statistics,contentDetails');
+  read.searchParams.set('id', ids.slice(0, 50).join(','));
+  const details = await call<{
+    items?: {
+      id?: string;
+      snippet?: { title?: string; channelTitle?: string; publishedAt?: string };
+      statistics?: { viewCount?: string; likeCount?: string };
+      contentDetails?: { duration?: string };
+    }[];
+  }>('youtube', read.toString(), auth(read));
+
+  return (details.items ?? [])
+    .map((v) => ({
+      videoId: v.id ?? '',
+      url: `https://www.youtube.com/watch?v=${v.id ?? ''}`,
+      title: (v.snippet?.title ?? '').slice(0, 200),
+      channel: (v.snippet?.channelTitle ?? '').slice(0, 120),
+      views: Number(v.statistics?.viewCount ?? 0),
+      likes: Number(v.statistics?.likeCount ?? 0),
+      seconds: isoSeconds(v.contentDetails?.duration ?? ''),
+      publishedAtMs: Date.parse(v.snippet?.publishedAt ?? '') || 0,
+    }))
+    // A Short is a vertical video of at most 3 minutes; past that it is a film,
+    // and its edit teaches nothing about a reel.
+    .filter((v) => v.videoId && v.seconds > 0 && v.seconds <= 180 && v.views > 0)
+    .sort((a, b) => b.views - a.views)
+    .slice(0, params.want ?? 6);
+}
+
 export interface YouTubeChannel {
   channelId: string;
   name: string;

@@ -110,6 +110,9 @@ export { adsCampaignIdeas } from './campaignIdeas';
 /** The owner's own pictures, clips and recorded voice — given once, used by every piece. */
 export { socialMyMedia, socialAddVoiceLine, socialRemoveVoiceLine, socialRemoveOwnFile } from './ownMedia';
 
+/** The research desk watches the market's own viral reels, and the editor cuts like them. */
+export { researchStudyViral, researchViralStyle, researchViralWeekly } from './viralStudy';
+
 /** The Research Assistant's own job: a campaign run on a simulated audience before anything is spent. */
 export { researchDummyCampaign } from './researchAssistant';
 export { researchAddCompetitorAd, researchRemoveCompetitorAd } from './competitorAds';

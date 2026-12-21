@@ -423,6 +423,39 @@ The reel itself is still drawn by `reel.ts`: animated text in our look, built
 on the reference's hook and beats. Filmed or AI-generated footage is not part
 of this — that is the own-video upload and Higgsfield work still to come.
 
+## 3b-3. The desk watches viral reels on its own (2026-12-21)
+
+The section above only happens when somebody hands the team a video.
+[`viralStudy.ts`](../backend/functions/src/social/viralStudy.ts) is the desk
+doing it for itself, weekly, and feeding the result into how every reel is cut.
+
+- **Finding them.** `youtubeViralShorts` in `platforms.ts`: `search.list`
+  (type=video, short, ordered by view count, `regionCode`, nothing older than
+  45 days) then `videos.list` for the real view, like and duration figures.
+  Instagram is not an option — its permalinks are behind a login, so nothing
+  can watch them. Authorised by the **connected channel's own token** (the
+  already-approved `youtube.force-ssl`; no new scope, so no new Google
+  verification) or a plain `YOUTUBE_API_KEY`. With neither it returns nothing
+  and the callable says so, rather than inventing a video id.
+- **Watching them.** The same `watchReference` as above, three a run, each
+  stored at `viralReels/{videoId}` with its real numbers beside the breakdown.
+  A reel is studied once; past 24 on file the oldest are deleted, because last
+  quarter's style is not this quarter's.
+- **What is learned is arithmetic, not an opinion.** `learn()` is pure and
+  tested: the **median** real length and beat count (not the mean — one
+  three-minute outlier must not stretch every reel), how many of them keep
+  words on screen through most of their beats, and each hook with the views it
+  earned. Under three studies it claims no caption look at all.
+- **Where it lands.** `draftPost` is shown the hooks and the shape
+  (`viralBlock`), and `renderAndAttach` passes the measured length and caption
+  look into `planReel` — `learnedSeconds` is clamped to 12–45s, and a look the
+  owner pinned always wins. So a raw video dropped into **My media** is cut to
+  those beats like any other footage, which is what "edit it like the ones that
+  work" actually means here.
+- `researchStudyViral` (also takes pasted links), `researchViralStyle` reads
+  back without spending anything, and `researchViralWeekly` runs Mondays 07:00
+  PKT — an hour before the competitor sweep, so the morning's team reads it.
+
 ## 3c. Reading our own page
 
 Everything above decides what to make. [`insights.ts`](../backend/functions/src/social/insights.ts)
@@ -1467,6 +1500,7 @@ question — asked once on the overview, then a button on the desk card. **Pause
 | `system/socialAds/secret/credentials` | the sealed ads user token; **no client access** |
 | `socialComments/{platform}_{commentId}` | one comment, its reading, and the reply |
 | `system/socialAutomation` | the settings the scheduler and everyone reads |
+| `viralReels/{videoId}` | one short video the research desk watched for itself: its real view, like and duration figures from YouTube beside the breakdown of how it is built. Backend-written only |
 
 `system/` rather than `config/` for the settings: `config/{doc}` is readable by
 every signed-in user because fares and ride settings live there, and the
@@ -1491,6 +1525,8 @@ like a new one buys nothing.
 
 | Function | What it does |
 |---|---|
+| `researchStudyViral` | watch the market's most-viewed short videos (or links you paste) and read back everything learned |
+| `researchViralStyle` | read back what was learned, without watching anything new |
 | `adminGetSocialRoles` | the jobs you can hire for, and what each would do |
 | `adminHireSocialEmployee` | hire someone, with a name |
 | `adminUpdateSocialEmployee` | rename, retitle, re-brief, or send off duty |

@@ -165,6 +165,12 @@ export async function draftPost(params: {
    * a model's, so the writer is shown them and asked to reuse one when it fits.
    */
   recordedLines?: string[];
+  /**
+   * What the research desk learned from watching the market's own viral reels
+   * (`viralStudy.ts`): how they open, how long they run, how they cut. Empty
+   * until something has been watched.
+   */
+  viralStyle?: string;
 }): Promise<DraftedPost> {
   // The local engine writes from the brand material and the facts, scoring its
   // own candidates against `lint.ts`. It cannot read `feedback` — a change
@@ -203,6 +209,7 @@ export async function draftPost(params: {
       ? `HOOKS ALREADY USED RECENTLY — write something different:\n- ${params.recentHooks.join('\n- ')}`
       : '',
     feedbackBlock(params.feedback),
+    params.viralStyle?.trim() ?? '',
     params.recordedLines?.length && FORMAT_SPECS[params.format].kind === 'video'
       ? `THE OWNER'S OWN VOICE IS ON FILE for these exact lines. If one of them fits today's piece, make it the voiceover word for word — not reworded, not trimmed — and the reel is narrated in their own voice instead of a machine's. If none fits, write your own voiceover and say nothing about it:\n${params.recordedLines
           .map((l) => `- "${l}"`)

@@ -3742,7 +3742,52 @@ export const researchApi = {
   adLibraryState: callable<Record<string, never>, { available: boolean; used: number; cap: number }>('researchAdLibraryState'),
   /** Admin: the SearchApi key every workspace's automatic fetch uses, proved with one search first. */
   setAdLibraryKey: callable<{ key: string }, { ok: boolean; last4: string }>('adminSetAdLibraryKey', 60_000),
+  /** Watch the market's most-viewed short videos and take each one apart. Minutes, so a long timeout. */
+  studyViral: callable<{ query?: string; links?: string[] }, ViralStyleResult>('researchStudyViral', 9 * 60_000),
+  /** Read back everything learned from watching, without watching anything new. */
+  viralStyle: callable<Record<string, never>, ViralStyleResult>('researchViralStyle'),
 };
+
+/** One short video the research desk watched: its real numbers and what it found inside. */
+export interface ViralStudyDoc {
+  atMs: number;
+  videoId: string;
+  url: string;
+  title: string;
+  channel: string;
+  views: number;
+  likes: number;
+  seconds: number;
+  publishedAtMs: number;
+  read: {
+    summary: string;
+    hook: string;
+    beats: { at: string; what: string; onScreen: string }[];
+    pacing: string;
+    look: string;
+    sound: string;
+    whyItWorks: string[];
+    ourVersion: string;
+    dontCopy: string[];
+  };
+}
+
+/**
+ * What the studied reels agree on. Every figure is computed on the backend from
+ * what was actually watched — no model writes any of it.
+ */
+export interface ViralStyleResult {
+  studied: number;
+  seconds: number | null;
+  beats: number | null;
+  withOnScreenText: number;
+  captionStyle: 'kinetic' | 'spotlight' | 'subtitle' | 'boxed' | null;
+  hooks: { hook: string; views: number; url: string }[];
+  pacing: string[];
+  dontCopy: string[];
+  studies: ViralStudyDoc[];
+  note: string;
+}
 
 /**
  * The testing desk.

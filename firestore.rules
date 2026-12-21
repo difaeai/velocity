@@ -856,6 +856,16 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ----- viralReels/{videoId} ---------------------------------------------
+    // The short videos the research desk watched for itself, each with its real
+    // view count and the breakdown of how it is built. The editor's own style is
+    // computed from these, so a client that could write one could change how
+    // every reel is cut.
+    match /viralReels/{videoId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // ----- ownVoice/{id} ----------------------------------------------------
     // One line the owner recorded in their own voice, and the words it says. A
     // recording is laid under a reel only when the script says exactly these

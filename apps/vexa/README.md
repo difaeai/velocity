@@ -59,13 +59,13 @@ real network has.
 | Destination | What works |
 |---|---|
 | **Ask Vexa** (the home box) | Type what you want in your own words, English or Roman Urdu — "find me 60 investors on instagram and gmail se email bhejo in Karachi". She shows what she understood (who, where, how many, which city — each tappable to change), her plan, then does it: finds the people, drafts the message, sends on your word. Content, ads and research asks make real drafts, draft campaigns and briefs instead. |
-| **Outreach** | Everyone she found, what state each is in, the messages she reuses, and every search she has run. Add people by hand, move them through found → written to → replied → won, turn one into an enquiry for the Sales Team. |
-| **Research Team** | Ask a question → a four-step job with a progress ring → a saved brief. Open, rename, copy, delete. Market bar chart. |
-| **Content Team** (also the Content tab) | Week strip, five filters, cards per piece. New/edit piece: format, accounts, caption ("Let Vexa write it"), hashtags, day, time. Approve, schedule, duplicate, delete. Posted pieces show views/likes/comments. |
-| **Ads Expert** | Today's spend ring against the daily budget, blended ROAS, campaign cards with 7-day bars. Four-step build: goal → audience → budget (PKR/day) → creative, then launch. Pause, resume, edit, delete, and a "why it costs what it costs" note. **Its first load fails on purpose** so the retry path is a real screen. |
-| **Sales Team** | Pipeline stats, stage filters, enquiry cards. One enquiry: call/WhatsApp, stage chips, worth, conversation with a composer, "Let Vexa reply" (typing dots), notes, mark won/lost, delete. Add an enquiry by hand. |
-| **Connected Accounts** | Five platforms, a connect flow that shows the permissions first and then runs a four-step job, sync-all, per-account permissions, disconnect with a warning. **YouTube refuses the first attempt** so the failure and retry are real. |
-| **Make me Learn** | What she knows (ring), train her (job), her voice and always/never chips, add a rule / link / file, edit, delete, and "try her out" — ask a question and she answers using your rules. |
+| **Research Team** | Your market as the launch read found it; **what is going viral** — she goes and watches the most-watched short videos in your market, takes each one apart (first three seconds, every beat, words on screen, how it cuts) and shows what she learned, which is what sets how your own reels are cut; and a campaign tested on a simulated audience for nothing. Paste a link and she studies that one. |
+| **Content Team** (also the Content tab) | Everything the team has written, waiting work first. Open a piece: its cover, its hook, what it says, the caption and hashtags — then approve it, post it now, send it back with a note in your own words, or throw it away. Same `socialPosts`, same callables as the web desk. |
+| **Ads Expert** | What is running, what the week cost and what it bought, each campaign's verdict and who it talks to. Fetch the latest figures, pause, start again, end for good. Designing a campaign stays on the web desk; **Campaign ideas** is the screen a new ad actually starts from. |
+| **Sales Team** (also *Outreach*) | Everybody the agent found and the email it wrote to each. Read it, change the words, approve and send — or skip. Replies are shown with the answer she drafted, sent only when you press send. Mark won or lost. Nothing ever goes out unread. |
+| **Connected Accounts** | Which platforms are connected, and the connect itself. This is one of the three things a browser is still needed for: Meta, Google and TikTok all insist their own consent screen is the one you see. |
+| **Product Hunt** | What is worth selling where you are, and the vendors who stock it. Every figure is one a page stated — a price nobody published shows as “—”, and there is no sales estimate anywhere, because nobody publishes one that is real. |
+| **Make me Learn** | The standing instructions your whole team reads on every job: what you want out of this, the rules, and what must never happen. Plus the three switches that matter away from a desk — does the team work each day, may it post without asking, and a story every day. |
 | **Usage** | Credits ring and meter, per-agent breakdown, 7-day bars, price list, auto top-up switch, buy a pack. |
 | **Billing** | Plan card, card list (add with validation, make primary, remove), bank transfer with the account details and an "I have paid" form, invoices, billing details. |
 | **Vexa Pro / Subscription** | Monthly–yearly toggle, three plans, change plan, cancel, FAQ. |
@@ -203,13 +203,27 @@ first day (`studioAppTrial`); the workspace a first payment opens
 the payment history, read back from `studioPayments`; and this month's work as
 a share of the allowance (`studioUsage`).
 
-**Not real yet, and not pretending to be.** The desk screens — Content, Ads,
-Sales, Research, Outreach, Make me Learn, Activity, the bell, Connected
-Accounts — still keep their work in `src/store.ts`. The invented *data* is
-gone: no Berreto Studio, no Hassan Zahir, no 18,400 followers, no winter-drop
-reel, no market reading. Those lists start empty, so an empty screen means the
-feature is unfinished rather than that a demo business is being shown. Every
-one of them is marked `shortcut:` with the collection it should read.
+**The desk screens are real too (2026-12-21).** Content, Ads, Sales, Research,
+Product Hunt and Make me Learn each read the same documents the web console
+reads and call the same callables it calls — so a piece approved on the phone
+is approved on the desk, pausing a campaign here pauses it at Meta, and an
+email sent here is the email that leaves the mailbox. The six demo screens that
+stood in for them (`ContentAgent`, `AdsAgent`, `SalesAgent`, `ResearchAgent`,
+`Outreach`, `MakeMeLearn`), which held their work in `src/store.ts` and were
+never routed, have gone with them.
+
+**No browser opens on its own any more.** `openVexa` (now `src/web.ts`,
+previously `LiveDesk.tsx`) is down to the three things a browser is genuinely
+needed for: granting another company permission on its own consent screen
+(Meta, Google, TikTok, Threads), a file that has to be dropped from a computer
+(the LinkedIn connections export), and the public pages — terms, privacy,
+support. An X campaign is the one piece of work that still finishes on the web,
+and Ask Vexa now *offers* that hand-off in a line of text instead of jumping
+there mid-chat.
+
+What is still local: `src/store.ts` holds the session, the plan and the home
+screen's own counters, each marked `shortcut:` with the collection it should
+read.
 
 Two things to know: the session lives in memory only, so closing the app signs
 out (`expo-secure-store` is the fix, and it needs a native rebuild); and Google

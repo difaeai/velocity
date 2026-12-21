@@ -4,11 +4,10 @@ import { queryDocs } from '../api';
 import { Btn, Lede, Page } from '../components/kit';
 import { timeAgo, useDb } from '../store';
 import { C } from '../theme';
-import { openVexa } from './LiveDesk';
 
 type Entry = { docId: string; format?: string; caption?: string; status?: string; createdAt?: number; error?: string };
 
-export default function ActivityScreen({ attention = false }: { attention?: boolean }) {
+export default function ActivityScreen({ attention = false, onOpen }: { attention?: boolean; onOpen?: (title: string) => void }) {
   const { account, me } = useDb();
   const [entries, setEntries] = useState<Entry[]>([]);
   const [error, setError] = useState('');
@@ -39,6 +38,6 @@ export default function ActivityScreen({ attention = false }: { attention?: bool
       {r.error ? <Text style={{ color: C.textDim }}>{r.error}</Text> : null}
     </View>)}
     <Btn label="Refresh" kind="ghost" disabled={busy} onPress={() => refresh((n) => n + 1)} />
-    <Btn label="Open content calendar" onPress={() => openVexa('/dashboard/social/calendar')} />
+    {onOpen ? <Btn label="Open your content" onPress={() => onOpen('Content')} /> : null}
   </Page>;
 }

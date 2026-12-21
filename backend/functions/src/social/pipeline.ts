@@ -71,6 +71,7 @@ import { currentWorkspace, isHouse } from './scope';
 import { draftPost, gatherFacts, rewriteCaption } from './script';
 import { adPass, searchPass, seoPass } from './seo';
 import { getSocialSettings, nextAngle, nextFormat, patchSettings, recordRun } from './settings';
+import { EMPTY_STYLE, learnedStyle, viralBlock } from './viralStudy';
 import { ensureMonthPlan, plannedSlots, type PlannedSlot } from './strategy';
 import { planCut, storeVideo } from './video';
 import {
@@ -435,6 +436,9 @@ async function runTeam(params: {
         // Their own voice is on file for these exact words: a line reused
         // verbatim is a reel narrated by the owner rather than by a model.
         recordedLines: await recordedVoiceLines().catch(() => []),
+        // How the short videos that travel in this market are actually built,
+        // from the reels the research desk watched and took apart.
+        viralStyle: viralBlock(await learnedStyle().catch(() => EMPTY_STYLE)),
       });
       script = drafted.script;
       caption = drafted.caption;
@@ -787,7 +791,16 @@ async function renderAndAttach(params: {
     // One read, on a path that is about to spend a minute in ffmpeg: the owner
     // may have pinned a caption look, and null means the desk picks per video.
     const { captionStyle } = await getSocialSettings();
-    const plan = planReel({ script: params.script, format: params.format, captionStyle });
+    // What the market's own viral reels do, where the owner has not pinned
+    // something: their caption look and their real length. A look the owner
+    // chose always wins — this is a default, not a correction.
+    const style = await learnedStyle().catch(() => EMPTY_STYLE);
+    const plan = planReel({
+      script: params.script,
+      format: params.format,
+      captionStyle: captionStyle ?? style.captionStyle,
+      learnedSeconds: style.seconds,
+    });
     // A reel always speaks: a writer who left the voice-over empty still wrote every line on screen.
     const spoken = params.script.voiceover.trim() || spokenFrom(params.script);
     const under = await underlay({

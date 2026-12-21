@@ -33,6 +33,7 @@ import { Button, Card } from '@/components/ui';
 import { FX_CSS } from '@/components/social/fx';
 import { adMoney } from '@/components/social/ads';
 import { AudienceTest, LAUNCH_CSS, LaunchSequence } from '@/components/social/launch';
+import { ViralStudy } from '@/components/social/viralStudy';
 import { EmptyState, ErrorState, SkeletonRows } from '@/components/states';
 
 const GOAL: Record<string, string> = {
@@ -107,6 +108,9 @@ export default function ResearchPage() {
           </div>
         </div>
       </section>
+
+      {/* What the desk watched for itself: it sets how the content desk cuts. */}
+      <ViralStudy />
 
       {/* A research-only workspace lands here, so its market read lives here too. */}
       {!house && !includes('content') && !includes('ads') ? <LaunchSequence settings={null} /> : null}

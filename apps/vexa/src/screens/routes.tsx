@@ -1,6 +1,11 @@
 import React from 'react';
-import LiveDesk from './LiveDesk';
 import ActivityScreen from './ActivityScreen';
+import AdsDesk from './AdsDesk';
+import ContentDesk from './ContentDesk';
+import ProductHunt from './ProductHunt';
+import ResearchDesk from './ResearchDesk';
+import SalesDesk from './SalesDesk';
+import TeachVexa from './TeachVexa';
 import CampaignIdeas from './CampaignIdeas';
 import MyMedia from './MyMedia';
 import Billing from './Billing';
@@ -37,31 +42,27 @@ export function screenFor(title: string, ctx: Ctx): React.ReactNode {
     case 'Go Viral with Vexa': return <Viral onMeet={ctx.onMeet} />;
     case 'Usage & Billing': return <UsageBilling onOpen={ctx.onOpen} />;
     case 'Research Team':
-      return <LiveDesk path="research" description="Review market research and briefs for your business." />;
+      return <ResearchDesk />;
     case 'Content Team':
     case 'Content':
-      return <LiveDesk path="calendar" description="Manage real drafts, approvals and scheduled posts in your content calendar." />;
+      return <ContentDesk />;
     case 'Campaign ideas':
       return <CampaignIdeas />;
     case 'My media':
       return <MyMedia />;
     case 'Ads Expert':
-      return <LiveDesk path="ads" description="Plan campaigns, set your budget and review ad performance." />;
+      return <AdsDesk onOpen={ctx.onOpen} />;
     case 'Sales Team':
-      return <LiveDesk path="sales" description="Review leads and work with your sales team." />;
+    case 'Outreach':
+      return <SalesDesk />;
     case 'Vexa Booster':
       return <Booster />;
     case 'Product Hunt':
-      return (
-        <LiveDesk
-          path="product-hunt"
-          description="Find products worth selling where you are, with real ratings, real prices and the local vendors to buy from."
-        />
-      );
+      return <ProductHunt />;
     case 'Connected Accounts':
       return <ConnectedAccounts />;
     case 'Make me Learn':
-      return <LiveDesk path="automation" description="Save the instructions your team uses when creating work." />;
+      return <TeachVexa />;
     case 'Usage':
       return <UsageScreen onOpen={ctx.onOpen} />;
     case 'Billing':
@@ -71,16 +72,14 @@ export function screenFor(title: string, ctx: Ctx): React.ReactNode {
     case 'Subscription':
       return <ProPlans />;
     case 'Activity':
-      return <ActivityScreen />;
+      return <ActivityScreen onOpen={ctx.onOpen} />;
     case 'Profile':
     case 'Your business':
       return <ProfileScreen onOpen={ctx.onOpen} onLogout={ctx.onLogout} />;
     case 'Notifications':
-      return <ActivityScreen attention />;
+      return <ActivityScreen attention onOpen={ctx.onOpen} />;
     case 'Ask Vexa':
       return <AskVexa goal={ctx.goal} />;
-    case 'Outreach':
-      return <LiveDesk path="sales" description="Review prospects and approve outreach in your sales workspace." />;
     default:
       return <Pane title={title} line="This screen is next — the drawer already takes you here." />;
   }

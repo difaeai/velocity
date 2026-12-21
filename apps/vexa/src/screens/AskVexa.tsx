@@ -4,7 +4,7 @@ import { call } from '../api';
 import { Btn, Field, Page, SectionTitle } from '../components/kit';
 import { useDb } from '../store';
 import { C } from '../theme';
-import { openVexa } from './LiveDesk';
+import { openVexa } from '../web';
 
 type Session = { id: string; title: string };
 type Turn = { id: string; question: string; answer: string; sequence: number; work?: string };
@@ -22,6 +22,8 @@ export default function AskVexa({ goal }: { goal?: string }) {
   const [draft, setDraft] = useState(goal ?? '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  /** An X campaign is submitted on the web; the chat offers it rather than jumping there. */
+  const [xBrief, setXBrief] = useState('');
   const pending = useRef<{ sessionId: string; requestId: string; text: string } | null>(null);
   const lock = useRef(false);
   async function work(fn: () => Promise<void>) {
@@ -50,7 +52,9 @@ export default function AskVexa({ goal }: { goal?: string }) {
     const text = draft.trim();
     if ((me.houseAdmin || me.plan === 'all' || me.plan === 'ads') &&
         /\b(?:x|twitter)\b/i.test(text) && /\b(?:ads?|campaigns?|boost\w*|promot\w*|ishtihar)\b/i.test(text)) {
-      openVexa('/dashboard/social/ads?xBrief=' + encodeURIComponent(text.slice(0, 2000)) + '#x-campaign');
+      // X is the one campaign this app cannot finish: the submission runs on
+      // the web. Saying so beats a browser opening by itself.
+      setXBrief(text.slice(0, 2000));
       return;
     }
     const sessionId = selected || newId();
@@ -82,9 +86,13 @@ export default function AskVexa({ goal }: { goal?: string }) {
           setTurns((old) => old.map((row) => row.id === t.id ? { ...row, work: task.status } : row));
         })} />}
     </View>)}
+    {xBrief ? <View style={{ gap: 8 }}>
+      <Text style={{ color: C.text, lineHeight: 21 }}>An X campaign is submitted on the work desk — that part is not in the app. Everything else Vexa does is right here.</Text>
+      <Btn kind="ghost" label="Take this brief to the work desk" onPress={() => { openVexa('/dashboard/social/ads?xBrief=' + encodeURIComponent(xBrief) + '#x-campaign'); setXBrief(''); }} />
+      <Btn kind="ghost" label="Never mind" onPress={() => setXBrief('')} />
+    </View> : null}
     <Field label="Message" multiline value={draft} locked={busy} onChangeText={(v) => setDraft(v.slice(0, 4000))} placeholder="Discuss an idea or ask Vexa to draft something" />
     <Btn label={busy ? 'Working…' : 'Send'} busy={busy} disabled={!draft.trim()} onPress={() => void work(send)} />
     {error ? <><Text accessibilityRole="alert" style={{ color: C.text }}>{error}</Text><Btn kind="ghost" label="Refresh chats" disabled={busy} onPress={() => void work(() => list())} /></> : null}
-    {turns.length > 0 && <Btn kind="ghost" label="Use this chat in the work desk" onPress={() => openVexa('/dashboard/social/chats?chat=' + encodeURIComponent(selected))} />}
   </Page>;
 }

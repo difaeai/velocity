@@ -14,13 +14,12 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { call, getDoc, queryDocs } from '../api';
+import { call, getDoc, queryDocs, type Account } from '../api';
 import Glass from '../components/Glass';
 import { BulbIcon, MegaphoneIcon, TargetIcon } from '../components/Icons';
 import { Btn, Chips, Empty, Lede, Page, SectionTitle, SkeletonList, Stagger, Tag } from '../components/kit';
 import { useDb } from '../store';
 import { C, R } from '../theme';
-import { openVexa } from './LiveDesk';
 
 type Campaign = {
   docId: string;
@@ -164,9 +163,7 @@ export default function CampaignIdeas() {
         <Empty
           icon={<MegaphoneIcon size={26} />}
           title="No campaigns yet"
-          line="Ideas are worked out for a campaign that is already running. Build the first one in the work desk."
-          cta="Open the ads desk"
-          onCta={() => openVexa('/dashboard/social/ads')}
+          line="Ideas are worked out against a campaign that is already running, so there has to be one first. Your Ads Expert builds it."
         />
       ) : (
         <>
@@ -244,17 +241,74 @@ export default function CampaignIdeas() {
                             ? `${idea.competitors.examples.join(', ') || 'A competitor'} already runs this angle.`
                             : `None of the ${idea.competitors.seen} competitor ads on file run this angle.`}
                       </Text>
+                      <MakeIt idea={idea} campaignName={doc.campaignName} network={chosen?.network} account={account} />
                     </View>
                   </Glass>
                 </Stagger>
               ))}
-              <Lede text="Making the ad itself happens in the work desk, where you see the creative before anything goes live." />
-              <Btn kind="ghost" label="Open the ads desk" onPress={() => openVexa('/dashboard/social/ads')} full />
+              <Lede text="Nothing is spent when you make one: it comes back as a draft with its creative, waiting for your approval." />
             </>
           ) : null}
         </>
       )}
     </Page>
+  );
+}
+
+/**
+ * One idea, made. It calls the same `adminDraftAd` the work desk's own button
+ * calls, so what comes back is a real draft with its creative drawn — on no
+ * network, spending nothing, waiting for an approval.
+ *
+ * X campaigns are the one exception: they are submitted through a flow that
+ * only exists on the web, so the row says so rather than drafting a Meta ad
+ * under an X campaign's name.
+ */
+function MakeIt({
+  idea,
+  campaignName,
+  network,
+  account,
+}: {
+  idea: Idea;
+  campaignName: string;
+  network?: Campaign['network'];
+  account: Account | null;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [made, setMade] = useState('');
+
+  if (network === 'x') {
+    return <Text style={st.fine}>An X campaign is submitted on the work desk, so this one has to be made there.</Text>;
+  }
+  if (made) return <Text style={st.fine}>{made}</Text>;
+
+  return (
+    <Btn
+      kind="ghost"
+      small
+      busy={busy}
+      disabled={busy || !account}
+      label={busy ? 'Making it…' : 'Make this ad'}
+      onPress={() => {
+        if (!account) return;
+        setBusy(true);
+        void call<{ ok: boolean; draftId: string }>(
+          'adminDraftAd',
+          {
+            brief: `${idea.brief}\n\nThis is idea ${idea.n} for the campaign \u201c${campaignName}\u201d. Hook: "${idea.hook}". Angle: ${
+              idea.angle || 'as written'
+            }. Who it is for: ${idea.audience || 'the campaign\u2019s own audience'}. Make it a ${idea.format}.`,
+            ...(network ? { network } : {}),
+          },
+          account,
+        )
+          .then(() => setMade('Made. It is waiting for your approval with the other drafts.'))
+          .catch((e: unknown) => setMade(e instanceof Error ? e.message : 'That could not be made.'))
+          .finally(() => setBusy(false));
+      }}
+      style={{ marginTop: 10 }}
+    />
   );
 }
 

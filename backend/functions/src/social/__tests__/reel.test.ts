@@ -98,6 +98,17 @@ describe('planReel', () => {
     for (const beat of plan.beats) expect(beat.end - beat.start).toBeGreaterThan(0.8);
   });
 
+  it("runs for as long as the market's own viral reels do, within reason", () => {
+    expect(planReel({ script: script(), format: 'reel', learnedSeconds: 31 }).seconds).toBe(31);
+    // Nothing fits in 5 seconds and nothing is a reel at 3 minutes: both are clamped.
+    expect(planReel({ script: script(), format: 'reel', learnedSeconds: 5 }).seconds).toBe(12);
+    expect(planReel({ script: script(), format: 'reel', learnedSeconds: 180 }).seconds).toBe(45);
+    // Nothing learned yet leaves the format's own length alone.
+    expect(planReel({ script: script(), format: 'reel', learnedSeconds: null }).seconds).toBe(
+      planReel({ script: script(), format: 'reel' }).seconds,
+    );
+  });
+
   it('shows the hook, every frame and the call to action', () => {
     const plan = planReel({ script: script(), format: 'reel' });
     expect(plan.beats.map((b) => b.kind)).toEqual(['hook', 'body', 'body', 'body', 'cta']);
