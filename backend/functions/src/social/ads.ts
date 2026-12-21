@@ -173,7 +173,7 @@ const DEFAULTS: AdsConfig = {
   review: null,
 };
 
-async function adsConfig(): Promise<AdsConfig> {
+export async function adsConfig(): Promise<AdsConfig> {
   const snap = await sdb.doc(CONFIG_PATH).get();
   // A customer's ads go to their own site, never to Velocity's app listing.
   const site = workspaceBrand()?.website.trim() ?? '';
@@ -544,7 +544,7 @@ async function committedDaily(exceptId?: string): Promise<number> {
 }
 
 /** The yardstick: our own medians once there are some, Pakistan's until then. */
-async function benchmarksNow(cfg: AdsConfig): Promise<Benchmarks | null> {
+export async function benchmarksNow(cfg: AdsConfig): Promise<Benchmarks | null> {
   const snap = await sdb.collection('socialAds').limit(100).get();
   const history = snap.docs.map((d) => (d.data() as { lifetime?: AdMetrics }).lifetime).filter(Boolean) as AdMetrics[];
   // The built-in yardstick is Pakistan's; elsewhere there is none until the account has its own.
@@ -552,7 +552,7 @@ async function benchmarksNow(cfg: AdsConfig): Promise<Benchmarks | null> {
 }
 
 /** Whoever manages social runs the ads, and signs the plan. */
-async function adsPerson(): Promise<Employee | null> {
+export async function adsPerson(): Promise<Employee | null> {
   const team = await activeTeam();
   return team.find((e) => e.role === 'social-manager') ?? team.find((e) => e.role === 'youtube-ads-expert') ?? null;
 }
@@ -569,7 +569,7 @@ const ADS_CRAFT = `HOW PAID SOCIAL WORKS ON META IN 2026 — your craft:
 /** Market notes for Pakistan: the house always, a customer only when that is where they sell. */
 const PAKISTAN_ADS = `- Pakistan: CPMs are among the cheapest in the world; Instagram skews young and urban, Facebook broader and older; evenings to midnight are the busy hours; Karachi, Lahore and Islamabad are the most contested auctions. Urdu/English as people actually speak works.`;
 
-function adsSystem(person: Employee | null, settings: Awaited<ReturnType<typeof getSocialSettings>>): string {
+export function adsSystem(person: Employee | null, settings: Awaited<ReturnType<typeof getSocialSettings>>): string {
   const job = `run ${brandName()}'s paid social on Meta: you plan the campaigns, write the ads, decide the audience, and read the numbers afterwards — CPM, CTR, CPC, frequency, cost per result, cost per order and ROAS.`;
   return [
     person ? `${employeeIntro(person)}\n\nYou also ${job}` : `You ${job}`,

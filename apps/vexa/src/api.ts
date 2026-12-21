@@ -223,6 +223,62 @@ export async function call<T>(name: string, data: unknown, a: Account): Promise<
   return json.result as T;
 }
 
+/* ───────────────────────────── files ───────────────────────────── */
+
+/** The same bucket the console uploads to (`lib/config.ts`). */
+const BUCKET = 'velocity-fe379.firebasestorage.app';
+
+/**
+ * Put one file in the bucket, straight from the phone.
+ *
+ * Storage's REST upload is a POST with the object's path as `name` and the
+ * bytes as the body — no SDK, nothing native, and `storage.rules` is the guard
+ * exactly as it is for the console. The file is read off the device as a blob
+ * first: a `file://` URI is not bytes, and React Native's own fetch is what
+ * turns one into them.
+ */
+export async function uploadFile(
+  params: { storagePath: string; uri: string; contentType: string },
+  a: Account,
+): Promise<string> {
+  const signed = tokenStale(a) ? await refresh(a) : a;
+  const read = await fetch(params.uri).catch(() => {
+    throw new ApiError('That file could not be read from your phone.');
+  });
+  if (!read.ok) throw new ApiError('That file could not be read from your phone.');
+  const body = await read.blob();
+  // 100 MB is well past anything this app sends; a bigger one is a mistake the
+  // rules would refuse with a message nobody could read.
+  if (body.size > 100 * 1024 * 1024) throw new ApiError('That file is too big. Pick a shorter one.');
+
+  const url =
+    `https://firebasestorage.googleapis.com/v0/b/${BUCKET}/o?uploadType=media&name=` +
+    encodeURIComponent(params.storagePath);
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': params.contentType, Authorization: `Bearer ${signed.idToken}` },
+    body,
+  }).catch(() => {
+    throw new ApiError('The upload did not go through. Check your connection and try again.');
+  });
+  if (!res.ok) {
+    const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    throw new ApiError(said(json) || 'The upload was refused.');
+  }
+  return params.storagePath;
+}
+
+/** Remove one of our own files. The rules allow it for the workspace that owns the folder. */
+export async function deleteFile(storagePath: string, a: Account): Promise<void> {
+  const signed = tokenStale(a) ? await refresh(a) : a;
+  const url = `https://firebasestorage.googleapis.com/v0/b/${BUCKET}/o/${encodeURIComponent(storagePath)}`;
+  const res = await fetch(url, { method: 'DELETE', headers: { Authorization: `Bearer ${signed.idToken}` } }).catch(() => {
+    throw new ApiError('That file could not be removed. Try again.');
+  });
+  // Already gone is the state that was asked for.
+  if (!res.ok && res.status !== 404) throw new ApiError('That file could not be removed.');
+}
+
 /* ───────────────────────────── what is written down ───────────────────────────── */
 
 /** Firestore's typed JSON, turned back into the value it came from. */

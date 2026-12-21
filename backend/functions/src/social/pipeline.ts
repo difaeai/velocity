@@ -58,7 +58,7 @@ import { activeEngine, modelReady, type Engine } from './engine';
 import { captionFor, planDistribution } from './manager';
 import { PlatformError, publishTo, type TikTokChoices } from './platforms';
 import { latestPageRead, pageReadBlock } from './insights';
-import { underlay } from './footage';
+import { recordedVoiceLines, underlay } from './footage';
 import { stockQuery } from './stockSearch';
 import { IMAGE_MODEL, geminiReady } from './gemini';
 import { pictureFor } from './picture';
@@ -432,6 +432,9 @@ async function runTeam(params: {
         seo,
         recentHooks: hooks,
         feedback,
+        // Their own voice is on file for these exact words: a line reused
+        // verbatim is a reel narrated by the owner rather than by a model.
+        recordedLines: await recordedVoiceLines().catch(() => []),
       });
       script = drafted.script;
       caption = drafted.caption;
@@ -798,7 +801,17 @@ async function renderAndAttach(params: {
     const art = await reelArt({ id: params.id, format: params.format, script: params.script, existing });
 
     try {
-      const backdrop = local.paths.length ? local.paths : under.clips.length || !art.picture ? [] : [art.picture];
+      // Attached slides, then footage, then the owner's own pictures, then the
+      // drawn art: their own photographs beat a picture a model made of them.
+      const backdrop = local.paths.length
+        ? local.paths
+        : under.clips.length
+          ? []
+          : under.photos.length
+            ? under.photos
+            : art.picture
+              ? [art.picture]
+              : [];
       const bytes = await renderReel(plan, {
         localImages: backdrop,
         localClips: under.clips,

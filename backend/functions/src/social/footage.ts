@@ -35,11 +35,15 @@ import { overBudget } from '../ai/config';
 import { db, storage } from '../lib/firebase';
 import { geminiReady, geminiSpeech } from './gemini';
 import { stockQuery } from './stockSearch';
-import { workspaceBrand, wsPath } from './workspace';
+import { sdb, workspaceBrand, wsPath } from './workspace';
 
 /** Where the admin's libraries live in the bucket. */
 export const MUSIC_FOLDER = 'socialMusic/';
 export const CLIPS_FOLDER = 'socialClips/';
+/** The owner's own pictures, from their phone or their camera roll (My media). */
+export const PHOTOS_FOLDER = 'socialPhotos/';
+/** The owner's own voice, one file per line they recorded (My media). */
+export const VOICE_FOLDER = 'socialVoice/';
 /** Public-domain (CC0) starter tracks every desk falls back to while its own library is empty. */
 export const SHARED_MUSIC_FOLDER = 'studioMusic/';
 
@@ -251,6 +255,22 @@ async function ownClips(postId: string, count: number, dir: string): Promise<str
   return paths;
 }
 
+/**
+ * Up to `count` of the owner's own pictures for this piece, downloaded into
+ * `dir`. Rotated by post id exactly as the clips and the music are, so a
+ * fortnight of reels does not open on the same photograph.
+ */
+async function ownPhotos(postId: string, count: number, dir: string): Promise<string[]> {
+  const picked = rotate(await library(wsPath(PHOTOS_FOLDER)), postId, count);
+  const paths: string[] = [];
+  for (const [i, photo] of picked.entries()) {
+    const out = path.join(dir, `photo-${i}${path.extname(photo.name) || '.jpg'}`);
+    await photo.download({ destination: out });
+    paths.push(out);
+  }
+  return paths;
+}
+
 /** The library track for this piece, downloaded into `dir`; the shared starter tracks when ours is empty. */
 async function libraryTrack(postId: string, dir: string): Promise<{ path: string; name: string } | null> {
   const own = await library(wsPath(MUSIC_FOLDER));
@@ -269,13 +289,70 @@ export const VOICE_STYLE =
 /** Seconds of audio in a 24 kHz mono 16-bit WAV, which is what the speech model returns. */
 export const wavSeconds = (bytes: number) => Math.max(0, bytes - 44) / 48_000;
 
-/** The writer's spoken line, read aloud into `dir`, or null with no key, no line, or no AI budget left this month. */
-async function voiceOver(text: string, dir: string): Promise<{ path: string; seconds: number } | null> {
-  if (!text.trim() || !geminiReady() || overBudget()) return null;
+/**
+ * One of the owner's own recordings, as the words it says. Their voice is only
+ * ever used for words they actually said: a recording laid under a line it does
+ * not say is the reel telling the viewer something the voice is not.
+ */
+export interface VoiceLine {
+  atMs: number;
+  /** The file in the bucket, under `socialVoice/`. */
+  path: string;
+  /** What they said, as it was recorded or typed. */
+  line: string;
+  /** How long the recording runs; the renderer needs it to fit the voice to the reel. */
+  seconds: number;
+  name: string;
+}
+
+export const voiceLinesRef = () => sdb.collection('ownVoice');
+
+/** Punctuation, case and spacing are not what the voice said. Pure. */
+export const sameLine = (a: string, b: string): boolean => spoken(a) === spoken(b) && spoken(a).length > 0;
+
+const spoken = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** The lines the owner has recorded in their own voice, newest first — what the writer is shown. */
+export async function recordedVoiceLines(limit = 12): Promise<string[]> {
+  const snap = await voiceLinesRef().orderBy('atMs', 'desc').limit(limit).get();
+  return snap.docs.map((d) => (d.data() as VoiceLine).line).filter((l) => typeof l === 'string' && l.trim().length > 0);
+}
+
+/** The owner's own recording of exactly these words, downloaded into `dir`, or null when they never said them. */
+async function ownVoice(text: string, dir: string): Promise<{ path: string; seconds: number } | null> {
+  const snap = await voiceLinesRef().orderBy('atMs', 'desc').limit(30).get();
+  const hit = snap.docs.map((d) => d.data() as VoiceLine).find((v) => sameLine(v.line ?? '', text));
+  if (!hit?.path) return null;
+  const out = path.join(dir, `voice-own${path.extname(hit.path) || '.m4a'}`);
+  await storage.bucket().file(hit.path).download({ destination: out });
+  return { path: out, seconds: hit.seconds > 0 ? hit.seconds : 12 };
+}
+
+/**
+ * The spoken line, read into `dir`.
+ *
+ * The owner's own voice first — if they have recorded these exact words, that
+ * recording is the voice-over, and it costs nothing and needs no key. Gemini's
+ * speech model reads anything else, and with no key, no line or no AI budget
+ * left this month the reel is music only.
+ */
+async function voiceOver(text: string, dir: string): Promise<{ path: string; seconds: number; own: boolean } | null> {
+  if (!text.trim()) return null;
+  const own = await ownVoice(text, dir).catch((e) => {
+    logger.warn('social: could not read the owner’s own recording', { error: (e as Error).message });
+    return null;
+  });
+  if (own) return { ...own, own: true };
+  if (!geminiReady() || overBudget()) return null;
   const wav = await geminiSpeech(text.trim(), VOICE_STYLE);
   const out = path.join(dir, 'voice.wav');
   await writeFile(out, wav);
-  return { path: out, seconds: wavSeconds(wav.length) };
+  return { path: out, seconds: wavSeconds(wav.length), own: false };
 }
 
 /**
@@ -294,8 +371,10 @@ export async function underlay(params: {
   voiceover?: string;
 }): Promise<{
   clips: string[];
+  /** The owner's own pictures, fetched only when no footage came: the backdrop of last resort before the drawn art. */
+  photos: string[];
   music: string | null;
-  voice: { path: string; seconds: number } | null;
+  voice: { path: string; seconds: number; own: boolean } | null;
   note: string;
   cleanup: () => Promise<void>;
 }> {
@@ -309,20 +388,28 @@ export async function underlay(params: {
   // Ours take the first beats — the hook most of all — and stock fills the rest.
   const own = params.footage ? await ownClips(params.postId, params.scenes.length, dir).catch(soft('our clips', [])) : [];
   const stock = params.footage ? await stockClips(params.scenes.slice(own.length), params.orientation, dir) : [];
+  // Their own pictures stand in for footage rather than beside it: a reel that
+  // cuts between clips and stills looks like two reels.
+  const photos =
+    params.footage && !own.length && !stock.length
+      ? await ownPhotos(params.postId, 6, dir).catch(soft('our pictures', []))
+      : [];
   const track = await libraryTrack(params.postId, dir).catch(soft('a music track', null));
   const voice = await voiceOver(params.voiceover ?? '', dir).catch(soft('the voice-over', null));
 
   const notes = [
     own.length ? `${own.length} of our clips` : null,
     stock.length ? `${stock.length} from Pixabay` : null,
-    params.footage && !own.length && !stock.length
+    photos.length ? `${photos.length} of your own pictures` : null,
+    params.footage && !own.length && !stock.length && !photos.length
       ? `no footage (${process.env.PIXABAY_API_KEY?.trim() ? 'none found' : 'no clips in the library, no Pixabay key'})`
       : null,
     track ? `music: ${track.name}` : 'no music (no track in either library)',
-    voice ? `voice-over ${voice.seconds.toFixed(1)}s` : params.voiceover?.trim() ? 'no voice-over' : null,
+    voice ? `voice-over ${voice.seconds.toFixed(1)}s${voice.own ? ' in your own voice' : ''}` : params.voiceover?.trim() ? 'no voice-over' : null,
   ];
   return {
     clips: [...own, ...stock],
+    photos,
     music: track?.path ?? null,
     voice,
     note: notes.filter(Boolean).join(', '),

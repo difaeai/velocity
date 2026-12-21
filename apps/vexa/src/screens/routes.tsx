@@ -1,6 +1,8 @@
 import React from 'react';
 import LiveDesk from './LiveDesk';
 import ActivityScreen from './ActivityScreen';
+import CampaignIdeas from './CampaignIdeas';
+import MyMedia from './MyMedia';
 import Billing from './Billing';
 import Booster from './Booster';
 import ConnectedAccounts from './ConnectedAccounts';
@@ -39,6 +41,10 @@ export function screenFor(title: string, ctx: Ctx): React.ReactNode {
     case 'Content Team':
     case 'Content':
       return <LiveDesk path="calendar" description="Manage real drafts, approvals and scheduled posts in your content calendar." />;
+    case 'Campaign ideas':
+      return <CampaignIdeas />;
+    case 'My media':
+      return <MyMedia />;
     case 'Ads Expert':
       return <LiveDesk path="ads" description="Plan campaigns, set your budget and review ad performance." />;
     case 'Sales Team':

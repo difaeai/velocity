@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearFirestore, db } from '../../travelMate/__tests__/helpers';
-import { fitsOrientation, pickFile, rotate, searchPixabay, trackIndex, type StockFile } from '../footage';
+import { fitsOrientation, pickFile, rotate, sameLine, searchPixabay, trackIndex, type StockFile } from '../footage';
 
 const file = (width: number, height: number, url = `https://cdn.pixabay.com/${width}x${height}.mp4`): StockFile => ({
   url,
@@ -95,5 +95,27 @@ describe('rotate', () => {
   it('never takes more than the library holds', () => {
     expect(rotate(['a', 'b'], 'x', 5)).toHaveLength(2);
     expect(rotate([], 'x', 5)).toEqual([]);
+  });
+});
+
+/**
+ * The owner's own recording is laid under a reel only when the script says the
+ * words it says. Case and punctuation are not what the voice said; a different
+ * sentence is.
+ */
+describe('sameLine', () => {
+  it('matches the same words however they were punctuated', () => {
+    expect(sameLine('Apna safar, apna kiraya!', 'apna safar apna kiraya')).toBe(true);
+    expect(sameLine('  Book it tonight.  ', 'Book it tonight')).toBe(true);
+  });
+
+  it('refuses words the recording does not say', () => {
+    expect(sameLine('Book it tonight', 'Book it tomorrow')).toBe(false);
+    expect(sameLine('Book it tonight', 'Book it tonight and save')).toBe(false);
+  });
+
+  it('never matches on nothing', () => {
+    expect(sameLine('', '')).toBe(false);
+    expect(sameLine('...', '!!!')).toBe(false);
   });
 });

@@ -3507,6 +3507,90 @@ export const xAdsApi = {
     }),
 };
 
+/* ───────────────────────────── campaign ideas ───────────────────────────── */
+
+/** What one idea would buy at the campaign's own daily budget. Arithmetic, never the model's. */
+export interface IdeaNumbers {
+  currency: string;
+  dailyBudget: number;
+  reachPerDay: number;
+  resultsPerDay: number;
+  costPerResult: number;
+  /** What this campaign actually pays for one today; null before it has a week of figures. */
+  campaignCostPerResult: number | null;
+  resultLabel: string;
+  /** `own` once the account has enough campaigns to have its own normal. */
+  basis: 'own' | 'pakistan';
+}
+
+/** Whether the competition runs this angle, out of the ads actually on file. `seen` 0 means we cannot say. */
+export interface IdeaCompetitors {
+  running: number;
+  examples: string[];
+  seen: number;
+}
+
+export interface CampaignIdea {
+  n: number;
+  title: string;
+  hook: string;
+  angle: string;
+  format: 'image' | 'video' | 'carousel';
+  audience: string;
+  why: string;
+  benefit: string;
+  /** Ready for `adsApi.draft`: one click turns the idea into a real draft ad. */
+  brief: string;
+  competitors: IdeaCompetitors;
+  numbers: IdeaNumbers;
+}
+
+/** `adCampaignIdeas/{campaignId}` — the ideas for one campaign, as last worked out. */
+export interface CampaignIdeasDoc {
+  atMs: number;
+  campaignId: string;
+  campaignName: string;
+  engine: string;
+  seenCompetitorAds: number;
+  ideas: CampaignIdea[];
+}
+
+/* ───────────────────────────── my media ───────────────────────────── */
+
+/** One file in the owner's own picture or clip library. */
+export interface OwnFile {
+  name: string;
+  size: number;
+  atMs: number;
+}
+
+/** One line the owner recorded in their own voice, and the words it says. */
+export interface VoiceLineDoc {
+  id: string;
+  atMs: number;
+  path: string;
+  line: string;
+  seconds: number;
+  name: string;
+}
+
+/**
+ * The owner's own material. Pictures and clips are uploaded straight to the
+ * bucket (`components/social/ownMedia.ts`); only a recording needs a call,
+ * because the words it says are a document.
+ */
+export const myMediaApi = {
+  read: callable<Record<string, never>, { photos: OwnFile[]; clips: OwnFile[]; voice: VoiceLineDoc[]; strayVoiceFiles: number }>(
+    'socialMyMedia',
+  ),
+  addVoice: callable<
+    { storagePath: string; line: string; seconds: number; name?: string },
+    { ok: boolean; id: string; voice: VoiceLineDoc }
+  >('socialAddVoiceLine'),
+  removeVoice: callable<{ id: string }, { ok: boolean }>('socialRemoveVoiceLine'),
+  removeFile: callable<{ kind: 'photo' | 'clip'; name: string }, { ok: boolean }>('socialRemoveOwnFile'),
+};
+
 export const adsApi = {
   settings: callable<
     { mode?: 'ask' | 'direct'; dailyCap?: number; maxDays?: number; link?: string; valuePerConversion?: number },
@@ -3557,6 +3641,16 @@ export const adsApi = {
     { ok: boolean; message: string }
   >('adminAdAction', 10 * 60_000),
   sync: callable<Record<string, never>, { ok: boolean; status: string }>('adminSyncAds', 6 * 60_000),
+  /**
+   * Ten ads this campaign should be running and is not: the angle it has not
+   * tried, who it is not talking to, whether the competition runs it, and what
+   * it could buy at this campaign's own budget. Kept once worked out — `refresh`
+   * asks for a new set.
+   */
+  ideas: callable<
+    { campaignId: string; refresh?: boolean },
+    { ok: boolean; fresh: boolean; ideas: CampaignIdeasDoc }
+  >('adsCampaignIdeas', 5 * 60_000),
   /** Connect the ad account with a System User token from Business Settings — the one that never expires. */
   connectToken: callable<
     { token: string; adAccountId?: string },

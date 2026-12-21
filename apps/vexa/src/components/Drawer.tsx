@@ -14,8 +14,10 @@ import {
   CheckCircleIcon,
   ChevronRight,
   ChevronsLeft,
+  BulbIcon,
   CrownIcon,
   DocIcon,
+  ImageIcon,
   GlobeWireIcon,
   HuntIcon,
   LogoutIcon,
@@ -182,6 +184,24 @@ export default function Drawer({
           <Row index={next()} open={open} icon={<SearchIcon size={21} />} label={'Research\nTeam'} onPress={() => go('Research Team')} />
           <Row index={next()} open={open} icon={<DocIcon size={21} />} label={'Content\nTeam'} onPress={() => go('Content Team')} />
           <Row index={next()} open={open} icon={<MegaphoneIcon size={21} />} label="Ads Expert" onPress={() => go('Ads Expert')} />
+          <Row
+            index={next()}
+            open={open}
+            icon={<BulbIcon size={21} />}
+            label={'Campaign\nideas'}
+            sub="Ten ads you are not running"
+            badge="New"
+            onPress={() => go('Campaign ideas')}
+          />
+          <Row
+            index={next()}
+            open={open}
+            icon={<ImageIcon size={21} />}
+            label={'My media'}
+            sub="Your pictures, videos & voice"
+            badge="New"
+            onPress={() => go('My media')}
+          />
           <Row index={next()} open={open} icon={<ChartUpIcon size={21} />} label="Sales Team" onPress={() => go('Sales Team')} />
           <Row
             index={next()}
