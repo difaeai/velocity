@@ -112,6 +112,7 @@ import { googleAdsSpend } from './googleAds';
 import { loadCredentials } from './accounts';
 import { publishTo, youtubeProcessed } from './platforms';
 import { createOnTikTok, createOnYouTube, setVideoAdStatus, syncVideoCampaigns, tiktokAdsSpend, type VideoNetwork } from './videoAds';
+import { linkedinAdAccounts, promoteOnLinkedIn, type LinkedInAdsLink } from './linkedinAds';
 import { X_ADS_SECRET, promoteOnX, setXAdStatus, xAdAccounts, type XAdsLink } from './xAds';
 import { getSocialSettings } from './settings';
 import { planRef, type MonthPlan } from './strategy';
@@ -1861,6 +1862,143 @@ export const adminXAds = deskCall('ads', { timeoutSeconds: 300 }, async (req) =>
     result.launched = true;
     await request.update({ result });
   }
+  return result;
+});
+
+/**
+ * LinkedIn ads: pick the ad account, then put money behind a post that is
+ * already up as the company Page.
+ *
+ * LinkedIn has no "make me an ad" path worth having — a sponsored update is a
+ * post that exists — so there is no ad-text branch here, only a post URN that
+ * the publish result already gave us. Everything LinkedIn creates is PAUSED and
+ * the campaign lands with `approval: 'pending'`, so the owner's approval mode
+ * decides whether anything starts, exactly as it does for Meta and X.
+ */
+export const adminLinkedinAds = deskCall('ads', { timeoutSeconds: 300 }, async (req) => {
+  const ctx = requireAuth(req);
+  const parsed = z
+    .discriminatedUnion('action', [
+      z.object({ action: z.literal('accounts') }),
+      z.object({ action: z.literal('choose'), accountId: z.string().trim().min(3).max(40) }),
+      z.object({ action: z.literal('forget') }),
+      z.object({
+        action: z.literal('promote'),
+        // The URN the publish result gave, e.g. urn:li:share:7280…
+        postUrn: z.string().trim().regex(/^urn:li:(share|ugcPost|activity):\d{5,30}$/),
+        market: z.string().trim().min(2).max(80).optional(),
+        accountId: z.string().trim().min(1).max(40).optional(),
+        requestId: z.string().uuid().optional(),
+        name: z.string().trim().min(3).max(120),
+        dailyBudget: z.number().positive().max(10_000_000).optional(),
+        days: z.number().int().min(1).max(30).optional(),
+      }),
+    ])
+    .safeParse(req.data);
+  if (!parsed.success) throw new HttpsError('invalid-argument', 'Invalid request.');
+  const input = parsed.data;
+  const cfg = await adsConfig();
+
+  if (input.action === 'accounts') {
+    await rateLimit(ctx.uid, 'linkedinAdsAccounts', 20, 3600);
+    return { accounts: await linkedinAdAccounts() };
+  }
+  if (input.action === 'forget') {
+    await sdb.doc(CONFIG_PATH).set({ linkedin: null }, { merge: true });
+    return { ok: true, linkedin: null };
+  }
+  if (input.action === 'choose') {
+    const found = (await linkedinAdAccounts()).find((a) => a.accountId === input.accountId);
+    if (!found) throw new HttpsError('failed-precondition', 'Pick one of the ad accounts that LinkedIn account reaches.');
+    if (!found.currency) {
+      throw new HttpsError('failed-precondition', 'Add a payment method to this account in LinkedIn Campaign Manager, then try again.');
+    }
+    const linkedin: LinkedInAdsLink = { ...found, connectedBy: ctx.uid, connectedAtMs: Date.now(), lastError: null };
+    await sdb.doc(CONFIG_PATH).set({ linkedin }, { merge: true });
+    return { ok: true, linkedin };
+  }
+
+  if (!cfg.mode) throw new HttpsError('failed-precondition', 'Choose an approval mode on the Ads page first.');
+  const request = sdb.collection('socialLinkedinAdRequests').doc(input.requestId ?? randomUUID());
+  const existing = async () => {
+    const saved = (await request.get()).get('result');
+    if (saved) return saved;
+    throw new HttpsError('aborted', 'This LinkedIn campaign is being prepared. Check the Ads page before trying again.');
+  };
+  const previous = await request.get();
+  if (previous.exists && (previous.get('result') || previous.get('preparingUntil') > Date.now())) return existing();
+  await rateLimit(ctx.uid, 'linkedinAdsPromote', 10, 3600);
+  const days = Math.min(input.days ?? 3, cfg.maxDays);
+  const committed = await committedDaily();
+  const asked = input.dailyBudget ?? minDailyFor(cfg.currency);
+  const budget = Math.floor(Math.min(asked, cfg.dailyCap - committed) * 100) / 100;
+  if (budget <= 0) throw new HttpsError('failed-precondition', 'Your daily limit has no room for this campaign.');
+  const note = budget < asked ? `Budget limited to ${cfg.currency} ${budget} per day.` : null;
+  const accountId = input.accountId ?? (await sdb.doc(CONFIG_PATH).get()).get('linkedin.accountId');
+  if (!accountId) throw new HttpsError('failed-precondition', 'Connect a LinkedIn ad account first.');
+  try {
+    const preparing = { createdAt: FieldValue.serverTimestamp(), preparingUntil: Date.now() + 360_000 };
+    if (previous.exists) await request.update(preparing, { lastUpdateTime: previous.updateTime! });
+    else await request.create(preparing);
+  } catch (e) {
+    if ([6, 9].includes((e as { code?: number }).code ?? 0)) return existing();
+    throw e;
+  }
+  const market = input.market ?? marketName();
+  let created: Awaited<ReturnType<typeof promoteOnLinkedIn>>;
+  try {
+    created = await promoteOnLinkedIn({
+      accountId, postUrn: input.postUrn, budget, currency: cfg.currency, days, name: input.name, market,
+    });
+  } catch (e) {
+    await request.delete(); // Everything LinkedIn made so far is paused.
+    if (e instanceof HttpsError) throw e;
+    throw new HttpsError('failed-precondition', `LinkedIn refused the campaign: ${(e as Error).message}`);
+  }
+
+  const { docId, groupId, endMs } = created;
+  const result = { ok: true, id: docId, launched: false, note, dailyBudget: budget, days };
+  const batch = db.batch();
+  batch.set(
+    campaignRef(docId),
+    {
+      id: docId.slice(3),
+      network: 'linkedin',
+      name: input.name,
+      objective: 'ENGAGEMENT',
+      objectiveKind: 'engagement' as AdObjective,
+      status: 'PAUSED',
+      effectiveStatus: 'PAUSED',
+      managed: true,
+      approval: 'pending',
+      dailyBudget: budget,
+      endMs,
+      linkedinAccountId: accountId,
+      market,
+      adsetId: groupId,
+      adId: '',
+      video: false,
+      previewUrl: null,
+      source: { kind: 'boost', postId: input.postUrn },
+      brief: `Promote the post ${input.postUrn} on LinkedIn for ${days} day${days === 1 ? '' : 's'}.`,
+      plan: null,
+      targeting: { cities: [], interests: [] },
+      forecast: null,
+      targets: null,
+      budgetNote: note,
+      pretest: null,
+      engine: 'the owner asked for it',
+      plannedBy: 'Vexa',
+      createdBy: ctx.uid,
+      createdAtMs: Date.now(),
+      lastScaledMs: null,
+      verdict: null,
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true },
+  );
+  batch.update(request, { result });
+  await batch.commit();
   return result;
 });
 

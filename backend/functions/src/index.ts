@@ -615,6 +615,7 @@ export {
   adminCreateAd,
   adminDesignAd,
   adminAdAction,
+  adminLinkedinAds,
   adminXAds,
   adminDraftAd,
   adminDiscardAdDraft,
