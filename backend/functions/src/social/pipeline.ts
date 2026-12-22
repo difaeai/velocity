@@ -809,6 +809,8 @@ async function renderAndAttach(params: {
       orientation: params.format === 'video' ? 'landscape' : 'portrait',
       footage: !local.paths.length,
       voiceover: spoken,
+      // The owner's phone may already have spoken this line in their own voice.
+      clonedVoice: existing?.clonedVoice ?? null,
     });
     // The picture the cover is drawn on, and the backdrop when no footage came.
     const art = await reelArt({ id: params.id, format: params.format, script: params.script, existing });
@@ -834,6 +836,28 @@ async function renderAndAttach(params: {
       });
       const stored = await storeVideo(params.id, bytes);
 
+      // Keep the spoken read itself, not just the reel it went into. The owner's
+      // phone repaints this file with their own voice (`voiceClone.ts`), and it
+      // cannot pull audio out of an MP4 — there is no ffmpeg on a phone. Skipped
+      // when the voice already is theirs: repainting their voice with their own
+      // voice is a minute of a phone's battery for nothing.
+      // Null when there is no read of its own to keep: a read of the words this
+      // piece used to say is worse than none, because the phone would hand back
+      // the owner's voice reading a line the reel no longer shows.
+      let voiceRead: SocialPost['voiceRead'] = null;
+      if (under.voice && !under.voice.own) {
+        voiceRead = await storeFile({
+          path: `${postFolder(params.id)}/voice-read.wav`,
+          bytes: await readFile(under.voice.path),
+          contentType: 'audio/wav',
+        })
+          .then((f) => ({ path: f.path, seconds: under.voice!.seconds, line: spoken }))
+          .catch((e) => {
+            logger.warn('social: could not keep the spoken read', { id: params.id, error: (e as Error).message });
+            return null;
+          });
+      }
+
       const asset: MediaAsset = {
         kind: 'video',
         provider: 'velocity-render',
@@ -856,6 +880,7 @@ async function renderAndAttach(params: {
         media: [...media.filter((m) => m.kind !== 'video'), asset],
         cover: art.cover,
         coverKey: art.key,
+        voiceRead,
         // Over budget is a choice not to speak this month, not a voice that failed.
         voiceMissing: Boolean(spoken && !under.voice && geminiReady() && !overBudget()),
         error: null,

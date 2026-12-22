@@ -26,10 +26,22 @@ import {
   useAudioRecorder,
 } from 'expo-audio';
 
-import { call, deleteFile, uploadFile } from '../api';
+import { call, deleteFile, uploadFile, type Account } from '../api';
 import Glass from '../components/Glass';
 import { ImageIcon, MicIcon, PlayIcon, TrashIcon } from '../components/Icons';
-import { Btn, Empty, Field, IconBtn, Lede, Page, SectionTitle, SkeletonList, Tag, useToast } from '../components/kit';
+import { Btn, Empty, Field, IconBtn, Lede, Meter, Page, SectionTitle, SkeletonList, Tag, useToast } from '../components/kit';
+import {
+  downloadModels,
+  forgetModels,
+  forgetVoice,
+  learnVoice,
+  loadVoice,
+  modelsReady,
+  modelsToFetch,
+  speakAsMe,
+  type VoiceModels,
+  type VoiceProfile,
+} from '../myVoice';
 import { useDb } from '../store';
 import { C, R } from '../theme';
 
@@ -309,11 +321,208 @@ export default function MyMediaScreen() {
               />
             )}
 
+            <MyVoice account={account} recordings={media.voice} say={say} />
+
             {error ? <Text style={st.err}>{error}</Text> : null}
           </>
         )}
       </Page>
       {toast}
+    </>
+  );
+}
+
+/* ───────────────────────────── your voice, on your phone ───────────────────────────── */
+
+type VoiceJob = { postId: string; line: string; readUrl: string | null; readSeconds: number; uploadPath: string; date: string; format: string };
+type VoiceWork = { jobs: VoiceJob[]; folder: string; models: VoiceModels };
+
+/**
+ * Teach Vexa your voice once, then let the phone read every piece in it.
+ *
+ * Everything here happens on the device. The models come down once and the
+ * recording never leaves the phone to be processed — only the finished read
+ * goes back, and only for pieces the desk is already waiting on.
+ */
+function MyVoice({
+  account,
+  recordings,
+  say,
+}: {
+  account: Account | null;
+  recordings: VoiceLine[];
+  say: (text: string) => void;
+}) {
+  const [work, setWork] = useState<VoiceWork | null>(null);
+  const [profile, setProfile] = useState<VoiceProfile | null>(() => loadVoice());
+  const [step, setStep] = useState('');
+  const [pct, setPct] = useState(0);
+  const [note, setNote] = useState('');
+
+  const load = useCallback(async () => {
+    if (!account) return;
+    try {
+      setWork(await call<VoiceWork>('vexaVoiceWork', {}, account));
+      setNote('');
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : 'Could not reach Vexa.');
+    }
+  }, [account]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const models = work?.models ?? null;
+  const waiting = (work?.jobs ?? []).filter((j) => j.readUrl);
+  // A piece with a line but no read yet has not been cut since your voice was
+  // set up. There is nothing for the phone to repaint until the team cuts it.
+  const uncut = (work?.jobs ?? []).length - waiting.length;
+  const toFetch = models ? modelsToFetch(models) : 0;
+
+  async function run(label: string, fn: () => Promise<void>) {
+    if (step) return;
+    setStep(label);
+    setNote('');
+    setPct(0);
+    try {
+      await fn();
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : 'That did not work.');
+    } finally {
+      setStep('');
+      setPct(0);
+    }
+  }
+
+  /** Learn one recording: fetch the models if they are not here, then listen to it. */
+  const learn = (rec: VoiceLine) =>
+    run('learn', async () => {
+      if (!account || !models) return;
+      if (!modelsReady(models)) {
+        setStep('download');
+        await downloadModels(models, setPct);
+        setStep('learn');
+      }
+      const ref = await call<{ url: string; seconds: number; line: string }>(
+        'vexaVoiceReference',
+        { id: rec.id },
+        account,
+      );
+      setProfile(await learnVoice({ url: ref.url, line: ref.line || rec.line, seconds: ref.seconds }, models));
+      say('Vexa knows your voice now');
+    });
+
+  /** Speak every piece the desk is waiting on, one at a time. */
+  const speak = () =>
+    run('speak', async () => {
+      if (!account || !models || !profile) return;
+      let made = 0;
+      for (const [i, job] of waiting.entries()) {
+        if (!job.readUrl) continue;
+        setPct(i / waiting.length);
+        const spoken = await speakAsMe(job.readUrl, profile, models);
+        await uploadFile({ storagePath: job.uploadPath, uri: spoken.uri, contentType: 'audio/wav' }, account);
+        // The line goes back with it: the team may have rewritten the piece while
+        // the phone was speaking, and a take of the old words is refused there.
+        await call(
+          'vexaVoiceDone',
+          { postId: job.postId, storagePath: job.uploadPath, seconds: spoken.seconds, line: job.line },
+          account,
+        );
+        made++;
+      }
+      await load();
+      say(made === 1 ? 'One piece now reads in your voice' : `${made} pieces now read in your voice`);
+    });
+
+  const forget = () =>
+    Alert.alert('Forget your voice?', 'Vexa keeps 256 numbers, not a recording. Pieces already made keep the voice they have.', [
+      { text: 'Keep it', style: 'cancel' },
+      {
+        text: 'Forget it',
+        style: 'destructive',
+        onPress: () => {
+          forgetVoice();
+          if (models) forgetModels(models);
+          setProfile(null);
+          say('Forgotten, and the 125 MB is back');
+        },
+      },
+    ]);
+
+  return (
+    <>
+      <SectionTitle text="VEXA READS IN YOUR VOICE" right={profile ? <Tag text="ON" tone="lime" /> : undefined} />
+      <Lede text="Pick one of your recordings above and your phone learns what makes your voice yours — then every reel is read in it, not by a machine. The words, the pace and the accent stay the team's; the voice becomes yours. It all happens on this phone: nothing is sent away to be made, and what is kept is 256 numbers, not a recording." />
+
+      {!work ? (
+        <SkeletonList rows={1} />
+      ) : !recordings.length ? (
+        <Lede text="Record a line above first — that recording is what Vexa listens to. Ten seconds of you talking normally is enough." />
+      ) : profile ? (
+        <>
+          <Glass style={{ alignSelf: 'stretch', marginBottom: 8 }} radius={R.md}>
+            <View style={st.voiceRow}>
+              <MicIcon size={16} />
+              <View style={{ flex: 1 }}>
+                <Text style={st.voiceLine}>Learned from “{profile.line}”</Text>
+                <Text style={st.voiceMeta}>
+                  {profile.seconds.toFixed(1)}s of you ·{' '}
+                  {waiting.length
+                    ? `${waiting.length} ${waiting.length === 1 ? 'piece is' : 'pieces are'} ready for your voice`
+                    : uncut
+                      ? `${uncut} ${uncut === 1 ? 'piece is' : 'pieces are'} waiting for the team to cut`
+                      : 'every piece is already read in your voice'}
+                </Text>
+              </View>
+            </View>
+          </Glass>
+          {step === 'speak' ? <Meter pct={pct} /> : null}
+          {waiting.length ? (
+            <Btn
+              label={step === 'speak' ? 'Reading them…' : `Read ${waiting.length} ${waiting.length === 1 ? 'piece' : 'pieces'} in my voice`}
+              icon={<MicIcon size={17} color="#0A1206" />}
+              busy={step === 'speak'}
+              onPress={speak}
+              full
+              style={{ marginTop: 10 }}
+            />
+          ) : null}
+          {step === 'speak' ? (
+            <Lede text="Keep this screen open. A minute or two of the phone's own work goes into each piece, and the team cuts the reel again as each voice arrives." />
+          ) : null}
+          {!waiting.length && uncut ? (
+            <Lede text="The team cuts each reel with its own read first, and that read is what your phone repaints. Approve a piece or wait for the next one and it turns up here." />
+          ) : null}
+          <Btn kind="ghost" label="Forget my voice" onPress={forget} full style={{ marginTop: 8 }} />
+        </>
+      ) : (
+        <>
+          {step === 'download' ? (
+            <>
+              <Meter pct={pct} />
+              <Lede text="Downloading the voice models — once only, and after that your phone needs no connection to read anything." />
+            </>
+          ) : toFetch ? (
+            <Lede text={`Learning your voice downloads ${Math.round(toFetch / 1024 / 1024)} MB once. Use Wi-Fi for it.`} />
+          ) : null}
+          {recordings.map((rec) => (
+            <Btn
+              key={rec.id}
+              kind="ghost"
+              label={step ? 'Working…' : `Learn my voice from “${rec.line.slice(0, 40)}”`}
+              busy={step === 'learn'}
+              disabled={Boolean(step)}
+              onPress={() => learn(rec)}
+              full
+              style={{ marginTop: 8 }}
+            />
+          ))}
+        </>
+      )}
+
+      {note ? <Text style={st.err}>{note}</Text> : null}
     </>
   );
 }

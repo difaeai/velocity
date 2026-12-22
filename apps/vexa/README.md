@@ -50,6 +50,44 @@ preferred), and caches only a successful pick. She never goes silent: a phone
 with nothing but male voices still gets her line, pitched up. On-device
 (`expo-speech`), no key, nothing leaves the phone.
 
+## Your voice, on your phone (2026-12-22)
+
+Her voice is one thing; **yours** is another. `src/myVoice.ts` teaches the
+phone what makes your voice yours and then reads every reel in it, with no
+paid service anywhere and nothing sent away to be made.
+
+It runs OpenVoice v2's two tone-colour models (MIT) through
+`onnxruntime-react-native`. They land on the device once — 125 MB, then never
+again — and everything after that is offline:
+
+1. **Learn.** One recording you already gave *My media* becomes 256 numbers,
+   your tone colour. That is the whole profile. It is not a recording and
+   nothing can be played back from it.
+2. **Speak.** `vexaVoiceWork` names the pieces the desk is waiting on and where
+   its own read of each line sits. The phone repaints that read in your tone
+   colour and uploads it; the desk cuts the reel again with your voice under
+   it, through the `voiceMissing` sweep that already existed.
+
+What changes and what does not: the words, the pace and the accent stay the
+team's. The **timbre** becomes yours — the thing that makes a voice
+recognisable as a person. Measured on two real speakers, the result moves about
+half the distance from the read's voice to yours. It sounds like you reading
+the line, not a recording of you saying it.
+
+Why the models take audio and give audio back matters: there is no text, no
+tokeniser and no phonemiser on the phone, which is the only reason a phone can
+run this at all. The server keeps making the neutral read it always made.
+
+The arithmetic underneath — WAV in and out, the 24 kHz → 22.05 kHz resample,
+and the spectrogram both models read — is `src/audio.ts`, pure and checked
+without a phone by `node scripts/check-audio.mjs` (the FFT against a plain DFT,
+a tone peaking in its own bin, VITS's frame count, the WAV round-trip).
+
+A phone has no audio decoder JavaScript can reach, so the desk converts both
+the reference recording and its own read to plain WAV with the ffmpeg it
+already has for the reels. WAV is the only container this app understands, on
+purpose.
+
 ## The screens behind the drawer
 
 Every row in the drawer, every tile on home and every tab goes somewhere real,
@@ -63,6 +101,7 @@ real network has.
 | **Content Team** (also the Content tab) | Everything the team has written, waiting work first. Open a piece: its cover, its hook, what it says, the caption and hashtags — then approve it, post it now, send it back with a note in your own words, or throw it away. Same `socialPosts`, same callables as the web desk. |
 | **Ads Expert** | What is running, what the week cost and what it bought, each campaign's verdict and who it talks to. Fetch the latest figures, pause, start again, end for good. Designing a campaign stays on the web desk; **Campaign ideas** is the screen a new ad actually starts from. |
 | **Sales Team** (also *Outreach*) | Everybody the agent found and the email it wrote to each. Read it, change the words, approve and send — or skip. Replies are shown with the answer she drafted, sent only when you press send. Mark won or lost. Nothing ever goes out unread. |
+| **My media** | Your own pictures and videos out of the camera roll, and your voice: record a line and the team reads those exact words in it. Then **Vexa reads in your voice** — your phone learns your tone colour from one recording and reads every waiting piece in it, offline, with a progress meter per piece and a "forget my voice" that takes the 125 MB back. |
 | **Connected Accounts** | Which platforms are connected, and the connect itself. This is one of the three things a browser is still needed for: Meta, Google and TikTok all insist their own consent screen is the one you see. |
 | **Product Hunt** | What is worth selling where you are, and the vendors who stock it. Every figure is one a page stated — a price nobody published shows as “—”, and there is no sales estimate anywhere, because nobody publishes one that is real. |
 | **Make me Learn** | The standing instructions your whole team reads on every job: what you want out of this, the rules, and what must never happen. Plus the three switches that matter away from a desk — does the team work each day, may it post without asking, and a story every day. |
@@ -107,6 +146,9 @@ src/intent.ts                  what she makes of a sentence, who she finds,
                                what she writes
 src/net.ts                     fake loads: loading / slow / failed / retry
 src/voice.ts                   her voice — female only
+src/myVoice.ts                 your voice — the two models, the profile,
+                               and the read repainted on the device
+src/audio.ts                   WAV, resampling and the spectrogram, pure
 src/screens/SplashScreen.tsx   the mark, the bar, and her one spoken line
 src/screens/StoryScreen.tsx    Content / Ads / Sales, each spoken aloud
 src/screens/AuthScreen.tsx     Google + phone OTP

@@ -456,6 +456,63 @@ doing it for itself, weekly, and feeding the result into how every reel is cut.
   back without spending anything, and `researchViralWeekly` runs Mondays 07:00
   PKT — an hour before the competitor sweep, so the morning's team reads it.
 
+## 3b-4. The owner's own voice, spoken by the owner's own phone (2026-12-22)
+
+The desk could always read a line aloud in a voice that belongs to nobody, and
+could use the owner's *own* recording only when the writer happened to reuse
+those exact words (`sameLine`), which is almost never. Cloning a voice needs a
+model, and every route to one was shut: the paid APIs cost money, and the
+open-source studios' bundled weights are non-commercial. OpenVoice v2 is the
+exception — MIT, and small enough for a phone.
+
+**So the phone does it, and [`voiceClone.ts`](../backend/functions/src/social/voiceClone.ts)
+is only the post box.** There is no model on the server and no new bill:
+
+1. `vexaVoiceWork` lists the video pieces that have a line and no take yet, each
+   with a signed read-only URL to **the desk's own spoken read of that line**,
+   kept as a WAV beside the reel. A phone cannot pull audio out of an MP4 — it
+   has no ffmpeg and no decoder JavaScript can reach — so `renderAndAttach`
+   stores `social/{postId}/voice-read.wav` whenever it speaks a line in a voice
+   that is not already the owner's.
+2. `vexaVoiceReference` turns one of the owner's My-media recordings into a
+   22.05 kHz mono WAV with the ffmpeg the reels already use. That is the one
+   audio format the app has to understand, and the only reason it needs no
+   decoder of its own.
+3. The app (`apps/vexa/src/myVoice.ts`) runs OpenVoice's extractor and converter
+   through `onnxruntime-react-native` — 125 MB once per phone, then offline
+   forever — and uploads the repainted read.
+4. `vexaVoiceDone` records it and sets `voiceMissing`, and the sweep cuts the
+   reel again exactly as it already does for a voice that failed (`needsMedia`),
+   with `renderTries` capping that at three. No new machinery.
+
+Audio in, audio out: no text, no tokeniser, no phonemiser on the device. That is
+what makes it possible at all, and it is why the server keeps producing the
+neutral read it always did.
+
+**Words, always.** A take is stamped with the line it speaks and is refused the
+moment the piece says anything else — the app sends back the line it was given,
+`vexaVoiceDone` compares it with the piece as it stands now, `footage.ts` checks
+it again at render time, and a kept read whose words have changed is simply not
+offered. A reel showing one thing while the owner's voice reads another is the
+piece lying to the viewer, which is the same rule the owner's real recordings
+have always been held to.
+
+**Per piece, not in the voice library.** The library is the handful of lines the
+owner actually said, capped at 60. Filling it with a machine take of every reel
+would blow that cap and, worse, hand the writer synthesised lines back to reuse
+as if they were real recordings.
+
+**What it does not do.** The words, the pace and the accent stay the desk's;
+only the timbre becomes the owner's. Measured on two real speakers it closes
+about half the distance between the two voices. It sounds like them reading the
+line, not a recording of them saying it.
+
+> `shortcut:` the two ONNX files are somebody else's export of MIT weights and
+> the export itself names no licence, so the app links to them rather than us
+> redistributing them. Export from the MIT checkpoint into our own bucket before
+> this reaches a customer who is not the owner. The URLs are the `MODELS`
+> constant in `voiceClone.ts` — one deploy to swap.
+
 ## 3c. Reading our own page
 
 Everything above decides what to make. [`insights.ts`](../backend/functions/src/social/insights.ts)
@@ -1502,6 +1559,13 @@ question — asked once on the overview, then a button on the desk card. **Pause
 | `system/socialAutomation` | the settings the scheduler and everyone reads |
 | `viralReels/{videoId}` | one short video the research desk watched for itself: its real view, like and duration figures from YouTube beside the breakdown of how it is built. Backend-written only |
 
+A piece carries two voice fields, each with the **words it speaks**:
+`voiceRead` is the desk's own read of the line, kept so the phone has something
+it can repaint; `clonedVoice` is the take the phone sent back. Both are dropped
+the moment the line changes. The take lands in Storage under
+`socialVoiceClone/{postId}.wav`, and the reference the phone learns from at
+`socialVoiceClone/reference.wav`.
+
 `system/` rather than `config/` for the settings: `config/{doc}` is readable by
 every signed-in user because fares and ride settings live there, and the
 marketing brief does not belong in the mobile app's cache.
@@ -1526,6 +1590,10 @@ like a new one buys nothing.
 | Function | What it does |
 |---|---|
 | `researchStudyViral` | watch the market's most-viewed short videos (or links you paste) and read back everything learned |
+| `vexaVoiceWork` | which pieces are waiting for the owner's voice, where the desk's read of each sits, and which models to run |
+| `vexaVoiceReference` | one of the owner's own recordings as a plain 22.05 kHz WAV, for the phone to learn from |
+| `vexaVoiceDone` | record the take the phone made and have the reel cut again |
+| `vexaVoiceForget` | drop the take; the reel goes back to the desk's own read on its next cut |
 | `researchViralStyle` | read back what was learned, without watching anything new |
 | `adminGetSocialRoles` | the jobs you can hire for, and what each would do |
 | `adminHireSocialEmployee` | hire someone, with a name |

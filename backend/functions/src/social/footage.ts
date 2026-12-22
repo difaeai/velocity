@@ -323,6 +323,39 @@ export async function recordedVoiceLines(limit = 12): Promise<string[]> {
   return snap.docs.map((d) => (d.data() as VoiceLine).line).filter((l) => typeof l === 'string' && l.trim().length > 0);
 }
 
+/** The folder a piece's cloned voice-over lands in, made on the phone. */
+export const CLONE_FOLDER = 'socialVoiceClone/';
+
+/**
+ * The voice the phone made for this one piece, in the owner's own voice.
+ *
+ * The app speaks the piece's line by repainting the desk's own read with the
+ * owner's voice (OpenVoice's tone-colour models, on the phone, free) and leaves
+ * the result here. It is per piece rather than in the voice library on purpose:
+ * the library is the handful of lines the owner actually said, and filling it
+ * with one-off machine takes would blow its 60-line cap in two months and leave
+ * the writer reading synthesised lines back as if they were real recordings.
+ */
+async function clonedVoice(
+  take: { path: string; seconds: number; line: string },
+  text: string,
+  dir: string,
+): Promise<{ path: string; seconds: number } | null> {
+  if (!take.path.startsWith(wsPath(CLONE_FOLDER)) || !(take.seconds > 0)) return null;
+  // A rewritten script leaves a take of the words the piece used to say. Laying
+  // that under the new ones is the reel telling the viewer something its voice
+  // is not — the same rule `ownVoice` holds to, for the same reason.
+  if (!sameLine(take.line ?? '', text)) return null;
+  const file = storage.bucket().file(take.path);
+  const [exists] = await file.exists();
+  if (!exists) return null;
+  const out = path.join(dir, 'voice-clone.wav');
+  await file.download({ destination: out });
+  // The phone measured it. `wavSeconds` assumes the desk's own 24 kHz and the
+  // converter writes 22.05 kHz, so deriving it here would run 9% short.
+  return { path: out, seconds: take.seconds };
+}
+
 /** The owner's own recording of exactly these words, downloaded into `dir`, or null when they never said them. */
 async function ownVoice(text: string, dir: string): Promise<{ path: string; seconds: number } | null> {
   const snap = await voiceLinesRef().orderBy('atMs', 'desc').limit(30).get();
@@ -341,8 +374,22 @@ async function ownVoice(text: string, dir: string): Promise<{ path: string; seco
  * speech model reads anything else, and with no key, no line or no AI budget
  * left this month the reel is music only.
  */
-async function voiceOver(text: string, dir: string): Promise<{ path: string; seconds: number; own: boolean } | null> {
+async function voiceOver(
+  text: string,
+  dir: string,
+  clone?: { path: string; seconds: number; line: string } | null,
+): Promise<{ path: string; seconds: number; own: boolean } | null> {
   if (!text.trim()) return null;
+  // The phone's own take of this exact line comes first: it is this piece's
+  // words in the owner's voice, which is better than a recording of different
+  // words and better than a model reading it.
+  const cloned = clone
+    ? await clonedVoice(clone, text, dir).catch((e) => {
+        logger.warn('social: could not read the voice the app made', { error: (e as Error).message });
+        return null;
+      })
+    : null;
+  if (cloned) return { ...cloned, own: true };
   const own = await ownVoice(text, dir).catch((e) => {
     logger.warn('social: could not read the owner’s own recording', { error: (e as Error).message });
     return null;
@@ -369,6 +416,8 @@ export async function underlay(params: {
   footage: boolean;
   /** The script's spoken line; empty means no voice-over. */
   voiceover?: string;
+  /** This piece's voice-over as the phone made it, in the owner's own voice, with the words it says. */
+  clonedVoice?: { path: string; seconds: number; line: string } | null;
 }): Promise<{
   clips: string[];
   /** The owner's own pictures, fetched only when no footage came: the backdrop of last resort before the drawn art. */
@@ -395,7 +444,7 @@ export async function underlay(params: {
       ? await ownPhotos(params.postId, 6, dir).catch(soft('our pictures', []))
       : [];
   const track = await libraryTrack(params.postId, dir).catch(soft('a music track', null));
-  const voice = await voiceOver(params.voiceover ?? '', dir).catch(soft('the voice-over', null));
+  const voice = await voiceOver(params.voiceover ?? '', dir, params.clonedVoice).catch(soft('the voice-over', null));
 
   const notes = [
     own.length ? `${own.length} of our clips` : null,

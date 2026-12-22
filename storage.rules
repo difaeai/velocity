@@ -228,6 +228,15 @@ service firebase.storage {
                             && underSize(25)
                             && request.resource.contentType.matches('audio/.*');
     }
+    // One piece's line spoken in the owner's own voice, made on their phone.
+    // The app writes here directly and then tells `vexaVoiceDone`, which checks
+    // the file is really there before pointing a render at it.
+    match /socialVoiceClone/{fileName} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin()
+                            && underSize(12)
+                            && request.resource.contentType.matches('audio/.*');
+    }
 
     // Rendered/attached post videos. Written only by Cloud Functions; the
     // networks fetch them over a signed URL, not through these rules.
@@ -270,6 +279,12 @@ service firebase.storage {
       allow read, delete: if ownsWorkspace(wid);
       allow create, update: if ownsWorkspace(wid)
                             && underSize(25)
+                            && request.resource.contentType.matches('audio/.*');
+    }
+    match /workspaces/{wid}/socialVoiceClone/{fileName} {
+      allow read, delete: if ownsWorkspace(wid);
+      allow create, update: if ownsWorkspace(wid)
+                            && underSize(12)
                             && request.resource.contentType.matches('audio/.*');
     }
     match /workspaces/{wid}/payments/{fileName} {
