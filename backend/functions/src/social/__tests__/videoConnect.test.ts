@@ -85,7 +85,7 @@ describe('the LinkedIn sign-in', () => {
     const q = new URL(
       consentUrl('linkedin', 'pages-456', 'li.abc', 'https://velocityrides.app/connect/video', undefined, false, false, true),
     ).searchParams;
-    expect(q.get('scope')).toBe('r_organization_admin w_organization_social');
+    expect(q.get('scope')).toBe('rw_organization_admin w_organization_social');
     expect(q.get('client_id')).toBe('pages-456');
   });
 
