@@ -177,8 +177,12 @@ export function consentUrl(provider: VideoProvider, appId: string, state: string
       // the working connect down with it.
       //
       // The Pages app holds Community Management alone, so it asks for the two
-      // organization scopes and nothing else: r_organization_admin lists the
-      // Pages this member administers, w_organization_social posts as one. It
+      // organization scopes and nothing else: rw_organization_admin lists the
+      // Pages this member administers, w_organization_social posts as one.
+      // LinkedIn grants rw_organization_admin, not the read-only
+      // r_organization_admin, and refuses the whole sign-in with "Scope
+      // ... is not authorized for your application" when asked for a name it
+      // never issued. It
       // cannot ask for openid, profile or w_member_social, because Sign In and
       // Share on LinkedIn are products it is not allowed to hold.
       //
@@ -187,7 +191,7 @@ export function consentUrl(provider: VideoProvider, appId: string, state: string
       // w_member_social, which posts as the person. It never held the
       // organization scopes — the Advertising API did not bring them, whatever
       // the comment here used to say, which is why no Page ever came back.
-      scope: pages ? 'r_organization_admin w_organization_social' : 'openid profile w_member_social',
+      scope: pages ? 'rw_organization_admin w_organization_social' : 'openid profile w_member_social',
       state,
     })}`;
   }
