@@ -382,11 +382,6 @@ export function VideoConnect({
             </button>
           )
         ) : null}
-        {provider === 'linkedin' && isAdmin && app?.ready && !app.pagesReady ? (
-          <div style={{ marginTop: 14, paddingTop: 14, borderTop: `1px solid ${colors.border}` }}>
-            <AppSetup provider="linkedin-pages" redirectUri={app.redirectUri} vaultReady={app.vaultReady} onSaved={load} />
-          </div>
-        ) : null}
         {isAdmin && app && !connected ? (
           <p style={{ margin: '10px 0 0', fontSize: 12.5, color: colors.muted }}>
             Redirect address for this app: <code style={{ userSelect: 'all' }}>{app.redirectUri}</code>
@@ -406,7 +401,7 @@ function AppSetup({
   vaultReady,
   onSaved,
 }: {
-  provider: 'tiktok' | 'tiktok-ads' | 'linkedin' | 'linkedin-pages' | 'x';
+  provider: 'tiktok' | 'tiktok-ads' | 'linkedin' | 'x';
   redirectUri: string;
   vaultReady: boolean;
   onSaved: () => void;
@@ -419,7 +414,7 @@ function AppSetup({
   const [error, setError] = useState<string | null>(null);
   const posting = provider === 'tiktok';
   const names =
-    provider === 'linkedin' || provider === 'linkedin-pages' || provider === 'x'
+    provider === 'linkedin' || provider === 'x'
       ? ['Client ID', 'Client Secret']
       : posting
         ? ['Client key', 'Client secret']
@@ -452,22 +447,10 @@ function AppSetup({
             <li>Auth → Authorized redirect URLs → add: <code style={{ userSelect: 'all' }}>{redirectUri}</code></li>
             <li>Paste the app&apos;s Client ID and Client Secret below.</li>
             <li>
-              This app posts as the person who signs in. Posting as the company Page needs a second app — the Pages app, set up
-              below once this one is saved.
-            </li>
-          </>
-        ) : provider === 'linkedin-pages' ? (
-          <>
-            <li>
-              LinkedIn grants <strong>Community Management API</strong> only to an app that holds no other product, so the Page
-              side needs an app of its own: linkedin.com/developers → Create app, against the same company Page.
-            </li>
-            <li>Settings → verify the app against the Page (a Page admin approves the link LinkedIn generates).</li>
-            <li>Products → <strong>Community Management API</strong> → Access request form. Add nothing else to this app.</li>
-            <li>Auth → Authorized redirect URLs → add: <code style={{ userSelect: 'all' }}>{redirectUri}</code></li>
-            <li>
-              Once LinkedIn approves it, paste that app&apos;s Client ID and Client Secret below. The sign-in then asks for the
-              Page scopes and the posts go out as the Page.
+              For posting as the company Page and for ads, request <strong>Advertising API</strong> on this same app and tick the
+              box below once LinkedIn grants it. That grant carries the Page scopes as well, so one app and one sign-in do
+              everything. Do not make a second app for Community Management: an app holding it may hold nothing else, so it can
+              never gain ads.
             </li>
           </>
         ) : provider === 'x' ? (
@@ -500,10 +483,12 @@ function AppSetup({
       {!vaultReady ? <p style={{ color: colors.danger, margin: 0 }}>SOCIAL_TOKEN_KEY is missing, so nothing can be stored.</p> : null}
       <input style={field} placeholder={names[0]} value={id} onChange={(e) => setId(e.target.value)} aria-label={names[0]} />
       <input style={field} placeholder={names[1]} value={secret} onChange={(e) => setSecret(e.target.value)} aria-label={names[1]} type="password" />
-      {provider === 'x' ? (
+      {provider === 'x' || provider === 'linkedin' ? (
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: colors.muted }}>
           <input type="checkbox" checked={ads} onChange={(e) => setAds(e.target.checked)} />
-          This app is in X&apos;s Ads Project (ads can run)
+          {provider === 'x'
+            ? "This app is in X's Ads Project (ads can run)"
+            : 'LinkedIn has granted this app the Advertising API (ads can run)'}
         </label>
       ) : null}
       <div>

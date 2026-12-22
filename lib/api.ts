@@ -3124,7 +3124,7 @@ const videoConnect = callable<
 /** YouTube, TikTok and TikTok Ads: Continue with the network, on one callable. */
 export const videoConnectApi = {
   state: (provider: VideoProvider) =>
-    videoConnect<{ ready: boolean; adsEnabled?: boolean; pagesReady?: boolean; vaultReady: boolean; redirectUri: string }>({ action: 'state', provider }),
+    videoConnect<{ ready: boolean; adsEnabled?: boolean; vaultReady: boolean; redirectUri: string }>({ action: 'state', provider }),
   start: (provider: VideoProvider, xAds = false) => videoConnect<{ url: string; state: string }>({ action: 'start', provider, xAds }),
   finish: (code: string, state: string) =>
     videoConnect<{
@@ -3144,7 +3144,7 @@ export const videoConnectApi = {
   postToTikTok: callable<TikTokPostRequest, { ok: boolean; url: string }>('adminPostToTikTok', 5 * 60_000),
   enableXAds: callable<{ action: 'enableXAds' }, { ok: boolean }>('adminSetVideoApp'),
   setApp: callable<
-    { provider: 'tiktok' | 'tiktok-ads' | 'linkedin' | 'linkedin-pages' | 'x'; id: string; secret: string; ads?: boolean },
+    { provider: 'tiktok' | 'tiktok-ads' | 'linkedin' | 'x'; id: string; secret: string; ads?: boolean },
     { ok: boolean; redirectUri: string }
   >('adminSetVideoApp'),
 };
