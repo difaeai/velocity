@@ -201,10 +201,20 @@ export function planReel(params: {
   images?: string[];
   /** The owner's pinned caption look; absent lets the desk choose. */
   captionStyle?: CaptionStyleId | null;
+  /**
+   * How long the short videos that actually travel in this market run, as the
+   * research desk measured them (`viralStudy.ts`). It overrides the format's
+   * own length, clamped: under 12 seconds nothing fits, and past 45 it is not
+   * a reel any more.
+   */
+  learnedSeconds?: number | null;
 }): ReelPlan {
   const spec = FORMAT_SPECS[params.format];
   const size = SIZES[params.format === 'video' ? 'video' : 'reel'];
-  const seconds = spec.seconds ?? 20;
+  const base = spec.seconds ?? 20;
+  const seconds = params.learnedSeconds
+    ? Math.round(Math.min(Math.max(params.learnedSeconds, 12), Math.max(base, 45)))
+    : base;
 
   const textWidth = size.width - SAFE.side * 2 - (size.width === 1080 ? SAFE.rightColumn : 0);
 

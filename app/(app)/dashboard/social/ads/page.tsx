@@ -52,6 +52,7 @@ import { LaunchSequence } from '@/components/social/launch';
 import { XCampaign } from '@/components/social/xAds';
 import { CampaignDesigner, DESIGNER_CSS } from '@/components/social/designer';
 import { AdDrafts } from '@/components/social/adDraft';
+import { CampaignIdeas } from '@/components/social/campaignIdeas';
 import { FX_CSS } from '@/components/social/fx';
 
 const DAY_MS = 86_400_000;
@@ -305,6 +306,9 @@ export default function AdsPage() {
           )}
         </Card>
       ) : null}
+
+      {/* 5.5 — ten ads each campaign should be running and is not */}
+      {connected && ordered.length ? <CampaignIdeas campaigns={ordered} onDone={setNotice} onError={setError} /> : null}
 
       {/* 6 — the limits, editable any time */}
       {setUp ? <Limits cfg={cfg!} onSaved={setNotice} onError={setError} /> : null}

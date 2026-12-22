@@ -28,7 +28,7 @@ import {
   Tag,
   useToast,
 } from '../components/kit';
-import { openVexa } from './LiveDesk';
+import { openVexa } from '../web';
 import { call, signIn } from '../api';
 import { refresh } from '../money';
 import { useWork } from '../net';
@@ -119,7 +119,7 @@ export default function ProfileScreen({
         </Stagger>
 
         <SectionTitle text="WORKSPACE" />
-        <Row icon={<ShieldIcon size={19} />} label="Approval and posting settings" right={<ChevronRight size={18} />} onPress={() => openVexa('/dashboard/social/automation')} />
+        <Row icon={<ShieldIcon size={19} />} label="Approval and posting settings" right={<ChevronRight size={18} />} onPress={() => onOpen?.('Make me Learn')} />
         <Row icon={<SparkleIcon size={19} />} label="My chats" right={<ChevronRight size={18} />} onPress={() => onOpen?.('Ask Vexa')} />
         <SectionTitle text="ACCOUNT" />
         <Row icon={<PlugIcon size={19} />} label="Connected accounts" sub="Manage your social profiles" right={<ChevronRight size={18} />} onPress={() => onOpen?.('Connected Accounts')} index={0} />

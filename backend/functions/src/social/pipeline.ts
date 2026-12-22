@@ -58,7 +58,7 @@ import { activeEngine, modelReady, type Engine } from './engine';
 import { captionFor, planDistribution } from './manager';
 import { PlatformError, publishTo, type TikTokChoices } from './platforms';
 import { latestPageRead, pageReadBlock } from './insights';
-import { underlay } from './footage';
+import { recordedVoiceLines, underlay } from './footage';
 import { stockQuery } from './stockSearch';
 import { IMAGE_MODEL, geminiReady } from './gemini';
 import { pictureFor } from './picture';
@@ -71,6 +71,7 @@ import { currentWorkspace, isHouse } from './scope';
 import { draftPost, gatherFacts, rewriteCaption } from './script';
 import { adPass, searchPass, seoPass } from './seo';
 import { getSocialSettings, nextAngle, nextFormat, patchSettings, recordRun } from './settings';
+import { EMPTY_STYLE, learnedStyle, viralBlock } from './viralStudy';
 import { ensureMonthPlan, plannedSlots, type PlannedSlot } from './strategy';
 import { planCut, storeVideo } from './video';
 import {
@@ -432,6 +433,12 @@ async function runTeam(params: {
         seo,
         recentHooks: hooks,
         feedback,
+        // Their own voice is on file for these exact words: a line reused
+        // verbatim is a reel narrated by the owner rather than by a model.
+        recordedLines: await recordedVoiceLines().catch(() => []),
+        // How the short videos that travel in this market are actually built,
+        // from the reels the research desk watched and took apart.
+        viralStyle: viralBlock(await learnedStyle().catch(() => EMPTY_STYLE)),
       });
       script = drafted.script;
       caption = drafted.caption;
@@ -784,7 +791,16 @@ async function renderAndAttach(params: {
     // One read, on a path that is about to spend a minute in ffmpeg: the owner
     // may have pinned a caption look, and null means the desk picks per video.
     const { captionStyle } = await getSocialSettings();
-    const plan = planReel({ script: params.script, format: params.format, captionStyle });
+    // What the market's own viral reels do, where the owner has not pinned
+    // something: their caption look and their real length. A look the owner
+    // chose always wins — this is a default, not a correction.
+    const style = await learnedStyle().catch(() => EMPTY_STYLE);
+    const plan = planReel({
+      script: params.script,
+      format: params.format,
+      captionStyle: captionStyle ?? style.captionStyle,
+      learnedSeconds: style.seconds,
+    });
     // A reel always speaks: a writer who left the voice-over empty still wrote every line on screen.
     const spoken = params.script.voiceover.trim() || spokenFrom(params.script);
     const under = await underlay({
@@ -793,12 +809,24 @@ async function renderAndAttach(params: {
       orientation: params.format === 'video' ? 'landscape' : 'portrait',
       footage: !local.paths.length,
       voiceover: spoken,
+      // The owner's phone may already have spoken this line in their own voice.
+      clonedVoice: existing?.clonedVoice ?? null,
     });
     // The picture the cover is drawn on, and the backdrop when no footage came.
     const art = await reelArt({ id: params.id, format: params.format, script: params.script, existing });
 
     try {
-      const backdrop = local.paths.length ? local.paths : under.clips.length || !art.picture ? [] : [art.picture];
+      // Attached slides, then footage, then the owner's own pictures, then the
+      // drawn art: their own photographs beat a picture a model made of them.
+      const backdrop = local.paths.length
+        ? local.paths
+        : under.clips.length
+          ? []
+          : under.photos.length
+            ? under.photos
+            : art.picture
+              ? [art.picture]
+              : [];
       const bytes = await renderReel(plan, {
         localImages: backdrop,
         localClips: under.clips,
@@ -807,6 +835,28 @@ async function renderAndAttach(params: {
         wordmark: wordmark(),
       });
       const stored = await storeVideo(params.id, bytes);
+
+      // Keep the spoken read itself, not just the reel it went into. The owner's
+      // phone repaints this file with their own voice (`voiceClone.ts`), and it
+      // cannot pull audio out of an MP4 — there is no ffmpeg on a phone. Skipped
+      // when the voice already is theirs: repainting their voice with their own
+      // voice is a minute of a phone's battery for nothing.
+      // Null when there is no read of its own to keep: a read of the words this
+      // piece used to say is worse than none, because the phone would hand back
+      // the owner's voice reading a line the reel no longer shows.
+      let voiceRead: SocialPost['voiceRead'] = null;
+      if (under.voice && !under.voice.own) {
+        voiceRead = await storeFile({
+          path: `${postFolder(params.id)}/voice-read.wav`,
+          bytes: await readFile(under.voice.path),
+          contentType: 'audio/wav',
+        })
+          .then((f) => ({ path: f.path, seconds: under.voice!.seconds, line: spoken }))
+          .catch((e) => {
+            logger.warn('social: could not keep the spoken read', { id: params.id, error: (e as Error).message });
+            return null;
+          });
+      }
 
       const asset: MediaAsset = {
         kind: 'video',
@@ -830,6 +880,7 @@ async function renderAndAttach(params: {
         media: [...media.filter((m) => m.kind !== 'video'), asset],
         cover: art.cover,
         coverKey: art.key,
+        voiceRead,
         // Over budget is a choice not to speak this month, not a voice that failed.
         voiceMissing: Boolean(spoken && !under.voice && geminiReady() && !overBudget()),
         error: null,

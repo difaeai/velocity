@@ -706,6 +706,22 @@ export interface SocialPost {
   coverKey?: string | null;
   /** The reel went out without its voice-over; the sweep cuts it again. */
   voiceMissing?: boolean;
+  /**
+   * This piece's line spoken in the owner's own voice, made on their phone
+   * (`vexaCloneVoice`). The app repaints the desk's own read with their voice
+   * and leaves the take here; the sweep then cuts the reel again with it.
+   */
+  /**
+   * This piece's voice-over as the owner's own phone spoke it. `line` is what
+   * it says: a rewritten script makes the take wrong, and a voice reading words
+   * the reel does not show is the piece lying to the viewer.
+   */
+  clonedVoice?: { path: string; seconds: number; atMs: number; line: string } | null;
+  /**
+   * The desk's own spoken read of this piece, kept as a WAV. The phone repaints
+   * it in the owner's voice; it cannot pull the audio back out of the MP4.
+   */
+  voiceRead?: { path: string; seconds: number; line: string } | null;
   /** The editor's cut — the brief the video is made from, and a line about it. */
   cut: { prompt: string; note: string } | null;
   /** Everything the team made, in publish order. Slides 1..n for a carousel. */

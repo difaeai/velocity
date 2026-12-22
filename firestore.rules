@@ -846,6 +846,37 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ----- adCampaignIdeas/{campaignId} -------------------------------------
+    // Ten ads one live campaign should be running and is not, with what each
+    // could buy worked out from the account's own budget and yardstick. Backend
+    // only: the figures are the point, and a client that could write them could
+    // write any figure at all.
+    match /adCampaignIdeas/{campaignId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // ----- viralReels/{videoId} ---------------------------------------------
+    // The short videos the research desk watched for itself, each with its real
+    // view count and the breakdown of how it is built. The editor's own style is
+    // computed from these, so a client that could write one could change how
+    // every reel is cut.
+    match /viralReels/{videoId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // ----- ownVoice/{id} ----------------------------------------------------
+    // One line the owner recorded in their own voice, and the words it says. A
+    // recording is laid under a reel only when the script says exactly these
+    // words, so the words are written by a callable that saw the file — a
+    // client-edited line would put the owner's voice under a sentence they
+    // never said.
+    match /ownVoice/{lineId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // ----- competitorAds/{id} -----------------------------------------------
     // Competitor ads the owner brought from Meta's Ad Library (pasted or a
     // screenshot), read and ranked by how long they have run. Backend only.

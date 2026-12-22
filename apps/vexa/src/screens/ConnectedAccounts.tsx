@@ -4,7 +4,7 @@ import { call } from '../api';
 import { Btn, Lede, Page, SectionTitle } from '../components/kit';
 import { useDb } from '../store';
 import { C } from '../theme';
-import { openVexa } from './LiveDesk';
+import { openVexa } from '../web';
 
 type Platform = { platform: string; label: string; active: { name: string; status: string } | null; saved: { key: string; name: string }[] };
 type Accounts = { multiple: boolean; platforms: Platform[] };

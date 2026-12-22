@@ -14,15 +14,16 @@ import {
   CheckCircleIcon,
   ChevronRight,
   ChevronsLeft,
+  BulbIcon,
   CrownIcon,
   DocIcon,
+  ImageIcon,
   GlobeWireIcon,
   HuntIcon,
   LogoutIcon,
   MegaphoneIcon,
   SearchIcon,
   SparkleIcon,
-  UsersIcon,
 } from './Icons';
 import { PLANS } from '../plans';
 import { useDb } from '../store';
@@ -179,18 +180,55 @@ export default function Drawer({
           <Row index={next()} open={open} icon={<ActivityIcon size={21} />} label="Chat history" onPress={() => go('Ask Vexa')} />
 
           <Text style={st.section}>MAIN FEATURES</Text>
-          <Row index={next()} open={open} icon={<SearchIcon size={21} />} label={'Research\nTeam'} onPress={() => go('Research Team')} />
-          <Row index={next()} open={open} icon={<DocIcon size={21} />} label={'Content\nTeam'} onPress={() => go('Content Team')} />
-          <Row index={next()} open={open} icon={<MegaphoneIcon size={21} />} label="Ads Expert" onPress={() => go('Ads Expert')} />
-          <Row index={next()} open={open} icon={<ChartUpIcon size={21} />} label="Sales Team" onPress={() => go('Sales Team')} />
           <Row
             index={next()}
             open={open}
-            icon={<UsersIcon size={21} />}
-            label="Outreach"
-            sub="Find people & write to them"
+            icon={<SearchIcon size={21} />}
+            label={'Research\nTeam'}
+            sub="Your market & what is going viral"
+            onPress={() => go('Research Team')}
+          />
+          <Row
+            index={next()}
+            open={open}
+            icon={<DocIcon size={21} />}
+            label={'Content\nTeam'}
+            sub="Read it, then approve or change it"
+            onPress={() => go('Content Team')}
+          />
+          <Row
+            index={next()}
+            open={open}
+            icon={<MegaphoneIcon size={21} />}
+            label="Ads Expert"
+            sub="What is running & what it cost"
+            onPress={() => go('Ads Expert')}
+          />
+          <Row
+            index={next()}
+            open={open}
+            icon={<BulbIcon size={21} />}
+            label={'Campaign\nideas'}
+            sub="Ten ads you are not running"
             badge="New"
-            onPress={() => go('Outreach')}
+            onPress={() => go('Campaign ideas')}
+          />
+          <Row
+            index={next()}
+            open={open}
+            icon={<ImageIcon size={21} />}
+            label={'My media'}
+            sub="Your pictures, videos & voice"
+            badge="New"
+            onPress={() => go('My media')}
+          />
+          <Row
+            index={next()}
+            open={open}
+            icon={<ChartUpIcon size={21} />}
+            label={'Sales\nTeam'}
+            sub="Approve every email before it goes"
+            onPress={() => go('Sales Team')}
           />
           <Row
             index={next()}

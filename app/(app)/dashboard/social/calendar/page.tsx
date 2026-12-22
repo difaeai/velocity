@@ -36,6 +36,7 @@ import {
 } from '@/lib/api';
 import { Button, Card } from '@/components/ui';
 import { FORMAT_META, FormatChip, StatusPill, longDate, postSummary } from '@/components/social/shared';
+import { MyMedia } from '@/components/social/myMedia';
 import { PostingTime, localHourLabel } from '@/components/social/launch';
 import { ContentTabs } from '@/components/social/contentTabs';
 import { OWN_ACCEPT, hasVideo, ownFilesProblem, uploadOwnFiles } from '@/components/social/ownMedia';
@@ -212,6 +213,8 @@ export default function CalendarPage() {
           </div>
         </Card>
       ) : null}
+
+      <MyMedia />
 
       <Strategy plan={plan} month={monthLabel} busy={busy === 'plan'} onPlan={planIt} />
 
