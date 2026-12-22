@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { adminAdAction, adminXAds } from '../ads';
+import { adminAdAction, adminLinkedinAds, adminXAds } from '../ads';
 import { db } from '../../lib/firebase';
 
-const { prepare, activate, store } = vi.hoisted(() => ({
-  prepare: vi.fn(), activate: vi.fn(), store: new Map<string, Record<string, unknown>>(),
+const { prepare, activate, prepareLi, activateLi, store } = vi.hoisted(() => ({
+  prepare: vi.fn(), activate: vi.fn(), prepareLi: vi.fn(), activateLi: vi.fn(),
+  store: new Map<string, Record<string, unknown>>(),
 }));
 vi.mock('../xAds', async (load) => ({
   ...(await load<typeof import('../xAds')>()), promoteOnX: prepare, setXAdStatus: activate,
+}));
+vi.mock('../linkedinAds', async (load) => ({
+  ...(await load<typeof import('../linkedinAds')>()), promoteOnLinkedIn: prepareLi, setLinkedinAdStatus: activateLi,
 }));
 vi.mock('../../lib/ratelimit', () => ({ rateLimit: vi.fn() }));
 vi.mock('../workspace', async (load) => ({
@@ -54,6 +58,8 @@ beforeEach(() => {
   store.set('system/socialAds', { dailyCap: 1000, currency: 'PKR', mode: 'ask', maxDays: 14 });
   prepare.mockResolvedValue({ docId: 'x-ab12', accountId: 'mine', lineItemId: 'li', tweetId: '123456', endMs: Date.now() + 86400000 });
   activate.mockResolvedValue(undefined);
+  prepareLi.mockResolvedValue({ docId: 'li-778899', accountId: 'mine', groupId: 'g42', postUrn: 'urn:li:share:7280123456789012345', endMs: Date.now() + 86400000 });
+  activateLi.mockResolvedValue(undefined);
   // Apply the same reads and writes as the callable, without a Firebase project or X account.
   const batch = {
     set: (r: ReturnType<typeof ref>, data: object) => r.update(data),
@@ -88,5 +94,39 @@ describe('submitting and approving X campaign requests', () => {
     store.set('socialAds/x-other', { managed: true, status: 'ACTIVE', dailyBudget: 500 });
     await expect(approve()).rejects.toThrow('daily limit');
     expect(activate).not.toHaveBeenCalled();
+  });
+});
+
+describe('submitting and approving LinkedIn campaign requests', () => {
+  const boost = () => adminLinkedinAds.run({
+    auth: { uid: 'customer', token: {} },
+    data: { action: 'promote', accountId: 'mine', postUrn: 'urn:li:share:7280123456789012345', name: 'My campaign',
+      market: 'Pakistan', dailyBudget: 1000, days: 5, requestId: id },
+  } as Parameters<typeof adminLinkedinAds.run>[0]);
+  const approveLi = () => adminAdAction.run({
+    auth: { uid: 'customer', token: {} }, data: { campaignId: 'li-778899', action: 'launch' },
+  } as Parameters<typeof adminAdAction.run>[0]);
+
+  it('creates it paused and runs it only once the owner approves', async () => {
+    await boost();
+    await boost();
+    expect(prepareLi).toHaveBeenCalledTimes(1);
+    expect(activateLi).not.toHaveBeenCalled();
+    expect(store.get('socialAds/li-778899')).toMatchObject({
+      network: 'linkedin', approval: 'pending', status: 'PAUSED', adsetId: 'g42',
+      source: { kind: 'boost', postId: 'urn:li:share:7280123456789012345' },
+    });
+    // The id the button sends must survive adminAdAction's own check, or the
+    // campaign could never be approved at all.
+    await approveLi();
+    expect(activateLi).toHaveBeenCalledWith('778899', 'run', 'g42');
+    expect(store.get('socialAds/li-778899')).toMatchObject({ status: 'ACTIVE', approval: 'approved' });
+  });
+
+  it('checks committed money again at approval time', async () => {
+    await boost();
+    store.set('socialAds/li-other', { managed: true, status: 'ACTIVE', dailyBudget: 500 });
+    await expect(approveLi()).rejects.toThrow('daily limit');
+    expect(activateLi).not.toHaveBeenCalled();
   });
 });

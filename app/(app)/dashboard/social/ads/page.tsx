@@ -49,6 +49,7 @@ import { Button, Card, glass } from '@/components/ui';
 import { ChartCard, Stat, TimeSeries, SERIES } from '@/components/charts';
 import { GRADE_META, adMoney, campaignState, tone } from '@/components/social/ads';
 import { LaunchSequence } from '@/components/social/launch';
+import { LinkedInCampaign } from '@/components/social/linkedinAds';
 import { XCampaign } from '@/components/social/xAds';
 import { CampaignDesigner, DESIGNER_CSS } from '@/components/social/designer';
 import { AdDrafts } from '@/components/social/adDraft';
@@ -167,7 +168,7 @@ export default function AdsPage() {
   }, []);
 
   // Any one ad account is enough to set a limit and see campaigns; Meta's own tools ask for Meta when pressed.
-  const connected = Boolean(cfg?.adAccountId || cfg?.google?.customerId || cfg?.tiktok?.advertiserId || cfg?.x?.accountId);
+  const connected = Boolean(cfg?.adAccountId || cfg?.google?.customerId || cfg?.tiktok?.advertiserId || cfg?.x?.accountId || cfg?.linkedin?.accountId);
   const setUp = connected && cfg!.mode != null && cfg!.dailyCap > 0;
   const daysLeft =
     cfg?.tokenExpiresAtMs && nowMs ? Math.floor((cfg.tokenExpiresAtMs - nowMs) / DAY_MS) : null;
@@ -256,6 +257,10 @@ export default function AdsPage() {
       {/* 3 — the campaign, designed in conversation; works before connecting, creates only once set up */}
       {!cfg?.x && <p><Link id="x-campaign" href="/dashboard/social/accounts#x-ads">Connect your X Ads account →</Link></p>}
       {cfg?.x && setUp ? <XCampaign cfg={cfg} posts={posts} /> : null}
+      {!cfg?.linkedin && (
+        <p><Link id="linkedin-campaign" href="/dashboard/social/accounts#linkedin-ads">Connect your LinkedIn Ads account →</Link></p>
+      )}
+      {cfg?.linkedin && setUp ? <LinkedInCampaign cfg={cfg} posts={posts} /> : null}
       {cfg?.adAccountId || cfg?.google || cfg?.tiktok ? <CampaignDesigner
         cfg={cfg}
         ready={setUp}
@@ -599,6 +604,14 @@ function Account({ cfg }: { cfg: AdsConfigDoc }) {
   );
 }
 
+/** The badge on a campaign that does not run on Meta. Meta's own rows carry no network. */
+const NETWORK_PILL = {
+  youtube: { text: 'YouTube', colour: '#ff0000' },
+  tiktok: { text: 'TikTok', colour: '#010101' },
+  x: { text: 'X', colour: '#010101' },
+  linkedin: { text: 'LinkedIn', colour: '#0a66c2' },
+} as const;
+
 /** One campaign: where it stands, how it is doing, what the expert would do, and the buttons. */
 function CampaignRow({
   c,
@@ -649,7 +662,7 @@ function CampaignRow({
             <strong style={{ fontSize: 14.5 }}>{c.name}</strong>
             <Pill text={c.xActivationPending ? 'Checking activation' : state.label} colour={state.colour} />
             {grade && c.verdict?.grade !== 'idle' ? <Pill text={grade.label} colour={grade.colour} /> : null}
-            {c.network ? <Pill text={c.network === 'youtube' ? 'YouTube' : c.network === 'x' ? 'X' : 'TikTok'} colour={c.network === 'youtube' ? '#ff0000' : '#010101'} /> : null}
+            {c.network ? <Pill text={NETWORK_PILL[c.network].text} colour={NETWORK_PILL[c.network].colour} /> : null}
             {c.managed ? <Pill text={`by ${c.plannedBy ?? 'the desk'}`} colour={colors.secondary} /> : null}
           </div>
           <div style={{ fontSize: 12.5, color: colors.muted }}>

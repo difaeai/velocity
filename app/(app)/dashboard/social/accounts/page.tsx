@@ -60,6 +60,7 @@ import { ThreadsConnect } from '@/components/social/threadsConnect';
 import { GoogleAdsConnect } from '@/components/social/googleAdsConnect';
 import { VideoConnect } from '@/components/social/videoConnect';
 import { StoreConnect } from '@/components/social/storeConnect';
+import { LinkedInAdsConnect } from '@/components/social/linkedinAds';
 import { XAdsConnect } from '@/components/social/xAds';
 import { SkeletonRows } from '@/components/states';
 import { AREA_CSS, Area } from '@/components/social/dashboard';
@@ -483,6 +484,19 @@ export default function AccountsPage() {
             </Tool>
             <Tool
               i={5}
+              logo={<Logos of={['linkedin']} />}
+              brand="#0a66c2"
+              title="LinkedIn Ads"
+              status={ads?.linkedin?.accountId ? 'connected' : 'off'}
+              said={ads?.linkedin?.accountId ? ads.linkedin.name : 'Not connected'}
+              says="Put money behind a piece that is already up on LinkedIn, on your own LinkedIn ad account, inside your daily limit. It uses the same sign-in as posting."
+            >
+              <div id="linkedin-ads">
+                <LinkedInAdsConnect link={ads?.linkedin} connected={accounts.linkedin?.status === 'connected'} />
+              </div>
+            </Tool>
+            <Tool
+              i={6}
               logo={<NavIcon name="money" size={24} />}
               brand="#11794c"
               title="Your online shop (WooCommerce)"
