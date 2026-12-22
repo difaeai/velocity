@@ -3307,9 +3307,21 @@ export interface XAdsLink {
   lastError: string | null;
 }
 
+/** A LinkedIn ad account the desk may promote posts on. Mirrors `LinkedInAdsLink` in backend `social/linkedinAds.ts`. */
+export interface LinkedInAdsLink {
+  accountId: string;
+  name: string;
+  currency: string;
+  connectedBy: string;
+  connectedAtMs: number;
+  lastError: string | null;
+}
+
 export interface AdsConfigDoc {
   /** Absent or null until a Google Ads account is connected. */
   google?: GoogleAdsLink | null;
+  /** Absent or null until a LinkedIn ad account is chosen. */
+  linkedin?: LinkedInAdsLink | null;
   /** Absent or null until a TikTok ad account is connected. */
   tiktok?: TikTokAdsLink | null;
   /** Absent or null until an X ad account is chosen. */
@@ -3389,7 +3401,7 @@ export type AdNetwork = 'meta' | 'youtube' | 'tiktok';
 
 export interface AdCampaignDoc {
   id: string;
-  network?: 'youtube' | 'tiktok' | 'x';
+  network?: 'youtube' | 'tiktok' | 'x' | 'linkedin';
   xActivationPending?: boolean;
   name: string;
   objective: string;
@@ -3502,6 +3514,35 @@ export const xAdsApi = {
   forget: () => xAdsCall<{ ok: boolean; x: null }>({ action: 'forget' }),
   promote: (p: XPromotionInput) =>
     xAdsCall<{ ok: boolean; id: string; launched: boolean; note: string | null; dailyBudget: number; days: number }>({
+      action: 'promote',
+      ...p,
+    }),
+};
+
+interface LinkedInPromotionInput {
+  postUrn: string;
+  name: string;
+  dailyBudget: number;
+  days: number;
+  market: string;
+  accountId: string;
+  requestId: string;
+}
+
+type LinkedInAdsRequest = { action: 'accounts' | 'forget' } | { action: 'choose'; accountId: string }
+  | ({ action: 'promote' } & LinkedInPromotionInput);
+
+function linkedinAdsCall<R>(data: LinkedInAdsRequest) {
+  return callable<LinkedInAdsRequest, R>('adminLinkedinAds', 5 * 60_000)(data);
+}
+
+export const linkedinAdsApi = {
+  accounts: () =>
+    linkedinAdsCall<{ accounts: { accountId: string; name: string; currency: string }[] }>({ action: 'accounts' }),
+  choose: (accountId: string) => linkedinAdsCall<{ ok: boolean; linkedin: LinkedInAdsLink }>({ action: 'choose', accountId }),
+  forget: () => linkedinAdsCall<{ ok: boolean; linkedin: null }>({ action: 'forget' }),
+  promote: (p: LinkedInPromotionInput) =>
+    linkedinAdsCall<{ ok: boolean; id: string; launched: boolean; note: string | null; dailyBudget: number; days: number }>({
       action: 'promote',
       ...p,
     }),

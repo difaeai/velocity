@@ -112,7 +112,7 @@ import { googleAdsSpend } from './googleAds';
 import { loadCredentials } from './accounts';
 import { publishTo, youtubeProcessed } from './platforms';
 import { createOnTikTok, createOnYouTube, setVideoAdStatus, syncVideoCampaigns, tiktokAdsSpend, type VideoNetwork } from './videoAds';
-import { linkedinAdAccounts, promoteOnLinkedIn, type LinkedInAdsLink } from './linkedinAds';
+import { linkedinAdAccounts, promoteOnLinkedIn, setLinkedinAdStatus, type LinkedInAdsLink } from './linkedinAds';
 import { X_ADS_SECRET, promoteOnX, setXAdStatus, xAdAccounts, type XAdsLink } from './xAds';
 import { getSocialSettings } from './settings';
 import { planRef, type MonthPlan } from './strategy';
@@ -2457,6 +2457,7 @@ async function videoAdAction(campaignId: string, action: string, uid: string, au
   try {
     const change = action === 'pause' ? 'pause' : action === 'end' ? 'end' : 'run';
     if (isX) await setXAdStatus(campaignId.slice(2), change, doc.xAccountId, doc.adsetId);
+    else if (campaignId.startsWith('li-')) await setLinkedinAdStatus(campaignId.slice(3), change, doc.adsetId);
     else await setVideoAdStatus(campaignId, change);
   } catch (e) {
     if (isX) await ref.update({ xActionUntilMs: 0 }); // An uncertain activation still reserves its budget until retried or paused.
@@ -2488,14 +2489,14 @@ export const adminAdAction = deskCall('ads', { timeoutSeconds: 540, memory: '2Gi
   const ctx = requireAuth(req);
   const parsed = z
     .object({
-      campaignId: z.string().regex(/^(?:(?:(?:yt|tt)-)?\d{5,40}|x-[a-zA-Z0-9]{1,40})$/),
+      campaignId: z.string().regex(/^(?:(?:(?:yt|tt)-)?\d{5,40}|x-[a-zA-Z0-9]{1,40}|li-\d{1,30})$/),
       action: z.enum(['launch', 'pause', 'resume', 'budget', 'apply', 'end', 'trim']),
       dailyBudget: z.number().positive().max(10_000_000).optional(),
     })
     .safeParse(req.data);
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Invalid request.');
   const { campaignId, action } = parsed.data;
-  if (/^(yt|tt|x)-/.test(campaignId)) return videoAdAction(campaignId, action, ctx.uid);
+  if (/^(yt|tt|x|li)-/.test(campaignId)) return videoAdAction(campaignId, action, ctx.uid);
 
   const { cfg, token } = await ready();
   const ref = campaignRef(campaignId);

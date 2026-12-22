@@ -39,6 +39,7 @@ import { FieldValue } from '../lib/firebase';
 import { metricsFrom, type AdMetrics, type AdPlanSpec } from './adsExpert';
 import { gads, GoogleAdsError, inCurrency, linked, search, sumMetrics, type GoogleApp } from './googleAds';
 import { open, tokenVaultReady, type SealedSecret } from './secrets';
+import { linkedinNumbers } from './linkedinAds';
 import { setXAdStatus, xNumbers } from './xAds';
 import { sdb } from './workspace';
 
@@ -484,7 +485,7 @@ async function tiktokNumbers(currency: string) {
  */
 export async function syncVideoCampaigns(currency: string): Promise<void> {
   const snap = await sdb.collection('socialAds').where('managed', '==', true).get();
-  const rows = snap.docs.filter((d) => /^(yt|tt|x)-/.test(d.id) && d.get('status') !== 'ARCHIVED');
+  const rows = snap.docs.filter((d) => /^(yt|tt|x|li)-/.test(d.id) && d.get('status') !== 'ARCHIVED');
   for (const [prefix, read] of [
     ['yt-', (ids: string[]) => youtubeNumbers(ids, currency)],
     ['tt-', () => tiktokNumbers(currency)],
@@ -492,6 +493,11 @@ export async function syncVideoCampaigns(currency: string): Promise<void> {
     // lifetime to read; that column keeps whatever it had rather than showing a
     // week dressed up as a lifetime.
     ['x-', async (ids: string[]) => ({ week: await xNumbers(ids, currency), life: new Map<string, Numbers>() })],
+    // LinkedIn reports in the ad account's own currency, which is the currency
+    // its campaigns were budgeted in, so there is nothing to convert. Its
+    // analytics window is one range, not week-and-lifetime, so the 90 days it
+    // reads stand in for the week rather than pretending to be a lifetime.
+    ['li-', async (ids: string[]) => ({ week: await linkedinNumbers(ids), life: new Map<string, Numbers>() })],
   ] as const) {
     const mine = rows.filter((d) => d.id.startsWith(prefix));
     if (!mine.length) continue;
