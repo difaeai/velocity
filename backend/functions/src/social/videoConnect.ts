@@ -39,6 +39,7 @@ import { z } from 'zod';
 import { db, FieldValue, Timestamp } from '../lib/firebase';
 import { requireAdmin, requireAuth } from '../lib/guards';
 import { connectVerifiedAccount, loadCredentials } from './accounts';
+import { GATED, assertLive, setLive } from './approvals';
 import { googleApp } from './googleAds';
 import { tiktokCreatorInfo, youtubeChannels, type YouTubeChannel } from './platforms';
 import { open, seal, tokenVaultReady, type SealedSecret } from './secrets';
@@ -478,6 +479,7 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
         return { ready: Boolean(app), adsEnabled: app?.ads === true, vaultReady: tokenVaultReady(), redirectUri: redirectUri() };
       }
       case 'start': {
+        await assertLive(input.xAds ? 'x-ads' : input.provider);
         const app = await appFor(input.provider);
         if (!app) throw new HttpsError('failed-precondition', 'This connection is not set up yet.');
         if (input.xAds && (input.provider !== 'x' || !app.ads)) throw new HttpsError('failed-precondition', 'X Ads is not enabled for this Vexa app yet.');
@@ -548,6 +550,16 @@ export const adminSetVideoApp = onCall(async (req) => {
   if (req.data?.action === 'enableXAds') {
     if (!(await appFor('x'))) throw new HttpsError('failed-precondition', 'Set up the X OAuth app first.');
     await appRef('x').set({ adsApproved: true, updatedBy: ctx.uid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    return { ok: true, redirectUri: redirectUri() };
+  }
+  // Approval day: one tick lets customers at a connector, with no deploy. The
+  // code behind each one has been finished all along — see `approvals.ts`.
+  if (req.data?.action === 'platformLive') {
+    const which = z
+      .object({ action: z.literal('platformLive'), platform: z.enum(GATED), live: z.boolean() })
+      .safeParse(req.data);
+    if (!which.success) throw new HttpsError('invalid-argument', 'Say which connector, and whether it is live.');
+    await setLive(which.data.platform, which.data.live, ctx.uid);
     return { ok: true, redirectUri: redirectUri() };
   }
   const parsed = z

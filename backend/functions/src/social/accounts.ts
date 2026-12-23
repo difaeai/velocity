@@ -21,6 +21,7 @@ import { z } from 'zod';
 import { db, FieldValue, Timestamp } from '../lib/firebase';
 import { requireAuth, requireRole } from '../lib/guards';
 import { accountCall, deskCall, isHouse, sdb } from './workspace';
+import { assertLive, liveNow } from './approvals';
 import { ADAPTERS, PlatformError } from './platforms';
 import { fingerprint, open, seal, tokenVaultReady, type SealedSecret } from './secrets';
 import {
@@ -313,6 +314,7 @@ export const adminConnectSocialAccount = deskCall('any', async (req) => {
   const parsed = connectSchema.safeParse(req.data);
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Invalid request.');
   const { platform, expiresInDays, ...rest } = parsed.data;
+  await assertLive(platform);
 
   const credentials: PlatformCredentials = {
     accessToken: rest.accessToken.trim(),
@@ -471,6 +473,10 @@ export const adminDisconnectSocialAccount = accountCall(async (req) => {
 export const adminGetSocialConnectSchema = accountCall(async () => {
   return {
     vaultReady: tokenVaultReady(),
+    // Every connector's approval state, on the one call the Connected accounts
+    // page already makes: a connector waiting on a review has to say so before
+    // the customer presses Connect, not after the platform refuses them.
+    live: await liveNow(),
     platforms: PLATFORMS.map((p) => ({
       platform: p,
       label: ADAPTERS[p].label,

@@ -1275,8 +1275,19 @@ export interface ConnectField {
   secret: boolean;
 }
 
+/** A connector that can be waiting on its platform's review. Mirrors `GATED` in backend `social/approvals.ts`. */
+export type GatedConnector =
+  | 'facebook' | 'instagram' | 'threads' | 'youtube' | 'tiktok' | 'x' | 'linkedin'
+  | 'meta-ads' | 'google-ads' | 'tiktok-ads' | 'x-ads' | 'linkedin-ads';
+
 export interface ConnectSchema {
   vaultReady: boolean;
+  /**
+   * Whether each connector has cleared the platform's own review, so a customer
+   * may connect it. Velocity's own desk is never held back. Absent in an answer
+   * from a backend older than this field: treat every connector as open.
+   */
+  live?: Record<GatedConnector, boolean>;
   platforms: {
     platform: SocialPlatform;
     label: string;
@@ -3143,6 +3154,10 @@ export const videoConnectApi = {
   creator: () => videoConnect<TikTokCreatorInfo>({ action: 'creator' }),
   postToTikTok: callable<TikTokPostRequest, { ok: boolean; url: string }>('adminPostToTikTok', 5 * 60_000),
   enableXAds: callable<{ action: 'enableXAds' }, { ok: boolean }>('adminSetVideoApp'),
+  /** Approval day: let customers at one connector, or take it back. Admins only. */
+  setPlatformLive: callable<{ action: 'platformLive'; platform: GatedConnector; live: boolean }, { ok: boolean }>(
+    'adminSetVideoApp',
+  ),
   setApp: callable<
     { provider: 'tiktok' | 'tiktok-ads' | 'linkedin' | 'x'; id: string; secret: string; ads?: boolean },
     { ok: boolean; redirectUri: string }

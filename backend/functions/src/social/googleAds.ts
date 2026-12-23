@@ -43,6 +43,7 @@ import { z } from 'zod';
 import { db, FieldValue, Timestamp } from '../lib/firebase';
 import { requireAdmin, requireAuth } from '../lib/guards';
 import { currentWorkspace, deskCall, sdb } from './workspace';
+import { assertLive } from './approvals';
 import { PKR_PER_USD } from './adsExpert';
 import { open, seal, tokenVaultReady, type SealedSecret } from './secrets';
 
@@ -311,6 +312,7 @@ export const adminSetGoogleAdsApp = onCall(async (req) => {
 });
 
 export const adminStartGoogleAdsConnect = deskCall('ads', async (req) => {
+  await assertLive('google-ads');
   const app = await googleApp();
   if (!app) throw new HttpsError('failed-precondition', 'The Google Ads app is not set up yet.');
   const state = randomBytes(24).toString('base64url');

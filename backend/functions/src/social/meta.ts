@@ -44,6 +44,7 @@ import { z } from 'zod';
 import { db, FieldValue, Timestamp } from '../lib/firebase';
 import { requireAdmin, requireAuth } from '../lib/guards';
 import { currentWorkspace, deskCall, sdb } from './workspace';
+import { assertLive } from './approvals';
 import { connectVerifiedAccount } from './accounts';
 import { open, seal, tokenVaultReady, type SealedSecret } from './secrets';
 
@@ -269,6 +270,7 @@ export const adminSetMetaApp = onCall(async (req) => {
 /** Step one: where to send the admin, and the one-time state that comes back. */
 export const adminStartMetaConnect = deskCall('any', async (req) => {
   const ads = (req.data as { ads?: unknown } | undefined)?.ads === true;
+  await assertLive(ads ? 'meta-ads' : 'facebook');
   const app = await metaApp();
   if (!app) {
     throw new HttpsError(
@@ -622,6 +624,7 @@ interface AdAccountRow {
  */
 export const adminConnectAdsToken = deskCall('ads', { timeoutSeconds: 60 }, async (req) => {
   const ctx = requireAuth(req);
+  await assertLive('meta-ads');
   const parsed = z
     .object({ token: z.string().trim().min(20).max(1000), adAccountId: z.string().regex(/^act_\d{3,30}$/).optional() })
     .safeParse(req.data ?? {});

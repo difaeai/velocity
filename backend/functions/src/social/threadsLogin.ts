@@ -42,6 +42,7 @@ import { z } from 'zod';
 import { db, FieldValue, Timestamp } from '../lib/firebase';
 import { requireAuth } from '../lib/guards';
 import { connectVerifiedAccount, loadCredentials } from './accounts';
+import { assertLive } from './approvals';
 import { tokenVaultReady } from './secrets';
 import { HOUSE, currentWorkspace, deskCall, inWorkspace, liveWorkspaces, sdb } from './workspace';
 
@@ -192,6 +193,7 @@ export const adminGetThreadsLoginState = deskCall('any', async () => {
 
 /** Step one: where to send the customer, and the one-time state that comes back. */
 export const adminStartThreadsLogin = deskCall('any', async (req) => {
+  await assertLive('threads');
   const app = threadsApp();
   if (!app) {
     throw new HttpsError(
