@@ -42,9 +42,11 @@ import { colors } from '@/lib/config';
 import {
   adsApi,
   socialApi,
+  videoConnectApi,
   type AdsConfigDoc,
   type CloserConfigDoc,
   type ConnectSchema,
+  type GatedConnector,
   type SalesSettingsDoc,
   type SocialAccountDoc,
   type SocialPlatform,
@@ -282,14 +284,20 @@ export default function AccountsPage() {
                   "Reconnect with Facebook" on an Instagram-only account asks for
                   a Page the customer does not have. */}
               {accounts.instagram?.status === 'connected' && accounts.instagram.noPage ? null : (
-                <InstagramConnect account={accounts.instagram} multiple={house} />
+                <Gate which="facebook" label="Facebook" live={schema?.live?.facebook} admin={pasteHere}>
+                  <InstagramConnect account={accounts.instagram} multiple={house} />
+                </Gate>
               )}
               {accounts.instagram?.status === 'connected' && !accounts.instagram.noPage ? null : (
-                <InstagramOnlyConnect account={accounts.instagram} />
+                <Gate which="instagram" label="Instagram" live={schema?.live?.instagram} admin={pasteHere}>
+                  <InstagramOnlyConnect account={accounts.instagram} />
+                </Gate>
               )}
               {/* Its own sign-in, not a second Instagram button: Threads is a
                   separate API on a separate app id. */}
-              <ThreadsConnect account={accounts.threads} />
+              <Gate which="threads" label="Threads" live={schema?.live?.threads} admin={pasteHere}>
+                <ThreadsConnect account={accounts.threads} />
+              </Gate>
             </Tool>
 
             {includes('content') ? (
@@ -303,7 +311,9 @@ export default function AccountsPage() {
                 says="Every reel also goes up as a Short."
                 onHow={() => setGuide('youtube')}
               >
-                <VideoConnect provider="youtube" account={accounts.youtube} />
+                <Gate which="youtube" label="YouTube" live={schema?.live?.youtube} admin={pasteHere}>
+                  <VideoConnect provider="youtube" account={accounts.youtube} />
+                </Gate>
               </Tool>
             ) : null}
 
@@ -318,7 +328,9 @@ export default function AccountsPage() {
                 says="Reels go up as TikTok videos."
                 onHow={() => setGuide('tiktok')}
               >
-                <VideoConnect provider="tiktok" account={accounts.tiktok} />
+                <Gate which="tiktok" label="TikTok" live={schema?.live?.tiktok} admin={pasteHere}>
+                  <VideoConnect provider="tiktok" account={accounts.tiktok} />
+                </Gate>
               </Tool>
             ) : null}
 
@@ -332,7 +344,9 @@ export default function AccountsPage() {
                 said={line(accounts.linkedin)}
                 says="The business side of each piece goes out here, from your company Page. LinkedIn allows access 60 days at a time, so it asks for a fresh sign-in twice a year."
               >
-                <VideoConnect provider="linkedin" account={accounts.linkedin} />
+                <Gate which="linkedin" label="LinkedIn" live={schema?.live?.linkedin} admin={pasteHere}>
+                  <VideoConnect provider="linkedin" account={accounts.linkedin} />
+                </Gate>
               </Tool>
             ) : null}
 
@@ -346,7 +360,9 @@ export default function AccountsPage() {
                 said={line(accounts.x)}
                 says="X charges for every post made through its API, so Vexa does not make it: each piece arrives ready on Content &amp; calendar &mdash; Post on X opens X with the text in it, you attach the file and press Post, free. Signing in here only shows your account and its followers."
               >
-                <VideoConnect provider="x" account={accounts.x} />
+                <Gate which="x" label="X" live={schema?.live?.x} admin={pasteHere}>
+                  <VideoConnect provider="x" account={accounts.x} />
+                </Gate>
               </Tool>
             ) : null}
 
@@ -444,7 +460,9 @@ export default function AccountsPage() {
               says="Facebook and Instagram ads, run on your own ad account."
               onHow={() => setGuide('meta-ads')}
             >
-              <AdsAccount cfg={ads} postingPageId={accounts.facebook?.externalId ?? null} pasteHere={pasteHere} />
+              <Gate which="meta-ads" label="Meta ads" live={schema?.live?.['meta-ads']} admin={pasteHere}>
+                <AdsAccount cfg={ads} postingPageId={accounts.facebook?.externalId ?? null} pasteHere={pasteHere} />
+              </Gate>
             </Tool>
             <Tool
               i={2}
@@ -456,7 +474,9 @@ export default function AccountsPage() {
               says="What your Google campaigns cost and brought in."
               onHow={() => setGuide('google-ads')}
             >
-              <GoogleAdsConnect link={ads?.google} />
+              <Gate which="google-ads" label="Google Ads" live={schema?.live?.['google-ads']} admin={pasteHere}>
+                <GoogleAdsConnect link={ads?.google} />
+              </Gate>
             </Tool>
             <Tool
               i={3}
@@ -468,7 +488,9 @@ export default function AccountsPage() {
               says="The same reporting, for TikTok."
               onHow={() => setGuide('tiktok-ads')}
             >
-              <VideoConnect provider="tiktok-ads" link={ads?.tiktok} />
+              <Gate which="tiktok-ads" label="TikTok Ads" live={schema?.live?.['tiktok-ads']} admin={pasteHere}>
+                <VideoConnect provider="tiktok-ads" link={ads?.tiktok} />
+              </Gate>
             </Tool>
             <Tool
               i={4}
@@ -479,8 +501,10 @@ export default function AccountsPage() {
               said={ads?.x?.accountId ? ads.x.name : 'Not connected'}
               says="Put money behind a piece that is already up on X, on your own X ad account, inside your daily limit."
             >
-              <div id="x-ads"><VideoConnect provider="x" account={accounts.x} xAds adsAuthorized={ads?.xAdsAuthorized ?? !!ads?.x?.accountId} /></div>
-              <XAdsConnect link={ads?.x} xConnected={ads?.xAdsAuthorized ?? !!ads?.x?.accountId} />
+              <Gate which="x-ads" label="X Ads" live={schema?.live?.['x-ads']} admin={pasteHere}>
+                <div id="x-ads"><VideoConnect provider="x" account={accounts.x} xAds adsAuthorized={ads?.xAdsAuthorized ?? !!ads?.x?.accountId} /></div>
+                <XAdsConnect link={ads?.x} xConnected={ads?.xAdsAuthorized ?? !!ads?.x?.accountId} />
+              </Gate>
             </Tool>
             <Tool
               i={5}
@@ -491,9 +515,11 @@ export default function AccountsPage() {
               said={ads?.linkedin?.accountId ? ads.linkedin.name : 'Not connected'}
               says="Put money behind a piece that is already up on LinkedIn, on your own LinkedIn ad account, inside your daily limit. It uses the same sign-in as posting."
             >
-              <div id="linkedin-ads">
-                <LinkedInAdsConnect link={ads?.linkedin} connected={accounts.linkedin?.status === 'connected'} />
-              </div>
+              <Gate which="linkedin-ads" label="LinkedIn Ads" live={schema?.live?.['linkedin-ads']} admin={pasteHere}>
+                <div id="linkedin-ads">
+                  <LinkedInAdsConnect link={ads?.linkedin} connected={accounts.linkedin?.status === 'connected'} />
+                </div>
+              </Gate>
             </Tool>
             <Tool
               i={6}
@@ -547,6 +573,79 @@ function Logos({ of }: { of: string[] }) {
         <img key={n} src={`/site/logos/${n}.svg`} alt="" />
       ))}
     </span>
+  );
+}
+
+/**
+ * A connector whose platform has not cleared its review yet.
+ *
+ * Every connector here is finished code; what holds most of them up is somebody
+ * else's approval, landing on a day nobody can diary. So a customer is told
+ * that in words they can act on — rather than being sent to a sign-in that
+ * answers with the platform's own error, which reads as a fault in their own
+ * account — and an admin gets the one tick that lets everybody in, with no
+ * deploy. Velocity's own desk is never held back: connecting before approval is
+ * how a reviewer is shown a working integration in the first place.
+ */
+function Gate({
+  which,
+  label,
+  live,
+  admin,
+  children,
+}: {
+  which: GatedConnector;
+  label: string;
+  /** Undefined while the schema is still loading, or from a backend without the field. */
+  live: boolean | undefined;
+  admin: boolean;
+  children: React.ReactNode;
+}) {
+  const [on, setOn] = useState<boolean | undefined>(live);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => setOn(live), [live]);
+
+  async function flip(next: boolean) {
+    setBusy(true);
+    setError('');
+    try {
+      await videoConnectApi.setPlatformLive({ action: 'platformLive', platform: which, live: next });
+      setOn(next);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save that.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      {on === false && !admin ? (
+        <p style={{ margin: 0, fontSize: 13.5, color: colors.muted, lineHeight: 1.5 }}>
+          <strong>Waiting on {label}.</strong> Vexa is ready for it — nothing is needed from you. It turns on here the
+          day {label} clears its review.
+        </p>
+      ) : (
+        children
+      )}
+      {admin ? (
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: colors.muted, fontSize: 13, marginTop: 10 }}>
+          <input
+            type="checkbox"
+            checked={on !== false}
+            disabled={busy || on === undefined}
+            onChange={(e) => void flip(e.target.checked)}
+          />
+          Customers can connect {label}
+        </label>
+      ) : null}
+      {error ? (
+        <p style={{ margin: '8px 0 0', fontSize: 13, color: colors.danger }} role="alert">
+          {error}
+        </p>
+      ) : null}
+    </>
   );
 }
 

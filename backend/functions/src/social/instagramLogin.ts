@@ -45,6 +45,7 @@ import { z } from 'zod';
 import { db, FieldValue, Timestamp } from '../lib/firebase';
 import { requireAuth } from '../lib/guards';
 import { connectVerifiedAccount } from './accounts';
+import { assertLive } from './approvals';
 import { metaApp, subscribeAsset } from './meta';
 import { tokenVaultReady } from './secrets';
 import { HOUSE, currentWorkspace, deskCall } from './workspace';
@@ -153,6 +154,7 @@ export const adminGetInstagramLoginState = deskCall('any', async () => {
 
 /** Step one: where to send the customer, and the one-time state that comes back. */
 export const adminStartInstagramLogin = deskCall('any', async (req) => {
+  await assertLive('instagram');
   const app = await metaApp();
   if (!app || !CONFIG_ID) {
     throw new HttpsError(
