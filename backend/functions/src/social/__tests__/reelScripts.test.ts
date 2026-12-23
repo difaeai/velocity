@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildReel, guessReel, reelFares, reelProblems } from "../reelScripts";
+import { WRITER_BRIEF, buildReel, guessReel, reelFares, reelProblems } from "../reelScripts";
 
 /** The three scripts the reel machine was first tried on, 23 Dec 2026: each made a finished video. */
 const [chat, guess, hisaab] = [
@@ -430,5 +430,12 @@ describe("what is built without the model", () => {
     expect(buildReel("chat", { ...draft, opening: "Boss ka message" }, "2026-12-24").problems[0]).toContain("opening");
     expect(buildReel("chat", { ...draft, caption: "Driver ki kamai dekho" }, "2026-12-24").reel).toBeNull();
     expect(buildReel("chat", null, "2026-12-24").reel).toBeNull();
+  });
+
+  it("shows the model an example that passes its own rules", () => {
+    for (const show of ["chat", "hisaab"] as const) {
+      const example = JSON.parse(WRITER_BRIEF[show].split("EXAMPLE\n")[1]);
+      expect(buildReel(show, example, "2026-12-24").problems, show).toEqual([]);
+    }
   });
 });

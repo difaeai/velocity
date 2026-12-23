@@ -62,8 +62,8 @@ const reelSchema = z.object({
     .object({
       name: short(24),
       emoji: short(8),
-      intro: z.tuple([short(28), short(22)]),
-      sticker: short(24).optional(),
+      intro: z.tuple([short(40), short(32)]),
+      sticker: short(32).optional(),
       msgs: z.array(z.object({ me: z.boolean(), text: short(90), time: z.string().regex(/^\d{1,2}:\d\d$/), gap: short(24).optional() })),
     })
     .optional(),
@@ -148,13 +148,13 @@ const chatDraft = z.object({
   ...common,
   contact: roman(24),
   emoji: short(8),
-  intro1: roman(28),
-  intro2: roman(22),
-  punch: roman(24),
+  intro1: roman(40),
+  intro2: roman(32),
+  punch: roman(32),
   voice: z.enum(['man', 'boy', 'older man', 'mother', 'young woman']),
   opening: said,
   closing: said,
-  messages: z.array(z.object({ from: z.enum(['them', 'me']), text: roman(60), say: said, gap: roman(24).nullish() })).min(4).max(7),
+  messages: z.array(z.object({ from: z.enum(['them', 'me']), text: roman(90), say: said, gap: roman(24).nullish() })).min(4).max(7),
 });
 const hisaabDraft = z.object({
   ...common,
@@ -166,17 +166,27 @@ const hisaabDraft = z.object({
   question: said,
 });
 
-const ASK = `Answer with one JSON object and nothing else.
-"say" is what the voice speaks: Urdu script only, numbers as Urdu words, no English letters or digits. "show" and every other text is Roman Urdu in English letters.
-Every answer has: "name" (3-5 plain English-letter words), "caption" (Roman Urdu, one question people want to answer in the comments), "cta" (max 34 letters, the comment you want), "cta2" (max 34 letters).`;
+const ASK = `RULES
+- Answer with one JSON object and nothing else, with exactly the keys of the example.
+- "say" (also "opening", "closing" and "question") is what the voice speaks: Urdu script only, numbers as Urdu words, never an English letter or digit.
+- Every other text is Roman Urdu in English letters.
+- Keep each text about as long as in the example. "cta" and "cta2" are at most 34 letters; "cta" is the comment you want.
+- The example shows the shape only. Write a new idea; do not reuse its words.`;
 
-const WRITER_BRIEF = {
-  chat: `Write a funny made-up phone chat between "me" and one other person.
-Also give: "contact" (their name in my phone, with a joke, max 24 letters), "emoji" (one), "intro1" (max 28 letters) and "intro2" (max 22 letters) as the opening title, "punch" (max 24 letters, the punchline sticker), "voice" of the other person ("man", "boy", "older man", "mother" or "young woman"), "opening" (say: the narrator sets it up in one short sentence), "closing" (say: the narrator asks for a comment, or to send it to that friend), and "messages": 4 to 7 of {"from":"them" or "me","text":"max 60 letters","say":"the same words in Urdu script","gap":"only when time passes before it, like AGLE DIN"}.
-The joke comes first and builds to the last message. The app comes up in at most one message, the way a person would really say it: sharing a ride with strangers on the same route, making a travel partner, or a saved daily ride to the office or university. Never mention what a driver earns.`,
-  hisaab: `Write the words around a small sum that a driver does on paper: empty seats cost him, shared seats fill the car. The sum itself is added for you, so do not write fares or totals. Talk to drivers with respect ("Ustaad", "Driver bhai").
-Also give: "title1" and "title2" (max 26 letters each), "hook" (1 to 3 of {"say","show"}, show max 24 letters: a question that stops a driver scrolling), "point" (1 to 3 of {"say","show"}: what the sum means for him), "note" (max 16 letters, written under the total), "question" (say: ask for a comment).
-It is an example, never a promise of income.`,
+/** A filled-in answer teaches a small model the shape better than a page of rules. */
+export const WRITER_BRIEF = {
+  chat: `Write a funny made-up phone chat between "me" and one other person, 4 to 7 messages.
+The joke comes first and builds to the last message. "opening": the narrator sets it up in one short sentence. "closing": the narrator asks for a comment, or to send it to that friend. "voice" is the other person's: "man", "boy", "older man", "mother" or "young woman". "from" is only ever "them" or "me". Add "gap" to a message only when time passes before it.
+The app comes up in at most one message, the way a person would really say it: sharing a ride with strangers on the same route, making a travel partner, or a saved daily ride to the office or university. Never mention what a driver earns.
+
+EXAMPLE
+{"name":"Boss ka Message","caption":"Tumhara sab se purana bahana kaunsa hai? 😅","cta":"Apna bahana comment karo","cta2":"Sab se acha bahana pin hoga","contact":"Boss (mat uthana)","emoji":"😠","intro1":"Subah 9 baje","intro2":"Boss ka message","punch":"Boss shock mein 😂","voice":"older man","opening":"باس کا وہ میسج جو صبح نو بجے آتا ہے۔","closing":"تمہارا سب سے پرانا بہانہ کون سا ہے؟ کمنٹ کرو۔","messages":[{"from":"them","text":"Kahan ho?","say":"کہاں ہو؟"},{"from":"me","text":"Sir, bas raaste mein hun 🙏","say":"سر، بس راستے میں ہوں۔"},{"from":"them","text":"Kal bhi raaste mein thay. Raasta khatam nahi hota? 🤨","say":"کل بھی راستے میں تھے۔ راستہ ختم نہیں ہوتا؟"},{"from":"me","text":"Sir, aaj roz wali ride save kar li hai ✅","say":"سر، آج روز والی رائیڈ سیو کر لی ہے۔"},{"from":"them","text":"Yeh tum waqt par kaise? Tabiyat theek hai? 😳","say":"یہ تم وقت پر کیسے؟ طبیعت ٹھیک ہے؟","gap":"AGLE DIN"}]}`,
+  hisaab: `Write the words around a small sum that a driver does on paper: empty seats cost him, shared seats fill the car. The sum itself is added for you, so never write a fare or a total. Talk to drivers with respect ("Ustaad", "Driver bhai").
+"hook" is a question that stops a driver scrolling, in 1 to 3 short pieces. "point" is what the sum means for him, in 1 to 3 short pieces. "note" is a few words written under the total, at most 16 letters. "question" asks for a comment. "title1" and "title2" are at most 26 letters.
+It is an example, never a promise of income.
+
+EXAMPLE
+{"name":"Khali Seat ka Hisaab","caption":"Ustaad, aaj gaari mein kitni seatein khali rahin?","cta":"Kitni seat khali rahi?","cta2":"Number comment karein","title1":"Khali seat ka hisaab","title2":"Ustaad, zara dekho","hook":[{"say":"استاد،","show":"Ustaad,"},{"say":"پیچھے کون بیٹھا ہے؟","show":"peeche kaun hai?"}],"point":[{"say":"گاڑی وہی، راستہ وہی،","show":"Gaari wohi, raasta wohi"},{"say":"بس سیٹیں بھری ہوئی۔","show":"bas seatein bhari hui"}],"note":"Seedha jeb mein","question":"آج کتنی سیٹیں خالی رہیں؟ کمنٹ کرو۔"}`,
 };
 
 /** Both fares and their Urdu words, so the voice never meets a digit. 420 is left out: "char sau bees" means a cheat. */
@@ -259,7 +269,7 @@ export function buildReel(show: 'chat' | 'hisaab', raw: unknown, date: string): 
       },
       lines: [
         { v: 'N', w: [[d.opening, d.intro1]] },
-        ...d.messages.map((m) => ({ v: m.from === 'me' ? 'B' : THEIR_VOICE[d.voice], w: [[m.say, m.text]] })),
+        ...d.messages.map((m) => ({ v: m.from === 'me' ? 'B' : THEIR_VOICE[d.voice], w: [[m.say, m.text.slice(0, 60)]] })),
         { v: 'N', w: [[d.closing, d.cta]] },
       ],
     };
