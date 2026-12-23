@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { reelFares, reelProblems } from "../reelScripts";
+import { buildReel, guessReel, reelFares, reelProblems } from "../reelScripts";
 
 /** The three scripts the reel machine was first tried on, 23 Dec 2026: each made a finished video. */
 const [chat, guess, hisaab] = [
@@ -393,5 +393,42 @@ describe("reelProblems", () => {
     expect(reelProblems(broken(chat, (r) => (r.name = "../x")), "chat")).not.toEqual([]);
     expect(reelProblems(guess, "chat")).not.toEqual([]);
     expect(reelProblems(null, "chat")).not.toEqual([]);
+  });
+});
+
+describe("what is built without the model", () => {
+  it("makes a sound fare game for every day of two months", () => {
+    for (let d = 0; d < 60; d += 1) {
+      const date = new Date(Date.UTC(2026, 11, 24 + d)).toISOString().slice(0, 10);
+      const reel = guessReel(date);
+      expect(reelProblems(reel, "guess"), date).toEqual([]);
+      expect(JSON.stringify(reel)).not.toMatch(/undefined|NaN|\b420\b/);
+    }
+  });
+
+  const words = { name: "Khali Seat!", caption: "Aaj kitni khali rahin?", cta: "Number likho", cta2: "Sab parhenge" };
+  it("does the driver's sum itself, right every day", () => {
+    const draft = {
+      ...words, title1: "Khali seat", title2: "Ustaad dekho", note: "Seat bhari",
+      hook: [{ say: "استاد، پیچھے کون ہے؟", show: "Ustaad, peeche kaun?" }],
+      point: [{ say: "گاڑی بھری ہوئی۔", show: "Gaari bhari hui" }], question: "کتنی خالی رہیں؟",
+    };
+    for (let d = 1; d <= 5; d += 1) {
+      const made = buildReel("hisaab", draft, `2026-12-0${d}`);
+      expect(made.problems).toEqual([]);
+      expect(JSON.stringify(made.reel)).not.toMatch(/undefined|NaN/);
+    }
+  });
+
+  it("turns chat words into the machine's file, and says what is wrong with bad ones", () => {
+    const draft = {
+      ...words, contact: "Boss", emoji: "😠", intro1: "Subah 9 baje", intro2: "Boss ka message", punch: "Boss shock mein", voice: "older man",
+      opening: "باس کا میسج۔", closing: "کمنٹ کرو۔",
+      messages: Array.from({ length: 4 }, (_, i) => ({ from: i % 2 ? "me" : "them", text: "Kahan ho?", say: "کہاں ہو؟", gap: null })),
+    };
+    expect(buildReel("chat", draft, "2026-12-24").problems).toEqual([]);
+    expect(buildReel("chat", { ...draft, opening: "Boss ka message" }, "2026-12-24").problems[0]).toContain("opening");
+    expect(buildReel("chat", { ...draft, caption: "Driver ki kamai dekho" }, "2026-12-24").reel).toBeNull();
+    expect(buildReel("chat", null, "2026-12-24").reel).toBeNull();
   });
 });

@@ -2891,7 +2891,7 @@ export const socialApi = {
   writeReelScripts: callable<
     { date: string },
     { ok: boolean; date: string; reels: { name: string; caption: string }[]; missed: string[] }
-  >('adminWriteReelScripts', 5 * 60_000),
+  >('adminWriteReelScripts', 9 * 60_000),
   /** Draw the pictures, or cut the reel, for a piece that has none. */
   render: callable<{ postId: string }, { ok: boolean; made: number }>('adminRenderSocialPost', LONG_CALL_MS),
   attachMedia: callable<
