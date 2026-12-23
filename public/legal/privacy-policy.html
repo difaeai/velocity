@@ -406,6 +406,15 @@
       <li><b>YouTube — manage its own videos</b> (<code>youtube.force-ssl</code>): the comments left
         on those videos, so the workspace can show them and post the business's replies, and those
         videos' own statistics for its performance report.</li>
+      <li><b>Google Ads</b> (<code>adwords</code>): the one Google Ads account the account holder
+        picks — its campaigns and their spend, clicks, conversions and conversion action names, so the
+        workspace can report what Google advertising returned beside the same figures from the
+        business's other ad platforms; and, on the business's own instruction, creating and pausing
+        the campaigns the workspace itself makes, inside a daily spending limit the business sets.
+        The Google Ads API publishes one scope only, with no read-only variant, so reading those
+        figures and creating a campaign are the same permission. We never change billing, payment
+        methods, account access or account settings, and a campaign the business made by hand is read
+        and never written.</li>
       <li><b>Account identity</b> (<code>userinfo.email</code>, <code>openid</code>): the email
         address and basic profile of the Google account, used only to identify which account is
         connected.</li>
@@ -414,8 +423,11 @@
     <h3>How we use it</h3>
     <p>Solely to provide the user-facing features the business asked for: publishing approved videos
       to its own YouTube channel, answering the comments left on them, and showing how those videos
-      performed in its workspace. We do not use Google user data for advertising targeting, credit
-      or lending decisions, or any purpose outside these features.</p>
+      performed in its workspace; and, for a business that advertises on Google, reporting on its own
+      Google Ads account and running the campaigns it asks the workspace to run on it. We do not use
+      Google user data to target advertising, to make credit or lending decisions, or for any purpose
+      outside these features. Advertising money is charged by Google to the business and never passes
+      through us.</p>
     <p><b>Nothing reaches YouTube without the account holder's express consent for that item.</b>
       Every video is approved in the workspace before it is uploaded — its file, its title, its
       description and whether it is public — and every reply to a comment is sent by a person

@@ -170,8 +170,8 @@ export function GoogleAdsConnect({ link }: { link: GoogleAdsLink | null | undefi
       <h2 style={{ fontSize: 17, fontWeight: 900, margin: '0 0 4px' }}>Google Ads</h2>
       <p style={{ color: colors.muted, margin: '0 0 12px', fontSize: 13.5 }}>
         {connected
-          ? `Connected to ${link!.name} (${dash(link!.customerId)})${link!.testAccount ? ', a test account' : ''}. The desk reads it — spend, clicks, conversions — and counts its spend in blended ROAS. It never changes a campaign.`
-          : 'Connect the Google Ads account you run. The desk reads it and counts its spend in blended ROAS; it never changes a campaign or spends.'}
+          ? `Connected to ${link!.name} (${dash(link!.customerId)})${link!.testAccount ? ', a test account' : ''}. The desk reads it — spend, clicks, conversions — and counts its spend in blended ROAS. The only campaigns it creates or pauses are the ones you ask it to run, inside your daily limit; it never touches a campaign you made yourself, and never your billing.`
+          : 'Connect the Google Ads account you run. The desk reads it and counts its spend in blended ROAS, and runs the campaigns you ask for on it inside your daily limit. It never changes a campaign you made yourself, and never your billing.'}
       </p>
 
       <Card>
