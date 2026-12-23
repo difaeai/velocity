@@ -2887,6 +2887,11 @@ export const socialApi = {
     { storagePath: string; caption: string; publishAtMs: number; targets: SocialPlatform[]; aiMade: boolean },
     { ok: boolean; id: string; publishAtMs: number }
   >('adminScheduleOwnReel', 5 * 60_000),
+  /** The day's scripts for the reel machine on the owner's PC. `missed` names shows that would not come right. */
+  writeReelScripts: callable<
+    { date: string },
+    { ok: boolean; date: string; reels: { name: string; caption: string }[]; missed: string[] }
+  >('adminWriteReelScripts', 5 * 60_000),
   /** Draw the pictures, or cut the reel, for a piece that has none. */
   render: callable<{ postId: string }, { ok: boolean; made: number }>('adminRenderSocialPost', LONG_CALL_MS),
   attachMedia: callable<

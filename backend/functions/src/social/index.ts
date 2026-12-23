@@ -92,6 +92,8 @@ export {
   adminDeleteSocialPost,
 } from './pipeline';
 
+export { adminWriteReelScripts } from './reelScripts';
+
 /** The paid side: Meta campaigns planned, made, measured and steered here. */
 export {
   socialAdsSync,

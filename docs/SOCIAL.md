@@ -1625,6 +1625,7 @@ like a new one buys nothing.
 | `adminReviewSocialPost` | approve / reject, optionally publish |
 | `adminPublishSocialPost` | publish, or retry the networks that failed |
 | `adminScheduleOwnReel` | book a person's own finished reel for one exact minute; approved by that press, no team and no model |
+| `adminWriteReelScripts` | write the day's checked scripts for the owner's reel machine, a program on their own PC that draws and voices them for nothing |
 | `adminAttachSocialMedia` | attach a video or slide made outside the pipeline |
 | `adminDeleteSocialPost` | remove a piece |
 | `adminRenderSocialPost` | draw the pictures, or cut the reel, for a piece that has none |
