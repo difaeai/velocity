@@ -159,7 +159,7 @@ async function noteNobody(id: string, stage: Stage): Promise<void> {
  * fortnight's scale.
  */
 async function recentWork(exceptId?: string): Promise<{ hooks: string[]; concepts: string[]; shapes: string[] }> {
-  const snap = await sdb.collection('socialPosts').orderBy('date', 'desc').limit(30).get();
+  const snap = await sdb.collection('socialPosts').orderBy('date', 'desc').limit(100).get();
   const hooks: string[] = [];
   const concepts: string[] = [];
   const shapes: string[] = [];
@@ -170,7 +170,8 @@ async function recentWork(exceptId?: string): Promise<{ hooks: string[]; concept
     if (post.plan?.concept) concepts.push(post.plan.concept);
     if (post.plan?.shape) shapes.push(post.plan.shape);
   }
-  return { hooks, concepts, shapes };
+  // Read past the person's own scheduled reels, which carry none of these.
+  return { hooks: hooks.slice(0, 30), concepts: concepts.slice(0, 30), shapes: shapes.slice(0, 30) };
 }
 
 /** Everything the admin has asked for on this piece so far, oldest first. */
@@ -196,6 +197,10 @@ export function postIdFor(date: string, format: ContentFormat): string {
 export function dueAtMs(date: string, runHour: number): number {
   return Date.parse(`${date}T00:00:00Z`) - 5 * 3600_000 + runHour * 3600_000;
 }
+
+/** When an approved, held piece goes out: its own minute when it was given one, else its day at the desk's hour. */
+export const goesOutAtMs = (post: { date: string; publishAtMs?: number | null }, runHour: number): number =>
+  post.publishAtMs ?? dueAtMs(post.date, runHour);
 
 /** Approved before its own Pakistan day, so it waits for that day's hour. */
 export const isAhead = (date: string, nowMs = Date.now()): boolean => date > dayKey(nowMs);
@@ -1339,6 +1344,7 @@ async function publishPost(id: string, only?: Platform[]): Promise<{ published: 
         tags: post.hashtags ?? [],
         youtube: post.search?.youtube ?? null,
         cover: cover?.url ?? null,
+        aiMade: post.aiMade === true,
       });
       results[platform] = { ok: true, ...(credentials.externalId ? { accountId: credentials.externalId } : {}), id: out.id, url: out.url, error: null, atMs: Date.now() };
       published++;
@@ -1717,7 +1723,7 @@ async function sweep(): Promise<void> {
       // Approved, and — for one approved ahead — its day and hour have come.
       // More than a day late is left for a person.
       if (!post.publishQueuedAtMs) continue;
-      const due = post.scheduled ? dueAtMs(post.date, settings.runHour) : post.publishQueuedAtMs;
+      const due = post.scheduled ? goesOutAtMs(post, settings.runHour) : post.publishQueuedAtMs;
       if (Date.now() < due || Date.now() - due > 24 * 3600_000) continue;
       try {
         await publishPost(doc.id);
@@ -2110,7 +2116,7 @@ export const adminReviewSocialPost = deskCall('content',
 
     const post = (await postRef(postId).get()).data() as SocialPost | undefined;
     if (!post) throw new HttpsError('not-found', 'No such post.');
-    const ahead = isAhead(post.date);
+    const ahead = post.publishAtMs ? post.publishAtMs > Date.now() : isAhead(post.date);
 
     // Approved means it goes out. `publishQueuedAtMs` is what the sweep below
     // looks for, so a piece approved without "now" — or whose tab was closed
@@ -2128,7 +2134,7 @@ export const adminReviewSocialPost = deskCall('content',
     });
 
     if (ahead) {
-      return { ok: true, status: 'scheduled', dueAtMs: dueAtMs(post.date, (await getSocialSettings()).runHour) };
+      return { ok: true, status: 'scheduled', dueAtMs: goesOutAtMs(post, (await getSocialSettings()).runHour) };
     }
     if (!publishNow) return { ok: true, status: 'ready' };
 
@@ -2136,6 +2142,94 @@ export const adminReviewSocialPost = deskCall('content',
     return { ok: published > 0, published, failed };
   },
 );
+
+/** A person's own reel, booked for one minute of one Pakistan day. The id is the slot, so a retry cannot book it twice. */
+export const ownReelId = (publishAtMs: number): string =>
+  `${dayKey(publishAtMs)}-own-${new Date(publishAtMs + 5 * 3600_000).toISOString().slice(11, 16).replace(':', '')}`;
+
+/**
+ * "Schedule my own reels": a finished video, its words and its minute.
+ *
+ * No team, no model, no render: the file goes out as it is. The press is that
+ * person's approval of this upload on these networks, so it is stamped with
+ * their uid and the channel, which is what YouTube's rule asks for. TikTok is
+ * left to its own screen (`postsOnItsOwn`).
+ */
+export const adminScheduleOwnReel = deskCall('content', { timeoutSeconds: 300, memory: '1GiB' }, async (req) => {
+  const ctx = requireAuth(req);
+  await rateLimit(ctx.uid, 'socialScheduleOwn', 80, 3600);
+  const parsed = z
+    .object({
+      storagePath: UPLOAD_PATH,
+      caption: z.string().trim().min(3).max(2200),
+      publishAtMs: z.number().int(),
+      targets: z.array(z.enum(PLATFORMS)).min(1),
+      aiMade: z.boolean(),
+    })
+    .safeParse(req.data);
+  if (!parsed.success) throw new HttpsError('invalid-argument', 'Each reel needs a video, a caption, a time and at least one network.');
+  const { storagePath, caption, publishAtMs, aiMade } = parsed.data;
+  if (publishAtMs <= Date.now() || publishAtMs > Date.now() + 60 * 86_400_000) {
+    throw new HttpsError('invalid-argument', 'Pick a time from now up to 60 days ahead.');
+  }
+  const targets = parsed.data.targets.filter((p) => postsOnItsOwn(p) && supports(p, 'reel'));
+  if (!targets.length) throw new HttpsError('failed-precondition', 'None of the selected networks can take a reel by itself.');
+
+  const [file] = await readOwn([storagePath]);
+  if (file.kind !== 'video') throw new HttpsError('invalid-argument', 'Upload an MP4 or MOV video.');
+
+  const id = ownReelId(publishAtMs);
+  const taken = () => new HttpsError('already-exists', 'A reel is already booked for that minute. Pick another time.');
+  if ((await postRef(id).get()).exists) throw taken();
+  const media = [await keepUpload({ postId: id, format: 'reel', storagePath, kind: 'video', slide: 1, alt: '' })];
+
+  const tags = [...caption.matchAll(/#([\p{L}\p{N}_]+)/gu)].map((m) => m[1]).slice(0, 20);
+  try {
+    // create, not set: two presses for one minute must not overwrite each other.
+    await postRef(id).create({
+      id,
+      date: dayKey(publishAtMs),
+      format: 'reel',
+      angle: 'Own reel',
+      status: 'ready' as PostStatus,
+      team: [],
+      work: {},
+      plan: null,
+      script: null,
+      caption,
+      captions: {},
+      hashtags: tags,
+      facts: {},
+      research: null,
+      seo: null,
+      search: { youtube: { title: caption.split('\n')[0].slice(0, 90), description: caption, tags }, webAngle: '', note: '' },
+      ads: null,
+      direction: null,
+      cut: null,
+      media,
+      targets,
+      results: {},
+      quality: null,
+      engine: null,
+      revisions: [],
+      autoPublish: null,
+      aiMade,
+      error: null,
+      approvedBy: ctx.uid,
+      approvedYouTubeId: (await loadCredentials('youtube'))?.externalId ?? null,
+      publishQueuedAtMs: Date.now(),
+      publishAtMs,
+      scheduled: true,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+      publishedAt: null,
+    });
+  } catch (e) {
+    if ((e as { code?: number }).code === 6) throw taken();
+    throw e;
+  }
+  return { ok: true, id, publishAtMs };
+});
 
 /** Publish (or re-publish to the networks that failed) an approved piece. */
 export const adminPublishSocialPost = deskCall('content', 

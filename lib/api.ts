@@ -1632,6 +1632,8 @@ export interface SocialPostDoc {
   publishQueuedAtMs?: number;
   /** Approved before its own day: goes out on that day at the desk's hour. */
   scheduled?: boolean;
+  /** The exact minute, for a reel the person booked themselves. */
+  publishAtMs?: number | null;
   publishingSinceMs?: number;
   team?: SocialTeamMemberRef[];
   work?: Partial<Record<SocialStage, SocialWorkEntry>>;
@@ -2880,6 +2882,11 @@ export const socialApi = {
     { postId: string; platforms?: SocialPlatform[] },
     { ok: boolean; published: number; failed: number }
   >('adminPublishSocialPost', LONG_CALL_MS),
+  /** Book one finished reel for one exact minute. The press is the approval. */
+  scheduleOwnReel: callable<
+    { storagePath: string; caption: string; publishAtMs: number; targets: SocialPlatform[]; aiMade: boolean },
+    { ok: boolean; id: string; publishAtMs: number }
+  >('adminScheduleOwnReel', 5 * 60_000),
   /** Draw the pictures, or cut the reel, for a piece that has none. */
   render: callable<{ postId: string }, { ok: boolean; made: number }>('adminRenderSocialPost', LONG_CALL_MS),
   attachMedia: callable<

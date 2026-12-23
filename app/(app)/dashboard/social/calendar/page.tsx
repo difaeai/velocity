@@ -36,6 +36,7 @@ import {
 } from '@/lib/api';
 import { Button, Card } from '@/components/ui';
 import { FORMAT_META, FormatChip, StatusPill, longDate, postSummary } from '@/components/social/shared';
+import { OwnSchedule } from '@/components/social/ownSchedule';
 import { MyMedia } from '@/components/social/myMedia';
 import { PostingTime, localHourLabel } from '@/components/social/launch';
 import { ContentTabs } from '@/components/social/contentTabs';
@@ -213,6 +214,8 @@ export default function CalendarPage() {
           </div>
         </Card>
       ) : null}
+
+      <OwnSchedule />
 
       <MyMedia />
 
@@ -583,6 +586,9 @@ function OwnUpload({
   );
 }
 
+/** Whether approving it now holds it for later. Mirrors `adminReviewSocialPost`. */
+const isAhead = (post: SocialPostDoc) => (post.publishAtMs ? post.publishAtMs > Date.now() : post.date > todayPkt());
+
 /** When a piece for `date` goes out: that Pakistan day at the desk hour. Mirrors `dueAtMs` in pipeline.ts. */
 const dueAt = (date: string, runHour: number) => Date.parse(`${date}T00:00:00Z`) - 5 * 3600_000 + runHour * 3600_000;
 
@@ -693,7 +699,7 @@ function MadePiece({
   const assets = postAssets(post);
   const image = assets.find((a) => a.kind === 'image' && a.url);
   const video = assets.find((a) => a.kind === 'video' && a.url);
-  const ahead = post.date > todayPkt();
+  const ahead = isAhead(post);
   const canApprove = post.status === 'awaiting_approval' && assets.length > 0;
   // A live piece is not reworked here: a new version could not replace what is already posted.
   const canChange = !WORKING.includes(post.status) && post.status !== 'published' && post.status !== 'partial';
@@ -720,7 +726,7 @@ function MadePiece({
         <FormatChip format={post.format} />
         <StatusPill status={post.status} />
         {post.status === 'ready' && post.scheduled ? (
-          <span style={{ fontSize: 11.5, color: colors.success, fontWeight: 800 }}>Goes out {when(dueAt(post.date, runHour))}</span>
+          <span style={{ fontSize: 11.5, color: colors.success, fontWeight: 800 }}>Goes out {when(post.publishAtMs ?? dueAt(post.date, runHour))}</span>
         ) : null}
       </span>
       {video ? (
