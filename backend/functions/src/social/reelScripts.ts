@@ -43,10 +43,12 @@ export const REEL_ROUTES = [
 /** What each of 1, 2, 3 and 4 riders pays: the owner's own example, 1000 → 550 → 450 → 350, scaled. */
 export const reelFares = (base: number): number[] => [1, 0.55, 0.45, 0.35].map((k) => Math.round((base * k) / 10) * 10);
 
+/** Urdu script only: a model sometimes slips in a Hindi word, which the Urdu voice cannot read. */
+const SPOKEN = /^(?=.*[\u0600-\u06ff])(?:[\u0600-\u06ff]|[^\p{L}\p{M}\p{N}])+$/su;
 /** Urdu script to be spoken, Roman Urdu to be shown. Digits are spelled out in the first: the voice misreads them. */
 const pair = z.tuple([
-  z.string().regex(/^[^A-Za-z0-9]*[\u0600-\u06ff][^A-Za-z0-9]*$/),
-  z.string().min(1).max(60).regex(/^[^\u0600-\u06ff]+$/),
+  z.string().regex(SPOKEN),
+  z.string().min(1).max(60).regex(/^[^\u0600-\u06ff\p{Script=Devanagari}]+$/u),
 ]);
 const short = (max: number) => z.string().trim().min(1).max(max);
 
@@ -139,8 +141,8 @@ export function reelProblems(raw: unknown, show: ReelShow): string[] {
  * only the words. Fares, sums, times and layout are built here, where they
  * cannot be wrong.
  */
-const said = z.string().trim().min(2).max(160).regex(/^[^A-Za-z0-9]*[\u0600-\u06ff][^A-Za-z0-9]*$/, 'say must be in Urdu script only, with numbers as Urdu words');
-const roman = (max: number) => short(max).regex(/^[^\u0600-\u06ff]+$/, 'must be in Roman Urdu (English letters)');
+const said = z.string().trim().min(2).max(160).regex(SPOKEN, 'say must be in Urdu script only, with numbers as Urdu words');
+const roman = (max: number) => short(max).regex(/^[^\u0600-\u06ff\p{Script=Devanagari}]+$/u, 'must be in Roman Urdu (English letters)');
 const phrase = z.object({ say: said, show: roman(40) });
 const common = { name: z.string().trim(), caption: short(300), cta: roman(34), cta2: roman(34) };
 
@@ -162,13 +164,12 @@ const hisaabDraft = z.object({
   title2: roman(26),
   hook: z.array(phrase).min(1).max(3),
   point: z.array(phrase).min(1).max(3),
-  note: roman(80),
   question: said,
 });
 
 const ASK = `RULES
 - Answer with one JSON object and nothing else, with exactly the keys of the example.
-- "say" (also "opening", "closing" and "question") is what the voice speaks: Urdu script only, numbers as Urdu words, never an English letter or digit.
+- "say" (also "opening", "closing" and "question") is what the voice speaks: Urdu script only, numbers as Urdu words, never an English or Hindi letter or a digit.
 - Every other text is Roman Urdu in English letters.
 - Keep each text about as long as in the example. "cta" and "cta2" are at most 34 letters; "cta" is the comment you want.
 - The example shows the shape only. Write a new idea; do not reuse its words.`;
@@ -182,11 +183,11 @@ The app comes up in at most one message, the way a person would really say it: s
 EXAMPLE
 {"name":"Boss ka Message","caption":"Tumhara sab se purana bahana kaunsa hai? 😅","cta":"Apna bahana comment karo","cta2":"Sab se acha bahana pin hoga","contact":"Boss (mat uthana)","emoji":"😠","intro1":"Subah 9 baje","intro2":"Boss ka message","punch":"Boss shock mein 😂","voice":"older man","opening":"باس کا وہ میسج جو صبح نو بجے آتا ہے۔","closing":"تمہارا سب سے پرانا بہانہ کون سا ہے؟ کمنٹ کرو۔","messages":[{"from":"them","text":"Kahan ho?","say":"کہاں ہو؟"},{"from":"me","text":"Sir, bas raaste mein hun 🙏","say":"سر، بس راستے میں ہوں۔"},{"from":"them","text":"Kal bhi raaste mein thay. Raasta khatam nahi hota? 🤨","say":"کل بھی راستے میں تھے۔ راستہ ختم نہیں ہوتا؟"},{"from":"me","text":"Sir, aaj roz wali ride save kar li hai ✅","say":"سر، آج روز والی رائیڈ سیو کر لی ہے۔"},{"from":"them","text":"Yeh tum waqt par kaise? Tabiyat theek hai? 😳","say":"یہ تم وقت پر کیسے؟ طبیعت ٹھیک ہے؟","gap":"AGLE DIN"}]}`,
   hisaab: `Write the words around a small sum that a driver does on paper: empty seats cost him, shared seats fill the car. The sum itself is added for you, so never write a fare or a total. Talk to drivers with respect ("Ustaad", "Driver bhai").
-"hook" is a question that stops a driver scrolling, in 1 to 3 short pieces. "point" is what the sum means for him, in 1 to 3 short pieces. "note" is a few words written under the total, at most 16 letters. "question" asks for a comment. "title1" and "title2" are at most 26 letters.
-It is an example, never a promise of income.
+"hook" is a question that stops a driver scrolling, in 1 to 3 short pieces. "point" is what the sum means for him, in 1 to 3 short pieces. "question" asks for a comment. "title1" and "title2" are at most 26 letters.
+It is an example, never a promise of income: the total is fares, not savings, because petrol comes out of it.
 
 EXAMPLE
-{"name":"Khali Seat ka Hisaab","caption":"Ustaad, aaj gaari mein kitni seatein khali rahin?","cta":"Kitni seat khali rahi?","cta2":"Number comment karein","title1":"Khali seat ka hisaab","title2":"Ustaad, zara dekho","hook":[{"say":"استاد،","show":"Ustaad,"},{"say":"پیچھے کون بیٹھا ہے؟","show":"peeche kaun hai?"}],"point":[{"say":"گاڑی وہی، راستہ وہی،","show":"Gaari wohi, raasta wohi"},{"say":"بس سیٹیں بھری ہوئی۔","show":"bas seatein bhari hui"}],"note":"Seedha jeb mein","question":"آج کتنی سیٹیں خالی رہیں؟ کمنٹ کرو۔"}`,
+{"name":"Khali Seat ka Hisaab","caption":"Ustaad, aaj gaari mein kitni seatein khali rahin?","cta":"Kitni seat khali rahi?","cta2":"Number comment karein","title1":"Khali seat ka hisaab","title2":"Ustaad, zara dekho","hook":[{"say":"استاد،","show":"Ustaad,"},{"say":"پیچھے کون بیٹھا ہے؟","show":"peeche kaun hai?"}],"point":[{"say":"گاڑی وہی، راستہ وہی،","show":"Gaari wohi, raasta wohi"},{"say":"بس سیٹیں بھری ہوئی۔","show":"bas seatein bhari hui"}],"question":"آج کتنی سیٹیں خالی رہیں؟ کمنٹ کرو۔"}`,
 };
 
 /** Both fares and their Urdu words, so the voice never meets a digit. 420 is left out: "char sau bees" means a cheat. */
@@ -291,7 +292,7 @@ export function buildReel(show: 'chat' | 'hisaab', raw: unknown, date: string): 
         { text: `${riders} sawari`, line: 1, at: 0.1, color: 'blue' },
         { text: `${each} x ${riders}`, line: 2, at: 0.2, color: 'blue' },
         { text: `= ${total}`, line: 3, at: 0.3, color: 'red', big: true, circle: true },
-        { text: d.note.length <= 16 ? d.note : 'Gaari full!', line: 4, at: 0.3, color: 'green' },
+        { text: 'Petrol ek baar', line: 4, at: 0.3, color: 'green' },
       ],
       lines: [
         line(pairs(d.hook)),
