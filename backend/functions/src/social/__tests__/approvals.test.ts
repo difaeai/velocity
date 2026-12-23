@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { assertLive, liveNow, setLive } from '../approvals';
+
 /**
  * The gate decides whether a paying customer can connect a platform at all, so
  * the two rules that matter are pinned here: a flag nobody has written must
@@ -19,8 +21,6 @@ vi.mock('../../lib/firebase', () => ({
   },
 }));
 vi.mock('../scope', () => ({ isHouse: () => house.is }));
-
-const { assertLive, liveNow, setLive } = await import('../approvals');
 
 beforeEach(() => {
   stored.clear();
