@@ -141,7 +141,7 @@ export function reelProblems(raw: unknown, show: ReelShow): string[] {
  */
 const said = z.string().trim().min(2).max(160).regex(/^[^A-Za-z0-9]*[\u0600-\u06ff][^A-Za-z0-9]*$/, 'say must be in Urdu script only, with numbers as Urdu words');
 const roman = (max: number) => short(max).regex(/^[^\u0600-\u06ff]+$/, 'must be in Roman Urdu (English letters)');
-const phrase = z.object({ say: said, show: roman(24) });
+const phrase = z.object({ say: said, show: roman(40) });
 const common = { name: z.string().trim(), caption: short(300), cta: roman(34), cta2: roman(34) };
 
 const chatDraft = z.object({
@@ -162,7 +162,7 @@ const hisaabDraft = z.object({
   title2: roman(26),
   hook: z.array(phrase).min(1).max(3),
   point: z.array(phrase).min(1).max(3),
-  note: roman(16),
+  note: roman(80),
   question: said,
 });
 
@@ -291,7 +291,7 @@ export function buildReel(show: 'chat' | 'hisaab', raw: unknown, date: string): 
         { text: `${riders} sawari`, line: 1, at: 0.1, color: 'blue' },
         { text: `${each} x ${riders}`, line: 2, at: 0.2, color: 'blue' },
         { text: `= ${total}`, line: 3, at: 0.3, color: 'red', big: true, circle: true },
-        { text: d.note, line: 4, at: 0.3, color: 'green' },
+        { text: d.note.length <= 16 ? d.note : 'Gaari full!', line: 4, at: 0.3, color: 'green' },
       ],
       lines: [
         line(pairs(d.hook)),
