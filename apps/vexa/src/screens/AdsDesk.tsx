@@ -54,7 +54,7 @@ type Campaign = {
   name?: string;
   status?: string;
   effectiveStatus?: string;
-  network?: 'youtube' | 'tiktok' | 'x';
+  network?: 'youtube' | 'tiktok' | 'x' | 'linkedin';
   managed?: boolean;
   dailyBudget?: number | null;
   week?: Metrics;
