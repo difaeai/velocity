@@ -389,6 +389,7 @@ describe("reelProblems", () => {
 
   it("refuses what the machine cannot read aloud or place", () => {
     expect(reelProblems(broken(chat, (r) => (r.lines[1].w[0][0] = "Rs 350")), "chat")).not.toEqual([]);
+    expect(reelProblems(broken(chat, (r) => (r.lines[1].w[0][0] = "अच्छा تو چلو")), "chat")).not.toEqual([]);
     expect(reelProblems(broken(chat, (r) => r.chat.msgs.pop()), "chat")).not.toEqual([]);
     expect(reelProblems(broken(chat, (r) => (r.name = "../x")), "chat")).not.toEqual([]);
     expect(reelProblems(guess, "chat")).not.toEqual([]);
@@ -409,7 +410,7 @@ describe("what is built without the model", () => {
   const words = { name: "Khali Seat!", caption: "Aaj kitni khali rahin?", cta: "Number likho", cta2: "Sab parhenge" };
   it("does the driver's sum itself, right every day", () => {
     const draft = {
-      ...words, title1: "Khali seat", title2: "Ustaad dekho", note: "Seat bhari",
+      ...words, title1: "Khali seat", title2: "Ustaad dekho",
       hook: [{ say: "استاد، پیچھے کون ہے؟", show: "Ustaad, peeche kaun?" }],
       point: [{ say: "گاڑی بھری ہوئی۔", show: "Gaari bhari hui" }], question: "کتنی خالی رہیں؟",
     };
