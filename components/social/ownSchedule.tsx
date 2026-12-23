@@ -43,7 +43,9 @@ const slotTime = (i: number) => {
 const baseName = (f: File) => f.name.replace(/\.[^.]+$/, '');
 
 export function OwnSchedule() {
-  const { path } = useWorkspace();
+  const { path, house } = useWorkspace();
+  const [written, setWritten] = useState<string | null>(null);
+  const [writing, setWriting] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
   const [day, setDay] = useState(tomorrow);
   const [connected, setConnected] = useState<SocialPlatform[]>([]);
@@ -87,6 +89,30 @@ export function OwnSchedule() {
     );
   }
 
+  /** The day's scripts, saved as the file the reel machine on the owner's PC makes into videos. */
+  async function write() {
+    setError(null);
+    setWritten(null);
+    setWriting(true);
+    try {
+      const res = await socialApi.writeReelScripts({ date: day });
+      const url = URL.createObjectURL(new Blob([JSON.stringify(res, null, 1)], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `vexa-reels-${day}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setWritten(
+        `Wrote ${res.reels.map((r) => r.name).join(', ')}. The file is in your downloads: run the reel machine to make the videos.` +
+          (res.missed.length ? ` No good script today for: ${res.missed.join(', ')}.` : ''),
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'That did not work.');
+    } finally {
+      setWriting(false);
+    }
+  }
+
   async function book() {
     setError(null);
     const at = (r: Row) => new Date(`${day}T${r.time}`).getTime();
@@ -124,6 +150,16 @@ export function OwnSchedule() {
         disabled={busy}
         onChange={(e) => void pick(e.target.files)}
       />
+      {house ? (
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+          <Button variant="secondary" onClick={() => void write()} disabled={writing || busy}>
+            {writing ? 'Vexa is writing…' : `Write reel scripts for ${day}`}
+          </Button>
+          <span role="status" style={{ fontSize: 12.5, color: colors.muted, flex: 1, minWidth: 220 }}>
+            {written ?? 'Vexa reads the market and writes the scripts. The reel machine on your computer makes the videos.'}
+          </span>
+        </div>
+      ) : null}
 
       {rows.length ? (
         <div style={{ display: 'grid', gap: 12, marginTop: 14 }}>

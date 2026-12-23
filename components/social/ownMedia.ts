@@ -3,7 +3,7 @@
  * the calendar both start here, so both accept and refuse the same files.
  */
 
-import { ref, uploadBytes } from 'firebase/storage';
+import { ref, uploadBytesResumable } from 'firebase/storage';
 
 import { storage } from '@/lib/firebase';
 
@@ -28,7 +28,8 @@ export function uploadOwnFiles(files: File[], path: (p: string) => string): Prom
   return Promise.all(
     files.map(async (file, i) => {
       const upload = path(`socialUploads/own-${Date.now()}-${i}-${file.name.replace(/[^\w.-]/g, '').slice(-80)}`);
-      await uploadBytes(ref(storage, upload), file, { contentType: file.type });
+      // In pieces: a home line that drops halfway loses one piece, not the whole video.
+      await uploadBytesResumable(ref(storage, upload), file, { contentType: file.type });
       return upload;
     }),
   );
