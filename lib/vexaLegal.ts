@@ -91,6 +91,10 @@ export const VEXA_PRIVACY: Clause[] = [
     d: 'Only if you connect it: we receive an access token for the ad accounts you allow and store the name, ID and currency of the one you choose. It is used to upload the video for an ad and to create, read and manage the campaigns you approve, including their spend, clicks and impressions. The token is stored encrypted.',
   },
   {
+    t: 'Google Ads',
+    d: 'Only if you connect it: we receive a Google refresh token for the Google Ads accounts you allow and store the name, ID and currency of the one you choose. It is used to read that account — its campaigns, their spend, clicks, conversions and the names of your own conversion actions, so your report can be judged on sales rather than clicks — and, for the campaigns Vexa creates at your instruction, to create, pause and end campaigns, ad groups and ads in it inside the daily limit you set. We read no other Google data, touch no other Google product, and never change your billing. The token is stored encrypted, and you can withdraw it at any time here or at myaccount.google.com/permissions.',
+  },
+  {
     t: 'The sales agent and your mailbox',
     d: 'If you use it, we store the businesses it finds (from public maps and websites) and the emails it writes. If you connect a mailbox, its app password is stored encrypted and used only to send the emails you approved and the follow-ups you allowed, and to read replies from the businesses it wrote to. The inbox is opened read-only: only messages from those businesses are read, nothing is marked read, moved or deleted, and we keep the text of their reply so an answer can be drafted for you.',
   },
@@ -169,6 +173,10 @@ export const VEXA_TERMS: Clause[] = [
     t: 'YouTube',
     d: 'Vexa publishes to your own YouTube channel and answers the comments left on those videos using YouTube API Services, and only ever on your express approval of each video and each reply — autopilot does not apply to YouTube, and you keep final control of what is on your channel. By using Vexa you agree to be bound by the YouTube Terms of Service, and Google’s own handling of your information is governed by the Google Privacy Policy at policies.google.com/privacy. You can withdraw our access at any time at myaccount.google.com/permissions.',
     link: { href: 'https://www.youtube.com/t/terms', label: 'YouTube Terms of Service' },
+  },
+  {
+    t: 'Google Ads',
+    d: 'If you connect Google Ads, Vexa reads that account to show you what your campaigns spent and brought in, and — on the campaigns Vexa itself creates, at your instruction and inside the daily limit you set — creates and pauses campaigns, ad groups and ads in it. We read nothing but the ad account you pick, we never change your billing, and the money is charged by Google to you, never to us. Google’s own handling of your information is governed by the Google Privacy Policy at policies.google.com/privacy, and you can withdraw our access at any time at myaccount.google.com/permissions.',
   },
   {
     t: 'Plans and prices',
