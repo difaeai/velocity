@@ -123,6 +123,8 @@ export interface PublishPayload {
   youtube?: { title: string; description: string; tags: string[] } | null;
   /** A reel's cover image URL — what Instagram's grid and Reels tab show instead of frame one. */
   cover?: string | null;
+  /** Said to be made with AI. Instagram and YouTube take the label; a Page video has no field for it. */
+  aiMade?: boolean;
   /** YouTube: `unlisted` for a video that exists only to run as an ad. Public otherwise. */
   privacy?: 'unlisted';
   /** TikTok: what the person chose on the Post to TikTok screen. It will not post without it. */
@@ -323,6 +325,7 @@ async function publishInstagram(
       video_url: firstVideo(p, 'instagram').url!,
       caption: p.caption,
       share_to_feed: 'true',
+      ...(p.aiMade ? { is_ai_generated: 'true' } : {}),
       // Without one, Instagram takes frame one — which is what put a row of dark squares on the grid.
       ...(p.cover ? { cover_url: p.cover } : { thumb_offset: '1500' }),
     });
@@ -1151,7 +1154,7 @@ async function publishYouTube(c: PlatformCredentials, p: PublishPayload): Promis
           description: (p.youtube?.description || p.caption).slice(0, 5000),
           tags: (p.youtube?.tags.length ? p.youtube.tags : p.tags).slice(0, 20),
         },
-        status: { privacyStatus: p.privacy ?? 'public', selfDeclaredMadeForKids: false },
+        status: { privacyStatus: p.privacy ?? 'public', selfDeclaredMadeForKids: false, ...(p.aiMade ? { containsSyntheticMedia: true } : {}) },
       }),
     },
   );

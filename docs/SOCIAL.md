@@ -1624,6 +1624,7 @@ like a new one buys nothing.
 | `adminRequestSocialChanges` | send a piece back with feedback; re-runs only the scoped stages |
 | `adminReviewSocialPost` | approve / reject, optionally publish |
 | `adminPublishSocialPost` | publish, or retry the networks that failed |
+| `adminScheduleOwnReel` | book a person's own finished reel for one exact minute; approved by that press, no team and no model |
 | `adminAttachSocialMedia` | attach a video or slide made outside the pipeline |
 | `adminDeleteSocialPost` | remove a piece |
 | `adminRenderSocialPost` | draw the pictures, or cut the reel, for a piece that has none |

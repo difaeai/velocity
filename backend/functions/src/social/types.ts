@@ -755,6 +755,10 @@ export interface SocialPost {
   error: string | null;
   approvedBy: string | null;
   approvedYouTubeId?: string | null;
+  /** The exact minute it goes out, for a reel the person booked. Without one, its day at the desk's hour. */
+  publishAtMs?: number | null;
+  /** The person said it was made with AI: sent to the networks that take that label. */
+  aiMade?: boolean;
   createdAtMs: number;
   publishedAtMs: number | null;
 }

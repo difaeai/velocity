@@ -650,7 +650,9 @@ function PostCard({ post }: { post: SocialPostDoc }) {
       ) : null}
       {post.status === 'ready' && post.publishQueuedAtMs ? (
         <p style={{ color: colors.muted, fontSize: 12.5, marginTop: 12, marginBottom: 0 }}>
-          Approved — it goes out within five minutes, or press Post now.
+          {post.publishAtMs
+            ? `Approved — it goes out ${new Date(post.publishAtMs).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}. Reject takes it off.`
+            : 'Approved — it goes out within five minutes, or press Post now.'}
         </p>
       ) : null}
 

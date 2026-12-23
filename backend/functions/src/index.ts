@@ -605,6 +605,7 @@ export {
   adminRequestSocialChanges,
   adminReviewSocialPost,
   adminPublishSocialPost,
+  adminScheduleOwnReel,
   adminPostToTikTok,
   adminRenderSocialPost,
   adminAttachSocialMedia,
