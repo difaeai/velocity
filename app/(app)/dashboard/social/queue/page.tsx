@@ -301,7 +301,10 @@ function PostTile({ post, open, onOpen }: { post: SocialPostDoc; open: boolean; 
         >
           {post.script?.hook ?? post.angle}
         </div>
-        <span style={{ fontSize: 11.5, fontWeight: 700, color: colors.muted }}>{longDate(post.date)}</span>
+        <span style={{ fontSize: 11.5, fontWeight: 700, color: colors.muted }}>
+          {longDate(post.date)}
+          {post.publishAtMs ? `, ${new Date(post.publishAtMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}
+        </span>
       </div>
     </button>
   );

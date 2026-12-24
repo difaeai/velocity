@@ -1645,6 +1645,7 @@ export interface SocialPostDoc {
   scheduled?: boolean;
   /** The exact minute, for a reel the person booked themselves. */
   publishAtMs?: number | null;
+  publishedAt?: { toMillis(): number } | null;
   publishingSinceMs?: number;
   team?: SocialTeamMemberRef[];
   work?: Partial<Record<SocialStage, SocialWorkEntry>>;

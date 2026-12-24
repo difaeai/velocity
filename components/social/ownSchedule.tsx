@@ -153,7 +153,7 @@ export function OwnSchedule() {
       {house ? (
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
           <Button variant="secondary" onClick={() => void write()} disabled={writing || busy}>
-            {writing ? 'Vexa is writing…' : `Write reel scripts for ${day}`}
+            {writing ? 'Vexa is writing, up to 9 minutes…' : `Write reel scripts for ${day}`}
           </Button>
           <span role="status" style={{ fontSize: 12.5, color: colors.muted, flex: 1, minWidth: 220 }}>
             {written ?? 'Vexa reads the market and writes the scripts. The reel machine on your computer makes the videos.'}
