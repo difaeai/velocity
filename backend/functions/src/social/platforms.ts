@@ -779,10 +779,10 @@ export async function pinterestBoards(token: string): Promise<PinterestBoard[]> 
  * names the account for the card, so it hands the stored board straight back
  * rather than overwriting it with something it discovered.
  *
- * shortcut: the field names on /v5/user_account are read defensively because
- * Pinterest's API reference renders client-side and cannot be fetched — only
- * the endpoint path is confirmed, from Pinterest's own quickstart. Check them
- * against a live response the first time an account connects.
+ * The field names were guessed from Pinterest's quickstart, because its API
+ * reference renders client-side and cannot be fetched. Every one of them came
+ * back right off the live account on 2026-12-24: business_name, username,
+ * follower_count and profile_image here, and id on /v5/boards.
  */
 async function verifyPinterest(c: PlatformCredentials): Promise<PlatformProfile> {
   const token = await pinterestAccessToken(c);
