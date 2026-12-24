@@ -118,6 +118,25 @@ export const VEXA_PRIVACY: Clause[] = [
     t: 'Your private chats',
     d: 'We store your questions, Vexa’s replies and the work you request from a chat so you can resume it. Recent messages in the selected chat and your business brief are used to answer follow-ups. Team meetings also save transcripts, replies and each agent’s notes so they can refer to earlier decisions. If you dictate a message, your device’s speech service transcribes it. For Go Viral campaigns, our distribution team can review the submitted public reel, brand brief and generated versions before posting. Vexa account deletion includes the private meeting and campaign records.',
   },
+  // Vexa in Chrome: apps/vexa/extension, and studio/agent.ts, agentDesk.ts and chat.ts on the server.
+  {
+    t: 'Vexa in Chrome: what she reads',
+    d: 'If you add our Chrome extension, Vexa can work on the page you have open. When you tell her something, or she hears somebody speak while she is listening, she reads that page: its address, its title, the text on the screen and a little below it, the names of its buttons and links, and what is already written in its boxes. She reads it again after each step she takes, reads the sites she opens for you, and looks once more when work you left with her finishes later. Names, comments and messages of other people are read too if they are on the screen. Boxes marked as asking for a password, a PIN, a one-time code or a card number are neither read nor filled in; if a site does not mark such a box, she can take it for an ordinary one. The rest of the time she reads nothing, even while her picture is on the page.',
+  },
+  {
+    t: 'Vexa in Chrome: your voice',
+    d: 'The microphone is used only after you press Vexa’s button and allow it in Chrome. Chrome’s own speech recognition turns what it hears into words, and for that the sound goes to Google. It hears anybody near the microphone, not only you. Our servers get the words, never the sound. While she works she goes on listening, so that you can say stop. While she waits for you she closes the microphone after a minute in which nobody speaks, and you can close it yourself with Stop listening or Close. Her answers are read aloud by Chrome’s voices. Some of those are made on Google’s computers, so the words of an answer can go to Google too.',
+  },
+  // "Free service" is true while the Gemini key is on Google's free tier. Once a paid key is in, take those two
+  // sentences out and add the Limited Use statement the Chrome Web Store asks for.
+  {
+    t: 'Vexa in Chrome: where it goes',
+    d: 'The page, your words and the steps she has taken go to our servers. From there they go to Google Gemini, which works out the next step, together with the last messages of that chat, your business brief and what is on your desk. When Gemini cannot answer, the same goes to Groq instead. We use it only to do what you asked. We do not sell it or pass it to advertisers or data brokers. One thing to know: today we use Gemini’s free service, where Google may use what it is sent to improve its products and people working for Google may read it. So do not use Vexa on a page that shows something confidential.',
+  },
+  {
+    t: 'Vexa in Chrome: what is kept',
+    d: 'Your question and her answer are kept with your Vexa chats, the same ones the phone app shows, until your account is deleted. An answer can repeat something from the page. The page itself is not kept, and neither is anything she decides was not meant for her. If an answer from the AI arrives broken, up to 600 characters of it go into our error log. Our servers also note the time and internet address (IP) of requests, and count sign-in attempts from one address. You sign in with Google on our website, so no password reaches the extension. The sign-in stays in Chrome on your computer until you press Sign out or remove the extension. Web pages cannot read it, but anybody using your Chrome can use Vexa as you, so sign out on a shared computer.',
+  },
   {
     t: 'Market analysis',
     d: 'Anything you type about your business, and the public pages you give us links to, are read to analyse your market and are kept in your workspace.',
@@ -128,7 +147,7 @@ export const VEXA_PRIVACY: Clause[] = [
   },
   {
     t: 'How the writing is done',
-    d: 'Your business description, what you tell us, your posts’ text, the replies your leads send and public market information are sent to Google Gemini to write and plan content. We do not send rider or driver data, and we do not sell your data.',
+    d: 'Your business description, what you tell us, your posts’ text, the replies your leads send and public market information are sent to Google Gemini, or to Groq when Gemini cannot answer, to write and plan content. We do not send rider or driver data, and we do not sell your data.',
   },
   {
     t: 'Paying',
@@ -152,11 +171,11 @@ export const VEXA_PRIVACY: Clause[] = [
   },
   {
     t: 'Who else sees it',
-    d: 'Google Firebase (hosting and storage), Google Gemini (writing and research), Google (YouTube and Google Ads), Meta (Facebook, Instagram and Threads), TikTok (posting and ads), LinkedIn (posting), Pinterest (Pins) and Stripe (card payments). Each has its own privacy policy: firebase.google.com/support/privacy, policies.google.com/privacy, facebook.com/privacy/policy, tiktok.com/legal/privacy-policy, linkedin.com/legal/privacy-policy, policy.pinterest.com/privacy-policy and stripe.com/privacy.',
+    d: 'Google Firebase (hosting and storage), Google Gemini (writing, research and Vexa in Chrome), Groq (the same writing and Vexa in Chrome, when Gemini cannot answer), Google (YouTube, Google Ads and the speech service in Chrome), Meta (Facebook, Instagram and Threads), TikTok (posting and ads), LinkedIn (posting), Pinterest (Pins) and Stripe (card payments). Each has its own privacy policy: firebase.google.com/support/privacy, policies.google.com/privacy, groq.com/privacy-policy, facebook.com/privacy/policy, tiktok.com/legal/privacy-policy, linkedin.com/legal/privacy-policy, policy.pinterest.com/privacy-policy and stripe.com/privacy.',
   },
   {
     t: 'Keeping it safe',
-    d: 'Access tokens and mailbox passwords are stored encrypted, and your workspace is readable only by the account that owns it. No system is perfectly secure, but nothing here is shared with anyone outside the companies named above.',
+    d: 'Access tokens and mailbox passwords are stored encrypted on our servers, and your workspace is readable only by the account that owns it. No system is perfectly secure, but nothing here is shared with anyone outside the companies named above.',
   },
   {
     t: 'Children',
