@@ -231,7 +231,7 @@ export function authMessage(code: string, mode: AuthMode = 'login'): string {
         ? 'Email or password is wrong. Signed up with Google? Use “Continue with Google”.'
         : 'Email or password is wrong.';
     case 'auth/too-many-requests':
-      return 'Too many tries. Wait a minute, or set a new password with “Forgot password?”.';
+      return 'Too many tries. Wait a few minutes, then try again.';
     case 'auth/operation-not-allowed':
       return 'Email sign-up is not switched on yet. Use Google, or email business@velocityrides.app.';
     case 'auth/account-exists-with-different-credential':

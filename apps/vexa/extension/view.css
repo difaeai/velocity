@@ -102,7 +102,8 @@ h1 {
   background: var(--card);
 }
 
-#confirm h2 {
+#confirm h2,
+#consent h2 {
   margin: 0;
   font-size: 15px;
 }
@@ -120,6 +121,40 @@ h1 {
   display: none;
 }
 
+#consent ul {
+  margin: 8px 0;
+  padding-left: 18px;
+  font-size: 14px;
+}
+
+#consent li + li {
+  margin-top: 6px;
+}
+
+#consent a {
+  display: block;
+  color: var(--lime);
+}
+
+/* In a low window the card scrolls, and that has to be seen: its buttons come after the words. */
+#consent {
+  overflow-y: auto;
+}
+
+:root:has(#consent:not([hidden])) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--dim) transparent;
+}
+
+/* It gets the room of her picture and of the conversation. */
+:root:has(#consent:not([hidden])) :is(.figure, #log) {
+  display: none;
+}
+
+:root:has(#consent:not([hidden])) header {
+  height: auto;
+}
+
 button {
   min-height: 44px;
   padding: 0 20px;
@@ -132,7 +167,8 @@ button {
   cursor: pointer;
 }
 
-#confirm button {
+#confirm button,
+#consent button {
   margin: 12px 8px 0 0;
 }
 

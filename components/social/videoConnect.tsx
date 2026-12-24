@@ -26,6 +26,7 @@ import {
   type SocialAccountDoc,
   type TikTokAdsLink,
   type LinkedInPageChoice,
+  type PinterestBoardChoice,
   type TikTokAdvertiserChoice,
   type VideoConnectHandoff,
   type VideoProvider,
@@ -72,6 +73,17 @@ const COPY: Record<VideoProvider, { mark: string; id: string; title: string; but
     off: 'Optional. Nothing posts through this: X charges for every post an app makes, so each piece waits for you on Content & calendar \u2014 Post on X, which is free. Sign in only to show your account and its followers here.',
     on: 'Shown here so you can see the account. Posting still happens on Content & calendar \u2014 Post on X, free \u2014 because X charges for every post an app makes.',
   },
+  pinterest: {
+    mark: 'pn',
+    id: 'pinterest',
+    title: 'Pinterest',
+    button: 'Continue with Pinterest',
+    // The board is said before the button because it is the one thing about
+    // Pinterest that surprises people: a Pin is addressed by its board, so the
+    // sign-in asks which one before anything can be pinned at all.
+    off: 'Sign in and pick the board your Pins go on. Every picture and reel the team makes is pinned there, with its title and description. Make the board on Pinterest first if you have none.',
+    on: 'Every picture and reel the team makes is pinned to the board you picked.',
+  },
   linkedin: {
     mark: 'li',
     id: 'linkedin',
@@ -108,6 +120,7 @@ export function VideoConnect({
   const [choices, setChoices] = useState<{ state: string; list: TikTokAdvertiserChoice[] } | null>(null);
   const [channels, setChannels] = useState<{ state: string; list: YouTubeChannelChoice[] } | null>(null);
   const [pages, setPages] = useState<{ state: string; list: LinkedInPageChoice[] } | null>(null);
+  const [boards, setBoards] = useState<{ state: string; list: PinterestBoardChoice[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** The set-up form, reopened on a card whose app is already stored. */
@@ -138,6 +151,7 @@ export function VideoConnect({
         const res = await videoConnectApi.finish(h.code, h.state);
         if (res.connected) setNote(`Connected: ${res.connected}.`);
         else if (res.channels?.length) setChannels({ state: h.state, list: res.channels });
+        else if (res.boards?.length) setBoards({ state: h.state, list: res.boards });
         // An empty list is the question itself: no Page, so ask before anything
         // goes out under somebody's own name.
         else if (res.pages) setPages({ state: h.state, list: res.pages });
@@ -177,6 +191,7 @@ export function VideoConnect({
     setNote(null);
     setChannels(null);
     setPages(null);
+    setBoards(null);
     try {
       const { url } = await videoConnectApi.start(provider, xAds);
       try {
@@ -215,6 +230,21 @@ export function VideoConnect({
       setNote(`Connected: ${res.connected}.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'LinkedIn would not keep that Page.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function keepBoard(boardId: string) {
+    if (!boards) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await videoConnectApi.board(boards.state, boardId);
+      setBoards(null);
+      setNote(`Connected: ${res.connected}.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Pinterest would not keep that board.');
     } finally {
       setBusy(false);
     }
@@ -291,6 +321,29 @@ export function VideoConnect({
               Google lists every channel on your account after you choose the account. Each sign-in connects the one channel you pick there.
             </p>
           </div>
+        ) : boards ? (
+          <div style={{ display: 'grid', gap: 8 }}>
+            <span style={{ fontWeight: 700 }}>
+              {boards.list.length > 1 ? 'Which board should every Pin go on?' : 'Is this the board every Pin should go on?'}
+            </span>
+            {boards.list.map((b) => (
+              <button key={b.id} type="button" disabled={busy} onClick={() => void keepBoard(b.id)} style={channelRow}>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <strong style={{ display: 'block', fontSize: 14.5 }}>{b.name}</strong>
+                  <span style={{ color: colors.muted, fontSize: 12.5 }}>Board</span>
+                </span>
+                <span style={{ color: colors.primary, fontWeight: 800, fontSize: 13, flexShrink: 0 }}>Use this board</span>
+              </button>
+            ))}
+            <div>
+              <Button variant="ghost" onClick={start} disabled={busy}>
+                Not this one? Start again
+              </Button>
+            </div>
+            <p style={{ margin: 0, fontSize: 12.5, color: colors.muted, lineHeight: 1.5 }}>
+              To pin to a different board later, press Connect a different account and pick it then.
+            </p>
+          </div>
         ) : pages ? (
           <div style={{ display: 'grid', gap: 8 }}>
             <span style={{ fontWeight: 700 }}>
@@ -340,7 +393,13 @@ export function VideoConnect({
         ) : connected ? (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <Button variant="ghost" onClick={start} disabled={busy}>
-              {xAds ? 'Reconnect X Ads' : provider === 'youtube' ? 'Choose a different channel' : 'Connect a different account'}
+              {xAds
+                ? 'Reconnect X Ads'
+                : provider === 'youtube'
+                  ? 'Choose a different channel'
+                  : provider === 'pinterest'
+                    ? 'Choose a different board'
+                    : 'Connect a different account'}
             </Button>
             <Button variant="danger" onClick={disconnect} disabled={busy}>
               Disconnect
@@ -404,7 +463,7 @@ function AppSetup({
   vaultReady,
   onSaved,
 }: {
-  provider: 'tiktok' | 'tiktok-ads' | 'linkedin' | 'x';
+  provider: 'tiktok' | 'tiktok-ads' | 'linkedin' | 'x' | 'pinterest';
   redirectUri: string;
   vaultReady: boolean;
   onSaved: () => void;
@@ -417,7 +476,7 @@ function AppSetup({
   const [error, setError] = useState<string | null>(null);
   const posting = provider === 'tiktok';
   const names =
-    provider === 'linkedin' || provider === 'x'
+    provider === 'linkedin' || provider === 'x' || provider === 'pinterest'
       ? ['Client ID', 'Client Secret']
       : posting
         ? ['Client key', 'Client secret']
@@ -454,6 +513,19 @@ function AppSetup({
               box below once LinkedIn grants it. That grant carries the Page scopes as well, so one app and one sign-in do
               everything. Do not make a second app for Community Management: an app holding it may hold nothing else, so it can
               never gain ads.
+            </li>
+          </>
+        ) : provider === 'pinterest' ? (
+          <>
+            <li>
+              developers.pinterest.com &rarr; My apps &rarr; create an app against the business account. Trial access is granted
+              by email, usually the same day, and is enough to post &mdash; its Pins are visible only to the account that made
+              them until Pinterest grants Standard access.
+            </li>
+            <li>Configure &rarr; Redirect URIs &rarr; add: <code style={{ userSelect: 'all' }}>{redirectUri}</code></li>
+            <li>
+              Press <strong>Reset app secret</strong> on that page and paste the App ID and the new secret below. Pinterest shows
+              a secret once; resetting it is the only way to see one again, and it breaks nothing that is not yet connected.
             </li>
           </>
         ) : provider === 'x' ? (

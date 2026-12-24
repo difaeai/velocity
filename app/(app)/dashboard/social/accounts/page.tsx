@@ -199,7 +199,12 @@ export default function AccountsPage() {
   // alone, so they are offered as something we do for them rather than as a
   // password box with no password behind it.
   const tokenPlatforms = (schema?.platforms ?? []).filter(
-    (p) => p.platform !== 'youtube' && p.platform !== 'tiktok' && p.platform !== 'linkedin' && p.platform !== 'x',
+    (p) =>
+      p.platform !== 'youtube' &&
+      p.platform !== 'tiktok' &&
+      p.platform !== 'linkedin' &&
+      p.platform !== 'x' &&
+      p.platform !== 'pinterest',
   );
 
   return (
@@ -378,13 +383,29 @@ export default function AccountsPage() {
               </Tool>
             ) : null}
 
+            {includes('content') ? (
+              <Tool
+                i={6}
+                logo={<Logos of={['pinterest']} />}
+                brand="#e60023"
+                title="Pinterest"
+                status={state(accounts.pinterest)}
+                said={line(accounts.pinterest)}
+                says="Pictures and reels are pinned to the board you pick."
+              >
+                <Gate which="pinterest" label="Pinterest" live={schema?.live?.pinterest} admin={pasteHere}>
+                  <VideoConnect provider="pinterest" account={accounts.pinterest} />
+                </Gate>
+              </Tool>
+            ) : null}
+
             {!schema ? <SkeletonRows rows={3} /> : null}
 
             {tokenPlatforms.map((p, n) =>
               pasteHere ? (
                 <AccountCard
                   key={p.platform}
-                  i={6 + n}
+                  i={7 + n}
                   meta={p}
                   account={accounts[p.platform]}
                   open={openFor === p.platform}
@@ -393,7 +414,7 @@ export default function AccountsPage() {
                   onToggle={() => setOpenFor(openFor === p.platform ? null : p.platform)}
                 />
               ) : (
-                <WeDoIt key={p.platform} i={6 + n} platform={p.platform} label={p.label} account={accounts[p.platform]} />
+                <WeDoIt key={p.platform} i={7 + n} platform={p.platform} label={p.label} account={accounts[p.platform]} />
               ),
             )}
           </div>

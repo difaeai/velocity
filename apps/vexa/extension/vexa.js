@@ -26,6 +26,8 @@ const LINES = {
 const MAX_LOOKS = 20;
 /** Nobody talking for this long: let go of the microphone. */
 const QUIET_MS = 60_000;
+/** Which wording of the card in view.html they agree to. Raise it when the words change: she then asks everybody again. */
+const WORDING = 1;
 
 /** The request she is working on, or null. */
 let job = null;
@@ -34,7 +36,7 @@ const news = [];
 
 // ── What the user sees ──────────────────────────────────────────────────────
 
-const state = { ready: false, on: false, busy: false, talking: false, mood: 'idle', note: '', lines: [], ask: null };
+const state = { agreed: null, ready: false, on: false, busy: false, talking: false, mood: 'idle', note: '', lines: [], ask: null };
 const views = new Set();
 
 function show(change) {
@@ -466,12 +468,13 @@ function halt() {
 
 // ── What the user presses ───────────────────────────────────────────────────
 
-/** Ready for the next request, or for the sign-in. */
+/** Ready for the next request, or first for the sign-in, and before that for their yes to the card. */
 async function begin() {
-  const ready = await signedIn();
-  if (ready !== state.ready) show({ ready });
+  const agreed = (await browser.agreed()) === WORDING;
+  const ready = agreed && (await signedIn());
+  if (ready !== state.ready || agreed !== state.agreed) show({ agreed, ready });
   if (ready) attend();
-  else rest('Sign in and I can start.');
+  else rest(agreed ? 'Sign in and I can start.' : 'Please read this first.');
 }
 
 /** Voice mode: on the page, listening and talking. Without it she is at the side, and quiet. */
@@ -512,6 +515,10 @@ const PRESSED = {
   // In the language they are talking, or she would change hers.
   yes: () => job?.reply?.({ ur: '', en: job.lang === 'ur' ? 'Haan.' : 'Yes.' }),
   no: () => job?.reply?.({ ur: '', en: job.lang === 'ur' ? 'Nahi.' : 'No.' }),
+  async agree() {
+    await browser.agree(WORDING);
+    await voice(state.on);
+  },
   async signIn() {
     show({ note: 'Finish signing in on the page I opened.' });
     await signIn();
@@ -532,6 +539,8 @@ chrome.runtime.onConnect.addListener((view) => {
   view.postMessage(state);
   view.onDisconnect.addListener(() => views.delete(view));
   view.onMessage.addListener(async (m) => {
+    // Until they agree nothing else works, so nothing can be heard, read or sent.
+    if (!state.agreed && m.do !== 'agree' && m.do !== 'close') return;
     try {
       await PRESSED[m.do]?.(m);
     } catch (e) {

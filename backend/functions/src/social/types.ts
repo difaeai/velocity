@@ -22,6 +22,7 @@ export const PLATFORMS = [
   'threads',
   'x',
   'linkedin',
+  'pinterest',
 ] as const;
 
 export type Platform = (typeof PLATFORMS)[number];
@@ -42,6 +43,8 @@ export const CAPTION_LIMITS: Record<Platform, number> = {
   threads: 500,
   x: 280,
   linkedin: 3000,
+  // A Pin's description. Pinterest's own quickstart truncates to exactly this.
+  pinterest: 800,
 };
 
 export interface PlatformProfile {
@@ -381,6 +384,8 @@ export const PLATFORM_FORMATS: Record<Platform, ContentFormat[]> = {
   threads: ['reel', 'post', 'carousel'],
   x: ['post'],
   linkedin: ['reel', 'post'],
+  // One image or one video. The API makes no carousel and no story.
+  pinterest: ['reel', 'video', 'post'],
 };
 
 /** What a person's own upload counts as, or null for a file the networks would refuse. Pure. */
