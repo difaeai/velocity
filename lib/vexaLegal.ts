@@ -30,7 +30,7 @@ import {
  */
 
 /** The day these last changed. One date for all three, so a reader can tell at a glance. */
-export const VEXA_LEGAL_EFFECTIVE = '30 November 2026';
+export const VEXA_LEGAL_EFFECTIVE = '24 December 2026';
 
 export interface Clause {
   t: string;
@@ -83,6 +83,10 @@ export const VEXA_PRIVACY: Clause[] = [
     d: 'When you connect your accounts with Facebook Login we receive an access token for the Facebook Page and Instagram professional account you choose, and — only if you connect the ads desk — your Meta ad account. We use them only to do what you ask: publish the posts and reels the service makes, read and answer comments on them, read your posts’ performance and your profile to improve future posts, and create, read and manage the ad campaigns you approve. Tokens are stored encrypted on our servers and are never shown to anyone, including you.',
   },
   {
+    t: 'Threads',
+    d: 'Threads is a separate sign-in on its own app, not part of the Facebook one. It asks for four permissions and no more: threads_basic, which Meta requires and no app can drop; threads_content_publish, to post the pieces you approved; and threads_read_replies and threads_manage_replies, so the replies on your own posts reach your Comments page and your answer goes back. We store your Threads username, the ID Threads issues for our app, and an access token, which lasts sixty days and is renewed in the background so you are not asked to sign in again. We deliberately do not ask for the insights permission, so we never read your post statistics, and we read no feed, no other account and no private message.',
+  },
+  {
     t: 'TikTok',
     d: 'Continue with TikTok allows two things: your basic profile, and posting videos. We store your display name, profile picture, @username, the user ID TikTok issues for our app, and an access token, so we can show which account is connected and post for you. Each time you open the Post to TikTok screen we read your account’s posting options (the privacy levels open to you, whether comments, Duet and Stitch are on, and the longest video you can post); we show them there and do not keep them. We send TikTok only the video you are looking at, with the title, privacy, interaction and commercial-content choices you made on that screen, and only after you press Post to TikTok. We keep TikTok’s answer for that post so we can show you the result. We do not read your followers, your messages, your other videos or their statistics.',
   },
@@ -93,6 +97,10 @@ export const VEXA_PRIVACY: Clause[] = [
   {
     t: 'Pinterest',
     d: 'Only if you connect it: Continue with Pinterest gives us an access token and a refresh token for your own Pinterest account. We read your account — your username and profile picture — to show you which account is connected, and your boards, so you can choose which board a Pin goes on. We create Pins you have approved: the picture or video, the title, the description and the link you saw on the screen, on the board you picked, and only after you press the button. We read how those Pins performed so your report can show it. We read nobody else’s Pins or boards, we do not read your followers or your messages, and we build no audience from anything Pinterest tells us. Tokens are stored encrypted and you can disconnect at any time, here or in your Pinterest settings.',
+  },
+  {
+    t: 'LinkedIn',
+    d: 'Continue with LinkedIn gives us an access token. Your name and picture come from LinkedIn’s own sign-in details, so the card can show whose account is connected. We ask to see the company Pages you administer, so you can choose which one the team posts as, and to post — either as that Page or, if you have no Page and say so, as you. The business side of each piece goes out there; nothing else does. We read no feed, no connections and no private message. LinkedIn only allows an app access sixty days at a time and gives us no way to renew it quietly, so twice a year the card turns red and asks you for one more sign-in — that is LinkedIn’s rule, not ours. Advertising is separate: the ad permissions are only ever asked for once LinkedIn has granted this app its Advertising API, and until then they are not requested at all.',
   },
   {
     t: 'Google Ads',
