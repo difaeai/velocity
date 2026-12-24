@@ -57,6 +57,9 @@ const DO = {
   account: async () => (await chrome.storage.local.get('account')).account,
   keep: (account) => chrome.storage.local.set({ account }),
   forget: () => chrome.storage.local.remove('account'),
+  /** The number of the card they agreed to (WORDING in vexa.js). */
+  agreed: async () => (await chrome.storage.local.get('agreed')).agreed,
+  agree: (agreed) => chrome.storage.local.set({ agreed }),
 };
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {

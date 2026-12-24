@@ -11,7 +11,7 @@ the same functions and keeps the same chats, so either one can carry on from the
 
 1. Open `chrome://extensions`, switch on **Developer mode**, press **Load unpacked** and choose this folder.
 2. Press the puzzle piece beside the address bar and pin Vexa.
-3. Open any website, press Vexa, then **Sign in to Vexa**, and allow the microphone.
+3. Open any website, press Vexa, read the card and press **I agree**, then **Sign in to Vexa**, and allow the microphone.
 
 After getting a newer version, press the round arrow on her card in `chrome://extensions` and reload the open pages.
 
@@ -31,6 +31,8 @@ the desk's own functions (`agentDesk.ts` beside it).
 
 ## What holds whatever the model says
 
+* Until the user presses "I agree" on the card in `view.html`, nothing is heard, read or sent. Other words on that card need a
+  higher `WORDING` in `vexa.js`; she then asks everybody again.
 * She asks before anything that posts, sends, deletes, orders or spends. `core.js` and `agentDesk.ts` decide that.
 * Password, code and card fields are neither read nor filled in.
 

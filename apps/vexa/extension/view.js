@@ -16,10 +16,18 @@ function connect() {
 }
 const press = (what, more) => vexa.postMessage({ do: what, ...more });
 
-// A page could lay something over her, or make her see-through, to steal a press on "Yes". Watched only while she asks:
-// Chrome also drops every press on a watched frame for half a second after it changes size, and "Stop" must always work.
+// A page could lay something over her, or make her see-through, to steal a press on "Yes" or "I agree". Watched only while
+// she asks: Chrome also drops every press on a watched frame for half a second after it changes size, and "Stop" must
+// always work.
 let plain = !onPage;
-const guard = new IntersectionObserver(([{ isVisible }]) => (plain = isVisible), { trackVisibility: true, delay: 100 });
+let watched = null;
+const guard = new IntersectionObserver((all) => (plain = all.at(-1).isVisible), { trackVisibility: true, delay: 100 });
+function watch(button) {
+  guard.disconnect();
+  plain = false;
+  watched = button;
+  if (button) guard.observe(button);
+}
 
 let mouth;
 function draw(s) {
@@ -28,17 +36,15 @@ function draw(s) {
   document.body.dataset.mood = s.mood;
   document.body.toggleAttribute('data-busy', s.busy);
   $('note').textContent = s.note;
-  $('sign-in').hidden = s.ready;
+  $('consent').hidden = s.agreed !== false; // null: not known yet
+  $('sign-in').hidden = s.ready || !s.agreed;
   $('bar').hidden = $('sign-out').hidden = !s.ready;
 
   $('confirm').hidden = !s.ask;
   $('ask').textContent = s.ask?.title ?? '';
   $('words').textContent = s.ask?.words ?? '';
-  if (onPage && s.ask) guard.observe($('yes'));
-  else if (onPage) {
-    guard.disconnect();
-    plain = false;
-  }
+  const button = s.agreed === false ? $('agree') : s.ask ? $('yes') : null;
+  if (onPage && button !== watched) watch(button);
 
   const hears = s.mood === 'listening' || (s.on && s.mood === 'asking');
   $('mic').ariaPressed = String(hears);
@@ -80,8 +86,12 @@ $('bar').onsubmit = (e) => {
 };
 
 $('yes').onclick = () => plain && press('yes');
+$('agree').onclick = () => plain && press('agree');
+$('not-now').onclick = () => (onPage ? press('close') : window.close());
 
 if (onPage) {
+  // Back from another tab (the policy's, say) Chrome does not always look again by itself, and the button would stay dead.
+  document.onvisibilitychange = () => watch(watched);
   new ResizeObserver(() => parent.postMessage({ vexa: Math.ceil(document.body.getBoundingClientRect().height) }, '*')).observe(document.body);
   chrome.windows.getCurrent().then(({ id }) => {
     $('type').onclick = () => chrome.sidePanel.open({ windowId: id });
