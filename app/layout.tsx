@@ -73,9 +73,13 @@ export const metadata: Metadata = {
   // server-rendered <head> — Meta's scraper does not run our JavaScript — so
   // it lives in the root layout's metadata and therefore on every page,
   // including the home page it checks.
+  // Pinterest claims the site the same way, and for the same reason: its
+  // crawler reads the served HTML. Claiming the domain is what lets a Pin
+  // carry our name and what the Ads side checks before it will spend.
   verification: {
     other: {
       'facebook-domain-verification': 'eny730jcnowu1dtiqfc086mtxtd243',
+      'p:domain_verify': '237de9ca660d715aead1270354b6f450',
     },
   },
   // No `icons` entry on purpose: an explicit one overrides Next's file
