@@ -718,6 +718,160 @@ async function threadsReply(c: PlatformCredentials, commentId: string, text: str
   return published.id;
 }
 
+// ── Pinterest ───────────────────────────────────────────────────────────────
+
+const PINTEREST = 'https://api.pinterest.com/v5';
+/** How long a video Pin waits for Pinterest to finish processing it. */
+const PINTEREST_MEDIA_MS = 90_000;
+/**
+ * Pinterest's own truncation points, copied from its quickstart
+ * (`nodejs/src/pin.js`): a Pin is refused outright when a field is over them.
+ */
+const PIN_TITLE = 100;
+const PIN_DESCRIPTION = 800;
+
+const pinterestAuth = (token: string) => ({ authorization: `Bearer ${token}` });
+
+/** One board on the connected account: where its Pins go. */
+export type PinterestBoard = { id: string; name: string };
+
+/**
+ * Pinterest's access token dies in 30 days and its refresh token lasts a year,
+ * so what is stored is the refresh token with the app that issued it — the same
+ * shape as TikTok. A token pasted by hand has no app beside it, so it is used
+ * as it stands and stops working when Pinterest expires it.
+ */
+async function pinterestAccessToken(c: PlatformCredentials): Promise<string> {
+  if (!c.clientId || !c.clientSecret) return c.accessToken;
+  const res = await call<{ access_token?: string; refresh_token?: string }>('pinterest', `${PINTEREST}/oauth/token`, {
+    form: { grant_type: 'refresh_token', refresh_token: c.accessToken },
+    headers: { authorization: `Basic ${Buffer.from(`${c.clientId}:${c.clientSecret}`).toString('base64')}` },
+  });
+  if (!res.access_token) {
+    throw new PlatformError('pinterest', 'Pinterest refused the stored token. Press Continue with Pinterest again.');
+  }
+  // Continuous refresh hands back a new refresh token and kills the old one, so the new one is kept first.
+  if (res.refresh_token && res.refresh_token !== c.accessToken) {
+    c.accessToken = res.refresh_token;
+    await c.rotate?.(res.refresh_token);
+  }
+  return res.access_token;
+}
+
+/** The boards this token may pin to. The connect screen asks which one. */
+export async function pinterestBoards(token: string): Promise<PinterestBoard[]> {
+  const listed = await call<{ items?: { id?: string; name?: string }[] }>(
+    'pinterest',
+    `${PINTEREST}/boards?page_size=50`,
+    { headers: pinterestAuth(token) },
+  );
+  return (listed.items ?? [])
+    .filter((b): b is { id: string; name?: string } => typeof b.id === 'string')
+    .map((b) => ({ id: b.id, name: b.name || b.id }));
+}
+
+/**
+ * `externalId` is the BOARD, not the account.
+ *
+ * Pinterest addresses a Pin by the board it goes on, and an account has many,
+ * so the board is chosen when the account is connected — the way the Facebook
+ * Page and the YouTube channel are. Verifying only proves the token works and
+ * names the account for the card, so it hands the stored board straight back
+ * rather than overwriting it with something it discovered.
+ *
+ * shortcut: the field names on /v5/user_account are read defensively because
+ * Pinterest's API reference renders client-side and cannot be fetched — only
+ * the endpoint path is confirmed, from Pinterest's own quickstart. Check them
+ * against a live response the first time an account connects.
+ */
+async function verifyPinterest(c: PlatformCredentials): Promise<PlatformProfile> {
+  const token = await pinterestAccessToken(c);
+  const me = await call<{
+    username?: string;
+    business_name?: string;
+    profile_image?: string;
+    follower_count?: number;
+  }>('pinterest', `${PINTEREST}/user_account`, { headers: pinterestAuth(token) });
+  const username = typeof me.username === 'string' ? me.username : null;
+  return {
+    displayName: me.business_name || username || 'Pinterest',
+    handle: username ? `@${username}` : null,
+    externalId: c.externalId ?? '',
+    followers: typeof me.follower_count === 'number' ? me.follower_count : null,
+    avatarUrl: me.profile_image ?? null,
+  };
+}
+
+/**
+ * A video Pin is three calls: register the upload, PUT the file where Pinterest
+ * says, then wait for it to finish. Pinterest hands back the form fields its
+ * bucket wants, so they are sent as given rather than guessed at.
+ */
+async function pinterestMediaId(token: string, videoUrl: string): Promise<string> {
+  const registered = await call<{
+    media_id: string;
+    upload_url: string;
+    upload_parameters: Record<string, string> | null;
+  }>('pinterest', `${PINTEREST}/media`, { headers: pinterestAuth(token), json: { media_type: 'video' } });
+
+  const file = await fetch(videoUrl);
+  if (!file.ok) throw new PlatformError('pinterest', `Could not read the rendered video (HTTP ${file.status}).`);
+  const form = new FormData();
+  for (const [key, value] of Object.entries(registered.upload_parameters ?? {})) form.append(key, value);
+  form.append('file', new Blob([await file.arrayBuffer()]), 'video.mp4');
+  const sent = await fetch(registered.upload_url, { method: 'POST', body: form });
+  if (!sent.ok) throw new PlatformError('pinterest', `Pinterest refused the video upload (HTTP ${sent.status}).`);
+
+  const until = Date.now() + PINTEREST_MEDIA_MS;
+  for (;;) {
+    const media = await call<{ status?: string }>(
+      'pinterest',
+      `${PINTEREST}/media/${encodeURIComponent(registered.media_id)}`,
+      { headers: pinterestAuth(token) },
+    );
+    if (media.status === 'succeeded') return registered.media_id;
+    if (media.status === 'failed') throw new PlatformError('pinterest', 'Pinterest could not process that video.');
+    if (Date.now() > until) {
+      throw new PlatformError('pinterest', 'Pinterest is still processing that video. Try again in a minute.');
+    }
+    await sleep(3000);
+  }
+}
+
+async function publishPinterest(c: PlatformCredentials, p: PublishPayload): Promise<{ id: string; url: string }> {
+  if (!c.externalId) {
+    throw new PlatformError('pinterest', 'No Pinterest board is chosen. Connect the account again and pick one.');
+  }
+  const token = await pinterestAccessToken(c);
+  const body: Record<string, unknown> = {
+    board_id: c.externalId,
+    title: p.title.slice(0, PIN_TITLE),
+    description: p.caption.slice(0, PIN_DESCRIPTION),
+  };
+
+  if (p.format === 'reel' || p.format === 'video') {
+    // Pinterest will not take a video Pin without a still for it, so this is a
+    // refusal with a reason rather than a call that comes back unexplained.
+    const cover = p.cover ?? p.media.find((m) => m.kind === 'image' && m.url)?.url ?? null;
+    if (!cover) throw new PlatformError('pinterest', 'A video Pin needs a cover picture, and this piece has none.');
+    body.media_source = {
+      source_type: 'video_id',
+      media_id: await pinterestMediaId(token, firstVideo(p, 'pinterest').url!),
+      cover_image_url: cover,
+    };
+  } else {
+    const picture = images(p, 'pinterest')[0];
+    if (!picture?.url) throw new PlatformError('pinterest', 'That post has no picture to pin.');
+    body.media_source = { source_type: 'image_url', url: picture.url };
+  }
+
+  const pin = await call<{ id: string }>('pinterest', `${PINTEREST}/pins`, {
+    headers: pinterestAuth(token),
+    json: body,
+  });
+  return { id: pin.id, url: `https://www.pinterest.com/pin/${pin.id}/` };
+}
+
 // ── TikTok ──────────────────────────────────────────────────────────────────
 
 const TIKTOK = 'https://open.tiktokapis.com/v2';
@@ -1586,6 +1740,27 @@ interface Adapter {
 }
 
 export const ADAPTERS: Record<Platform, Adapter> = {
+  pinterest: {
+    label: 'Pinterest',
+    verify: verifyPinterest,
+    publish: publishPinterest,
+    // No comments and no inbox: Pinterest's API has no reply endpoint the
+    // Comments page could use, so claiming either would be a dead button.
+    fields: [
+      {
+        key: 'accessToken',
+        label: 'Pinterest access token',
+        hint: 'Continue with Pinterest does this for you. A pasted token is for recovery only, and dies in 30 days.',
+        secret: true,
+      },
+      {
+        key: 'externalId',
+        label: 'Board ID',
+        hint: 'The board every Pin goes on. The sign-in lists your boards and you pick one.',
+        secret: false,
+      },
+    ],
+  },
   facebook: {
     label: 'Facebook Page',
     verify: verifyFacebook,

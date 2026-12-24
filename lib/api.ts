@@ -1179,6 +1179,7 @@ export const SOCIAL_PLATFORMS = [
   'threads',
   'x',
   'linkedin',
+  'pinterest',
 ] as const;
 
 export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number];
@@ -1236,6 +1237,7 @@ export const PLATFORM_FORMATS: Record<SocialPlatform, SocialFormat[]> = {
   threads: ['reel', 'post', 'carousel'],
   x: ['post'],
   linkedin: ['reel', 'post'],
+  pinterest: ['reel', 'video', 'post'],
 };
 
 export function platformTakes(platform: SocialPlatform, format: SocialFormat): boolean {
@@ -1277,7 +1279,7 @@ export interface ConnectField {
 
 /** A connector that can be waiting on its platform's review. Mirrors `GATED` in backend `social/approvals.ts`. */
 export type GatedConnector =
-  | 'facebook' | 'instagram' | 'threads' | 'youtube' | 'tiktok' | 'x' | 'linkedin'
+  | 'facebook' | 'instagram' | 'threads' | 'youtube' | 'tiktok' | 'x' | 'linkedin' | 'pinterest'
   | 'meta-ads' | 'google-ads' | 'tiktok-ads' | 'x-ads' | 'linkedin-ads';
 
 export interface ConnectSchema {
@@ -3076,7 +3078,7 @@ export interface TikTokAdsLink {
   lastError: string | null;
 }
 
-export type VideoProvider = 'youtube' | 'tiktok' | 'tiktok-ads' | 'linkedin' | 'x';
+export type VideoProvider = 'youtube' | 'tiktok' | 'tiktok-ads' | 'linkedin' | 'x' | 'pinterest';
 
 /** Where /connect/video leaves its result when it could not postMessage it. */
 export const VIDEO_CONNECT_HANDOFF_KEY = 'velocity.social.videoConnect';
@@ -3106,6 +3108,12 @@ export interface YouTubeChannelChoice {
 
 /** A LinkedIn company Page the person administers — where their posts should go out from. */
 export interface LinkedInPageChoice {
+  id: string;
+  name: string;
+}
+
+/** A Pinterest board on the account that just signed in — where its Pins go. */
+export interface PinterestBoardChoice {
   id: string;
   name: string;
 }
@@ -3141,6 +3149,7 @@ const videoConnect = callable<
   | { action: 'finish'; code: string; state: string }
   | { action: 'choose'; state: string; advertiserId: string }
   | { action: 'channel'; state: string; channelId: string }
+  | { action: 'board'; state: string; boardId: string }
   | { action: 'disconnect' | 'creator' },
   never
 >('adminVideoConnect') as unknown as <R>(data: unknown) => Promise<R>;
@@ -3156,12 +3165,15 @@ export const videoConnectApi = {
       choices: TikTokAdvertiserChoice[];
       channels?: YouTubeChannelChoice[];
       pages?: LinkedInPageChoice[];
+      boards?: PinterestBoardChoice[];
     }>({ action: 'finish', code, state }),
   choose: (state: string, advertiserId: string) =>
     videoConnect<{ connected: string | null; choices: TikTokAdvertiserChoice[] }>({ action: 'choose', state, advertiserId }),
   channel: (state: string, channelId: string) => videoConnect<{ connected: string | null }>({ action: 'channel', state, channelId }),
   /** Which LinkedIn Page the posts go out from — or 'personal' when there is no Page. */
   page: (state: string, pageId: string) => videoConnect<{ connected: string | null }>({ action: 'page', state, pageId }),
+  /** Which Pinterest board every Pin goes on. */
+  board: (state: string, boardId: string) => videoConnect<{ connected: string | null }>({ action: 'board', state, boardId }),
   disconnect: () => videoConnect<{ ok: boolean }>({ action: 'disconnect' }),
   /** The TikTok account as it stands now: the Post to TikTok screen reads it each time it opens. */
   creator: () => videoConnect<TikTokCreatorInfo>({ action: 'creator' }),
@@ -3172,7 +3184,7 @@ export const videoConnectApi = {
     'adminSetVideoApp',
   ),
   setApp: callable<
-    { provider: 'tiktok' | 'tiktok-ads' | 'linkedin' | 'x'; id: string; secret: string; ads?: boolean },
+    { provider: 'tiktok' | 'tiktok-ads' | 'linkedin' | 'x' | 'pinterest'; id: string; secret: string; ads?: boolean },
     { ok: boolean; redirectUri: string }
   >('adminSetVideoApp'),
 };

@@ -27,7 +27,9 @@ describe('what Vexa read off a page, before it reaches the form', () => {
 
   it('drops a network nobody can post to and caps the list at four', () => {
     const out = cleanLookUp(
-      { ...full, platforms: ['instagram', 'pinterest', 'facebook', 'tiktok', 'youtube', 'x'] },
+      // Snapchat, because Vexa really cannot post there: its organic API is
+      // allowlist-only. Pinterest used to stand here and is a connector now.
+      { ...full, platforms: ['instagram', 'snapchat', 'facebook', 'tiktok', 'youtube', 'x'] },
       'bakehouse.pk',
     );
     expect(out.platforms).toEqual(['instagram', 'facebook', 'tiktok', 'youtube']);

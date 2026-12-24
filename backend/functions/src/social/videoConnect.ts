@@ -41,25 +41,28 @@ import { requireAdmin, requireAuth } from '../lib/guards';
 import { connectVerifiedAccount, loadCredentials } from './accounts';
 import { GATED, assertLive, setLive } from './approvals';
 import { googleApp } from './googleAds';
-import { tiktokCreatorInfo, youtubeChannels, type YouTubeChannel } from './platforms';
+import { pinterestBoards, tiktokCreatorInfo, youtubeChannels, type PinterestBoard, type YouTubeChannel } from './platforms';
 import { open, seal, tokenVaultReady, type SealedSecret } from './secrets';
 import { getSocialSettings, patchSettings } from './settings';
 import { TIKTOK_SECRET_PATH, tiktokAds, type TikTokAdsLink } from './videoAds';
 import { X_ADS_SECRET } from './xAds';
 import { currentWorkspace, deskCall, sdb } from './workspace';
 
-const PROVIDERS = ['youtube', 'tiktok', 'tiktok-ads', 'linkedin', 'x'] as const;
+const PROVIDERS = ['youtube', 'tiktok', 'tiktok-ads', 'linkedin', 'x', 'pinterest'] as const;
 export type VideoProvider = (typeof PROVIDERS)[number];
 
 /** On the front of every state: which card's sign-in this is, without reading anything. */
-const MARK: Record<VideoProvider, string> = { youtube: 'yt', tiktok: 'tt', 'tiktok-ads': 'ta', linkedin: 'li', x: 'xx' };
+const MARK: Record<VideoProvider, string> = { youtube: 'yt', tiktok: 'tt', 'tiktok-ads': 'ta', linkedin: 'li', x: 'xx', pinterest: 'pn' };
 
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
 const STATE_TTL_MS = 15 * 60_000;
 
 /** The app an admin stores once, per developer portal. LinkedIn and X have their own. */
 const appDoc = (provider: VideoProvider) =>
-  provider === 'linkedin' ? 'system/linkedinApp' : provider === 'x' ? 'system/xApp' : 'system/tiktokApp';
+  provider === 'linkedin' ? 'system/linkedinApp'
+  : provider === 'x' ? 'system/xApp'
+  : provider === 'pinterest' ? 'system/pinterestApp'
+  : 'system/tiktokApp';
 const appRef = (provider: VideoProvider) => db.doc(appDoc(provider));
 const appSecretRef = (provider: VideoProvider) => db.doc(`${appDoc(provider)}/secret/credentials`);
 /** Which two fields on that document hold this provider's id and secret. */
@@ -68,6 +71,7 @@ const APP_FIELDS: Record<Exclude<VideoProvider, 'youtube'>, [string, string]> = 
   'tiktok-ads': ['adsAppId', 'adsSecret'],
   linkedin: ['clientId', 'clientSecret'],
   x: ['clientId', 'clientSecret'],
+  pinterest: ['clientId', 'clientSecret'],
 };
 /**
  * LinkedIn's second app. Community Management — posting as a company Page — is
@@ -150,6 +154,19 @@ export function consentUrl(provider: VideoProvider, appId: string, state: string
       // inbox call comes back `scope_not_authorized`.
       scope: 'user.info.basic,video.publish,video.upload',
       redirect_uri: redirect,
+      state,
+    })}`;
+  }
+  if (provider === 'pinterest') {
+    return `https://www.pinterest.com/oauth/?${q({
+      client_id: appId,
+      redirect_uri: redirect,
+      response_type: 'code',
+      // Comma-separated, Pinterest's own form. boards:read lists the boards the
+      // connect screen offers, pins:write is the whole point, and
+      // user_accounts:read is what names the account on the card. Nothing more:
+      // Pinterest reviews each scope, and an unused one delays Standard access.
+      scope: 'boards:read,pins:read,pins:write,user_accounts:read',
       state,
     })}`;
   }
@@ -250,7 +267,7 @@ export async function exchange(url: string, form: Record<string, string>, header
 }
 
 /** Finishing a YouTube or LinkedIn connect means the team posts there from now on. */
-async function postThereFromNowOn(platform: 'youtube' | 'linkedin' | 'x') {
+async function postThereFromNowOn(platform: 'youtube' | 'linkedin' | 'x' | 'pinterest') {
   const { platforms } = await getSocialSettings();
   if (!platforms.includes(platform)) await patchSettings({ platforms: [...platforms, platform] });
 }
@@ -268,6 +285,47 @@ async function finishTikTok(app: App, code: string, uid: string): Promise<string
   if (!grant.refresh_token) throw new HttpsError('failed-precondition', grant.error_description || grant.error || NO_LASTING_ACCESS);
   const record = await connectVerifiedAccount('tiktok', { accessToken: grant.refresh_token, clientId: app.id, clientSecret: app.secret }, uid);
   return String(record.displayName ?? '');
+}
+
+/**
+ * Spend a Pinterest code. The access token it hands back dies in 30 days, so
+ * what is kept is the refresh token — good for a year — and the account is not
+ * connected here: a Pin is addressed by its board, and an account has many, so
+ * the board is picked first, exactly as YouTube's channel is.
+ */
+async function finishPinterest(app: App, code: string, state: string): Promise<PinterestBoard[]> {
+  const grant = await exchange(
+    'https://api.pinterest.com/v5/oauth/token',
+    { grant_type: 'authorization_code', code, redirect_uri: redirectUri() },
+    { authorization: `Basic ${Buffer.from(`${app.id}:${app.secret}`).toString('base64')}` },
+  );
+  if (!grant.refresh_token || !grant.access_token) {
+    throw new HttpsError('failed-precondition', grant.error_description || grant.error || NO_LASTING_ACCESS);
+  }
+  const boards = await pinterestBoards(grant.access_token);
+  if (!boards.length) {
+    throw new HttpsError('failed-precondition', 'That Pinterest account has no board yet. Make one on Pinterest, then connect again.');
+  }
+  // shortcut: a pick nobody finishes leaves this sealed token behind, as YouTube's does; one TTL sweep would clear both.
+  await stateRef(state).set({ token: seal(grant.refresh_token), boards }, { merge: true });
+  return boards;
+}
+
+/** Keep the board the person chose, with the app that can renew its token. */
+async function keepBoard(state: string, uid: string, boardId: string): Promise<string> {
+  const s = await ownState(state, uid);
+  const app = await appFor('pinterest');
+  if (!app) throw new HttpsError('failed-precondition', 'This connection is not set up yet.');
+  const board = (s.boards as PinterestBoard[] | undefined)?.find((b) => b.id === boardId);
+  if (!s.token || !board) throw new HttpsError('failed-precondition', 'Pick one of the boards that sign-in reached.');
+  await connectVerifiedAccount(
+    'pinterest',
+    { accessToken: open(s.token as SealedSecret), clientId: app.id, clientSecret: app.secret, externalId: boardId },
+    uid,
+  );
+  await postThereFromNowOn('pinterest');
+  await stateRef(state).delete();
+  return board.name;
 }
 
 /** One LinkedIn company Page the signed-in member administers. */
@@ -465,6 +523,7 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
       z.object({ action: z.literal('choose'), state: stateSchema, advertiserId: z.string().min(3).max(40) }),
       z.object({ action: z.literal('channel'), state: stateSchema, channelId: z.string().min(3).max(60) }),
       z.object({ action: z.literal('page'), state: stateSchema, pageId: z.string().min(8).max(80) }),
+      z.object({ action: z.literal('board'), state: stateSchema, boardId: z.string().min(3).max(60) }),
       z.object({ action: z.literal('disconnect') }),
       z.object({ action: z.literal('creator') }),
     ])
@@ -508,6 +567,14 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
           return { connected: null, choices };
         }
         if (provider === 'youtube') return { connected: null, choices: [], channels: await finishYouTube(app, input.code, input.state) };
+        if (provider === 'pinterest') {
+          const boards = await finishPinterest(app, input.code, input.state);
+          // One board and no question: that board is where the Pins go.
+          if (boards.length === 1) {
+            return { connected: await keepBoard(input.state, ctx.uid, boards[0]!.id), choices: [], boards: [] };
+          }
+          return { connected: null, choices: [], boards };
+        }
         if (provider === 'linkedin') {
           const pages = await finishLinkedIn(app, input.code, input.state);
           // One Page and no question: that Page is where the work goes.
@@ -529,6 +596,8 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
         return { connected: await keepChannel(input.state, ctx.uid, input.channelId), choices: [] };
       case 'page':
         return { connected: await keepLinkedInPage(input.state, ctx.uid, input.pageId), choices: [] };
+      case 'board':
+        return { connected: await keepBoard(input.state, ctx.uid, input.boardId), choices: [] };
       case 'creator': {
         const credentials = await loadCredentials('tiktok');
         if (!credentials) throw new HttpsError('failed-precondition', 'Connect TikTok first, on Connected accounts.');
@@ -564,7 +633,7 @@ export const adminSetVideoApp = onCall(async (req) => {
   }
   const parsed = z
     .object({
-      provider: z.enum(['tiktok', 'tiktok-ads', 'linkedin', 'x']),
+      provider: z.enum(['tiktok', 'tiktok-ads', 'linkedin', 'x', 'pinterest']),
       id: z.string().trim().min(3).max(200),
       secret: z.string().trim().min(8).max(300),
       /** X and LinkedIn: tick once the network has approved this app for its Ads API. */
