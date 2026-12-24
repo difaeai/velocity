@@ -39,8 +39,10 @@ import { LinkedInPromote } from '@/components/social/linkedinAds';
 import { XPromote } from '@/components/social/xAds';
 import { colors } from '@/lib/config';
 import {
+  platformTakes,
   postAssets,
   socialApi,
+  type SocialAccountDoc,
   type SocialPlatform,
   type SocialPostDoc,
   type SocialPostStatus,
@@ -340,6 +342,17 @@ function PostCard({ post }: { post: SocialPostDoc }) {
     setTargets(post.targets ?? []);
   }
 
+  const [connected, setConnected] = useState<SocialPlatform[]>([]);
+  useEffect(
+    () =>
+      onSnapshot(collection(db, path('socialAccounts')), (snap) =>
+        setConnected(
+          snap.docs.filter((d) => (d.data() as SocialAccountDoc).status === 'connected').map((d) => d.id as SocialPlatform),
+        ),
+      ),
+    [path],
+  );
+
   const assets = postAssets(post);
   /**
    * The desk draws its own pictures and cuts its own reels now, but a render
@@ -359,6 +372,13 @@ function PostCard({ post }: { post: SocialPostDoc }) {
   })();
   const working = WORKING_STATES.includes(post.status);
   const format = post.format ?? 'reel';
+  // Every network this piece is meant for, then the other connected ones that take it. TikTok and X have their own panels.
+  const networks = [
+    ...new Set([
+      ...(post.targets ?? []),
+      ...connected.filter((p) => p !== 'tiktok' && p !== 'x' && platformTakes(p, format)),
+    ]),
+  ];
   const renderLabel = format === 'reel' || format === 'video' ? 'Make the video' : 'Make the picture';
 
   async function run(label: string, fn: () => Promise<string | null>) {
@@ -561,12 +581,12 @@ function PostCard({ post }: { post: SocialPostDoc }) {
           <div>
             <div style={{ fontSize: 11, fontWeight: 800, color: colors.muted, marginBottom: 6 }}>POSTING TO</div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {(post.targets ?? []).length === 0 ? (
+              {networks.length === 0 ? (
                 <span style={{ fontSize: 12.5, color: colors.muted }}>
                   Nowhere yet — no connected account takes a {format}.
                 </span>
               ) : null}
-              {(post.targets ?? []).map((platform) => {
+              {networks.map((platform) => {
                 const on = targets.includes(platform);
                 const result = post.results?.[platform];
                 return (
@@ -666,7 +686,9 @@ function PostCard({ post }: { post: SocialPostDoc }) {
             {busy === 'publish' || post.status === 'publishing'
               ? 'Posting…'
               : post.status === 'ready'
-                ? 'Post now'
+                ? post.scheduled && post.publishAtMs
+                  ? 'Save'
+                  : 'Post now'
                 : post.status === 'partial' || post.status === 'failed'
                   ? 'Post again'
                   : 'Approve & post'}

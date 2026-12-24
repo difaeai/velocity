@@ -215,7 +215,7 @@ The format decides which stages run and where the piece can go.
 
 | Format | Ratio | What is made | Who takes it |
 |---|---|---|---|
-| **Reel** | 9:16, ~20s | A cover-frame brief and a cut | Instagram, TikTok, Facebook, YouTube (as a Short), Threads |
+| **Reel** | 9:16, ~20s | A cover-frame brief and a cut | Instagram, TikTok, Facebook, YouTube (as a Short), Threads, LinkedIn |
 | **Video** | 16:9, ~30s | A cover-frame brief and a cut | YouTube, Facebook |
 | **Carousel** | 4:5 ×5 | Five slide briefs, art-directed as one set | Instagram, Facebook, Threads |
 | **Post** | 4:5 | One image brief | Instagram, Facebook, Threads, X, LinkedIn |

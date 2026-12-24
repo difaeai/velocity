@@ -40,6 +40,7 @@ describe('the format matrix', () => {
   it('keeps video formats off the networks that only take stills', () => {
     expect(supports('x', 'reel')).toBe(false);
     expect(supports('linkedin', 'video')).toBe(false);
+    expect(supports('linkedin', 'reel')).toBe(true);
     expect(supports('youtube', 'story')).toBe(false);
     expect(supports('instagram', 'video')).toBe(false);
   });

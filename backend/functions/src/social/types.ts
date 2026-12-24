@@ -380,7 +380,7 @@ export const PLATFORM_FORMATS: Record<Platform, ContentFormat[]> = {
   tiktok: ['reel', 'video'],
   threads: ['reel', 'post', 'carousel'],
   x: ['post'],
-  linkedin: ['post'],
+  linkedin: ['reel', 'post'],
 };
 
 /** What a person's own upload counts as, or null for a file the networks would refuse. Pure. */

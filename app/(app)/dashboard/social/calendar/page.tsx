@@ -300,7 +300,7 @@ export default function CalendarPage() {
           <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 14, fontSize: 11.5, color: colors.muted }}>
             {[
               ['Published', STATUS_DOT.published],
-              ['Being made', STATUS_DOT.ready],
+              ['Booked or being made', STATUS_DOT.ready],
               ['Needs approval', STATUS_DOT.awaiting_approval],
               ['Failed', STATUS_DOT.failed],
             ].map(([label, color]) => (

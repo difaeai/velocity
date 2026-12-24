@@ -20,7 +20,7 @@ import { PLATFORM_META } from './shared';
 import { ownFilesProblem, uploadOwnFiles } from './ownMedia';
 
 /** The networks that take a reel on a schedule. TikTok wants its own yes on each post. */
-const NETWORKS: SocialPlatform[] = ['facebook', 'instagram', 'threads', 'youtube'];
+const NETWORKS: SocialPlatform[] = ['facebook', 'instagram', 'threads', 'linkedin', 'youtube'];
 const GAP_MIN = 90;
 
 interface Row {

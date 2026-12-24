@@ -42,7 +42,8 @@ export function instagramReel(raw: string) {
 }
 async function destinations(): Promise<Target[]> {
   const lists = await Promise.all(
-    PLATFORMS.filter((p) => supports(p, 'reel')).map(async (platform) => {
+    // Not LinkedIn: customers' campaigns were never sold a place on our company page.
+    PLATFORMS.filter((p) => p !== 'linkedin' && supports(p, 'reel')).map(async (platform) => {
       const [current, others] = await Promise.all([
         db.doc('socialAccounts/' + platform).get(),
         db.collection(`socialAccountAlternates/${platform}/profiles`).get(),

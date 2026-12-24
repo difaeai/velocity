@@ -1534,6 +1534,8 @@ async function publishLinkedIn(c: PlatformCredentials, p: PublishPayload): Promi
     try {
       assetUrn = await linkedinUploadMedia(c, asset);
     } catch (e) {
+      // A reel without its video is no post at all: fail, so it can be sent again.
+      if (asset.kind === 'video') throw e;
       logger.warn('social: LinkedIn would not take the media; posting text only', {
         error: (e as Error).message,
       });
