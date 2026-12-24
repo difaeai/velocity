@@ -1110,6 +1110,9 @@ export const DEFAULT_FREE_MODEL_URL = 'https://api.groq.com/openai/v1';
  */
 export const DEFAULT_FREE_MODEL = 'openai/gpt-oss-120b';
 
+/** How long either free tier is waited for before it is asked again while somebody waits for the answer (`TextRequest.live`). */
+export const LIVE_BACKOFF_MS = [700, 2_000];
+
 export const DEFAULT_SETTINGS: SocialSettings = {
   enabled: false,
   runHour: 10,

@@ -37,6 +37,7 @@ describe('what the browser agent is told to do', () => {
     const sent = vi.mocked(generateJson).mock.lastCall![0];
     expect(sent.model).toMatch(/flash-lite/);
     expect(sent.system).toContain('Devanagari letters');
+    expect(sent.live).toBe(true);
     expect(prompt()).toMatchObject({ heard: input.heard, page, desk: null });
   });
 
@@ -72,6 +73,7 @@ describe('what the browser agent is told to do', () => {
       ['', 'login kar do', 'Urdu'],
       ['', 'meri winter shoes wali reel post krdo', 'Urdu'],
       ['', 'دراز کھولو', 'Urdu'],
+      ['', 'Naya product: naam "Handmade Leather Wallet", price 2499, description bhi acchi si likh do', 'Urdu'],
       ['', 'Daraz', undefined],
       ['', '', undefined],
     ] as const)
@@ -89,8 +91,12 @@ describe('one Vexa in the browser and on the phone', () => {
   it('keeps what was said in the phone app’s chats, and knows what was said there', async () => {
     answers({ lang: 'ur', heard: 'Power bank dhoondo', say: 'Daraz khol rahi hun.', actions: [{ do: 'open', url: 'https://www.daraz.pk' }] });
     await ask(input);
-    answers({ lang: 'ur', heard: 'Power bank dhoondo', say: 'Teen mil gaye.', actions: [] });
+    const answer = async () => (await chats({ sessionId: 'chat-0001' })).rows[0].answer;
+    answers({ lang: 'ur', heard: 'Power bank dhoondo', say: 'Neeche dekhti hun.', actions: [{ do: 'scroll', to: 'down' }] });
     await ask({ ...input, steps: ['Opened https://www.daraz.pk/'] });
+    expect(await answer()).toBe('Daraz khol rahi hun.'); // a move on the way is not kept
+    answers({ lang: 'ur', heard: 'Power bank dhoondo', say: 'Teen mil gaye.', actions: [] });
+    await ask({ ...input, steps: ['Opened https://www.daraz.pk/', 'Scrolled down'] });
     expect(prompt().talk).toEqual([]); // its own first half is in steps, not in the talk
     expect((await chats({})).rows).toMatchObject([{ id: 'chat-0001', title: 'Power bank dhoondo' }]);
     expect((await chats({ sessionId: 'chat-0001' })).rows).toMatchObject([{ question: 'Power bank dhoondo', answer: 'Teen mil gaye.', sequence: 1 }]);
@@ -109,6 +115,7 @@ describe('one Vexa in the browser and on the phone', () => {
       db.doc('socialPosts/velocity').set({ date: '2026-12-24', format: 'reel', status: 'awaiting_approval', caption: 'Not theirs', targets: ['instagram'] }),
       desk('socialAccounts/instagram', { platform: 'instagram', displayName: 'Gul Shoes', status: 'connected' }),
       desk('socialPosts/p-live', { date: '2026-12-24', format: 'post', status: 'published', caption: 'Out already', targets: ['instagram'] }),
+      desk('socialPosts/p-set', { date: '2099-01-01', format: 'reel', status: 'ready', caption: 'New year', targets: ['instagram'] }),
       desk('socialPosts/p-wait', { date: '2020-01-01', format: 'reel', status: 'awaiting_approval', caption: 'Eid shoes', targets: ['instagram', 'facebook'] }),
       desk('socialComments/instagram_9', { platform: 'instagram', commentId: '9', authorName: 'Sana', text: 'Price?', status: 'new', createdAtMs: 5 }),
       desk('socialAds/120001', { name: 'Eid', status: 'ACTIVE', dailyBudget: 500, week: { spend: 900, results: 12 } }),
@@ -122,7 +129,7 @@ describe('one Vexa in the browser and on the phone', () => {
         { do: 'desk', task: 'start_ad', n: 1 },
         { do: 'desk', task: 'pause_ad', n: 1 },
         { do: 'desk', task: 'make', kind: 'reel', text: 'Eid sale' },
-        { do: 'desk', task: 'publish', n: 2 },
+        { do: 'desk', task: 'publish', n: 3 },
       ],
     });
     const { actions } = (await ask({ ...input, desk: true }, shop)) as { actions: object[] };
@@ -138,5 +145,8 @@ describe('one Vexa in the browser and on the phone', () => {
       expect.objectContaining({ call: 'adminGenerateSocialPost', data: expect.objectContaining({ format: 'reel', publishWhenDone: false }), ask: false }),
       expect.objectContaining({ call: '', name: '"Out already" is already posted' }),
     ]);
+
+    answers({ lang: 'en', heard: 'Post the new year one', say: 'Posting it.', actions: [{ do: 'desk', task: 'publish', n: 2 }] });
+    expect(await ask({ ...input, desk: true }, shop)).toMatchObject({ actions: [{ call: '', name: '"New year" is approved already and goes out on 2099-01-01' }] });
   });
 });

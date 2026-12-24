@@ -119,6 +119,20 @@ describe('which engine answers', () => {
     expect(activeEngine()).toBe('free');
   });
 
+  it('does not keep somebody waiting for a busy Gemini: the free model answers, and Gemini is soon asked again', async () => {
+    vi.useFakeTimers();
+    process.env.GEMINI_KEY_RESEARCH = 'gem-test';
+    const fetchMock = vi.fn(async (url: string) => (url.includes('generativelanguage') ? failure(503, 'The model is overloaded.') : reply('an answer')));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const pending = generateText({ model: '', system: 's', prompt: 'p', live: true });
+    await vi.advanceTimersByTimeAsync(4_000);
+    await expect(pending).resolves.toMatchObject({ text: 'an answer' });
+    expect(activeEngine()).toBe('free');
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(activeEngine()).toBe('gemini');
+  });
+
   it('does not bench an engine over an ordinary refusal', async () => {
     process.env.GEMINI_KEY_RESEARCH = 'gem-test';
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(failure(400, 'Invalid argument: the prompt is empty')));
