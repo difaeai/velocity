@@ -11,6 +11,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { pinterestBoards } from '../platforms';
 import { consentUrl, exchange, linkedinPages, pkce, providerOf } from '../videoConnect';
 import { createHash } from 'node:crypto';
 
@@ -179,5 +180,42 @@ describe('the X sign-in', () => {
     expect(proof.verifier).not.toBe(proof.challenge);
     expect(providerOf('xx.abc')).toBe('x');
     expect(providerOf('li.abc')).toBe('linkedin');
+  });
+});
+
+/**
+ * Pinterest's sign-in. The scope list is the thing Pinterest reviews for
+ * Standard access, so it is pinned here: a scope asked for but never used
+ * holds the review up, and a missing one makes the connect fail at a
+ * different step each time.
+ */
+describe('the Pinterest sign-in', () => {
+  it('asks for the boards and the right to pin, and nothing else', () => {
+    const url = new URL(consentUrl('pinterest', 'app-1661317', 'pn.abc', 'https://velocityrides.app/connect/video'));
+
+    expect(url.origin + url.pathname).toBe('https://www.pinterest.com/oauth/');
+    expect(url.searchParams.get('client_id')).toBe('app-1661317');
+    expect(url.searchParams.get('redirect_uri')).toBe('https://velocityrides.app/connect/video');
+    expect(url.searchParams.get('response_type')).toBe('code');
+    expect(url.searchParams.get('scope')).toBe('boards:read,pins:read,pins:write,user_accounts:read');
+    expect(providerOf('pn.abc')).toBe('pinterest');
+  });
+
+  it('lists the boards a token reaches, and skips anything with no id', async () => {
+    vi.stubGlobal('fetch', async (input: unknown) => {
+      sent.push({ url: String(input), headers: {}, body: '' });
+      return {
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({ items: [{ id: '8825', name: 'Velocity Rides' }, { id: '8826' }, { name: 'no id' }] }),
+      } as unknown as Response;
+    });
+
+    await expect(pinterestBoards('token')).resolves.toEqual([
+      { id: '8825', name: 'Velocity Rides' },
+      { id: '8826', name: '8826' },
+    ]);
+    expect(sent[0].url).toContain('/v5/boards');
   });
 });

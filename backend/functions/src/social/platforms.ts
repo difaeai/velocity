@@ -730,7 +730,45 @@ const PINTEREST_MEDIA_MS = 90_000;
 const PIN_TITLE = 100;
 const PIN_DESCRIPTION = 800;
 
-const pinterestAuth = (c: PlatformCredentials) => ({ authorization: `Bearer ${c.accessToken}` });
+const pinterestAuth = (token: string) => ({ authorization: `Bearer ${token}` });
+
+/** One board on the connected account: where its Pins go. */
+export type PinterestBoard = { id: string; name: string };
+
+/**
+ * Pinterest's access token dies in 30 days and its refresh token lasts a year,
+ * so what is stored is the refresh token with the app that issued it — the same
+ * shape as TikTok. A token pasted by hand has no app beside it, so it is used
+ * as it stands and stops working when Pinterest expires it.
+ */
+async function pinterestAccessToken(c: PlatformCredentials): Promise<string> {
+  if (!c.clientId || !c.clientSecret) return c.accessToken;
+  const res = await call<{ access_token?: string; refresh_token?: string }>('pinterest', `${PINTEREST}/oauth/token`, {
+    form: { grant_type: 'refresh_token', refresh_token: c.accessToken },
+    headers: { authorization: `Basic ${Buffer.from(`${c.clientId}:${c.clientSecret}`).toString('base64')}` },
+  });
+  if (!res.access_token) {
+    throw new PlatformError('pinterest', 'Pinterest refused the stored token. Press Continue with Pinterest again.');
+  }
+  // Continuous refresh hands back a new refresh token and kills the old one, so the new one is kept first.
+  if (res.refresh_token && res.refresh_token !== c.accessToken) {
+    c.accessToken = res.refresh_token;
+    await c.rotate?.(res.refresh_token);
+  }
+  return res.access_token;
+}
+
+/** The boards this token may pin to. The connect screen asks which one. */
+export async function pinterestBoards(token: string): Promise<PinterestBoard[]> {
+  const listed = await call<{ items?: { id?: string; name?: string }[] }>(
+    'pinterest',
+    `${PINTEREST}/boards?page_size=50`,
+    { headers: pinterestAuth(token) },
+  );
+  return (listed.items ?? [])
+    .filter((b): b is { id: string; name?: string } => typeof b.id === 'string')
+    .map((b) => ({ id: b.id, name: b.name || b.id }));
+}
 
 /**
  * `externalId` is the BOARD, not the account.
@@ -747,12 +785,13 @@ const pinterestAuth = (c: PlatformCredentials) => ({ authorization: `Bearer ${c.
  * against a live response the first time an account connects.
  */
 async function verifyPinterest(c: PlatformCredentials): Promise<PlatformProfile> {
+  const token = await pinterestAccessToken(c);
   const me = await call<{
     username?: string;
     business_name?: string;
     profile_image?: string;
     follower_count?: number;
-  }>('pinterest', `${PINTEREST}/user_account`, { headers: pinterestAuth(c) });
+  }>('pinterest', `${PINTEREST}/user_account`, { headers: pinterestAuth(token) });
   const username = typeof me.username === 'string' ? me.username : null;
   return {
     displayName: me.business_name || username || 'Pinterest',
@@ -768,12 +807,12 @@ async function verifyPinterest(c: PlatformCredentials): Promise<PlatformProfile>
  * says, then wait for it to finish. Pinterest hands back the form fields its
  * bucket wants, so they are sent as given rather than guessed at.
  */
-async function pinterestMediaId(c: PlatformCredentials, videoUrl: string): Promise<string> {
+async function pinterestMediaId(token: string, videoUrl: string): Promise<string> {
   const registered = await call<{
     media_id: string;
     upload_url: string;
     upload_parameters: Record<string, string> | null;
-  }>('pinterest', `${PINTEREST}/media`, { headers: pinterestAuth(c), json: { media_type: 'video' } });
+  }>('pinterest', `${PINTEREST}/media`, { headers: pinterestAuth(token), json: { media_type: 'video' } });
 
   const file = await fetch(videoUrl);
   if (!file.ok) throw new PlatformError('pinterest', `Could not read the rendered video (HTTP ${file.status}).`);
@@ -788,7 +827,7 @@ async function pinterestMediaId(c: PlatformCredentials, videoUrl: string): Promi
     const media = await call<{ status?: string }>(
       'pinterest',
       `${PINTEREST}/media/${encodeURIComponent(registered.media_id)}`,
-      { headers: pinterestAuth(c) },
+      { headers: pinterestAuth(token) },
     );
     if (media.status === 'succeeded') return registered.media_id;
     if (media.status === 'failed') throw new PlatformError('pinterest', 'Pinterest could not process that video.');
@@ -803,6 +842,7 @@ async function publishPinterest(c: PlatformCredentials, p: PublishPayload): Prom
   if (!c.externalId) {
     throw new PlatformError('pinterest', 'No Pinterest board is chosen. Connect the account again and pick one.');
   }
+  const token = await pinterestAccessToken(c);
   const body: Record<string, unknown> = {
     board_id: c.externalId,
     title: p.title.slice(0, PIN_TITLE),
@@ -816,7 +856,7 @@ async function publishPinterest(c: PlatformCredentials, p: PublishPayload): Prom
     if (!cover) throw new PlatformError('pinterest', 'A video Pin needs a cover picture, and this piece has none.');
     body.media_source = {
       source_type: 'video_id',
-      media_id: await pinterestMediaId(c, firstVideo(p, 'pinterest').url!),
+      media_id: await pinterestMediaId(token, firstVideo(p, 'pinterest').url!),
       cover_image_url: cover,
     };
   } else {
@@ -826,7 +866,7 @@ async function publishPinterest(c: PlatformCredentials, p: PublishPayload): Prom
   }
 
   const pin = await call<{ id: string }>('pinterest', `${PINTEREST}/pins`, {
-    headers: pinterestAuth(c),
+    headers: pinterestAuth(token),
     json: body,
   });
   return { id: pin.id, url: `https://www.pinterest.com/pin/${pin.id}/` };
