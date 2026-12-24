@@ -91,6 +91,10 @@ export const VEXA_PRIVACY: Clause[] = [
     d: 'Only if you connect it: we receive an access token for the ad accounts you allow and store the name, ID and currency of the one you choose. It is used to upload the video for an ad and to create, read and manage the campaigns you approve, including their spend, clicks and impressions. The token is stored encrypted.',
   },
   {
+    t: 'Pinterest',
+    d: 'Only if you connect it: Continue with Pinterest gives us an access token and a refresh token for your own Pinterest account. We read your account — your username and profile picture — to show you which account is connected, and your boards, so you can choose which board a Pin goes on. We create Pins you have approved: the picture or video, the title, the description and the link you saw on the screen, on the board you picked, and only after you press the button. We read how those Pins performed so your report can show it. We read nobody else’s Pins or boards, we do not read your followers or your messages, and we build no audience from anything Pinterest tells us. Tokens are stored encrypted and you can disconnect at any time, here or in your Pinterest settings.',
+  },
+  {
     t: 'Google Ads',
     d: 'Only if you connect it: we receive a Google refresh token for the Google Ads accounts you allow and store the name, ID and currency of the one you choose. It is used to read that account — its campaigns, their spend, clicks, conversions and the names of your own conversion actions, so your report can be judged on sales rather than clicks — and, for the campaigns Vexa creates at your instruction, to create, pause and end campaigns, ad groups and ads in it inside the daily limit you set. We read no other Google data, touch no other Google product, and never change your billing. The token is stored encrypted, and you can withdraw it at any time here or at myaccount.google.com/permissions.',
   },
