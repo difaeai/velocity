@@ -33,6 +33,9 @@ jobs:
       - name: Voice bridge tests
         working-directory: backend/voice-bridge
         run: npm ci && npm test
+      - name: Vexa's Chrome extension tests
+        working-directory: apps/vexa/extension
+        run: node --test "test/*.test.mjs"
 
   rules-tests:
     name: Firestore security rules

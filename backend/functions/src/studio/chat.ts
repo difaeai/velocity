@@ -8,14 +8,33 @@ import { generateText } from '../social/engine';
 import { getSocialSettings } from '../social/settings';
 import { accountCall, currentWorkspace, deskCall, sdb, workspaceBrand } from '../social/workspace';
 
-const id = z.string().regex(/^[A-Za-z0-9_-]{8,80}$/);
+export const chatId = z.string().regex(/^[A-Za-z0-9_-]{8,80}$/);
 const sessions = (uid: string, wid: string) => db.collection(`studioUsers/${uid}/desks/${wid}/sessions`);
 type Turn = { question: string; answer: string; sequence: number };
+
+/** What was last said in this chat, in the phone app or in the browser, oldest first. `but` is a turn still being answered. */
+export async function lastTurns(uid: string, sessionId: string, but?: string) {
+  const { docs } = await sessions(uid, currentWorkspace()).doc(sessionId).collection('turns').orderBy('sequence', 'desc').limit(7).get();
+  return docs.filter((d) => d.id !== but).slice(0, 6).reverse().map((d) => ({ user: String(d.get('question')).slice(0, 700), vexa: String(d.get('answer')).slice(0, 700) }));
+}
+
+/** Keep what was said to the browser agent in the chats the phone app shows. The same turn again replaces its answer. */
+export async function keepTurn(uid: string, sessionId: string, turnId: string, question: string, answer: string) {
+  const chat = sessions(uid, currentWorkspace()).doc(sessionId);
+  const turn = chat.collection('turns').doc(turnId);
+  await db.runTransaction(async (tx) => {
+    const [session, prior] = await tx.getAll(chat, turn);
+    if (prior.exists) return void tx.update(turn, { answer });
+    const count = Number(session.get('count') ?? 0) + 1;
+    tx.set(turn, { question, answer, sequence: count } satisfies Turn);
+    tx.set(chat, { count, updatedAtMs: Date.now(), ...(session.exists ? {} : { title: question.slice(0, 80) }) }, { merge: true });
+  });
+}
 
 export const vexaChatHistory = accountCall(async (req) => {
   const { uid } = requireAuth(req);
   const wid = currentWorkspace();
-  const input = z.object({ sessionId: id.optional(), after: id.optional() }).safeParse(req.data);
+  const input = z.object({ sessionId: chatId.optional(), after: chatId.optional() }).safeParse(req.data);
   if (!input.success) throw new HttpsError('invalid-argument', 'Choose a chat.');
   const { sessionId, after } = input.data;
   const chats = sessions(uid, wid);
@@ -41,7 +60,7 @@ export const vexaChatHistory = accountCall(async (req) => {
 
 export const vexaChatSend = deskCall('any', { invoker: 'public', timeoutSeconds: 120 }, async (req) => {
   const { uid } = requireAuth(req);
-  const parsed = z.object({ sessionId: id, requestId: id, text: z.string().trim().min(1).max(4000) }).safeParse(req.data);
+  const parsed = z.object({ sessionId: chatId, requestId: chatId, text: z.string().trim().min(1).max(4000) }).safeParse(req.data);
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Write a message of up to 4,000 characters.');
   const { sessionId, requestId, text } = parsed.data;
   const chat = sessions(uid, currentWorkspace()).doc(sessionId);

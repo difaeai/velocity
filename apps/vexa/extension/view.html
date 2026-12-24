@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Vexa</title>
+    <link rel="stylesheet" href="view.css" />
+    <script src="view.js" defer></script>
+  </head>
+  <body>
+    <div class="figure" aria-hidden="true">
+      <img src="img/vexa.webp" alt="" width="854" height="853" />
+      <span id="mouth" data-open="0">
+        <img src="img/vexa-mouth-1.webp" alt="" /><img src="img/vexa-mouth-2.webp" alt="" /><img src="img/vexa-mouth-3.webp" alt="" />
+      </span>
+    </div>
+    <main>
+      <header>
+        <h1>Vexa</h1>
+        <p id="note" role="status"></p>
+        <button type="button" id="sign-out">Sign out</button>
+        <button type="button" id="type" class="small" aria-label="Type instead" title="Type instead">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-4 3.5V16H4z" /></svg>
+        </button>
+        <button type="button" id="close" class="small" aria-label="Close Vexa" title="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+        </button>
+      </header>
+      <ol id="log" aria-live="polite"></ol>
+      <button type="button" id="sign-in" class="yes" hidden>Sign in to Vexa</button>
+      <section id="confirm" aria-labelledby="ask" hidden>
+        <h2 id="ask"></h2>
+        <blockquote id="words"></blockquote>
+        <button type="button" id="yes" class="yes">Yes</button>
+        <button type="button" id="no">No</button>
+      </section>
+      <form id="bar" hidden>
+        <input id="box" autocomplete="off" placeholder="Tell Vexa what to do" aria-label="Tell Vexa what to do" maxlength="600" />
+        <button type="button" id="mic">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path class="talk" d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 1 0-7 0v5A3.5 3.5 0 0 0 12 15Zm6.5-3.5a6.5 6.5 0 0 1-13 0m6.5 6.5v3" />
+            <rect class="stop" x="7" y="7" width="10" height="10" rx="2" />
+          </svg>
+        </button>
+      </form>
+    </main>
+  </body>
+</html>

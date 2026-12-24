@@ -1,0 +1,538 @@
+/**
+ * Vexa herself: her ears, her voice and her work. She lives in a hidden page of the extension, so she goes on listening
+ * and working while pages come and go. What the user sees of her is view.js: on the page while they talk, at the side when
+ * they type.
+ *
+ * One request is a loop: look at the page, ask the backend for the next few moves, make them, look again, until there are
+ * none left. She hears Urdu and English at the same time, so nobody picks a language. She does not listen while she talks,
+ * or she would answer herself.
+ */
+import { ApiError, SignedOut, browser, call, signIn, signedIn, warm } from './api.js';
+
+const { answer, oneByOne, stops, cleanUrl, pickVoice, pieces } = globalThis.vexa;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Said by her and not by the model. `hi` and `ur` are the same words for the voice that reads those letters. */
+const LINES = {
+  ask: { en: 'Shall I go ahead?', roman: 'Kar doon?', hi: 'कर दूँ?', ur: 'کر دوں؟' },
+  stuck: {
+    en: 'I am stuck on this page. Tell me another way to do it.',
+    roman: 'Main is page par atak gayi hun. Kisi aur tareeqe se batayein.',
+    hi: 'मैं इस पेज पर अटक गई हूँ। किसी और तरीक़े से बताएँ।',
+    ur: 'میں اس پیج پر اٹک گئی ہوں۔ کسی اور طریقے سے بتائیں۔',
+  },
+};
+/** A request that needs more looks at the page than this has lost its way. */
+const MAX_LOOKS = 20;
+/** Nobody talking for this long: let go of the microphone. */
+const QUIET_MS = 60_000;
+
+/** The request she is working on, or null. */
+let job = null;
+/** Work on the desk that finished after its request was over, to be told at the next quiet moment. */
+const news = [];
+
+// ── What the user sees ──────────────────────────────────────────────────────
+
+const state = { ready: false, on: false, busy: false, talking: false, mood: 'idle', note: '', lines: [], ask: null };
+const views = new Set();
+
+function show(change) {
+  Object.assign(state, change, { busy: Boolean(job) });
+  views.forEach((view) => view.postMessage(state));
+}
+
+let lines = 0;
+/** Add a line to the conversation, or rewrite one of its lines. */
+function write(who, text, line) {
+  if (line) line.text = text;
+  else {
+    line = { id: ++lines, who, text };
+    state.lines = [...state.lines.slice(-59), line];
+  }
+  show();
+  return line;
+}
+
+// ── Her ears ────────────────────────────────────────────────────────────────
+
+/** The open microphone, heard by both recognisers; null while she rests. */
+let mic = null;
+/** The last sixth of a second of it, as sound. */
+let sound = null;
+let ears = [];
+let quiet;
+let watch;
+/** They are in the middle of a sentence. */
+let saying = false;
+
+function deaf() {
+  saying = false;
+  clearTimeout(quiet);
+  clearInterval(watch);
+  const old = ears;
+  ears = [];
+  old.forEach((ear) => ear.abort());
+}
+
+const loud = () => {
+  const wave = new Float32Array(sound.fftSize);
+  sound.getFloatTimeDomainData(wave);
+  return wave.some((x) => x > 0.03);
+};
+
+/** The next thing said, as an Urdu and an English recogniser wrote it down. Never comes if something else takes the ears. */
+function hear(onPart = () => {}) {
+  deaf();
+  const got = { ur: '', en: '' };
+  let wordAt = 0;
+  let soundAt = 0;
+  return new Promise((resolve) => {
+    watch = setInterval(() => {
+      const now = Date.now();
+      if (loud()) soundAt = now;
+      // Long enough to breathe between two halves of a sentence. On a slow line the words come late: sound since the
+      // last one means more are on the way, or is only the room.
+      if (!wordAt || now - wordAt < (soundAt > wordAt + 500 ? 4000 : 1400)) return;
+      deaf();
+      resolve(got);
+    }, 150);
+    ears = Object.entries({ ur: 'ur-PK', en: 'en-US' }).map(([key, lang]) => {
+      const ear = new webkitSpeechRecognition();
+      Object.assign(ear, { lang, continuous: true, interimResults: true });
+      let before = '';
+      ear.onresult = (e) => {
+        if (!ears.includes(ear)) return;
+        const words = `${before} ${[...e.results].map((r) => r[0].transcript).join(' ')}`.replace(/\s+/g, ' ').trim();
+        if (words === got[key]) return; // Chrome sends the same ones again a second later, as final
+        got[key] = words;
+        onPart(got);
+        wordAt = Date.now();
+      };
+      ear.onerror = ({ error }) => {
+        if (!ears.includes(ear) || error === 'no-speech' || error === 'aborted') return;
+        ears = ears.filter((other) => other !== ear);
+        if (error !== 'language-not-supported' || !ears.length) rest('I could not hear you. Check the internet and use Google Chrome, or type to me.');
+      };
+      // Chrome ends a recogniser after a minute or a long silence.
+      ear.onend = () => {
+        before = got[key];
+        if (ears.includes(ear)) setTimeout(() => ears.includes(ear) && ear.start(mic), 200);
+      };
+      ear.start(mic);
+      return ear;
+    });
+  });
+}
+
+/** Let go of the microphone. */
+function rest(why) {
+  deaf();
+  mic?.stop();
+  sound?.context.close();
+  mic = sound = null;
+  if (!job) show({ mood: 'idle', note: why ?? (state.on ? 'Press the microphone and talk to me.' : 'What should I do?') });
+  else if (why) write('step', why);
+}
+
+async function listen() {
+  const allowed = await navigator.permissions.query({ name: 'microphone' });
+  if (allowed.state !== 'granted') {
+    allowed.onchange = () => allowed.state === 'granted' && state.on && !mic && listen();
+    await browser.open(chrome.runtime.getURL('mic.html'));
+    return show({ mood: 'idle', note: 'Allow the microphone on the page I opened.' });
+  }
+  let track;
+  try {
+    [track] = (await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })).getAudioTracks();
+  } catch {
+    return rest('I cannot find a microphone. Connect one, or type to me.');
+  }
+  // Closed while the microphone was opening, or opened twice: it must not stay on with nobody seeing it.
+  if (!state.on || mic) return track.stop();
+  mic = track;
+  sound = new AudioContext().createAnalyser();
+  sound.fftSize = 8192;
+  sound.context.createMediaStreamSource(new MediaStream([mic])).connect(sound);
+  attend();
+}
+
+/** Between requests: tell the news, wait for the next thing said, or rest. */
+function attend() {
+  if (job) return;
+  if (news.length && views.size) return void obey({ ur: '', en: '' }, null, news.splice(0));
+  if (!mic) return rest();
+  show({ mood: 'listening', note: 'Listening…' });
+  let line;
+  hear((got) => {
+    saying = true;
+    clearTimeout(quiet);
+    line = write('you', got.en || got.ur, line);
+  }).then((got) => obey(got, line));
+  quiet = setTimeout(rest, QUIET_MS);
+}
+
+/** While she works, the only thing worth hearing is "stop". */
+function hearStop(mine) {
+  if (!mic || !mine || job !== mine || mine.reply) return;
+  hear().then((got) => (stops(got) ? halt() : hearStop(mine)));
+}
+
+// ── Her voice ───────────────────────────────────────────────────────────────
+
+const urdu = () => pickVoice(speechSynthesis.getVoices(), 'ur').reads;
+speechSynthesis.getVoices(); // the list arrives a moment after the first time it is asked for
+
+const hush = () => speechSynthesis.cancel();
+
+let speaking = null;
+/** Say it aloud in voice mode. Resolves when she has finished or was cut off. */
+function speak({ lang, say, voice: letters }) {
+  const text = (lang === 'ur' && letters) || say;
+  hush();
+  if (!text || !state.on) return Promise.resolve();
+  deaf();
+  const { voice } = pickVoice(speechSynthesis.getVoices(), lang);
+  const me = (speaking = {});
+  show({ talking: true });
+  return new Promise((done) => {
+    const end = () => {
+      clearTimeout(late);
+      done();
+      if (speaking !== me) return; // cut off by something newer
+      speaking = null;
+      show({ talking: false });
+      // A tick later: after her last words the request is over, and there is nothing to stop.
+      setTimeout(() => hearStop(job));
+    };
+    // A voice that never reports back must not leave her deaf.
+    const late = setTimeout(end, 5000 + text.length * 130);
+    const parts = pieces(text).map((part) => Object.assign(new SpeechSynthesisUtterance(part), { voice, lang: voice?.lang ?? (lang === 'ur' ? 'hi-IN' : 'en-GB'), onerror: end }));
+    parts.at(-1).onend = end;
+    parts.forEach((part) => speechSynthesis.speak(part));
+  });
+}
+
+const speakLine = (key, lang) => {
+  const line = LINES[key];
+  return lang === 'ur' ? { lang, say: line.roman, voice: line[urdu()] } : { lang, say: line.en };
+};
+
+// ── Her hands ───────────────────────────────────────────────────────────────
+
+async function look(tabId) {
+  try {
+    let page = await browser.page(tabId, 'look');
+    // Nothing to press yet: the site is still drawing itself.
+    for (let i = 0; i < 6 && !/^\[\d/m.test(page.text); i++) {
+      await sleep(700);
+      page = await browser.page(tabId, 'look');
+    }
+    return page;
+  } catch {
+    const tab = await browser.tab(tabId).catch(() => {
+      throw new ApiError('That tab was closed.');
+    });
+    return { url: (tab.url ?? '').slice(0, 2000), title: (tab.title ?? '').slice(0, 300), text: '(The browser lets nobody read this page. Another site can be opened, and the desk works from here.)' };
+  }
+}
+
+/** Until the tab has loaded and gone quiet. */
+async function settle(tabId) {
+  await sleep(250);
+  for (let i = 0; i < 32 && (await browser.tab(tabId).catch(() => null))?.status === 'loading'; i++) await sleep(250);
+  await Promise.race([browser.page(tabId, 'rest', 2500).catch(() => {}), sleep(4000)]);
+}
+
+/** Make one move. `lost` means the moves planned after it no longer fit the page. */
+async function move(mine, action, from, told) {
+  if (action.do === 'desk') return desk(mine, action, told);
+  if (action.do === 'wait') {
+    await sleep(1500);
+    return { note: 'Waited' };
+  }
+  if (action.do === 'back') {
+    await browser.back(mine.tab).catch(() => {});
+    await settle(mine.tab);
+    return { note: 'Went back', lost: true };
+  }
+  if (action.do === 'open') {
+    const url = cleanUrl(action.url, from);
+    if (!url) return { note: `"${action.url}" cannot be opened`, lost: true };
+    // A new site gets a new tab: what they were writing here stays where it is.
+    if (!/^https?:/.test(from) || new URL(url).host === new URL(from).host) await browser.go(mine.tab, url);
+    else mine.tab = (await browser.open(url)).id;
+    await settle(mine.tab);
+    return { note: `Opened ${url}`, lost: true };
+  }
+  const act = (yes) => browser.page(mine.tab, 'act', action, yes).catch((e) => ({ note: `The page changed or refused (${e.message})`, lost: true }));
+  let done = await act(false);
+  if (done.ask) {
+    const no = await refused(mine, { title: `Press “${done.ask}”`, kind: done.ask, words: done.words }, told);
+    if (no) return no;
+    done = await act(true);
+  }
+  if (done.tab) mine.tab = (await browser.open(done.tab)).id;
+  await settle(mine.tab);
+  return done;
+}
+
+/**
+ * Work on her own desk, through the function the phone app uses for it, so it shows up there too. What takes minutes, such
+ * as making a reel, goes on by itself.
+ */
+async function desk(mine, { call: name, data, name: title, words, ask }, told) {
+  mine.desk = true;
+  if (!name) return { note: title, lost: true };
+  if (ask) {
+    const no = await refused(mine, { title, kind: name, words }, told);
+    if (no) return no;
+  }
+  const done = call(name, data, 15 * 60_000).then(
+    async (result) => {
+      if (!result?.authorizeUrl) return { line: `Done: ${title}`, note: `Done: ${title}. ${JSON.stringify(result)}` };
+      mine.tab = (await browser.open(result.authorizeUrl)).id;
+      return { note: `${title}: their store asks them to approve it on the page that opened. They press Approve themselves.` };
+    },
+    (e) => ({ note: `Did not work: ${title}. ${e.message}`, lost: true }),
+  );
+  // After a yes they are waiting to hear that it went out.
+  const now = await Promise.race([done, sleep(ask ? 25_000 : 8000)]);
+  if (now) return now;
+  done.then(({ note }) => {
+    news.push(note);
+    if (!saying) attend();
+  });
+  return { note: `Started: ${title}. It goes on by itself, and you will be told when it ends` };
+}
+
+/** Ask before a move that cannot be taken back. Null is a yes; otherwise what to remember, with nothing pressed. */
+async function refused(mine, { title, kind, words }, told) {
+  if (mine.all.has(kind)) return null;
+  const said = await askFirst(mine, { title: `${title}?`, words }, told);
+  if (typeof said === 'string') {
+    if (said === 'all' && !oneByOne(title)) mine.all.add(kind);
+    return null;
+  }
+  // What they said instead is the next thing in the conversation.
+  Object.assign(mine, { heard: said, turn: crypto.randomUUID() });
+  return { note: `They did not say yes to "${title}", so it was not done. What they said instead is in heard`, lost: true };
+}
+
+/** 'yes', 'all', or what they said instead. By voice, by typing or by button, whichever comes first. */
+function askFirst(mine, ask, told) {
+  show({ ask, mood: 'asking', note: state.on ? 'Say yes or no.' : 'Yes or no?' });
+  return new Promise((resolve) => {
+    const settleOn = (said) => {
+      mine.reply = null;
+      deaf();
+      hush();
+      show({ ask: null, mood: 'working', note: 'Working…' });
+      resolve(said);
+    };
+    mine.reply = (got) => {
+      const said = answer(got);
+      write('you', got.en || got.ur);
+      settleOn(said ?? got);
+    };
+    void (async () => {
+      await told;
+      if (!mine.reply) return;
+      if (!mine.asked) await speak(speakLine('ask', mine.lang));
+      if (!mic || !mine.reply) return;
+      hear(() => clearTimeout(quiet)).then((got) => mine.reply?.(got));
+      quiet = setTimeout(rest, QUIET_MS); // the buttons go on waiting
+    })();
+  });
+}
+
+// ── One request ─────────────────────────────────────────────────────────────
+
+/** The conversation she is in. The phone app keeps the same ones. */
+let chat = crypto.randomUUID();
+let spokeAt = 0;
+let resumed = Promise.resolve();
+
+/** Carry on the newest conversation, wherever it was held: ten minutes ago on the phone is still the same one. */
+async function resume() {
+  const [last] = (await call('vexaChatHistory', {})).rows;
+  if (!last || job || (last.id === chat && last.updatedAtMs < spokeAt + 5000)) return;
+  if (last.updatedAtMs < Date.now() - 3_600_000) return;
+  const { rows } = await call('vexaChatHistory', { sessionId: last.id });
+  chat = last.id;
+  spokeAt = last.updatedAtMs;
+  state.lines = [];
+  for (const { question, answer: said } of rows.slice(0, 10).reverse()) {
+    state.lines.push({ id: ++lines, who: 'you', text: question, old: true }, { id: ++lines, who: 'vexa', text: said, old: true });
+  }
+  show();
+}
+
+async function work(mine, line) {
+  show({ mood: 'thinking', note: 'Thinking…' });
+  await Promise.race([resumed, sleep(3000)]);
+  const tab = await browser.active();
+  if (!tab) throw new ApiError('Open a page in the browser and ask me again.');
+  mine.tab = tab.id;
+  let last = '';
+  let same = 0;
+  let at;
+  for (let i = 0; i < MAX_LOOKS && same < 3; i++) {
+    if (i) show({ mood: 'thinking', note: 'Thinking…' });
+    const page = await look(mine.tab);
+    // Scrolling a feed of videos goes on to the next one, and she must not take its comments for the first one's.
+    if (at && at !== page.url) mine.steps.push(`The address is now ${page.url}`);
+    at = page.url;
+    // Her desk is read at the start and after work on it; in between only the page changes.
+    const cut = (s) => s.slice(0, 700);
+    const heard = { ur: cut(mine.heard.ur), en: cut(mine.heard.en) };
+    const asked = { chat, turn: mine.turn, heard, reads: urdu(), steps: mine.steps.slice(-30).map(cut), desk: !i || mine.desk, page };
+    mine.desk = false;
+    const reply = await call('vexaAgentStep', asked);
+    if (mine.stop) return;
+    mine.lang = reply.lang;
+    if (reply.heard && line && !i) write('you', reply.heard, line);
+    // Not said to her: somebody else in the room, or a television. She must not go on listening to that.
+    if (!reply.say && !reply.voice && !reply.actions.length) return rest();
+    if (reply.say) write('vexa', reply.say);
+    mine.asked = /[?؟]\s*$/.test(reply.say);
+    // She talks while she works, and only waits for herself at the end.
+    const told = speak(reply);
+    if (!reply.actions.length) {
+      show({ mood: 'talking', note: state.on ? 'Talking…' : '' });
+      return told;
+    }
+    const now = JSON.stringify([page.url, page.text, reply.actions]);
+    same = now === last ? same + 1 : 1;
+    last = now;
+    for (const action of reply.actions) {
+      show({ mood: 'working', note: 'Working…' });
+      const done = await move(mine, action, page.url, told);
+      if (mine.stop) return;
+      mine.steps.push(done.note);
+      write('step', done.line ?? done.note);
+      if (done.lost) break;
+    }
+  }
+  const stuck = speakLine('stuck', mine.lang);
+  write('vexa', stuck.say);
+  return speak(stuck);
+}
+
+/** Do what was said. `steps` alone is news of something she left running: nobody asked, so it gets no place in the chat. */
+async function obey(heard, line, steps = []) {
+  const mine = { heard, steps, turn: steps.length ? undefined : crypto.randomUUID(), lang: 'en', all: new Set(), tab: 0, desk: false, asked: false, stop: false, reply: null };
+  job = mine;
+  const halted = new Promise((r) => (mine.halted = r));
+  try {
+    await Promise.race([work(mine, line), halted]);
+  } catch (e) {
+    if (mine.stop) return;
+    if (e instanceof SignedOut) await browser.forget();
+    else if (!(e instanceof ApiError)) console.error(e);
+    const say = e instanceof ApiError ? e.message : 'Something went wrong on this page. Try again.';
+    write('vexa', say);
+    await Promise.race([speak({ lang: 'en', say }), halted]);
+  } finally {
+    if (job === mine) job = null;
+    spokeAt = Date.now();
+    await begin();
+  }
+}
+
+function halt() {
+  if (!job) return;
+  job.stop = true;
+  hush();
+  write('step', 'Stopped');
+  show({ ask: null });
+  job.halted();
+}
+
+// ── What the user presses ───────────────────────────────────────────────────
+
+/** Ready for the next request, or for the sign-in. */
+async function begin() {
+  const ready = await signedIn();
+  if (ready !== state.ready) show({ ready });
+  if (ready) attend();
+  else rest('Sign in and I can start.');
+}
+
+/** Voice mode: on the page, listening and talking. Without it she is at the side, and quiet. */
+async function voice(on) {
+  show({ on });
+  if (!on) {
+    hush();
+    rest();
+  }
+  // On the page she needs no window at the side.
+  if ((await browser.voice(on)) && on) views.forEach((view) => view.name === 'side' && view.postMessage({ close: true }));
+  await open();
+  if (on && state.ready && !mic) await listen();
+}
+
+/** She has just come into view. */
+async function open() {
+  await begin();
+  if (!state.ready) return;
+  warm();
+  resumed = resume().catch(() => {});
+}
+
+const PRESSED = {
+  mic: () => (job ? halt() : mic ? rest() : voice(true)),
+  close() {
+    halt();
+    return voice(false);
+  },
+  say({ text }) {
+    const got = { ur: '', en: text };
+    if (job?.reply) return job.reply(got);
+    halt();
+    deaf();
+    write('you', text);
+    return obey(got, null);
+  },
+  // In the language they are talking, or she would change hers.
+  yes: () => job?.reply?.({ ur: '', en: job.lang === 'ur' ? 'Haan.' : 'Yes.' }),
+  no: () => job?.reply?.({ ur: '', en: job.lang === 'ur' ? 'Nahi.' : 'No.' }),
+  async signIn() {
+    show({ note: 'Finish signing in on the page I opened.' });
+    await signIn();
+    await voice(state.on);
+  },
+  async signOut() {
+    halt();
+    await browser.forget();
+    chat = crypto.randomUUID(); // the next person starts with an empty page
+    show({ lines: [] });
+    await begin();
+  },
+};
+
+chrome.runtime.onConnect.addListener((view) => {
+  if (!view.sender.url.startsWith(chrome.runtime.getURL('view.html'))) return;
+  views.add(view);
+  view.postMessage(state);
+  view.onDisconnect.addListener(() => views.delete(view));
+  view.onMessage.addListener(async (m) => {
+    try {
+      await PRESSED[m.do]?.(m);
+    } catch (e) {
+      show({ note: e instanceof ApiError ? e.message : 'That did not work. Try again.' });
+    }
+  });
+  // Opening the window at the side is choosing to type.
+  if (view.name === 'side') void voice(false);
+});
+
+// The button beside the address bar. A double-click is one press, or it would open and close her.
+let pressedAt = 0;
+chrome.runtime.onMessage.addListener((m, sender) => {
+  if (m.to !== 'vexa' || sender.tab || Date.now() - pressedAt < 600) return;
+  pressedAt = Date.now();
+  void (state.on ? PRESSED.close() : voice(true));
+});
+
+void browser.voice(false);

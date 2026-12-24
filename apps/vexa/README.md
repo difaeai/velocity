@@ -1,5 +1,7 @@
 # Vexa app
 
+(Vexa in the browser, on the same account, is the Chrome extension in [`extension/`](extension/README.md).)
+
 Expo app for the Vexa mobile client, on the same Firebase project, accounts,
 workspaces and payments as the web console: an account made here signs in on
 the web, and a plan bought here shows up on that Billing page. `src/api.ts` is
