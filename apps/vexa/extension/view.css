@@ -1,0 +1,395 @@
+/* Vexa's dark theme: the colours of apps/vexa/src/theme.ts. */
+:root {
+  --bg: #040a06;
+  --card: #0b1310;
+  --line: rgb(130 255 170 / 0.18);
+  --lime: #c3ff37;
+  --green: #2be07a;
+  --text: #fff;
+  --dim: #a9b7af;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  color: var(--text);
+  font: 15px/1.45 'Segoe UI', system-ui, sans-serif;
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 20px;
+}
+
+#note {
+  margin: 0;
+  color: var(--dim);
+}
+
+[data-mood='listening'] #note,
+[data-mood='asking'] #note {
+  color: var(--lime);
+}
+
+.figure {
+  position: relative;
+}
+
+.figure > img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Her mouth: a patch of the same picture, one of three laid over it while she talks (components/site/assistant.module.css). */
+#mouth {
+  position: absolute;
+  left: 62.06%;
+  top: 30.72%;
+  width: 16.63%;
+  height: 19.93%;
+}
+
+#mouth img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+#mouth[data-open='1'] img:nth-child(1),
+#mouth[data-open='2'] img:nth-child(2),
+#mouth[data-open='3'] img:nth-child(3) {
+  opacity: 1;
+}
+
+#log {
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  list-style: none;
+}
+
+#log li {
+  overflow-wrap: anywhere;
+}
+
+#log .step {
+  color: var(--dim);
+  font-size: 13px;
+}
+
+#confirm {
+  padding: 12px;
+  border: 1px solid var(--lime);
+  border-radius: 16px;
+  background: var(--card);
+}
+
+#confirm h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+#words {
+  max-height: 22vh;
+  margin: 8px 0 0;
+  overflow-y: auto;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: var(--dim);
+}
+
+#words:empty {
+  display: none;
+}
+
+button {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#confirm button {
+  margin: 12px 8px 0 0;
+}
+
+.yes {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: #0b1310;
+}
+
+svg {
+  display: block;
+  width: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.small {
+  width: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  color: var(--dim);
+}
+
+.small svg {
+  width: 20px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+
+#mic {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+#mic .stop {
+  display: none;
+  fill: currentColor;
+}
+
+#mic[aria-pressed='true'] {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: #0b1310;
+  animation: hear 1.6s ease-out infinite;
+}
+
+[data-busy] #mic .talk {
+  display: none;
+}
+
+[data-busy] #mic .stop {
+  display: block;
+}
+
+@keyframes hear {
+  from {
+    box-shadow: 0 0 0 0 rgb(195 255 55 / 0.5);
+  }
+  to {
+    box-shadow: 0 0 0 14px rgb(195 255 55 / 0);
+  }
+}
+
+/* ── At the side: a conversation to read and type in ── */
+
+[data-place='side'] body {
+  height: 100vh;
+  overflow: hidden;
+  background: radial-gradient(90% 260px at 80% 40px, rgb(43 224 122 / 0.2), transparent), var(--bg);
+}
+
+[data-place='side'] main {
+  position: relative;
+  height: 100%;
+  padding: 16px 14px 14px;
+}
+
+[data-place='side'] header {
+  flex: none;
+  width: 52%;
+  height: clamp(96px, 24vh, 170px);
+}
+
+[data-place='side'] .figure {
+  position: absolute;
+  top: 8px;
+  right: 0;
+  width: clamp(120px, 30vh, 200px);
+}
+
+[data-place='side'] .small,
+[data-place='page'] #sign-out {
+  display: none;
+}
+
+#sign-out {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 400;
+  text-decoration: underline;
+}
+
+[data-place='side'] #log {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -14px;
+  padding: 14px 14px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+/* The newest line sits at the bottom, beside the box to type in. */
+[data-place='side'] #log::before {
+  content: '';
+  margin-top: auto;
+}
+
+[data-place='side'] #log li {
+  max-width: 88%;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+[data-place='side'] #log .you {
+  align-self: flex-end;
+  background: #173323;
+}
+
+[data-place='side'] #log .step {
+  padding: 0 12px;
+  border: 0;
+  background: none;
+}
+
+#bar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+#box {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+}
+
+#box::placeholder {
+  color: var(--dim);
+}
+
+/* ── On the page: herself, and what was said last ── */
+
+[data-place='page'] {
+  /* Any other scheme and Chrome fills in the see-through background. */
+  color-scheme: light;
+  /* The frame grows a moment after what is in it. */
+  scrollbar-width: none;
+}
+
+[data-place='page'] .figure {
+  width: 180px;
+  margin: 0 10px 0 auto;
+}
+
+[data-place='page'] main {
+  position: relative;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--bg);
+}
+
+[data-place='page'] header {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+}
+
+[data-place='page'] h1 {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+[data-place='page'] .small {
+  margin: -8px -8px -8px 0;
+}
+
+[data-place='page'] #log {
+  max-height: 24vh;
+}
+
+[data-place='page'] #log:empty,
+[data-place='page'] #box {
+  display: none;
+}
+
+[data-place='page'] #log .you {
+  color: var(--dim);
+}
+
+[data-place='page'] #bar {
+  justify-content: center;
+}
+
+/* ── The page that asks for the microphone (mic.html) ── */
+
+.ask-mic {
+  min-height: 100vh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  background: var(--bg);
+  text-align: center;
+}
+
+.ask-mic img {
+  border-radius: 24px;
+}
+
+.ask-mic p {
+  max-width: 46ch;
+  margin: 0;
+  color: var(--dim);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #mic {
+    animation: none !important;
+  }
+  #mouth {
+    display: none;
+  }
+}

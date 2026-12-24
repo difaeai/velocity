@@ -698,6 +698,8 @@ export { studioAppTrial, studioIapConfirm } from './studio/iap';
 export { vexaMeetingHistory, vexaMeetingTurn, vexaMeetingReply, vexaMeetingEnd } from './studio/meeting';
 export { vexaViralDesk, vexaViralPreview, vexaViralSubmit, vexaViralRender, vexaViralReview, vexaViralCancel, vexaViralInsights } from './studio/viral';
 export { vexaChatHistory, vexaChatSend } from './studio/chat';
+// Vexa in the browser: the Chrome extension in apps/vexa/extension asks this what to do on the page it sees.
+export { vexaAgentStep } from './studio/agent';
 export { vexaAccountStatus } from './studio/emailCode';
 export { studioDeleteAccount } from './studio/deleteAccount';
 export { adminStartStudioAccount } from './studio/reviewerAccess';

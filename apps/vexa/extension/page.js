@@ -1,0 +1,334 @@
+/**
+ * Vexa's eyes and hands, inside the page the user is looking at. It runs apart from the page's own scripts (Chrome's
+ * isolated world): `look` writes down what is on the screen with a number on everything that can be used, `act` makes
+ * one move. Whether a move needs the user's yes is decided here, by core.js, at the moment of making it.
+ *
+ * shortcut: the top page only, not what sits in iframes; add `allFrames` when a site she is asked about needs it.
+ */
+(() => {
+  if (globalThis.vexaPage) return;
+  const { needsYes, isPrivate } = globalThis.vexa;
+
+  const FIELD = 'input:not([type=hidden]),textarea,[contenteditable=""],[contenteditable=true],[contenteditable=plaintext-only]';
+  const ROLES = ['button', 'link', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'tab', 'checkbox', 'radio', 'switch', 'combobox', 'textbox', 'searchbox'];
+  const CONTROL = `a[href],button,select,summary,${FIELD},${ROLES.map((r) => `[role=${r}]`).join()}`;
+  const NOT_TYPED = new Set(['button', 'submit', 'reset', 'image', 'checkbox', 'radio', 'file', 'range', 'color']);
+  const POPUP = 'dialog,[role=dialog],[role=alertdialog],[role=listbox],[role=menu]';
+  const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'IFRAME', 'svg', 'VEXA-RING', 'VEXA-BOX']);
+  /** About three thousand tokens: a screen and a half of a busy site. */
+  const LIMIT = 9000;
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const clean = (s, max = 160) => {
+    const t = (s ?? '').replace(/\s+/g, ' ').trim();
+    return t.length > max ? `${t.slice(0, max)}…` : t;
+  };
+
+  const typable = (el) => el.matches(FIELD) && !(el.tagName === 'INPUT' && NOT_TYPED.has(el.type));
+  const written = (el) => ('value' in el ? el.value : el.innerText.trim());
+  const labelOf = (el) => {
+    const by = el.getAttribute('aria-labelledby')?.split(/\s+/).map((id) => el.getRootNode().getElementById?.(id)?.innerText).join(' ');
+    return clean(by || el.getAttribute('aria-label') || el.labels?.[0]?.innerText.replace(el.innerText, '') || el.placeholder || el.getAttribute('aria-placeholder') || el.dataset.placeholder || el.title || el.name);
+  };
+  const secret = (el) => isPrivate({ type: el.type, autocomplete: el.autocomplete, about: `${labelOf(el)} ${el.name ?? ''} ${el.id}` });
+  const isSearch = (el) =>
+    el.type === 'search' || el.getAttribute('role') === 'searchbox' || Boolean(el.closest('[role=search]')) || /(?<!re)search|\bfind\b|تلاش/i.test(`${labelOf(el)} ${el.name ?? ''} ${el.id}`) || el.name === 'q';
+
+  function nameOf(el) {
+    if (typable(el) || el.tagName === 'SELECT') return labelOf(el);
+    if (el.tagName === 'INPUT') return /button|submit|reset/.test(el.type) ? clean(el.value || el.type) : labelOf(el);
+    const picture = el.querySelector('img[alt]:not([alt=""]),svg[aria-label],svg title');
+    return clean(
+      el.getAttribute('aria-label') || el.innerText || el.title || picture?.alt || picture?.getAttribute?.('aria-label') || picture?.textContent ||
+        (el.pathname ? el.pathname.split('/').filter(Boolean).pop() : ''),
+    );
+  }
+
+  function kindOf(el) {
+    if (typable(el)) return secret(el) ? 'private field' : isSearch(el) ? 'search box' : 'text box';
+    if (el.tagName === 'SELECT') return 'select list';
+    if (el.tagName === 'INPUT') return /button|submit|reset|image/.test(el.type) ? 'button' : el.type;
+    return el.getAttribute('role') || (el.tagName === 'A' ? 'link' : 'button');
+  }
+
+  /** On the screen, or within half a screen below it. */
+  const near = (el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 3 && r.height > 3 && r.bottom > 0 && r.right > 0 && r.left < innerWidth && r.top < innerHeight * 1.5;
+  };
+
+  const middle = () => document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+  /** A box open in front of the page: only what is in it can be used. */
+  const front = () => middle()?.closest('dialog,[role=dialog],[role=alertdialog],[aria-modal=true]') ?? null;
+
+  /**
+   * What scrolls: the part of the page `el` is in, even when that part is at its end, or the feed of videos around it
+   * would go on to the next video. Without `el`, what is under the middle of the screen, else the page, else the biggest
+   * thing that can.
+   */
+  function scroller(el) {
+    const page = document.scrollingElement;
+    const own = (e) => e !== page && (e !== document.body || getComputedStyle(page).overflowY !== 'visible');
+    const part = (e) => own(e) && e.clientHeight > 150 && /auto|scroll/.test(getComputedStyle(e).overflowY);
+    const can = (e) => part(e) && e.scrollHeight > e.clientHeight + 40;
+    for (let e = el ?? middle(); e; e = e.parentElement ?? e.getRootNode().host) if (el ? part(e) : can(e)) return e;
+    if (page.scrollHeight > innerHeight + 40) return page;
+    return [...document.querySelectorAll('div,main,section,ul')].filter(can).sort((a, b) => b.clientHeight * b.clientWidth - a.clientHeight * a.clientWidth)[0] ?? page;
+  }
+
+  let seen = [];
+
+  function look() {
+    seen = [null];
+    const lines = [];
+    let size = 0;
+    let text = '';
+    const put = (s) => {
+      size += s.length + 1;
+      if (size <= LIMIT) lines.push(s);
+    };
+    const flush = () => {
+      if (clean(text).length > 1) put(clean(text, 600));
+      text = '';
+    };
+
+    function control(el, kind) {
+      flush();
+      const name = nameOf(el);
+      seen.push({ el, kind, name });
+      let more = '';
+      if (kind === 'select list') more = ` = "${clean(el.selectedOptions[0]?.text, 60)}" (${clean([...el.options].map((o) => clean(o.text, 40)).join(' | '), 240)})`;
+      else if (kind !== 'private field' && typable(el)) more = ` = "${clean(written(el), 200)}"`;
+      else if (el.checked || el.getAttribute('aria-checked') === 'true' || el.getAttribute('aria-selected') === 'true' || el.getAttribute('aria-pressed') === 'true') more = ' (on)';
+      if (el.disabled || el.getAttribute('aria-disabled') === 'true') more += ' (greyed out)';
+      put(`[${seen.length - 1}] ${kind} "${name}"${more}`);
+    }
+
+    function walk(node, pointer) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (node.data.trim() && near(node.parentElement ?? node.getRootNode().host)) text += node.data;
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE || SKIP.has(node.tagName)) return;
+      const css = getComputedStyle(node);
+      if (css.display === 'none' || css.visibility === 'hidden' || css.opacity === '0') return;
+      const block = !css.display.startsWith('inline') && css.display !== 'contents';
+      if (block) flush();
+      const hand = css.cursor === 'pointer';
+      if (node.matches(CONTROL)) {
+        if (near(node)) control(node, kindOf(node));
+        // A card that is one big link can hold buttons of its own.
+        if (node.matches(`select,${FIELD}`) || !node.querySelector(CONTROL)) return;
+      } else if (hand && !pointer && !node.querySelector(CONTROL) && near(node) && (node.innerText ?? '').length < 200) {
+        // Clickable to a person, though nothing in the page says so.
+        control(node, 'button');
+        return;
+      } else if (node.tagName === 'IMG' && node.alt && near(node)) {
+        text += ` (picture: ${clean(node.alt, 120)}) `;
+      }
+      for (const child of node.tagName === 'SLOT' && node.assignedNodes().length ? node.assignedNodes() : (node.shadowRoot ?? node).childNodes) walk(child, hand);
+      if (block) flush();
+    }
+
+    const box = front();
+    if (box) put('(a box is open in front of the page)');
+    walk(box ?? document.body, false);
+    // A list that drops down from the box is often drawn outside it, later in the page.
+    if (box)
+      for (const list of document.querySelectorAll(POPUP))
+        if (box.compareDocumentPosition(list) === Node.DOCUMENT_POSITION_FOLLOWING && !list.parentElement.closest(POPUP) && near(list)) walk(list, false);
+    flush();
+    const s = scroller();
+    const above = s.scrollTop > 40;
+    const below = size > LIMIT || s.scrollTop + s.clientHeight < s.scrollHeight - 40;
+    lines.push(above && below ? '(there is more above and below)' : below ? '(there is more below)' : above ? '(this is the end; there is more above)' : '(this is the whole page)');
+    return { url: location.href.slice(0, 2000), title: clean(document.title, 300), text: lines.join('\n') };
+  }
+
+  /**
+   * The thing with that number, or the one that took its place when the site redrew itself. Five comments have five
+   * buttons called "Reply", so it must be the same one of them; when that cannot be told, nothing is pressed.
+   */
+  function find(id) {
+    const was = seen[id];
+    if (!was) return null;
+    const same = (el) => kindOf(el) === was.kind && nameOf(el) === was.name;
+    if (was.el.isConnected && same(was.el)) return was.el;
+    const before = seen.filter((s) => s && s.kind === was.kind && s.name === was.name);
+    const now = [...document.querySelectorAll(CONTROL)].filter((el) => near(el) && same(el));
+    return now.length === before.length ? now[before.indexOf(was)] : null;
+  }
+
+  /** Words written on the page and not sent yet: what a "Post" beside them would post. */
+  const waiting = () =>
+    [...(front() ?? document).querySelectorAll(FIELD)]
+      .filter((el) => typable(el) && near(el) && !secret(el) && !isSearch(el) && written(el) !== (el.defaultValue ?? ''))
+      .map((el) => clean(written(el), 1000))
+      .filter(Boolean)
+      .join('\n');
+
+  let ring;
+  /** Show the user where she is about to act. */
+  async function point(el) {
+    el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    if (!ring) {
+      ring = document.createElement('vexa-ring');
+      const css = document.createElement('style');
+      css.textContent =
+        ':host{all:initial;position:fixed;z-index:2147483647;pointer-events:none;border:3px solid #C3FF37;border-radius:10px;box-shadow:0 0 0 2px #040A06,0 0 24px 6px #2BE07A99;transition:opacity .25s}b{position:absolute;left:-3px;top:-25px;font:700 12px/18px system-ui;color:#040A06;background:#C3FF37;padding:0 8px;border-radius:7px}';
+      const tag = document.createElement('b');
+      tag.textContent = 'Vexa';
+      ring.attachShadow({ mode: 'closed' }).append(css, tag);
+    }
+    const r = el.getBoundingClientRect();
+    Object.assign(ring.style, { left: `${r.left - 5}px`, top: `${r.top - 5}px`, width: `${r.width + 4}px`, height: `${r.height + 4}px`, opacity: 1 });
+    document.documentElement.append(ring);
+    await sleep(300);
+    setTimeout(() => (ring.style.opacity = 0), 700);
+  }
+
+  function press(el) {
+    const r = el.getBoundingClientRect();
+    const [clientX, clientY] = [r.left + r.width / 2, r.top + r.height / 2];
+    const top = document.elementFromPoint(clientX, clientY);
+    const at = top instanceof HTMLElement && el.contains(top) ? top : el;
+    const init = { bubbles: true, cancelable: true, composed: true, clientX, clientY, button: 0, detail: 1, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+    for (const type of ['pointerover', 'mouseover', 'pointerdown', 'mousedown', 'pointerup', 'mouseup'])
+      at.dispatchEvent(new (type.startsWith('p') ? PointerEvent : MouseEvent)(type, { ...init, buttons: type.endsWith('down') ? 1 : 0 }));
+    el.focus?.({ preventScroll: true });
+    at.click();
+  }
+
+  async function write(el, text) {
+    el.focus({ preventScroll: true });
+    if ('value' in el) {
+      const words = (el.tagName === 'INPUT' ? text.replace(/\s*\n\s*/g, ' ') : text).slice(0, el.maxLength > 0 ? el.maxLength : undefined);
+      el.select?.();
+      document.execCommand('insertText', false, words);
+      if (el.value !== words) {
+        // Dates, numbers and fields that refuse a paste: set it the way React notices.
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, words);
+        el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertText', data: words }));
+      }
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return el.value !== '' || words === '';
+    }
+    const same = () => clean(written(el), 5000) === clean(text, 5000);
+    getSelection().selectAllChildren(el);
+    await sleep(60); // editors such as Facebook's read the selection a moment later
+    document.execCommand('insertText', false, text || ' '); // and ignore an order to delete
+    await sleep(120);
+    if (!same()) {
+      getSelection().selectAllChildren(el);
+      await sleep(60);
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', text);
+      el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, composed: true, clipboardData }));
+      await sleep(120);
+    }
+    return same();
+  }
+
+  function hit(el, key) {
+    const init = { key, code: key, keyCode: key === 'Enter' ? 13 : 27, which: key === 'Enter' ? 13 : 27, bubbles: true, cancelable: true, composed: true };
+    const went = ['keydown', 'keypress', 'keyup'].map((type) => (type === 'keypress' && key !== 'Enter') || el.dispatchEvent(new KeyboardEvent(type, init)));
+    // A made-up Enter does not send a form by itself the way a real one does.
+    if (key === 'Enter' && went.every(Boolean) && (el.tagName === 'INPUT' || isSearch(el))) el.form?.requestSubmit();
+  }
+
+  async function click(el, yes, final) {
+    const submit = el.type === 'submit' && Boolean(el.form) && !el.form.matches('[role=search]');
+    if (!yes && needsYes({ by: 'click', name: nameOf(el), words: waiting(), submit, final })) return { ask: nameOf(el) || 'this button', words: waiting() };
+    const what = `${kindOf(el)} "${nameOf(el)}"`;
+    await point(el);
+    const link = el.closest('a[href]');
+    // Chrome blocks a new tab that no human hand opened, so the extension opens it.
+    if (link && link.target && !/^_(self|top|parent)$/.test(link.target) && /^https?:/.test(link.href)) return { note: `Opened ${what}`, tab: link.href };
+    press(el);
+    return { note: `Pressed ${what}` };
+  }
+
+  /**
+   * Make one move. Comes back with `note` (what happened, for her memory), or `ask` when it needs the user's yes first:
+   * nothing has been pressed then, and the same call with `yes` presses it. `tab` is a link that opens in a new tab.
+   */
+  async function act(a, yes) {
+    if (a.do === 'scroll') {
+      const s = scroller(a.id ? find(a.id) : null);
+      const from = s.scrollTop;
+      s.scrollBy({ top: (a.to === 'up' ? -0.8 : 0.8) * s.clientHeight, behavior: 'instant' });
+      return { note: s.scrollTop === from ? `There is nothing further ${a.to}` : `Scrolled ${a.to}` };
+    }
+    let el = a.id ? find(a.id) : document.activeElement ?? document.body;
+    if (!el) return { note: `[${a.id}] is not on the page any more`, lost: true };
+    const what = el.matches(CONTROL) || a.id ? `${kindOf(el)} "${nameOf(el)}"` : 'the page';
+    if (el.disabled || el.getAttribute('aria-disabled') === 'true') return { note: `${what} is greyed out`, lost: true };
+
+    if (a.do === 'choose') {
+      const want = a.text.trim().toLowerCase();
+      const pick = (all, name) => all.find((o) => name(o).toLowerCase() === want) ?? all.find((o) => name(o).toLowerCase().includes(want));
+      if (!el.options) {
+        // A drop-down the site drew itself: open it, then press the choice, which is marked as one or is in a box of its own.
+        const drawn = () => {
+          const kept = seen;
+          look();
+          const list = seen.filter((s) => s && (/^(option|menuitemradio)$/.test(s.kind) || !(s.el.closest(POPUP)?.contains(el) ?? true)));
+          seen = kept;
+          return pick(list, (s) => s.name)?.el;
+        };
+        let choice = drawn();
+        if (!choice && el.getAttribute('aria-expanded') !== 'true') {
+          const opened = await click(el, yes, a.final);
+          if (opened.ask) return opened;
+          await sleep(700);
+          choice = drawn();
+        }
+        return choice ? click(choice, yes, a.final) : { note: `The list of ${what} has no "${a.text}": look at what it has`, lost: true };
+      }
+      const option = pick([...el.options], (o) => o.text.trim());
+      if (!option) return { note: `${what} has no "${a.text}"`, lost: true };
+      await point(el);
+      option.selected = true;
+      for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true }));
+      return { note: `Chose "${clean(option.text)}" in ${what}` };
+    }
+
+    if (a.do === 'type') {
+      if (!typable(el)) return { note: `${what} is not something to type in`, lost: true };
+      if (secret(el)) return { note: `Did not touch ${what}: the user types passwords, codes and cards themselves`, lost: true };
+      await point(el);
+      // Instagram knows whose comment is answered by the name it put in the box.
+      const [name] = written(el).match(/^@[\w.]+(?=\s*$)/) ?? [];
+      if (name && !a.text.startsWith(name)) a.text = `${name} ${a.text}`;
+      if (!(await write(el, a.text))) return { note: `${what} did not take the words`, lost: true };
+      if (!a.enter) return { note: `Wrote "${clean(a.text, 300)}" in ${what}` };
+    }
+
+    if (a.do === 'type' || a.do === 'key') {
+      const key = a.key ?? 'Enter';
+      if (key === 'Enter' && !yes && needsYes({ by: 'enter', search: typable(el) && isSearch(el), final: a.final })) return { ask: 'Enter', words: waiting() };
+      hit(el, key);
+      return { note: `Pressed ${key} in ${what}${a.text ? ` after writing "${clean(a.text, 300)}"` : ''}` };
+    }
+
+    return click(el, yes, a.final);
+  }
+
+  /** Until the page has been still for a moment, or `max` is up. */
+  const rest = (max) =>
+    new Promise((done) => {
+      const end = () => {
+        watch.disconnect();
+        done(true);
+      };
+      let still = setTimeout(end, 400);
+      const watch = new MutationObserver(() => {
+        clearTimeout(still);
+        still = setTimeout(end, 400);
+      });
+      watch.observe(document, { childList: true, subtree: true, characterData: true });
+      setTimeout(end, max);
+    });
+
+  globalThis.vexaPage = { look, act, rest };
+})();

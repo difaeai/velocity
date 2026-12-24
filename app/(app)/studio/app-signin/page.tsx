@@ -76,6 +76,7 @@ function AppSignin() {
             <p className={s.sub}>This page opens from the Vexa app. Start the sign-in there.</p>
           ) : done ? (
             <>
+              {/* Vexa's Chrome extension waits for exactly these words (apps/vexa/extension/api.js). */}
               <h1 className={s.title}>Done — back to the app</h1>
               <p className={s.sub}>
                 If it did not open by itself, <a href={backToApp(id)}>tap here</a>.
