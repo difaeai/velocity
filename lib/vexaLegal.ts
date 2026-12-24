@@ -152,7 +152,7 @@ export const VEXA_PRIVACY: Clause[] = [
   },
   {
     t: 'Who else sees it',
-    d: 'Google Firebase (hosting and storage), Google Gemini (writing and research), Meta (Facebook and Instagram), TikTok (posting and ads) and Stripe (card payments). Each has its own privacy policy: firebase.google.com/support/privacy, policies.google.com/privacy, facebook.com/privacy/policy, tiktok.com/legal/privacy-policy and stripe.com/privacy.',
+    d: 'Google Firebase (hosting and storage), Google Gemini (writing and research), Google (YouTube and Google Ads), Meta (Facebook, Instagram and Threads), TikTok (posting and ads), LinkedIn (posting), Pinterest (Pins) and Stripe (card payments). Each has its own privacy policy: firebase.google.com/support/privacy, policies.google.com/privacy, facebook.com/privacy/policy, tiktok.com/legal/privacy-policy, linkedin.com/legal/privacy-policy, policy.pinterest.com/privacy-policy and stripe.com/privacy.',
   },
   {
     t: 'Keeping it safe',
