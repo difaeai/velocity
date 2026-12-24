@@ -58,9 +58,14 @@ beforeEach(async () => {
 });
 after(async () => {
   const gone = new Promise((r) => chrome.once('exit', r));
-  chrome.kill();
+  session = undefined;
+  await send('Browser.close');
   await gone;
-  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch {
+    // Chrome's helpers can still be writing there. A folder left in the temp directory fails nobody's test.
+  }
 });
 
 test('reads what is on the screen, and nothing of a password', async () => {
