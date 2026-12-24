@@ -26,6 +26,19 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
         </button>
       </header>
+      <!-- Shown before she hears, reads or sends anything. Other words here need a higher WORDING in vexa.js. -->
+      <section id="consent" aria-labelledby="terms" hidden>
+        <h2 id="terms">What Vexa reads and sends</h2>
+        <ul>
+          <li>She reads the page you have open (its address, its text and what is written in its boxes) when you ask for something, when she hears someone talk, and when work you gave her is done.</li>
+          <li>She does not read boxes marked for passwords, codes or card numbers.</li>
+          <li>While she listens, the sound goes to Chrome’s speech service at Google, which turns it into words.</li>
+          <li>The page and your words go to our servers, then to Google Gemini, or to Groq when Gemini cannot answer. We use them only to do what you ask. We keep your question and her answer, not the page.</li>
+        </ul>
+        <a href="https://velocityrides.app/vexa/privacy" target="_blank">Privacy policy</a>
+        <button type="button" id="agree" class="yes">I agree</button>
+        <button type="button" id="not-now">Not now</button>
+      </section>
       <ol id="log" aria-live="polite"></ol>
       <button type="button" id="sign-in" class="yes" hidden>Sign in to Vexa</button>
       <section id="confirm" aria-labelledby="ask" hidden>
