@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { WRITER_BRIEF, buildReel, guessReel, reelFares, reelProblems } from "../reelScripts";
+import type { WrittenShow } from "../reelShows";
+import { REEL_SHOWS, SHERU_PLACES, WRITER_BRIEF, buildReel, gapMinutes, guessReel, reelFares, reelProblems, sheruBrief, sheruPart, spareReels, swipeReel, words as pieces } from "../reelShows";
 
 /** The three scripts the reel machine was first tried on, 23 Dec 2026: each made a finished video. */
 const [chat, guess, hisaab] = [
@@ -433,10 +434,76 @@ describe("what is built without the model", () => {
     expect(buildReel("chat", null, "2026-12-24").reel).toBeNull();
   });
 
-  it("shows the model an example that passes its own rules", () => {
-    for (const show of ["chat", "hisaab"] as const) {
-      const example = JSON.parse(WRITER_BRIEF[show].split("EXAMPLE\n")[1]);
-      expect(buildReel(show, example, "2026-12-24").problems, show).toEqual([]);
+  const written = Object.keys(WRITER_BRIEF) as WrittenShow[];
+  const example = (show: WrittenShow) => JSON.parse(WRITER_BRIEF[show].split("EXAMPLE\n")[1]);
+
+  it("shows the model an example that passes its own rules, any day", () => {
+    for (const show of written) {
+      for (let d = 1; d <= 30; d += 1) {
+        const made = buildReel(show, example(show), `2026-12-${String(d).padStart(2, "0")}`);
+        expect(made.problems, show).toEqual([]);
+        expect(JSON.stringify(made.reel), show).not.toMatch(/undefined|NaN/);
+      }
     }
+  });
+
+  it("covers a whole day: seven for customers, three for drivers", () => {
+    expect([...written, "guess", "swipe"].sort()).toEqual([...REEL_SHOWS].sort());
+    const day = [guessReel("2026-12-26"), swipeReel("2026-12-26"), ...written.map((s) => buildReel(s, example(s), "2026-12-26").reel!)];
+    expect(day.filter((r) => r.who === "customer")).toHaveLength(7);
+    expect(day.filter((r) => r.who === "driver")).toHaveLength(3);
+  });
+
+  it("makes sound travel partner cards for two months, never the fare game's route", () => {
+    for (let d = 0; d < 60; d += 1) {
+      const date = new Date(Date.UTC(2026, 11, 24 + d)).toISOString().slice(0, 10);
+      const reel = swipeReel(date);
+      expect(reelProblems(reel, "swipe"), date).toEqual([]);
+      expect(reel.swipe!.route).not.toBe(guessReel(date).guess!.route);
+      expect(reel.swipe!.no.route).not.toBe(reel.swipe!.route.replace(/ Markaz/g, "").replace(" > ", " → "));
+    }
+  });
+
+  it("keeps Sheru's people in their pictures and always asks to follow", () => {
+    const { reel } = buildReel("sheru", example("sheru"), "2026-12-26", 3);
+    expect(reel!.name).toBe("Sheru Ustaad Part 3");
+    expect(reel!.caption).toContain("Part 4 ke liye follow");
+    const lost = example("sheru");
+    lost.lines[0].who = "chotu";
+    lost.lines[1].place = "nowhere";
+    expect(buildReel("sheru", lost, "2026-12-26", 3).reel!.sheru!.places.slice(0, 2)).toEqual(["ghar", "barish"]);
+    expect(Object.keys(SHERU_PLACES)).toHaveLength(11);
+    for (let part = 3; part <= 8; part += 1) {
+      const made = buildReel("sheru", sheruPart(part), "2026-12-26", part);
+      expect(made.problems, String(part)).toEqual([]);
+      const asked = (sheruPart(part) as { lines: { place: string }[] }).lines.map((l) => l.place);
+      expect(made.reel!.sheru!.places).toEqual(asked);
+    }
+    expect(sheruPart(9)).toBeNull();
+    expect(sheruBrief(40, "x")).toContain("Carry the story on");
+  });
+
+  it("cuts a sentence into the same number of pieces in both scripts, losing nothing", () => {
+    const say = "میں نے تو آج، خالی چکر لگایا ہی نہیں!";
+    const show = "Maine to aaj, khali chakkar lagaya hi nahi!";
+    const cut = pieces(say, show);
+    expect(cut.map((p) => p[0]).join(" ")).toBe(say);
+    expect(cut.map((p) => p[1].replace("!", "")).join(" ")).toBe(show);
+    expect(cut.length).toBeGreaterThan(1);
+  });
+
+  it("moves a chat's clock by what its gap says", () => {
+    expect([gapMinutes("2 min baad"), gapMinutes("Do minute baad"), gapMinutes("1 ghante baad"), gapMinutes("AGLE DIN")]).toEqual([2, 2, 60, 37]);
+  });
+
+  it("fills a missed show's slot with another route, two at most", () => {
+    for (let n = 0; n < 40; n += 1) {
+      const date = new Date(Date.UTC(2026, 11, 26 + n)).toISOString().slice(0, 10);
+      const spare = spareReels(date, 5);
+      expect(spare).toHaveLength(2);
+      expect(new Set([guessReel(date), ...spare].map((r) => r.guess!.route)).size).toBe(3);
+      expect(spare.flatMap((r) => reelProblems(r, "guess"))).toEqual([]);
+    }
+    expect(spareReels("2026-12-26", 0)).toEqual([]);
   });
 });
