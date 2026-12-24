@@ -48,8 +48,11 @@ const COPY: Record<VideoProvider, { mark: string; id: string; title: string; but
     id: 'tiktok',
     title: 'TikTok',
     button: 'Continue with TikTok',
-    off: 'Connect your account. Each reel then waits for you: open it on Content & calendar and press Post to TikTok. Until TikTok has audited this app, it can only post as "Only me" to a private account.',
-    on: 'Each reel waits for you on Content & calendar: press Post to TikTok. Until TikTok has audited this app, it posts as "Only me" to a private account.',
+    // The private-account rule is TikTok's, not ours, and it is silent: a
+    // private account simply never gets "Everyone" in the privacy list, so a
+    // customer who connects one thinks Vexa is broken. Said before the button.
+    off: 'Your TikTok account must not be private \u2014 TikTok only offers "Everyone" to a public account, so turn Private account off in the TikTok app first (Settings and privacy \u2192 Privacy). Then connect: each reel waits for you on Content & calendar, where you press Post to TikTok.',
+    on: 'Each reel waits for you on Content & calendar: press Post to TikTok. If "Everyone" is missing when you post, your TikTok account is private \u2014 turn Private account off in the TikTok app.',
   },
   'tiktok-ads': {
     mark: 'ta',

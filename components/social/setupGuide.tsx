@@ -105,16 +105,17 @@ export const GUIDES: Record<GuideKey, Guide> = {
   tiktok: {
     title: 'TikTok',
     why: 'Reels go up as TikTok videos through the official posting API.',
-    need: ['A TikTok account', 'The app on your phone, to approve the sign-in'],
+    need: ['A TikTok account that is NOT private', 'The app on your phone, to approve the sign-in'],
     minutes: 2,
     steps: [
+      { text: 'In the TikTok app: Settings and privacy \u2192 Privacy \u2192 turn Private account off. TikTok offers "Everyone" to a public account only.' },
       { text: 'Press Continue with TikTok. A TikTok window opens.' },
       { text: 'Sign in and approve the permissions — posting video and reading your basic profile.' },
       { text: 'TikTok sends you back here and the card turns green.' },
       { admin: true, text: 'Admin: the TikTok app key and secret are stored once on this console. A customer never sees that form.' },
     ],
     gotcha:
-      'TikTok reviews new posting apps. While that review is pending, posts can land as private drafts in your TikTok inbox instead of going live — open the app and publish them from there.',
+      'If "Everyone" is missing from the privacy list when you post, your TikTok account is still private — TikTok says nothing about it, it simply leaves the option out. You can also send a reel to your TikTok drafts instead and finish it in the app.',
   },
   whatsapp: {
     title: 'WhatsApp — where Vexa closes the sale',

@@ -37,6 +37,7 @@ import Link from 'next/link';
 import { useDraft } from '@/lib/draft';
 import { db } from '@/lib/firebase';
 import { useWorkspace } from '@/lib/workspace';
+import { markVexaAppSheet, returnToVexaApp, vexaAppSheetTarget } from '@/lib/vexaAppSheet';
 import { SUPPORT_EMAIL } from '@/lib/site';
 import { colors } from '@/lib/config';
 import {
@@ -126,6 +127,17 @@ export default function AccountsPage() {
       .then(setSchema)
       .catch((e) => setError(e instanceof Error ? e.message : 'Could not load the connect form.'));
   }, []);
+
+  // Opened from the phone app's Connect button, inside the system auth sheet.
+  // The query is lost on the way back from the provider, so the mark is taken
+  // once and kept for the tab; the sheet then closes itself the moment the
+  // thing it was opened for lands, and nobody dismisses a web page by hand.
+  useEffect(() => markVexaAppSheet(window.location.search), []);
+  useEffect(() => {
+    const want = vexaAppSheetTarget();
+    if (!want) return;
+    if (want === 'x-ads' ? Boolean(ads?.x?.accountId) : accounts[want]?.status === 'connected') returnToVexaApp();
+  }, [accounts, ads]);
 
   useEffect(() => {
     if (!showAds) return;

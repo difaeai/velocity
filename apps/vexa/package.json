@@ -28,6 +28,7 @@
     "expo-status-bar": "~56.0.4",
     "expo-system-ui": "~56.0.5",
     "expo-video": "~56.0.0",
+    "expo-web-browser": "~56.0.6",
     "onnxruntime-react-native": "^1.24.3",
     "react": "19.2.3",
     "react-dom": "19.2.3",
