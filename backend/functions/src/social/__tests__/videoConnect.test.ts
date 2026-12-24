@@ -197,7 +197,7 @@ describe('the Pinterest sign-in', () => {
     expect(url.searchParams.get('client_id')).toBe('app-1661317');
     expect(url.searchParams.get('redirect_uri')).toBe('https://velocityrides.app/connect/video');
     expect(url.searchParams.get('response_type')).toBe('code');
-    expect(url.searchParams.get('scope')).toBe('boards:read,pins:read,pins:write,user_accounts:read');
+    expect(url.searchParams.get('scope')).toBe('boards:read,boards:write,pins:read,pins:write,user_accounts:read');
     expect(providerOf('pn.abc')).toBe('pinterest');
   });
 

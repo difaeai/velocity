@@ -23,10 +23,14 @@
  * URL first (see assets.ts). YouTube, X and LinkedIn are the exceptions: they
  * want the bytes, so the file is streamed back through the backend.
  */
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { logger } from 'firebase-functions';
 
 import { recordAi } from '../ai/usage';
-import { downloadAsset } from './assets';
+import { downloadAsset, postFolder, storeFile } from './assets';
 import type {
   ContentFormat,
   MediaAsset,
@@ -779,10 +783,10 @@ export async function pinterestBoards(token: string): Promise<PinterestBoard[]> 
  * names the account for the card, so it hands the stored board straight back
  * rather than overwriting it with something it discovered.
  *
- * shortcut: the field names on /v5/user_account are read defensively because
- * Pinterest's API reference renders client-side and cannot be fetched — only
- * the endpoint path is confirmed, from Pinterest's own quickstart. Check them
- * against a live response the first time an account connects.
+ * The field names were guessed from Pinterest's quickstart, because its API
+ * reference renders client-side and cannot be fetched. Every one of them came
+ * back right off the live account on 2026-12-24: business_name, username,
+ * follower_count and profile_image here, and id on /v5/boards.
  */
 async function verifyPinterest(c: PlatformCredentials): Promise<PlatformProfile> {
   const token = await pinterestAccessToken(c);
@@ -838,6 +842,38 @@ async function pinterestMediaId(token: string, videoUrl: string): Promise<string
   }
 }
 
+/**
+ * A still for a video Pin whose piece carries none.
+ *
+ * Pinterest refuses a video Pin without a cover, and the desk's reels are
+ * video and nothing else — so without this no reel the crew makes could ever
+ * be pinned. The first frame is what Pinterest would have shown anyway.
+ *
+ * reel.ts is imported here rather than at the top because it pulls the lint
+ * and stock-search modules in with it, and this is the only path in the file
+ * that ever needs them.
+ */
+async function pinterestCover(video: MediaAsset): Promise<string> {
+  const { ffmpegPath, runFfmpeg } = await import('./reel');
+  const dir = await mkdtemp(join(tmpdir(), 'pin-cover-'));
+  try {
+    const src = join(dir, 'in.mp4');
+    const out = join(dir, 'cover.jpg');
+    await writeFile(src, await downloadAsset(video));
+    await runFfmpeg(ffmpegPath(), ['-i', src, '-frames:v', '1', '-pix_fmt', 'yuvj420p', '-q:v', '2', '-y', out]);
+    const stored = await storeFile({
+      // Beside the video it came from, so a second publish of the same piece
+      // overwrites one file instead of littering the bucket.
+      path: `${(video.storagePath ?? `${postFolder('covers')}/${Date.now()}`).replace(/\.[^./]+$/, '')}-pin-cover.jpg`,
+      bytes: await readFile(out),
+      contentType: 'image/jpeg',
+    });
+    return stored.url;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 async function publishPinterest(c: PlatformCredentials, p: PublishPayload): Promise<{ id: string; url: string }> {
   if (!c.externalId) {
     throw new PlatformError('pinterest', 'No Pinterest board is chosen. Connect the account again and pick one.');
@@ -850,13 +886,13 @@ async function publishPinterest(c: PlatformCredentials, p: PublishPayload): Prom
   };
 
   if (p.format === 'reel' || p.format === 'video') {
-    // Pinterest will not take a video Pin without a still for it, so this is a
-    // refusal with a reason rather than a call that comes back unexplained.
-    const cover = p.cover ?? p.media.find((m) => m.kind === 'image' && m.url)?.url ?? null;
-    if (!cover) throw new PlatformError('pinterest', 'A video Pin needs a cover picture, and this piece has none.');
+    const video = firstVideo(p, 'pinterest');
+    // Pinterest will not take a video Pin without a still, so one is cut from
+    // the video when the piece has none of its own.
+    const cover = p.cover ?? p.media.find((m) => m.kind === 'image' && m.url)?.url ?? (await pinterestCover(video));
     body.media_source = {
       source_type: 'video_id',
-      media_id: await pinterestMediaId(token, firstVideo(p, 'pinterest').url!),
+      media_id: await pinterestMediaId(token, video.url!),
       cover_image_url: cover,
     };
   } else {
