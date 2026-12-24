@@ -13,7 +13,7 @@ type Accounts = { multiple: boolean; platforms: Platform[] };
  * The card each platform's sign-in lives on. Instagram, Facebook and Threads
  * share the first card on that page, so they need no hash to be in view.
  */
-const CARD: Record<string, string> = { tiktok: '#tiktok', youtube: '#youtube', linkedin: '#linkedin', x: '#x', 'x-ads': '#x-ads' };
+const CARD: Record<string, string> = { tiktok: '#tiktok', youtube: '#youtube', linkedin: '#linkedin', x: '#x', 'x-ads': '#x-ads', pinterest: '#pinterest' };
 
 /** What a platform insists on before Vexa can post publicly for you. */
 const BEFORE: Record<string, string> = {

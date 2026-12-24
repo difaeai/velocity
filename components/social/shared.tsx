@@ -46,6 +46,7 @@ export const PLATFORM_META: Record<
   threads: { label: 'Threads', glyph: '@', brand: '#000000', note: 'Video, images and carousels.' },
   x: { label: 'X', glyph: '𝕏', brand: '#000000', note: 'Single posts with one image.' },
   linkedin: { label: 'LinkedIn', glyph: 'in', brand: '#0a66c2', note: 'Reels and single posts, as the page or a person.' },
+  pinterest: { label: 'Pinterest', glyph: 'P', brand: '#e60023', note: 'Pins — pictures and video — on one board.' },
 };
 
 export const FORMAT_META: Record<SocialFormat, { label: string; glyph: string; note: string }> = {
