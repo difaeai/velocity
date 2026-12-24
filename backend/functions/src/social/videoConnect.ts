@@ -163,10 +163,11 @@ export function consentUrl(provider: VideoProvider, appId: string, state: string
       redirect_uri: redirect,
       response_type: 'code',
       // Comma-separated, Pinterest's own form. boards:read lists the boards the
-      // connect screen offers, pins:write is the whole point, and
-      // user_accounts:read is what names the account on the card. Nothing more:
-      // Pinterest reviews each scope, and an unused one delays Standard access.
-      scope: 'boards:read,pins:read,pins:write,user_accounts:read',
+      // connect screen offers, user_accounts:read names the account on the card,
+      // and a Pin needs BOTH pins:write and boards:write — Pinterest refused the
+      // first real Pin with "Missing: ['boards:write']", because writing a Pin
+      // is writing to a board. Proved against the live API on 2026-12-24.
+      scope: 'boards:read,boards:write,pins:read,pins:write,user_accounts:read',
       state,
     })}`;
   }
