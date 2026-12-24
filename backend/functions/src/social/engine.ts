@@ -175,7 +175,11 @@ export async function generateText(req: TextRequest): Promise<TextResult> {
       // `error`, not `message`: the logger's own message field overwrote the refusal, so nobody could read why.
       logger.warn('social: an engine refused; the next one answers', { engine, error: message.slice(0, 300) });
       // Only the local writer left: the stage composes it itself on its next call.
-      if (activeEngine() === 'local') throw e;
+      if (activeEngine() === 'local') {
+        // A busy moment is often over in seconds, so with nobody left the next question asks the busy ones again.
+        for (const b of Object.keys(benchedUntil) as Engine[]) if (benchedUntil[b]! <= Date.now() + BUSY_MS) delete benchedUntil[b];
+        throw e;
+      }
     }
   }
 }

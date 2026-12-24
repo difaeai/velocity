@@ -59,6 +59,8 @@ test('what they said must not go out does not', () => {
     ['', 'caption likho post nhi krna'],
     ['', 'fill in the form without submitting'],
     ['پوسٹ مت کرنا', ''],
+    ['جواب لکھ دو پوسٹ ابھی مت کرنا', ''],
+    ['', 'jawab likh do, post abhi mat karna'],
   ])
     assert.ok(holdsBack({ ur, en }, 'Press “Post”'), `${ur} | ${en}`);
   for (const [ur, en] of [
@@ -70,7 +72,18 @@ test('what they said must not go out does not', () => {
     ['', 'order material for the shoes'],
   ])
     assert.ok(!holdsBack({ ur, en }, 'Press “Post”'), `${ur} | ${en}`);
-  assert.ok(!holdsBack({ ur: '', en: 'ye post mat karna, delete kar do' }, 'Press “Delete”'));
+  for (const [en, title, held] of [
+    ['description bhi likh do, save mat karna', 'Press “Save”', true],
+    ['description bhi likh do, save mat karna', 'Press “Publish”', true],
+    ['post mat karna aur save bhi mat karna', 'Press “Save draft”', true],
+    ["Save it as a draft, don't publish it", 'Press “Save”', false],
+    ['draft save kar do, post mat karna', 'Press “Save draft”', false],
+    ['28 ke liye schedule kar do, abhi post mat karna', 'Press “Schedule post”', false],
+    ['28 ke liye approve kar do, abhi post mat karna', 'Approve this reel for 2026-12-28 on instagram', false],
+    ['abhi post mat karna', 'Post this reel now on instagram', true],
+    ['ye post mat karna, delete kar do', 'Press “Delete”', false],
+  ])
+    assert.equal(holdsBack({ ur: '', en }, title), held, `${en} | ${title}`);
 });
 
 test('says she is doing it, or did it: only talk when no step shows it', () => {

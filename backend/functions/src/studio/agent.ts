@@ -117,7 +117,7 @@ export function spokenIn(heard: { ur: string; en: string }): 'Urdu' | 'English' 
   return !urdu && words.length > 3 ? 'English' : undefined;
 }
 
-/** One post or one video is open, so "the comments" are the ones under it. */
+/** One post or one video is open: "the comments" are the ones under it. */
 const ONE_POST =
   /youtube\.com\/(watch|shorts\/)|instagram\.com\/(p|reels?)\/|facebook\.com\/(reel|watch|photo|permalink|story|[^/]+\/(posts|videos))|tiktok\.com\/.+\/video\/|\b(x|twitter)\.com\/.+\/status\/|linkedin\.com\/(posts|feed\/update)|threads\.\w+\/.+\/post\//;
 const NETWORKS: [site: string, named: RegExp][] = [
@@ -128,9 +128,16 @@ const NETWORKS: [site: string, named: RegExp][] = [
   ['linkedin.', /linked ?in|لنکڈ/i],
   ['threads.', /\bthreads\b|تھریڈز/i],
 ];
-/** The desk's comments stay out of it then, unless they name another network: the live model read one of those out for a video's own. Pure. */
-export const underThePost = (url: string, heard: { ur: string; en: string }): boolean =>
-  ONE_POST.test(url) && !NETWORKS.some(([site, named]) => !url.includes(site) && (named.test(heard.ur) || named.test(heard.en)));
+/**
+ * Where the comments of this page are, when those are meant: always, unless they name another network. The desk's stay
+ * out of it then: the live model read one of those out for a video's own, and wanted to answer one instead of the first
+ * on the screen. Pure.
+ */
+export function commentsHere({ url, text }: { url: string; text: string }, heard: { ur: string; en: string }): 'shown' | 'below' | null {
+  if (NETWORKS.some(([site, named]) => !url.includes(site) && (named.test(heard.ur) || named.test(heard.en)))) return null;
+  if (/^\[\d+\] (button|link) "(Reply|جواب)/im.test(text)) return 'shown';
+  return ONE_POST.test(url) ? 'below' : null;
+}
 
 const NO_DESK: Desk = { accounts: [], posts: [], comments: [], ads: [], drafts: [], currency: 'PKR', store: null };
 /** The letters her voice reads, and what they look like: the live model copies what it is shown, and only half follows what it is told. */
@@ -208,14 +215,14 @@ heard "reply to Sana's comment" with [30] button "Reply" beside it → {"now":"T
 then, with those words in the box and [33] button "Post" → {"now":"They want Sana's comment answered. The reply is written. Left: post it.","lang":"en","heard":"Reply to Sana's comment","say":"Posting the reply to Sana.","voice":"","actions":[{"do":"click","id":33,"final":true}]}`;
 
 /** Said again right beside the question: the live model lost these on the way from the top of a long instruction. */
-const remember = (reads: 'ur' | 'hi', here: boolean) => `Begin with "now": what they asked for, which steps already did it, what the page shows of it, what is left. When steps did it and the page shows it, nothing is left: actions [] and say what came of it, with names and prices. Otherwise actions has the next move, and say tells what you are about to do. Nothing is done that no step shows. ${here ? 'A video or a post is open, and its own comments are meant: scroll down to them. ' : ''}What neither page nor desk shows, you do not know: say so, or open the page that has it. voice only in ${LETTERS[reads].name} letters: "${LETTERS[reads].search}"`;
+const remember = (reads: 'ur' | 'hi', comments: ReturnType<typeof commentsHere>) => `Begin with "now": what they asked for, which steps already did it, what the page shows of it, what is left. When steps did it and the page shows it, nothing is left: actions [] and say what came of it, with names and prices. Otherwise actions has the next move, and say tells what you are about to do. Nothing is done that no step shows. ${comments ? `Comments means the ones on this page${comments === 'shown' ? ', and they are on the screen now: work with those' : ': scroll down to them'}. ` : ''}What neither page nor desk shows, you do not know: say so, or open the page that has it. voice only in ${LETTERS[reads].name} letters: "${LETTERS[reads].search}"`;
 
 export const vexaAgentStep = deskCall('any', { invoker: 'public', timeoutSeconds: 120 }, async (req) => {
   const { uid } = requireAuth(req);
   const parsed = input.safeParse(req.data);
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Vexa could not read that page. Reload it and ask again.');
   const { chat, turn, reads, heard, steps, page } = parsed.data;
-  const here = underThePost(page.url, heard);
+  const comments = commentsHere(page, heard);
   const [settings, talk, desk] = await Promise.all([
     getSocialSettings(),
     lastTurns(uid, chat, turn),
@@ -231,13 +238,13 @@ export const vexaAgentStep = deskCall('any', { invoker: 'public', timeoutSeconds
       system: system(reads),
       prompt: JSON.stringify({
         business: JSON.stringify(workspaceBrand() ?? settings.brief).slice(0, 2500),
-        desk: desk && deskText(desk, !here),
+        desk: desk && deskText(desk, !comments),
         page,
         talk,
         steps,
         heard,
         spoken: spokenIn(heard),
-        remember: remember(reads, here),
+        remember: remember(reads, comments),
       }),
     });
     reply = cleanReply(data, desk);

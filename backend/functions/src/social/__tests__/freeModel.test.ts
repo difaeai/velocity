@@ -133,6 +133,17 @@ describe('which engine answers', () => {
     expect(activeEngine()).toBe('gemini');
   });
 
+  it('asks both again on the next question when both were busy', async () => {
+    vi.useFakeTimers();
+    process.env.GEMINI_KEY_RESEARCH = 'gem-test';
+    vi.stubGlobal('fetch', vi.fn(async () => failure(503, 'The model is overloaded.')));
+
+    const pending = expect(generateText({ model: '', system: 's', prompt: 'p', live: true })).rejects.toThrow(/503/);
+    await vi.advanceTimersByTimeAsync(8_000);
+    await pending;
+    expect(activeEngine()).toBe('gemini');
+  });
+
   it('does not bench an engine over an ordinary refusal', async () => {
     process.env.GEMINI_KEY_RESEARCH = 'gem-test';
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(failure(400, 'Invalid argument: the prompt is empty')));

@@ -225,8 +225,8 @@ const speakLine = (key, lang) => {
 async function look(tabId) {
   try {
     let page = await browser.page(tabId, 'look');
-    // Nothing to press yet: the site is still drawing itself.
-    for (let i = 0; i < 6 && !/^\[\d/m.test(page.text); i++) {
+    // Not a link or a word yet: the site is still drawing itself. YouTube shows its player's buttons long before the rest.
+    for (let i = 0; i < 6 && !/^(\[\d+\] link|[^[(])/m.test(page.text); i++) {
       await sleep(700);
       page = await browser.page(tabId, 'look');
     }
@@ -396,7 +396,12 @@ async function work(mine, line) {
     const heard = { ur: cut(mine.heard.ur), en: cut(mine.heard.en) };
     const asked = { chat, turn: mine.turn, heard, reads: urdu(), steps: mine.steps.slice(-30).map(cut), desk: !i || mine.desk, page };
     mine.desk = false;
-    const reply = await call('vexaAgentStep', asked);
+    const reply = await call('vexaAgentStep', asked).catch(async (e) => {
+      // The free model has its busy moments, and one of them should not end a job halfway.
+      if (e.status !== 503) throw e;
+      await sleep(3000);
+      return call('vexaAgentStep', asked);
+    });
     if (mine.stop) return;
     mine.lang = reply.lang;
     if (reply.heard && line && !i) write('you', reply.heard, line);

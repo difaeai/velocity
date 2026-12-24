@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearFirestore } from '../../travelMate/__tests__/helpers';
 import { generateJson } from '../../social/engine';
 import { db } from '../../lib/firebase';
-import { cleanReply, spokenIn, underThePost, vexaAgentStep } from '../agent';
+import { cleanReply, commentsHere, spokenIn, vexaAgentStep } from '../agent';
 import { vexaChatHistory } from '../chat';
 
 vi.mock('../../social/engine', async (original) => ({
@@ -153,10 +153,12 @@ describe('one Vexa in the browser and on the phone', () => {
     await ask({ ...input, desk: true, page: video, heard: { ur: '', en: 'comments mein log kya keh rahe hain?' } }, shop);
     expect(prompt().desk).not.toContain('Price?');
     expect(prompt().desk).toContain('Eid shoes');
-    expect(prompt().remember).toContain('its own comments are meant');
-    expect(underThePost(video.url, { ur: '', en: 'is youtube video ke comments parho' })).toBe(true);
-    expect(underThePost(video.url, { ur: '', en: 'instagram ke comments ka jawab do' })).toBe(false);
-    expect(underThePost('https://www.instagram.com/gulshoes/', { ur: '', en: 'comments dikhao' })).toBe(false);
+    expect(prompt().remember).toContain('scroll down to them');
+    expect(commentsHere(video, { ur: '', en: 'is youtube video ke comments parho' })).toBe('below');
+    expect(commentsHere(video, { ur: '', en: 'instagram ke comments ka jawab do' })).toBeNull();
+    const profile = { url: 'https://www.instagram.com/gulshoes/', text: '[1] link "Brown shoes"' };
+    expect(commentsHere(profile, { ur: '', en: 'comments dikhao' })).toBeNull();
+    expect(commentsHere({ ...profile, text: 'Price?\n[2] button "Reply"' }, { ur: '', en: 'pehle comment ka jawab likho' })).toBe('shown');
 
     answers({ lang: 'en', heard: 'Post the new year one', say: 'Posting it.', actions: [{ do: 'desk', task: 'publish', n: 2 }] });
     expect(await ask({ ...input, desk: true }, shop)).toMatchObject({ actions: [{ call: '', name: '"New year" is approved already and goes out on 2099-01-01' }] });

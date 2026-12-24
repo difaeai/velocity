@@ -40,17 +40,22 @@ globalThis.vexa = (() => {
   const stops = (heard) => [heard.ur, heard.en].map(words).some((w) => w.length <= 4 && some(w, STOP));
 
   const HOLD = [
-    /\b(don'?t|do not|never|not to|without)( yet| actually)? (post|send|publish|sav|submit|shar|upload|order|buy)/i,
-    /\b(post|send|publish|save|submit|share|upload|order|buy) (ma?t\b|(na?h(i|ee)n?|nai|na) ka?r[noe]|ka?rn[aei] (ma?t|na?h(i|ee)n?|nai)\b)/i,
-    /\bbhe?jn[aei] (ma?t|na?h(i|ee)n?|nai)\b|\b(ma?t|na?h(i|ee)n?|nai|na) bhe?j[noe]|\bma?t (post|send|publish|save|submit|share|upload) ka?rn/i,
-    /بھیجنا (نہیں|مت)|(مت|نہ|نہیں) بھیج(نا|و|یں)|(پوسٹ|سینڈ|سیو|پبلش|شیئر|محفوظ) (مت|(نہیں|نہ) کر(نا|و|یں)|کرنا (نہیں|مت))/,
+    /\b(don'?t|do not|never|not to|without)( yet| actually| just)? (post|send|publish|sav|submit|shar|upload|order|buy)/gi,
+    /\b(post|send|publish|save|submit|share|upload|order|buy)( bhi| abhi| to)? (ma?t\b|(na?h(i|ee)n?|nai|na) ka?r[noe]|ka?rn[aei]( abhi)? (ma?t|na?h(i|ee)n?|nai)\b)/gi,
+    /\bbhe?jn[aei]( bhi| abhi| to)? (ma?t|na?h(i|ee)n?|nai)\b|\b(ma?t|na?h(i|ee)n?|nai|na) bhe?j[noe]|\bma?t (post|send|publish|save|submit|share|upload) ka?r/gi,
+    /بھیجنا( ابھی| تو)? (نہیں|مت)|(مت|نہ|نہیں) بھیج(نا|و|یں)|(پوسٹ|سینڈ|سیو|پبلش|شیئر|محفوظ)( بھی| ابھی| تو)? (مت|(نہیں|نہ) کر(نا|و|یں)|کرنا (نہیں|مت))/g,
   ];
   /**
-   * "Likho, bhejna nahi": nothing they ask for in that sentence goes out, whatever the model plans. Throwing away is not
-   * sending: "post mat karo, delete kar do" is asked about as ever.
+   * "Likho, bhejna nahi": nothing they ask for in that sentence goes out, whatever the model plans.
+   * "Save it, don't post it", "schedule it, don't post it now", "don't post it, delete it": those are asked about as ever.
    * shortcut: "send the first, not the second" holds both back; split the sentence if people talk like that.
    */
-  const holdsBack = (heard, title) => !/\b(delete|remove|discard|erase)\b|حذف/i.test(title) && HOLD.some((r) => r.test(heard.ur) || r.test(heard.en));
+  function holdsBack(heard, title) {
+    const held = [heard.ur, heard.en].flatMap((h) => HOLD.flatMap((r) => h.match(r) ?? []));
+    if (/\b(delete|remove|discard|erase|schedule|approve)\b|حذف/i.test(title)) return false;
+    if (/\b(save|draft)\b|محفوظ/i.test(title)) return held.some((h) => /sav|سیو|محفوظ/i.test(h));
+    return held.length > 0;
+  }
 
   // What she says of her own work, a few words at a time: that she is at it, or that it is done.
   const claims = (ur, en) => new RegExp(`\\b(${ur}) (di|diya|dia|diye|li|liya|liye|chuki) (hai|hain|hu?o*n)\\b|\\bi('ve| have)( already| now)? (${en})\\b`, 'i');
