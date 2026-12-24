@@ -85,7 +85,7 @@ describe('posting to LinkedIn', () => {
     expect(share.specificContent['com.linkedin.ugc.ShareContent'].shareMediaCategory).toBe('IMAGE');
   });
 
-  it('falls back to a text-only post when LinkedIn refuses the file', async () => {
+  it('falls back to text when LinkedIn refuses a picture, and fails when it refuses a reel', async () => {
     const calls: string[] = [];
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       calls.push(url);
@@ -97,7 +97,12 @@ describe('posting to LinkedIn', () => {
       }
       throw new Error(`unexpected call: ${url}`);
     });
-    const res = await postToLinkedIn(CREDS, payload('video'));
+    const res = await postToLinkedIn(CREDS, payload('image'));
     expect(res.id).toBe('urn:li:share:7001');
+
+    // A reel is its video: the words alone must not go out marked as posted.
+    calls.length = 0;
+    await expect(postToLinkedIn(CREDS, payload('video'))).rejects.toThrow();
+    expect(calls.some((url) => url.includes('/ugcPosts'))).toBe(false);
   });
 });

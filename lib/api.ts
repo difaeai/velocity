@@ -1235,7 +1235,7 @@ export const PLATFORM_FORMATS: Record<SocialPlatform, SocialFormat[]> = {
   tiktok: ['reel', 'video'],
   threads: ['reel', 'post', 'carousel'],
   x: ['post'],
-  linkedin: ['post'],
+  linkedin: ['reel', 'post'],
 };
 
 export function platformTakes(platform: SocialPlatform, format: SocialFormat): boolean {
