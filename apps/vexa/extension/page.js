@@ -77,7 +77,7 @@
   }
 
   let seen = [];
-  /** What the move before this one pressed, and where the cursor was until then. */
+  /** What the move before this one pressed, and where the cursor and the boxes to write in were until then. */
   let pressed = null;
 
   function look() {
@@ -162,10 +162,13 @@
     return now.length === before.length ? now[before.indexOf(was)] : null;
   }
 
+  /** Everything on the screen that words can go into. */
+  const boxes = () => [...(front() ?? document).querySelectorAll(FIELD)].filter((el) => typable(el) && near(el));
+
   /** Words written on the page and not sent yet: what a "Post" beside them would post. */
   const waiting = () =>
-    [...(front() ?? document).querySelectorAll(FIELD)]
-      .filter((el) => typable(el) && near(el) && !secret(el) && !isSearch(el) && written(el) !== (el.defaultValue ?? ''))
+    boxes()
+      .filter((el) => !secret(el) && !isSearch(el) && written(el) !== (el.defaultValue ?? ''))
       .map((el) => clean(written(el), 1000))
       .filter(Boolean)
       .join('\n');
@@ -247,7 +250,7 @@
     const link = el.closest('a[href]');
     // Chrome blocks a new tab that no human hand opened, so the extension opens it.
     if (link && link.target && !/^_(self|top|parent)$/.test(link.target) && /^https?:/.test(link.href)) return { note: `Opened ${what}`, tab: link.href };
-    pressed = { el, before: document.activeElement };
+    pressed = { el, cursor: document.activeElement, had: boxes() };
     press(el);
     return { note: `Pressed ${what}` };
   }
@@ -266,10 +269,14 @@
       return { note: s.scrollTop === from ? `There is nothing further ${a.to}` : `Scrolled ${a.to}` };
     }
     let el = a.id ? find(a.id) : document.activeElement ?? document.body;
-    // "Reply" and then the words, both with the button's number: the words go in the box that button opened.
-    const box = document.activeElement;
-    const own = el && el !== opener?.el && typable(el);
-    if (a.do === 'type' && opener && !own && box && box !== opener.before && typable(box)) el = box;
+    // "Reply" and then the words, both with the button's number: the words go in the box that button opened. That is where
+    // the cursor now is, or, when the site leaves it where it was, the only box that was not there before.
+    if (a.do === 'type' && opener && !(el && el !== opener.el && typable(el))) {
+      const cursor = document.activeElement;
+      const fresh = boxes().filter((b) => !opener.had.includes(b));
+      if (cursor && cursor !== opener.cursor && typable(cursor)) el = cursor;
+      else if (fresh.length === 1) [el] = fresh;
+    }
     if (!el) return { note: `[${a.id}] is not on the page any more`, lost: true };
     const what = el.matches(CONTROL) || a.id ? `${kindOf(el)} "${nameOf(el)}"` : 'the page';
     if (el.disabled || el.getAttribute('aria-disabled') === 'true') return { note: `${what} is greyed out`, lost: true };

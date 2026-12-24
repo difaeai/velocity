@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import '../core.js';
 
-const { answer, oneByOne, stops, needsYes, isPrivate, cleanUrl, pickVoice, pieces } = globalThis.vexa;
+const { answer, oneByOne, stops, holdsBack, onlyTalk, needsYes, isPrivate, cleanUrl, pickVoice, pieces } = globalThis.vexa;
 
 test('a yes, as both recognisers write it down', () => {
   // The first two are what Chrome really wrote for these clips.
@@ -46,6 +46,66 @@ test('stop is heard, and only when it is the whole point', () => {
   assert.ok(stops({ ur: 'رکو', en: 'ruko' }));
   assert.ok(stops({ ur: '', en: 'Vexa, stop!' }));
   assert.ok(!stops({ ur: '', en: 'write that we do not stop deliveries on Sunday' }));
+});
+
+test('what they said must not go out does not', () => {
+  for (const [ur, en] of [
+    ['', 'pehle comment ka jawab likho, bhejna nahi'],
+    ['پہلے کمنٹ کا جواب لکھو بھیجنا نہیں', 'pehle comment ka jawab likho'],
+    ['', 'description bhi likh do. Save mat karna.'],
+    ['', 'caption likho lekin post nahi karna'],
+    ['', "Write a reply but don't send it"],
+    ['', 'jwab likh do bhejna nhi'],
+    ['', 'caption likho post nhi krna'],
+    ['', 'fill in the form without submitting'],
+    ['پوسٹ مت کرنا', ''],
+  ])
+    assert.ok(holdsBack({ ur, en }, 'Press “Post”'), `${ur} | ${en}`);
+  for (const [ur, en] of [
+    ['بھیج دو', 'bhej do'],
+    ['', 'jawab likho aur post kar do na'],
+    ['', 'kal wali reel post nahi hui, ab post kar do'],
+    ['', 'Reply that we do not deliver on Sunday and send it'],
+    ['', 'jo comment nahi bheja wo bhej do'],
+    ['', 'order material for the shoes'],
+  ])
+    assert.ok(!holdsBack({ ur, en }, 'Press “Post”'), `${ur} | ${en}`);
+  assert.ok(!holdsBack({ ur: '', en: 'ye post mat karna, delete kar do' }, 'Press “Delete”'));
+});
+
+test('says she is doing it, or did it: only talk when no step shows it', () => {
+  const add = ['Pressed link "Add a product"', 'Now on the page "Error response", http://shop.example/listing'];
+  const box = ['Pressed button "Reply"', 'Wrote "Shukriya!" in text box "Write a reply"'];
+  for (const [say, steps = []] of [
+    // What the live model said, with nothing done.
+    ["Writing the details for Handmade Leather Wallet, but I won't save it as requested."],
+    ['Handmade Leather Wallet ka draft likh diya hai, lekin save nahi kiya.'],
+    ['Main ne Handmade Leather Wallet ke liye product listing tayyar kar di hai. Save nahi kiya hai.', add],
+    ['I have prepared the new product draft for you.'],
+    ['Main comments dekh rahi hoon.', ['Scrolled down']],
+    ["I'll open the page."],
+    ['Ok, now opening Daraz.'],
+    ['Jawab bhej diya hai.', box],
+  ])
+    assert.ok(onlyTalk(say, steps), say);
+  for (const [say, steps = []] of [
+    ['Is safhay par sab se oopar likha hai: Lahore.'],
+    ['Nothing is waiting for your yes.'],
+    ['Team ne is comment ka jawab likh diya hai.'],
+    ['Main sun rahi hun. Kya karna hai?'],
+    ['I will not type a password. Please type it yourself.'],
+    ['Open the link and press Approve yourself.'],
+    ['Do power bank mile: Xiaomi Rs 999 ka aur J Cell Rs 1,799 ka.', ['Opened https://www.daraz.pk/']],
+    ['Pehle comment ka jawab likh diya hai, lekin bheja nahi hai.', box],
+    ['Main ne product ki tafseel tayyar kar di hai.', [...add, 'Wrote "2499" in number box "Price"']],
+    ['Daraz khol diya hai.', ['Opened https://www.daraz.pk/']],
+    ['Jawab bhej diya hai.', [...box, 'Pressed button "Post"']],
+    ['Theek hai, main ye nahi bhej rahi hun.'],
+    // A second reel, or a second question after a no, would be worse than a slip.
+    ['Main reel bana rahi hun, chand minute lagenge.', ['Started: Make a reel: "Eid sale". It goes on by itself, and you will be told when it ends']],
+    ['Main dobara bhej rahi hun.', [...box, 'They did not say yes to "Press “Post”", so it was not done. What they said instead is in heard']],
+  ])
+    assert.ok(!onlyTalk(say, steps), say);
 });
 
 test('nothing leaves, spends or disappears without a yes', () => {

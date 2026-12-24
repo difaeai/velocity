@@ -66,8 +66,8 @@ const titleOf = (p: SocialPost) => short(p.script?.hook || p.caption || p.angle,
 const later = (p: SocialPost) => (p.publishAtMs ? p.publishAtMs > Date.now() : isAhead(p.date));
 const live = (c: Campaign) => (c.effectiveStatus ?? c.status) === 'ACTIVE';
 
-/** The desk in a few lines. The numbers are what a task points at. Pure. */
-export function deskText(d: Desk): string {
+/** The desk in a few lines, with or without its comments. The numbers are what a task points at. Pure. */
+export function deskText(d: Desk, comments = true): string {
   const status = (p: SocialPost) =>
     p.status === 'awaiting_approval' ? 'ready, waits for their yes'
     : p.status === 'ready' ? (later(p) ? 'approved, goes out on its day' : 'approved, going out')
@@ -78,7 +78,7 @@ export function deskText(d: Desk): string {
   return [
     `ACCOUNTS: ${d.accounts.map((a) => `${a.platform} (${short(a.displayName, 40)}${a.status === 'error' ? ', needs connecting again' : ''})`).join(', ') || 'none connected'}`,
     list(d.posts.some((p) => p.status === 'awaiting_approval') ? 'POSTS' : 'POSTS (none waits for their yes)', d.posts.map((p) => `${p.format}, ${p.date}, ${status(p)}: "${titleOf(p)}" for ${p.targets?.join(', ')}`)),
-    list('COMMENTS', d.comments.map((c) => `${short(c.authorName, 40)} on ${c.platform}: "${short(c.text, 200)}"${c.draftReply ? `; the team suggests "${short(c.draftReply, 160)}"` : ''}`)),
+    ...(comments ? [list('COMMENTS', d.comments.map((c) => `${short(c.authorName, 40)} on ${c.platform}: "${short(c.text, 200)}"${c.draftReply ? `; the team suggests "${short(c.draftReply, 160)}"` : ''}`))] : []),
     list('ADS', d.ads.map((c) => `"${short(c.name, 60)}", ${live(c) ? 'running' : 'paused'}, ${c.dailyBudget ?? 'no'} ${d.currency} a day, this week ${Math.round(c.week?.spend ?? 0)} ${d.currency} spent, ${c.week?.results ?? 0} results${c.verdict?.headline ? `; ${short(c.verdict.headline, 100)}` : ''}`)),
     list('AD DRAFTS', d.drafts.map((a) => `"${short(a.plan.headline, 80)}", ${a.budget} ${a.currency} a day for ${a.plan.days} days`)),
     d.store

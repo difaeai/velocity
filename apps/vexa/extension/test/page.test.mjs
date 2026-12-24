@@ -10,6 +10,7 @@ const PAGE = `<!doctype html><title>Gul Shoes</title><p>Winter shoes, Rs 2,499</
 <div>Sana: Size 38? <button onclick="box.value='@sana ';box.focus()">Reply</button></div><div>Ali: Nice <button onclick="box.value='@ali ';box.focus()">Reply</button></div>
 <textarea id="box" placeholder="Add a comment"></textarea><button onclick="log.textContent='POSTED '+box.value">Post</button>
 <label>Password <input type="password" value="hunter2"></label><button onclick="sale.hidden=false">Sell</button><p id="log"></p>
+<button onclick="more.hidden=false">Ask</button><textarea id="more" placeholder="Your question" hidden></textarea>
 <div id="sale" role="dialog" aria-label="Item for sale" style="position:fixed;inset:0;background:#fff" hidden><label>Title <input id="title"></label>
 <div id="kind" role="combobox" tabindex="0" onclick="list.hidden=!list.hidden">Category <b></b></div></div>
 <div id="list" role="dialog" style="position:fixed;top:120px" hidden><button>Bags</button><button>Shoes</button><button>Delete listing</button></div>
@@ -103,6 +104,11 @@ test('words meant for the box a button opens go there, and nowhere else', async 
   // The cursor was there before the button was pressed: that box may belong to something else.
   await act({ do: 'click', id: first });
   assert.equal((await act({ do: 'type', id: first, text: 'Ji!' })).lost, true);
+  // This one opens a box and leaves the cursor where it was.
+  const ask = id(text, 'button "Ask"');
+  await act({ do: 'click', id: ask });
+  assert.match((await act({ do: 'type', id: ask, text: 'Size 38?' })).note, /in text box "Your question"/);
+  assert.equal(await js('more.value'), 'Size 38?');
 });
 
 test('picks from a drop-down drawn outside its form, and still asks before a final choice', async () => {

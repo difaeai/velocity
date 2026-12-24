@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearFirestore } from '../../travelMate/__tests__/helpers';
 import { generateJson } from '../../social/engine';
 import { db } from '../../lib/firebase';
-import { cleanReply, spokenIn, vexaAgentStep } from '../agent';
+import { cleanReply, spokenIn, underThePost, vexaAgentStep } from '../agent';
 import { vexaChatHistory } from '../chat';
 
 vi.mock('../../social/engine', async (original) => ({
@@ -137,6 +137,7 @@ describe('one Vexa in the browser and on the phone', () => {
     expect(prompt().desk).toContain('1. reel, 2020-01-01, ready, waits for their yes: "Eid shoes" for instagram, facebook');
     expect(prompt().desk).toContain('1. "Eid", running, 500 PKR a day, this week 900 PKR spent, 12 results');
     expect(prompt().desk).not.toContain('Not theirs');
+    expect(prompt().desk).toContain('Sana on instagram: "Price?"');
     expect(actions).toEqual([
       expect.objectContaining({ call: 'adminReviewSocialPost', data: expect.objectContaining({ postId: 'p-wait', approve: true, publishNow: true }), ask: true, words: 'Eid shoes' }),
       expect.objectContaining({ call: 'adminReplySocialComment', data: { platform: 'instagram', commentId: '9', text: 'Rs 2,000, Sana.' }, ask: true, words: 'Rs 2,000, Sana.' }),
@@ -145,6 +146,17 @@ describe('one Vexa in the browser and on the phone', () => {
       expect.objectContaining({ call: 'adminGenerateSocialPost', data: expect.objectContaining({ format: 'reel', publishWhenDone: false }), ask: false }),
       expect.objectContaining({ call: '', name: '"Out already" is already posted' }),
     ]);
+
+    // A video is open: "the comments" are its own, and the desk's would only be mistaken for them.
+    const video = { ...page, url: 'https://www.youtube.com/watch?v=abc' };
+    answers({ lang: 'en', heard: 'What do the comments say?', say: 'Scrolling down to them.', actions: [{ do: 'scroll', to: 'down' }] });
+    await ask({ ...input, desk: true, page: video, heard: { ur: '', en: 'comments mein log kya keh rahe hain?' } }, shop);
+    expect(prompt().desk).not.toContain('Price?');
+    expect(prompt().desk).toContain('Eid shoes');
+    expect(prompt().remember).toContain('its own comments are meant');
+    expect(underThePost(video.url, { ur: '', en: 'is youtube video ke comments parho' })).toBe(true);
+    expect(underThePost(video.url, { ur: '', en: 'instagram ke comments ka jawab do' })).toBe(false);
+    expect(underThePost('https://www.instagram.com/gulshoes/', { ur: '', en: 'comments dikhao' })).toBe(false);
 
     answers({ lang: 'en', heard: 'Post the new year one', say: 'Posting it.', actions: [{ do: 'desk', task: 'publish', n: 2 }] });
     expect(await ask({ ...input, desk: true }, shop)).toMatchObject({ actions: [{ call: '', name: '"New year" is approved already and goes out on 2099-01-01' }] });

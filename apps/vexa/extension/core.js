@@ -39,6 +39,42 @@ globalThis.vexa = (() => {
   /** Said while she works. A long sentence with "wait" in it is not a stop. */
   const stops = (heard) => [heard.ur, heard.en].map(words).some((w) => w.length <= 4 && some(w, STOP));
 
+  const HOLD = [
+    /\b(don'?t|do not|never|not to|without)( yet| actually)? (post|send|publish|sav|submit|shar|upload|order|buy)/i,
+    /\b(post|send|publish|save|submit|share|upload|order|buy) (ma?t\b|(na?h(i|ee)n?|nai|na) ka?r[noe]|ka?rn[aei] (ma?t|na?h(i|ee)n?|nai)\b)/i,
+    /\bbhe?jn[aei] (ma?t|na?h(i|ee)n?|nai)\b|\b(ma?t|na?h(i|ee)n?|nai|na) bhe?j[noe]|\bma?t (post|send|publish|save|submit|share|upload) ka?rn/i,
+    /بھیجنا (نہیں|مت)|(مت|نہ|نہیں) بھیج(نا|و|یں)|(پوسٹ|سینڈ|سیو|پبلش|شیئر|محفوظ) (مت|(نہیں|نہ) کر(نا|و|یں)|کرنا (نہیں|مت))/,
+  ];
+  /**
+   * "Likho, bhejna nahi": nothing they ask for in that sentence goes out, whatever the model plans. Throwing away is not
+   * sending: "post mat karo, delete kar do" is asked about as ever.
+   * shortcut: "send the first, not the second" holds both back; split the sentence if people talk like that.
+   */
+  const holdsBack = (heard, title) => !/\b(delete|remove|discard|erase)\b|حذف/i.test(title) && HOLD.some((r) => r.test(heard.ur) || r.test(heard.en));
+
+  // What she says of her own work, a few words at a time: that she is at it, or that it is done.
+  const claims = (ur, en) => new RegExp(`\\b(${ur}) (di|diya|dia|diye|li|liya|liye|chuki) (hai|hain|hu?o*n)\\b|\\bi('ve| have)( already| now)? (${en})\\b`, 'i');
+  const NOW =
+    /\b(khol|likh|da+l|bhar|bana|laga|bhej|kar|dekh|dho+nd|dhu+nd|ja) rahi hu?o*n\b|^\W*(now )?(i'm |i am )?(now )?(opening|writing|adding|filling|typing|searching|looking|finding|creating|making|preparing|posting|sending|replying|scrolling|checking|going|getting)\b|\bi('ll| will) (now )?(open|write|add|fill|type|search|look|find|create|make|prepare|post|send|reply|scroll|check|go|get)\b/i;
+  const WROTE = claims('likh|da+l|bhar|bana|laga|tayy?ar kar', 'written|added|filled|typed|created|made|prepared');
+  const SENT = claims('bhej|(post|send|save|publish|submit) kar', 'sent|posted|replied|saved|published|submitted');
+  const OPENED = claims('khol', 'opened');
+  /** "I am not sending it", "team ne jawab likh diya hai": not her own work. */
+  const NOT_HERS = /\bna(hi|hin|hee|i)\b|\bnhi\b|\bnot\b|n't\b|\b(?!(main|mai|mein|me) )\w+ ne\b/i;
+
+  /** She says it is being done, or done, and no step shows it. With no move beside it, that is only talk. */
+  function onlyTalk(say, steps) {
+    const shows = (r) => steps.some((s) => r.test(s));
+    // Never after a no, nor after a desk job: that one could be started twice.
+    if (/[?؟]\s*$/.test(say) || shows(/^(Started|Done|Did not|They did not)/)) return false;
+    return say.split(/[,.;:!]|\b(?:but|lekin|magar)\b/i).some((part) => {
+      if (NOT_HERS.test(part)) return false;
+      if (WROTE.test(part)) return !shows(/^(Wrote|Chose)|after writing/);
+      if (SENT.test(part)) return !/^Pressed/.test(steps.filter((s) => /^(Wrote|Pressed)/.test(s)).at(-1) ?? '');
+      return NOW.test(part) || (OPENED.test(part) && !shows(/^(Opened|Pressed)/));
+    });
+  }
+
   /** Cannot be taken back, or spends money. */
   const FINAL =
     /\b(delete|remove|erase|discard|buy (it )?now|place (your |my )?order|order now|pay|payment|check ?out|purchase|publish|submit|send|confirm|approve|accept|agree|allow|authori[sz]e|refund|transfer|withdraw|donate|block|report|unfriend|deactivate|log ?out|sign ?out|boost|go live|schedule)\b|شائع|بھیج|جمع کر|حذف|خرید|آرڈر کر|ادائیگی|تصدیق/i;
@@ -117,5 +153,5 @@ globalThis.vexa = (() => {
   /** Chrome's online voices go silent about fifteen seconds in, so long speech is read a piece at a time. */
   const pieces = (text) => text.match(/[^.!?।؟۔]{1,180}(?:[.!?।؟۔]+|\s|$)/g)?.map((s) => s.trim()).filter(Boolean) ?? [text];
 
-  return { answer, oneByOne, stops, needsYes, isPrivate, cleanUrl, pickVoice, pieces };
+  return { answer, oneByOne, stops, holdsBack, onlyTalk, needsYes, isPrivate, cleanUrl, pickVoice, pieces };
 })();

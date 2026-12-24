@@ -9,7 +9,7 @@
  */
 import { ApiError, SignedOut, browser, call, signIn, signedIn, warm } from './api.js';
 
-const { answer, oneByOne, stops, cleanUrl, pickVoice, pieces } = globalThis.vexa;
+const { answer, oneByOne, stops, holdsBack, onlyTalk, cleanUrl, pickVoice, pieces } = globalThis.vexa;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Said by her and not by the model. `hi` and `ur` are the same words for the voice that reads those letters. */
@@ -313,6 +313,7 @@ async function desk(mine, { call: name, data, name: title, words, ask }, told) {
 
 /** Ask before a move that cannot be taken back. Null is a yes; otherwise what to remember, with nothing pressed. */
 async function refused(mine, { title, kind, words }, told) {
+  if (holdsBack(mine.heard, title)) return { note: `Did not do "${title}": they said it should not go out. What is written stays there for them`, lost: true };
   if (mine.all.has(kind)) return null;
   const said = await askFirst(mine, { title: `${title}?`, words }, told);
   if (typeof said === 'string') {
@@ -380,6 +381,7 @@ async function work(mine, line) {
   if (!tab) throw new ApiError('Open a page in the browser and ask me again.');
   mine.tab = tab.id;
   const tried = new Map();
+  let slips = 0;
   let at;
   for (let i = 0; i < MAX_LOOKS; i++) {
     if (i) show({ mood: 'thinking', note: 'Thinking…' });
@@ -396,6 +398,14 @@ async function work(mine, line) {
     if (mine.stop) return;
     mine.lang = reply.lang;
     if (reply.heard && line && !i) write('you', reply.heard, line);
+    // "Writing it now", or "written", with no move and no step that shows it: a small model's slip that would end the job
+    // with nothing done. It is told so, twice at most.
+    if (!reply.actions.length && slips < 2 && onlyTalk(reply.say, mine.steps)) {
+      slips++;
+      mine.steps.push(`You said "${reply.say.slice(0, 300)}" but made no move, and no step shows it was done. Make the next move now, or say honestly what is in the way`);
+      mine.desk = true;
+      continue;
+    }
     // Not said to her: somebody else in the room, or a television. She must not go on listening to that.
     if (!reply.say && !reply.voice && !reply.actions.length) return rest();
     if (reply.say) write('vexa', reply.say);
