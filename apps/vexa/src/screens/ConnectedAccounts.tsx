@@ -9,6 +9,17 @@ import { openVexa } from '../web';
 type Platform = { platform: string; label: string; active: { name: string; status: string } | null; saved: { key: string; name: string }[] };
 type Accounts = { multiple: boolean; platforms: Platform[] };
 
+/**
+ * The card each platform's sign-in lives on. Instagram, Facebook and Threads
+ * share the first card on that page, so they need no hash to be in view.
+ */
+const CARD: Record<string, string> = { tiktok: '#tiktok', youtube: '#youtube', linkedin: '#linkedin', x: '#x' };
+
+/** What a platform insists on before Vexa can post publicly for you. */
+const BEFORE: Record<string, string> = {
+  tiktok: 'Your TikTok account must not be private. TikTok only offers "Everyone" to a public account — on a private one every post Vexa makes can go no wider than your followers. Turn Private account off in the TikTok app (Settings and privacy → Privacy) before you connect.',
+};
+
 export default function ConnectedAccounts() {
   const { account, me } = useDb();
   const [data, setData] = useState<Accounts | null>(null);
@@ -36,7 +47,7 @@ export default function ConnectedAccounts() {
       } }]);
   }
   return <Page>
-    <Lede text={data?.multiple ? 'Connect another profile to make it active. Switch back to any saved profile here.' : 'Connect your business profiles through the provider sign-in in your Vexa workspace.'} />
+    <Lede text={data?.multiple ? 'Connect another profile to make it active. Switch back to any saved profile here.' : 'Connect each business profile below. The sign-in opens in your browser, because TikTok, Google and Meta all insist you see their own permission screen.'} />
     {(me.houseAdmin || me.plan === 'all' || me.plan === 'ads') &&
       <Btn label="Connect X Ads" onPress={() => openVexa('/dashboard/social/accounts#x-ads')} />}
     <Btn label={data?.multiple ? 'Connect or manage accounts' : 'Manage connections'} onPress={() => openVexa('/dashboard/social/accounts')} />
@@ -45,6 +56,8 @@ export default function ConnectedAccounts() {
     {data?.platforms.map((p) => <View key={p.platform} style={{ gap: 8, marginVertical: 8 }}>
       <SectionTitle text={p.label} />
       <Text style={{ color: C.text }}>{p.active ? `${p.active.name} · ${p.active.status}` : 'No active account'}</Text>
+      {!p.active && BEFORE[p.platform] ? <Lede text={BEFORE[p.platform]} /> : null}
+      {!p.active && <Btn small label={`Connect ${p.label}`} onPress={() => openVexa('/dashboard/social/accounts' + (CARD[p.platform] ?? ''))} />}
       {data.multiple && p.saved.map((s) => <View key={s.key} style={{ gap: 6 }}>
         <Text style={{ color: C.text }}>{s.name}</Text>
         <Btn small disabled={busy} label="Use this account" onPress={() => change(p.platform, s.key, s.name, 'activate')} />

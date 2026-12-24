@@ -801,9 +801,10 @@ export interface TikTokChoices {
    * either go: `video.publish` posts straight to the profile, `video.upload`
    * puts the video in the creator's inbox to finish in the TikTok app. Our
    * review was turned down on 2026-12-04 for exactly that gap — a scope
-   * requested and never used — so this is the second destination, and it is
-   * the better one while the app is unaudited, because TikTok then only allows
-   * a direct post to be private.
+   * requested and never used — so this is the second destination. The review
+   * cleared on 2026-12-24 and a direct post can now go out to everyone, so a
+   * draft is the choice of a creator who wants the last word, not a way round
+   * a restriction.
    */
   draft?: boolean;
 }
