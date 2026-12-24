@@ -44,7 +44,7 @@
  */
 import { logger } from 'firebase-functions';
 
-import { DEFAULT_FREE_MODEL, DEFAULT_FREE_MODEL_URL } from './types';
+import { DEFAULT_FREE_MODEL, DEFAULT_FREE_MODEL_URL, LIVE_BACKOFF_MS } from './types';
 import type { TextRequest, TextResult } from './engine';
 
 /**
@@ -150,7 +150,7 @@ interface ChatResponse {
 }
 
 /** One call, with the free tier's rate limit survived rather than hit. */
-async function post(body: unknown): Promise<ChatResponse> {
+async function post(body: unknown, pauses = BACKOFF_MS): Promise<ChatResponse> {
   const key = (process.env.FREE_MODEL_KEY ?? '').trim();
   let shrinks = 0;
 
@@ -167,8 +167,8 @@ async function post(body: unknown): Promise<ChatResponse> {
       // A dropped connection is worth one more go; a timeout is not, because
       // the next attempt would start another two-minute wait inside a run that
       // has a clock of its own.
-      if (attempt < BACKOFF_MS.length && (e as Error).name !== 'TimeoutError') {
-        await sleep(BACKOFF_MS[attempt]);
+      if (attempt < pauses.length && (e as Error).name !== 'TimeoutError') {
+        await sleep(pauses[attempt]);
         continue;
       }
       throw new FreeModelError((e as Error).message);
@@ -227,9 +227,9 @@ async function post(body: unknown): Promise<ChatResponse> {
     }
 
     const retryable = res.status === 429 || res.status >= 500;
-    if (retryable && attempt < BACKOFF_MS.length && !isDailyQuota(message)) {
+    if (retryable && attempt < pauses.length && !isDailyQuota(message)) {
       logger.info('social: the free model is rate limiting, waiting', { attempt, status: res.status });
-      await sleep(BACKOFF_MS[attempt]);
+      await sleep(pauses[attempt]);
       continue;
     }
 
@@ -262,7 +262,7 @@ export async function freeModelText(req: TextRequest): Promise<TextResult> {
     ],
     max_tokens: MAX_TOKENS,
     ...(req.json && jsonMode ? { response_format: { type: 'json_object' } } : {}),
-  });
+  }, req.live ? LIVE_BACKOFF_MS : BACKOFF_MS);
 
   const choice = data.choices?.[0];
   const content = choice?.message?.content;

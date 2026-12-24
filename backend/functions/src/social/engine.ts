@@ -43,7 +43,7 @@ import { logger } from 'firebase-functions';
 
 import { overBudget, warmAi } from '../ai/config';
 import { claudeReady, claudeText } from './claude';
-import { geminiReady, geminiText } from './gemini';
+import { geminiReady, geminiText, isDailyQuota } from './gemini';
 import { freeModelReady, freeModelText } from './freeModel';
 import { HOUSE, currentWorkspace } from './scope';
 
@@ -77,6 +77,8 @@ export interface TextRequest {
   video?: { data: string; mimeType: string } | { uri: string };
   /** What is being asked for, for the AI meter ("The market read"). `generateJson` fills it. */
   what?: string;
+  /** Somebody is waiting on the line: a refusal is asked again within seconds, and then the next engine answers. */
+  live?: boolean;
 }
 
 export class ModelError extends Error {
@@ -93,6 +95,9 @@ export class ModelError extends Error {
  */
 const benchedUntil: Partial<Record<Engine, number>> = {};
 const BENCH_MS = 3600_000;
+/** Too many calls this minute, or a model with too much to do: soon over, so the better engine is soon asked again. */
+const BUSY = /^(429|5\d\d)\b/;
+const BUSY_MS = 20_000;
 const benched = (e: Engine): boolean => (benchedUntil[e] ?? 0) > Date.now();
 
 /**
@@ -164,12 +169,17 @@ export async function generateText(req: TextRequest): Promise<TextResult> {
       }
     } catch (e) {
       const message = (e as Error).message ?? '';
-      if (engine === 'local' || !(outOfCredit(message) || modelGone(message))) throw e;
-      benchedUntil[engine] = Date.now() + BENCH_MS;
+      const busy = Boolean(req.live) && BUSY.test(message) && !isDailyQuota(message);
+      if (engine === 'local' || !(busy || outOfCredit(message) || modelGone(message))) throw e;
+      benchedUntil[engine] = Date.now() + (busy ? BUSY_MS : BENCH_MS);
       // `error`, not `message`: the logger's own message field overwrote the refusal, so nobody could read why.
       logger.warn('social: an engine refused; the next one answers', { engine, error: message.slice(0, 300) });
       // Only the local writer left: the stage composes it itself on its next call.
-      if (activeEngine() === 'local') throw e;
+      if (activeEngine() === 'local') {
+        // A busy moment is often over in seconds, so with nobody left the next question asks the busy ones again.
+        for (const b of Object.keys(benchedUntil) as Engine[]) if (benchedUntil[b]! <= Date.now() + BUSY_MS) delete benchedUntil[b];
+        throw e;
+      }
     }
   }
 }

@@ -44,7 +44,7 @@ async function post(url, body, { token, ms = 130_000 } = {}) {
   if (res.status === 401) throw new SignedOut('Sign in to Vexa again.');
   const said = json.error?.message;
   // The backend writes its refusals for people; anything in capitals is a code from Google.
-  throw new ApiError(said && !/^[A-Z_ :]+$/.test(said) ? said : 'Vexa did not answer. Try again in a minute.');
+  throw Object.assign(new ApiError(said && !/^[A-Z_ :]+$/.test(said) ? said : 'Vexa did not answer. Try again in a minute.'), { status: res.status });
 }
 
 const keep = (idToken, refreshToken) => browser.keep({ idToken, refreshToken, atMs: Date.now() });

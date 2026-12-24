@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearFirestore } from '../../travelMate/__tests__/helpers';
 import { generateJson } from '../../social/engine';
 import { db } from '../../lib/firebase';
-import { cleanReply, spokenIn, vexaAgentStep } from '../agent';
+import { cleanReply, commentsHere, spokenIn, vexaAgentStep } from '../agent';
 import { vexaChatHistory } from '../chat';
 
 vi.mock('../../social/engine', async (original) => ({
@@ -37,6 +37,7 @@ describe('what the browser agent is told to do', () => {
     const sent = vi.mocked(generateJson).mock.lastCall![0];
     expect(sent.model).toMatch(/flash-lite/);
     expect(sent.system).toContain('Devanagari letters');
+    expect(sent.live).toBe(true);
     expect(prompt()).toMatchObject({ heard: input.heard, page, desk: null });
   });
 
@@ -72,6 +73,7 @@ describe('what the browser agent is told to do', () => {
       ['', 'login kar do', 'Urdu'],
       ['', 'meri winter shoes wali reel post krdo', 'Urdu'],
       ['', 'دراز کھولو', 'Urdu'],
+      ['', 'Naya product: naam "Handmade Leather Wallet", price 2499, description bhi acchi si likh do', 'Urdu'],
       ['', 'Daraz', undefined],
       ['', '', undefined],
     ] as const)
@@ -89,8 +91,12 @@ describe('one Vexa in the browser and on the phone', () => {
   it('keeps what was said in the phone app’s chats, and knows what was said there', async () => {
     answers({ lang: 'ur', heard: 'Power bank dhoondo', say: 'Daraz khol rahi hun.', actions: [{ do: 'open', url: 'https://www.daraz.pk' }] });
     await ask(input);
-    answers({ lang: 'ur', heard: 'Power bank dhoondo', say: 'Teen mil gaye.', actions: [] });
+    const answer = async () => (await chats({ sessionId: 'chat-0001' })).rows[0].answer;
+    answers({ lang: 'ur', heard: 'Power bank dhoondo', say: 'Neeche dekhti hun.', actions: [{ do: 'scroll', to: 'down' }] });
     await ask({ ...input, steps: ['Opened https://www.daraz.pk/'] });
+    expect(await answer()).toBe('Daraz khol rahi hun.'); // a move on the way is not kept
+    answers({ lang: 'ur', heard: 'Power bank dhoondo', say: 'Teen mil gaye.', actions: [] });
+    await ask({ ...input, steps: ['Opened https://www.daraz.pk/', 'Scrolled down'] });
     expect(prompt().talk).toEqual([]); // its own first half is in steps, not in the talk
     expect((await chats({})).rows).toMatchObject([{ id: 'chat-0001', title: 'Power bank dhoondo' }]);
     expect((await chats({ sessionId: 'chat-0001' })).rows).toMatchObject([{ question: 'Power bank dhoondo', answer: 'Teen mil gaye.', sequence: 1 }]);
@@ -109,6 +115,7 @@ describe('one Vexa in the browser and on the phone', () => {
       db.doc('socialPosts/velocity').set({ date: '2026-12-24', format: 'reel', status: 'awaiting_approval', caption: 'Not theirs', targets: ['instagram'] }),
       desk('socialAccounts/instagram', { platform: 'instagram', displayName: 'Gul Shoes', status: 'connected' }),
       desk('socialPosts/p-live', { date: '2026-12-24', format: 'post', status: 'published', caption: 'Out already', targets: ['instagram'] }),
+      desk('socialPosts/p-set', { date: '2099-01-01', format: 'reel', status: 'ready', caption: 'New year', targets: ['instagram'] }),
       desk('socialPosts/p-wait', { date: '2020-01-01', format: 'reel', status: 'awaiting_approval', caption: 'Eid shoes', targets: ['instagram', 'facebook'] }),
       desk('socialComments/instagram_9', { platform: 'instagram', commentId: '9', authorName: 'Sana', text: 'Price?', status: 'new', createdAtMs: 5 }),
       desk('socialAds/120001', { name: 'Eid', status: 'ACTIVE', dailyBudget: 500, week: { spend: 900, results: 12 } }),
@@ -122,7 +129,7 @@ describe('one Vexa in the browser and on the phone', () => {
         { do: 'desk', task: 'start_ad', n: 1 },
         { do: 'desk', task: 'pause_ad', n: 1 },
         { do: 'desk', task: 'make', kind: 'reel', text: 'Eid sale' },
-        { do: 'desk', task: 'publish', n: 2 },
+        { do: 'desk', task: 'publish', n: 3 },
       ],
     });
     const { actions } = (await ask({ ...input, desk: true }, shop)) as { actions: object[] };
@@ -130,6 +137,7 @@ describe('one Vexa in the browser and on the phone', () => {
     expect(prompt().desk).toContain('1. reel, 2020-01-01, ready, waits for their yes: "Eid shoes" for instagram, facebook');
     expect(prompt().desk).toContain('1. "Eid", running, 500 PKR a day, this week 900 PKR spent, 12 results');
     expect(prompt().desk).not.toContain('Not theirs');
+    expect(prompt().desk).toContain('Sana on instagram: "Price?"');
     expect(actions).toEqual([
       expect.objectContaining({ call: 'adminReviewSocialPost', data: expect.objectContaining({ postId: 'p-wait', approve: true, publishNow: true }), ask: true, words: 'Eid shoes' }),
       expect.objectContaining({ call: 'adminReplySocialComment', data: { platform: 'instagram', commentId: '9', text: 'Rs 2,000, Sana.' }, ask: true, words: 'Rs 2,000, Sana.' }),
@@ -138,5 +146,21 @@ describe('one Vexa in the browser and on the phone', () => {
       expect.objectContaining({ call: 'adminGenerateSocialPost', data: expect.objectContaining({ format: 'reel', publishWhenDone: false }), ask: false }),
       expect.objectContaining({ call: '', name: '"Out already" is already posted' }),
     ]);
+
+    // A video is open: "the comments" are its own, and the desk's would only be mistaken for them.
+    const video = { ...page, url: 'https://www.youtube.com/watch?v=abc' };
+    answers({ lang: 'en', heard: 'What do the comments say?', say: 'Scrolling down to them.', actions: [{ do: 'scroll', to: 'down' }] });
+    await ask({ ...input, desk: true, page: video, heard: { ur: '', en: 'comments mein log kya keh rahe hain?' } }, shop);
+    expect(prompt().desk).not.toContain('Price?');
+    expect(prompt().desk).toContain('Eid shoes');
+    expect(prompt().remember).toContain('scroll down to them');
+    expect(commentsHere(video, { ur: '', en: 'is youtube video ke comments parho' })).toBe('below');
+    expect(commentsHere(video, { ur: '', en: 'instagram ke comments ka jawab do' })).toBeNull();
+    const profile = { url: 'https://www.instagram.com/gulshoes/', text: '[1] link "Brown shoes"' };
+    expect(commentsHere(profile, { ur: '', en: 'comments dikhao' })).toBeNull();
+    expect(commentsHere({ ...profile, text: 'Price?\n[2] button "Reply"' }, { ur: '', en: 'pehle comment ka jawab likho' })).toBe('shown');
+
+    answers({ lang: 'en', heard: 'Post the new year one', say: 'Posting it.', actions: [{ do: 'desk', task: 'publish', n: 2 }] });
+    expect(await ask({ ...input, desk: true }, shop)).toMatchObject({ actions: [{ call: '', name: '"New year" is approved already and goes out on 2099-01-01' }] });
   });
 });

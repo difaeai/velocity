@@ -53,7 +53,7 @@ import { logger } from 'firebase-functions';
 
 import { geminiKey, noteKeyError, textSlot, type KeySlot } from '../ai/config';
 import { costUsd, readUsage, recordAi } from '../ai/usage';
-import { DEFAULT_GEMINI_MODEL, GROUNDED_GEMINI_MODEL } from './types';
+import { DEFAULT_GEMINI_MODEL, GROUNDED_GEMINI_MODEL, LIVE_BACKOFF_MS } from './types';
 // Type-only, and deliberately so: engine.ts imports this file at runtime, and
 // a value import back would be a cycle. Types are erased.
 import type { GroundedSource, TextRequest, TextResult } from './engine';
@@ -120,7 +120,7 @@ export function resolveGeminiModel(configured: string | undefined, grounded?: bo
 }
 
 /** A refusal that waiting will not fix: the day's allowance is gone. */
-function isDailyQuota(message: string): boolean {
+export function isDailyQuota(message: string): boolean {
   return /per ?day|daily|RPD|TPD/i.test(message);
 }
 
@@ -161,7 +161,7 @@ interface Interaction {
 const KEY_TROUBLE = /credit|billing|prepay|API key|PERMISSION_DENIED|quota/i;
 
 /** One call, with the free tier's rate limit survived rather than hit. */
-async function post(body: Record<string, unknown>, slot: KeySlot = textSlot()): Promise<Interaction> {
+async function post(body: Record<string, unknown>, slot: KeySlot = textSlot(), pauses = BACKOFF_MS): Promise<Interaction> {
   const key = geminiKey(slot);
   const sent = body;
 
@@ -178,8 +178,8 @@ async function post(body: Record<string, unknown>, slot: KeySlot = textSlot()): 
       // A dropped connection is worth one more go; a timeout is not, because
       // the next attempt would start another three-minute wait inside a run
       // that has a clock of its own.
-      if (attempt < BACKOFF_MS.length && (e as Error).name !== 'TimeoutError') {
-        await sleep(BACKOFF_MS[attempt]);
+      if (attempt < pauses.length && (e as Error).name !== 'TimeoutError') {
+        await sleep(pauses[attempt]);
         continue;
       }
       throw new GeminiError((e as Error).message);
@@ -201,9 +201,9 @@ async function post(body: Record<string, unknown>, slot: KeySlot = textSlot()): 
     const message = parsed?.error?.message ?? text.slice(0, 300) ?? res.statusText;
 
     const retryable = res.status === 429 || res.status >= 500;
-    if (retryable && attempt < BACKOFF_MS.length && !isDailyQuota(message)) {
+    if (retryable && attempt < pauses.length && !isDailyQuota(message)) {
       logger.info('social: Gemini is rate limiting, waiting', { attempt, status: res.status });
-      await sleep(BACKOFF_MS[attempt]);
+      await sleep(pauses[attempt]);
       continue;
     }
 
@@ -290,7 +290,7 @@ export async function geminiText(req: TextRequest): Promise<TextResult> {
     store: false,
     generation_config: { max_output_tokens: MAX_TOKENS },
     ...(req.grounded ? { tools: [{ type: 'google_search' }] } : {}),
-  });
+  }, undefined, req.live ? LIVE_BACKOFF_MS : BACKOFF_MS);
 
   meter(model, data, req.what);
 

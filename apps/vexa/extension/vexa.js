@@ -9,7 +9,7 @@
  */
 import { ApiError, SignedOut, browser, call, signIn, signedIn, warm } from './api.js';
 
-const { answer, oneByOne, stops, cleanUrl, pickVoice, pieces } = globalThis.vexa;
+const { answer, oneByOne, stops, holdsBack, onlyTalk, cleanUrl, pickVoice, pieces } = globalThis.vexa;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Said by her and not by the model. `hi` and `ur` are the same words for the voice that reads those letters. */
@@ -225,8 +225,8 @@ const speakLine = (key, lang) => {
 async function look(tabId) {
   try {
     let page = await browser.page(tabId, 'look');
-    // Nothing to press yet: the site is still drawing itself.
-    for (let i = 0; i < 6 && !/^\[\d/m.test(page.text); i++) {
+    // Not a link or a word yet: the site is still drawing itself. YouTube shows its player's buttons long before the rest.
+    for (let i = 0; i < 6 && !/^(\[\d+\] link|[^[(])/m.test(page.text); i++) {
       await sleep(700);
       page = await browser.page(tabId, 'look');
     }
@@ -239,11 +239,16 @@ async function look(tabId) {
   }
 }
 
-/** Until the tab has loaded and gone quiet. */
+/**
+ * Until the page has come and gone quiet. Chrome calls a shop's page finished up to ten seconds after it can be read:
+ * what it still waits for then is pictures and advertisements.
+ */
 async function settle(tabId) {
   await sleep(250);
-  for (let i = 0; i < 32 && (await browser.tab(tabId).catch(() => null))?.status === 'loading'; i++) await sleep(250);
-  await Promise.race([browser.page(tabId, 'rest', 2500).catch(() => {}), sleep(4000)]);
+  for (let i = 0; i < 40 && (await browser.tab(tabId).catch(() => null))?.pendingUrl; i++) await sleep(200);
+  const rest = () => browser.page(tabId, 'rest', 3000);
+  // A page that sends its visitor on to the next one takes the first answer with it.
+  await Promise.race([rest().catch(rest).catch(() => {}), sleep(8000)]);
 }
 
 /** Make one move. `lost` means the moves planned after it no longer fit the page. */
@@ -310,6 +315,7 @@ async function desk(mine, { call: name, data, name: title, words, ask }, told) {
 
 /** Ask before a move that cannot be taken back. Null is a yes; otherwise what to remember, with nothing pressed. */
 async function refused(mine, { title, kind, words }, told) {
+  if (holdsBack(mine.heard, title)) return { note: `Did not do "${title}": they said it should not go out. What is written stays there for them`, lost: true };
   if (mine.all.has(kind)) return null;
   const said = await askFirst(mine, { title: `${title}?`, words }, told);
   if (typeof said === 'string') {
@@ -376,24 +382,37 @@ async function work(mine, line) {
   const tab = await browser.active();
   if (!tab) throw new ApiError('Open a page in the browser and ask me again.');
   mine.tab = tab.id;
-  let last = '';
-  let same = 0;
+  const tried = new Map();
+  let slips = 0;
   let at;
-  for (let i = 0; i < MAX_LOOKS && same < 3; i++) {
+  for (let i = 0; i < MAX_LOOKS; i++) {
     if (i) show({ mood: 'thinking', note: 'Thinking…' });
     const page = await look(mine.tab);
-    // Scrolling a feed of videos goes on to the next one, and she must not take its comments for the first one's.
-    if (at && at !== page.url) mine.steps.push(`The address is now ${page.url}`);
+    // What her last move led to. Scrolling a feed of videos goes on to the next one, too, and she must not take its comments for the first one's.
+    if (at && at !== page.url) mine.steps.push(`Now on the page "${page.title.slice(0, 150)}", ${page.url.split(/[?#]/)[0].slice(0, 150)}`);
     at = page.url;
     // Her desk is read at the start and after work on it; in between only the page changes.
     const cut = (s) => s.slice(0, 700);
     const heard = { ur: cut(mine.heard.ur), en: cut(mine.heard.en) };
     const asked = { chat, turn: mine.turn, heard, reads: urdu(), steps: mine.steps.slice(-30).map(cut), desk: !i || mine.desk, page };
     mine.desk = false;
-    const reply = await call('vexaAgentStep', asked);
+    const reply = await call('vexaAgentStep', asked).catch(async (e) => {
+      // The free model has its busy moments, and one of them should not end a job halfway.
+      if (e.status !== 503) throw e;
+      await sleep(3000);
+      return call('vexaAgentStep', asked);
+    });
     if (mine.stop) return;
     mine.lang = reply.lang;
     if (reply.heard && line && !i) write('you', reply.heard, line);
+    // "Writing it now", or "written", with no move and no step that shows it: a small model's slip that would end the job
+    // with nothing done. It is told so, twice at most.
+    if (!reply.actions.length && slips < 2 && onlyTalk(reply.say, mine.steps)) {
+      slips++;
+      mine.steps.push(`You said "${reply.say.slice(0, 300)}" but made no move, and no step shows it was done. Make the next move now, or say honestly what is in the way`);
+      mine.desk = true;
+      continue;
+    }
     // Not said to her: somebody else in the room, or a television. She must not go on listening to that.
     if (!reply.say && !reply.voice && !reply.actions.length) return rest();
     if (reply.say) write('vexa', reply.say);
@@ -404,9 +423,10 @@ async function work(mine, line) {
       show({ mood: 'talking', note: state.on ? 'Talking…' : '' });
       return told;
     }
+    // The same moves on the same page a third time, in a row or by way of another page: she is going round in circles.
     const now = JSON.stringify([page.url, page.text, reply.actions]);
-    same = now === last ? same + 1 : 1;
-    last = now;
+    tried.set(now, (tried.get(now) ?? 0) + 1);
+    if (tried.get(now) > 2) break;
     for (const action of reply.actions) {
       show({ mood: 'working', note: 'Working…' });
       const done = await move(mine, action, page.url, told);
