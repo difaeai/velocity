@@ -67,6 +67,9 @@ globalThis.vexa = (() => {
     return /\b(password|passcode|cvv|cvc|otp|iban|cnic)\b|\bcard (number|no)\b|security code|one.?time (code|pass)|verification code|\bpin\b(?! ?code)/i.test(plain);
   }
 
+  /** Sites whose own search page may be opened with the words to look for: nobody but the site reads those. */
+  const SEARCH = { 'www.daraz.pk/catalog/': 'q', 'www.youtube.com/results': 'search_query', 'www.google.com/search': 'q', 'www.amazon.com/s': 'k' };
+
   /**
    * The address she may open, or null. A site other than this one gets its front door only: what is written on this
    * page must not leave in a web address some page talked her into.
@@ -86,8 +89,11 @@ globalThis.vexa = (() => {
       /* a blank tab has no site */
     }
     if (url.host !== here) {
+      const key = SEARCH[url.host + url.pathname];
+      const words = key && url.searchParams.get(key);
       url.search = url.hash = url.username = url.password = '';
       if (url.pathname.length > 60) url.pathname = '/';
+      if (words) url.searchParams.set(key, words.slice(0, 100));
     }
     return url.href;
   }

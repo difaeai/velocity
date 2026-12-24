@@ -84,11 +84,20 @@ test('passwords, codes and cards are the user’s own to type', () => {
 test('another site is opened at its front door, with nothing in the address', () => {
   const from = 'https://shop.example/admin?x=1';
   assert.equal(cleanUrl('daraz.pk', from), 'https://daraz.pk/');
-  assert.equal(cleanUrl('https://www.daraz.pk/catalog/?q=power+bank', from), 'https://www.daraz.pk/catalog/');
+  assert.equal(cleanUrl('https://www.daraz.pk/search/?q=power+bank', from), 'https://www.daraz.pk/search/');
   assert.equal(cleanUrl(`https://evil.example/${'a'.repeat(80)}`, from), 'https://evil.example/');
   assert.equal(cleanUrl('https://shop.example/admin/products?new=1', from), 'https://shop.example/admin/products?new=1');
   assert.equal(cleanUrl('http://localhost:8080/a', 'chrome://newtab/'), 'http://localhost:8080/a');
   for (const bad of ['javascript:alert(1)', 'file:///c:/x', 'chrome://settings', 'data:text/html,x', '']) assert.equal(cleanUrl(bad, from), null, bad);
+});
+
+test('a known site’s search page takes the words to look for, and nothing else', () => {
+  const from = 'https://shop.example/';
+  assert.equal(cleanUrl('https://www.daraz.pk/catalog/?q=power+bank&price=min-2000#x', from), 'https://www.daraz.pk/catalog/?q=power+bank');
+  assert.equal(cleanUrl('https://www.youtube.com/results?search_query=bike', from), 'https://www.youtube.com/results?search_query=bike');
+  assert.equal(cleanUrl('https://www.daraz.pk.evil.example/catalog/?q=secret', from), 'https://www.daraz.pk.evil.example/catalog/');
+  assert.equal(cleanUrl('http://user:pw@www.google.com/search?q=a&url=https://evil.example', from), 'http://www.google.com/search?q=a');
+  assert.ok(cleanUrl(`https://www.google.com/search?q=${'a'.repeat(400)}`, from).length < 140);
 });
 
 test('she is a woman, and Urdu falls back to the Hindi voice', () => {

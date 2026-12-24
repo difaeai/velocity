@@ -77,8 +77,11 @@
   }
 
   let seen = [];
+  /** What the move before this one pressed, and where the cursor was until then. */
+  let pressed = null;
 
   function look() {
+    pressed = null;
     seen = [null];
     const lines = [];
     let size = 0;
@@ -244,6 +247,7 @@
     const link = el.closest('a[href]');
     // Chrome blocks a new tab that no human hand opened, so the extension opens it.
     if (link && link.target && !/^_(self|top|parent)$/.test(link.target) && /^https?:/.test(link.href)) return { note: `Opened ${what}`, tab: link.href };
+    pressed = { el, before: document.activeElement };
     press(el);
     return { note: `Pressed ${what}` };
   }
@@ -253,6 +257,8 @@
    * nothing has been pressed then, and the same call with `yes` presses it. `tab` is a link that opens in a new tab.
    */
   async function act(a, yes) {
+    const opener = pressed;
+    pressed = null;
     if (a.do === 'scroll') {
       const s = scroller(a.id ? find(a.id) : null);
       const from = s.scrollTop;
@@ -260,6 +266,10 @@
       return { note: s.scrollTop === from ? `There is nothing further ${a.to}` : `Scrolled ${a.to}` };
     }
     let el = a.id ? find(a.id) : document.activeElement ?? document.body;
+    // "Reply" and then the words, both with the button's number: the words go in the box that button opened.
+    const box = document.activeElement;
+    const own = el && el !== opener?.el && typable(el);
+    if (a.do === 'type' && opener && !own && box && box !== opener.before && typable(box)) el = box;
     if (!el) return { note: `[${a.id}] is not on the page any more`, lost: true };
     const what = el.matches(CONTROL) || a.id ? `${kindOf(el)} "${nameOf(el)}"` : 'the page';
     if (el.disabled || el.getAttribute('aria-disabled') === 'true') return { note: `${what} is greyed out`, lost: true };
@@ -314,17 +324,18 @@
     return click(el, yes, a.final);
   }
 
-  /** Until the page has been still for a moment, or `max` is up. */
+  /** Until the page has been still for a moment, or `max` is up. Before it has loaded, a short pause is often only the wait for its next piece. */
   const rest = (max) =>
     new Promise((done) => {
       const end = () => {
         watch.disconnect();
         done(true);
       };
-      let still = setTimeout(end, 400);
+      const pause = () => setTimeout(end, document.readyState === 'complete' ? 400 : 1000);
+      let still = pause();
       const watch = new MutationObserver(() => {
         clearTimeout(still);
-        still = setTimeout(end, 400);
+        still = pause();
       });
       watch.observe(document, { childList: true, subtree: true, characterData: true });
       setTimeout(end, max);
