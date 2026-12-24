@@ -170,7 +170,10 @@ export default function CalendarPage() {
       return `Posts now go out at ${localHourLabel(runHour)} your time — the whole month moves with it.`;
     });
 
-  const selectedPosts = (selected ? posts[selected] : undefined) ?? [];
+  const runHour = settings?.runHour ?? 10;
+  const postsOf = (date: string | null) =>
+    [...((date && posts[date]) || [])].sort((a, b) => (postTime(a, runHour) ?? Infinity) - (postTime(b, runHour) ?? Infinity));
+  const selectedPosts = postsOf(selected);
   // A planned piece that has been made shows once, as the made piece.
   const selectedPlan = ((selected ? plan?.days[selected] : undefined) ?? []).filter(
     (s) => !selectedPosts.some((p) => (p.format ?? 'reel') === s.format),
@@ -252,17 +255,23 @@ export default function CalendarPage() {
                     minWidth: 0,
                   }}
                 >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <span style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 6px' }}>
                     <span style={{ fontSize: 12, fontWeight: 700, color: date === today ? colors.primary : colors.text }}>
                       {Number(date.slice(8))}
                     </span>
-                    {(posts[date] ?? []).slice(0, 4).map((post) => (
-                      <span
-                        key={post.id}
-                        title={`${FORMAT_META[post.format ?? 'reel'].label} — ${post.status}`}
-                        style={{ width: 7, height: 7, borderRadius: 999, background: STATUS_DOT[post.status] ?? colors.muted }}
-                      />
-                    ))}
+                    {postsOf(date).map((post) => {
+                      const at = postTime(post, runHour);
+                      return (
+                        <span
+                          key={post.id}
+                          title={`${FORMAT_META[post.format ?? 'reel'].label} — ${post.status}`}
+                          style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: 10.5, whiteSpace: 'nowrap', color: colors.text }}
+                        >
+                          <span style={{ width: 7, height: 7, borderRadius: 999, background: STATUS_DOT[post.status] ?? colors.muted }} />
+                          {at ? clock(at) : null}
+                        </span>
+                      );
+                    })}
                   </span>
                   {(plan?.days[date] ?? []).slice(0, 3).map((s) => (
                     <span
@@ -300,6 +309,7 @@ export default function CalendarPage() {
                 {label}
               </span>
             ))}
+            <span>Time = when it goes out</span>
             <span>Grey lines = planned</span>
           </div>
         </Card>
@@ -339,7 +349,7 @@ export default function CalendarPage() {
                 <div style={{ display: 'grid', gap: 12 }}>
                   <div style={sectionLabel}>Made</div>
                   {selectedPosts.map((post) => (
-                    <MadePiece key={post.id} post={post} runHour={settings?.runHour ?? 10} busy={busy} run={run} />
+                    <MadePiece key={post.id} post={post} runHour={runHour} busy={busy} run={run} />
                   ))}
                 </div>
               ) : null}
@@ -595,6 +605,12 @@ const dueAt = (date: string, runHour: number) => Date.parse(`${date}T00:00:00Z`)
 const when = (ms: number) =>
   new Date(ms).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
+const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+/** When a piece went out, or will; null while nothing fixes a time. */
+const postTime = (post: SocialPostDoc, runHour: number): number | null =>
+  post.publishedAt?.toMillis() ?? post.publishAtMs ?? (post.scheduled || isAhead(post) ? dueAt(post.date, runHour) : null);
+
 /** One planned piece not made yet: make it now, or change what the day is about before the team makes it. */
 function PlannedSlot({
   date,
@@ -700,6 +716,7 @@ function MadePiece({
   const image = assets.find((a) => a.kind === 'image' && a.url);
   const video = assets.find((a) => a.kind === 'video' && a.url);
   const ahead = isAhead(post);
+  const at = postTime(post, runHour);
   const canApprove = post.status === 'awaiting_approval' && assets.length > 0;
   // A live piece is not reworked here: a new version could not replace what is already posted.
   const canChange = !WORKING.includes(post.status) && post.status !== 'published' && post.status !== 'partial';
@@ -725,8 +742,10 @@ function MadePiece({
       <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <FormatChip format={post.format} />
         <StatusPill status={post.status} />
-        {post.status === 'ready' && post.scheduled ? (
-          <span style={{ fontSize: 11.5, color: colors.success, fontWeight: 800 }}>Goes out {when(post.publishAtMs ?? dueAt(post.date, runHour))}</span>
+        {at && ((post.status === 'ready' && post.scheduled) || post.publishedAt) ? (
+          <span style={{ fontSize: 11.5, color: colors.success, fontWeight: 800 }}>
+            {post.publishedAt ? 'Posted' : 'Goes out'} {when(at)}
+          </span>
         ) : null}
       </span>
       {video ? (
