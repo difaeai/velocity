@@ -145,9 +145,9 @@ function PendingRow({ payment: p }: { payment: StudioPaymentDoc }) {
           {p.kind === 'agents' && p.agents
             ? `AI agents package (${p.agents.callsPerDay} calls a day, ${p.agents.numbers} number${p.agents.numbers === 1 ? '' : 's'})`
             : p.kind === 'credits'
-              ? `Credits — ${p.credits} days of the team's work`
+              ? `${p.credits} credits`
               : `${STUDIO_PLANS[p.plan].name} plan`}{' '}
-          · <strong>{p.kind === 'credits' ? '$1 a day' : p.billing === 'year' ? 'a year' : 'a month'}</strong> ·{' '}
+          · <strong>{p.kind === 'credits' ? '$1 each' : p.billing === 'year' ? 'a year' : 'a month'}</strong> ·{' '}
           <strong>{studioUsd(p.amountUsd)}</strong> (Rs {asked.toLocaleString('en-PK')}) · sent {day(p.createdAtMs)}
         </div>
         <div>

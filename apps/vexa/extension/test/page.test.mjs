@@ -10,11 +10,13 @@ const PAGE = `<!doctype html><title>Gul Shoes</title><p>Winter shoes, Rs 2,499</
 <div>Sana: Size 38? <button onclick="box.value='@sana ';box.focus()">Reply</button></div><div>Ali: Nice <button onclick="box.value='@ali ';box.focus()">Reply</button></div>
 <textarea id="box" placeholder="Add a comment"></textarea><button onclick="log.textContent='POSTED '+box.value">Post</button>
 <label>Password <input type="password" value="hunter2"></label><button onclick="sale.hidden=false">Sell</button><p id="log"></p>
+<label>Order status <select id="state"><option>Processing</option><option>Completed</option></select></label><button onclick="log.textContent='SAVED '+state.value">Update</button>
+<label><input type="checkbox"> Manage stock</label><button role="switch" aria-checked="false" aria-label="Eid sale ad" onclick="log.textContent='SPENDING'"></button><div id="part"></div>
 <button onclick="more.hidden=false">Ask</button><textarea id="more" placeholder="Your question" hidden></textarea>
 <div id="sale" role="dialog" aria-label="Item for sale" style="position:fixed;inset:0;background:#fff" hidden><label>Title <input id="title"></label>
 <div id="kind" role="combobox" tabindex="0" onclick="list.hidden=!list.hidden">Category <b></b></div></div>
 <div id="list" role="dialog" style="position:fixed;top:120px" hidden><button>Bags</button><button>Shoes</button><button>Delete listing</button></div>
-<style>[hidden]{display:none}</style><script>list.onclick = (e) => { kind.querySelector('b').textContent = e.target.textContent; list.hidden = true; }</script>`;
+<style>[hidden]{display:none}</style><script>part.attachShadow({ mode: 'open' }).innerHTML = '<textarea placeholder="Note to customer"></textarea><button>Save note</button>'; list.onclick = (e) => { kind.querySelector('b').textContent = e.target.textContent; list.hidden = true; }</script>`;
 
 const file = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
 const exe = process.env.CHROME ?? (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : 'google-chrome');
@@ -120,4 +122,28 @@ test('picks from a drop-down drawn outside its form, and still asks before a fin
   assert.equal(await js('kind.innerText'), 'Category Shoes');
   assert.equal((await act({ do: 'choose', id: id(await look(), 'combobox'), text: 'Delete listing' })).ask, 'Delete listing');
   assert.equal(await js('kind.innerText'), 'Category Shoes');
+});
+
+test('an order’s new status is picked freely, and kept only on a yes', async () => {
+  const text = await look();
+  const update = id(text, 'button "Update"');
+  assert.match((await act({ do: 'choose', id: id(text, 'Order status'), text: 'Completed' })).note, /^Chose "Completed"/);
+  assert.deepEqual(await act({ do: 'click', id: update }), { ask: 'Update', words: 'Order status: Completed' });
+  assert.equal(await js('log.textContent'), '');
+  await act({ do: 'click', id: update }, true);
+  assert.equal(await js('log.textContent'), 'SAVED Completed');
+  // It is kept now: nothing of hers is left to ask about.
+  assert.match((await act({ do: 'click', id: update })).note, /^Pressed/);
+});
+
+test('a switch works at once, a tick waits for its “Update”, and words in a component of the site’s own count too', async () => {
+  const text = await look();
+  const click = (line, yes) => act({ do: 'click', id: id(text, line) }, yes);
+  assert.deepEqual(await click('switch "Eid sale ad"'), { ask: 'Eid sale ad', words: '' });
+  assert.equal(await js('log.textContent'), '');
+  assert.match((await click('checkbox "Manage stock"')).note, /^Pressed/);
+  assert.deepEqual(await click('button "Update"'), { ask: 'Update', words: 'Manage stock' });
+  await click('button "Update"', true);
+  assert.match((await act({ do: 'type', id: id(text, 'Note to customer'), text: 'Sent today' })).note, /^Wrote/);
+  assert.deepEqual(await click('button "Save note"'), { ask: 'Save note', words: 'Sent today' });
 });

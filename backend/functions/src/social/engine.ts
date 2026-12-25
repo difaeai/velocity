@@ -123,12 +123,13 @@ export function modelGone(message: string): boolean {
  * Which engine a call made right now would go to. Gemini also sits out for a
  * workspace that has spent this month's AI budget (`ai/config.ts`), so the
  * desk carries on, on the free model or the local writer, instead of the bill.
+ * `asked`: it is for something a person asked for, which spends their five hours instead.
  */
-export function activeEngine(wid: string = currentWorkspace()): Engine {
+export function activeEngine(wid: string = currentWorkspace(), asked = false): Engine {
   // The house only: a customer's month is priced and metered on Gemini, and an
   // unmetered Claude call would let their plan's allowance run without limit.
   if (claudeReady() && !benched('claude') && wid === HOUSE) return 'claude';
-  if (geminiReady() && !benched('gemini') && !overBudget(wid)) return 'gemini';
+  if (geminiReady() && !benched('gemini') && (asked || !overBudget(wid))) return 'gemini';
   if (freeModelReady() && !benched('free')) return 'free';
   return 'local';
 }
@@ -138,8 +139,8 @@ export function activeEngine(wid: string = currentWorkspace()): Engine {
  * `claudeReady` any more: the question every stage is actually asking is
  * "will something think about this, or should I compose it myself?"
  */
-export function modelReady(wid?: string): boolean {
-  return activeEngine(wid) !== 'local';
+export function modelReady(wid?: string, asked?: boolean): boolean {
+  return activeEngine(wid, asked) !== 'local';
 }
 
 /**

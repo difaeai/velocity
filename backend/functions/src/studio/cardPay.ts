@@ -7,8 +7,8 @@
  * `studioStripeWebhook`, which is public — so the signature on the request IS
  * the authentication, and it is checked before a single document changes.
  *
- * One-off charges, not subscriptions: each payment buys one month or one year,
- * exactly like the bank transfer it sits beside, so the price keeps coming from
+ * One-off charges, not subscriptions: each payment buys one month, one year or
+ * a pack of credits, exactly like the bank transfer it sits beside, so the price keeps coming from
  * our own price clock (`priceClock.ts`) rather than a fixed Stripe Price, and a
  * customer's card is never kept on file to be charged again on its own.
  *
@@ -26,8 +26,8 @@
  *   STRIPE_SECRET_KEY      sk_live_… or sk_test_…
  *   STRIPE_WEBHOOK_SECRET  whsec_… from the endpoint added in the dashboard
  *
- * shortcut: plans only. A month of AI calling agents or a pack of credit days
- * is still paid by transfer; add them here the day a customer asks to card one.
+ * shortcut: a month of AI calling agents is still paid by transfer; add it here
+ * the day a customer asks to card one.
  */
 import { logger } from 'firebase-functions';
 import { HttpsError, onCall, onRequest } from '../lib/sessionCallable';
@@ -36,7 +36,7 @@ import { z } from 'zod';
 import { db } from '../lib/firebase';
 import { requireAuth } from '../lib/guards';
 import { decideStudioPayment } from './index';
-import { PLANS, PLAN_IDS, TRIAL_USD, priceUsd, type Billing, type PlanId } from './plans';
+import { CREDIT_DAY_USD, CREDIT_PACKS, PLANS, PLAN_IDS, TRIAL_USD, priceUsd, type Billing, type PlanId, type Workspace } from './plans';
 import { customerPriceRaised } from './priceClock';
 import { verifyStripeEvent } from './stripeSignature';
 
@@ -98,16 +98,22 @@ export const studioCardCheckout = onCall(async (req) => {
       where: z.enum(['start', 'billing']).optional().default('start'),
       /** One day of that plan for TRIAL_USD instead of a month of it. */
       trial: z.literal(true).optional(),
+      /** A pack of credits on top of the plan they have, instead of a plan. */
+      credits: z.number().refine((n) => (CREDIT_PACKS as readonly number[]).includes(n)).optional(),
     })
     .safeParse(req.data ?? {});
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Choose a plan.');
-  const { plan, billing, where, trial } = parsed.data;
+  const { plan, billing, where, trial, credits } = parsed.data;
+  if (credits) {
+    const ws = wid ? ((await db.doc(`workspaces/${wid}`).get()).data() as Workspace | undefined) : undefined;
+    if (!ws || ws.ownerUid !== ctx.uid) throw new HttpsError('failed-precondition', 'Credits go on top of a plan. Choose a plan first.');
+  }
   // The day is what a workspace starts on, so it can only be bought before there is one.
   if (trial && wid) throw new HttpsError('failed-precondition', 'The one-day trial is only for a new workspace.');
 
-  // A trial is a dollar, always: the price clock is the plan's, and must not be started by it either.
-  const raised = trial ? false : await customerPriceRaised(ctx.uid, Date.now());
-  const usd = trial ? TRIAL_USD : priceUsd(plan, billing, raised);
+  // A trial is a dollar and a credit is a dollar, always: the price clock is the plan's, and must not be started by them either.
+  const raised = trial || credits ? false : await customerPriceRaised(ctx.uid, Date.now());
+  const usd = credits ? credits * CREDIT_DAY_USD : trial ? TRIAL_USD : priceUsd(plan, billing, raised);
   const email = typeof ctx.token.email === 'string' ? ctx.token.email : '';
   const base = webOrigin();
 
@@ -122,21 +128,24 @@ export const studioCardCheckout = onCall(async (req) => {
       'line_items[0][quantity]': '1',
       'line_items[0][price_data][currency]': 'usd',
       'line_items[0][price_data][unit_amount]': String(Math.round(usd * 100)),
-      'line_items[0][price_data][product_data][name]': trial
-        ? `${PLANS[plan].name} — one day`
-        : `${PLANS[plan].name} — ${billing === 'year' ? 'one year' : '30 days'}`,
+      'line_items[0][price_data][product_data][name]': credits
+        ? `Vexa — ${credits} credits`
+        : trial
+          ? `${PLANS[plan].name} — one day`
+          : `${PLANS[plan].name} — ${billing === 'year' ? 'one year' : '30 days'}`,
       'metadata[uid]': ctx.uid,
       'metadata[wid]': wid ?? '',
       'metadata[plan]': plan,
       'metadata[billing]': trial ? 'month' : billing,
       'metadata[amountUsd]': String(usd),
       ...(trial ? { 'metadata[kind]': 'trial' } : {}),
+      ...(credits ? { 'metadata[kind]': 'credits', 'metadata[credits]': String(credits) } : {}),
     },
     // A double tap buys one session, not two. The amount is in the key because
     // Stripe refuses a key reused with different parameters: without it, someone
     // who tries the month and then the day inside the same minute is told the
     // gateway refused them, which is both wrong and unfixable from their side.
-    `studio-${ctx.uid}-${plan}-${billing}-${trial ? 'day' : 'period'}-${Math.round(usd * 100)}-${Math.floor(Date.now() / 60_000)}`,
+    `studio-${ctx.uid}-${plan}-${billing}-${credits ? 'credits' : trial ? 'day' : 'period'}-${Math.round(usd * 100)}-${Math.floor(Date.now() / 60_000)}`,
   );
   const url = typeof session.url === 'string' ? session.url : '';
   if (!url) throw new HttpsError('internal', 'The card gateway gave no payment page.');

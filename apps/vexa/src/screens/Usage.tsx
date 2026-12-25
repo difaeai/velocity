@@ -1,13 +1,13 @@
 /**
- * Usage: how much of this month's work has been used, and the days bought on
- * top of it.
+ * Usage: what can still be asked for in the five hours that run now, how much of
+ * this month's work has been used, and the credits bought on top of it.
  *
- * Both figures are the server's. `studioUsage` returns this month and the share
- * of the plan's allowance it has spent; the workspace itself carries the credit
- * days left. The app used to show a credit meter of its own invention — 3,500 a
+ * All figures are the server's. `studioUsage` returns the five hours, this month
+ * and the share of the plan's allowance it has spent; the workspace itself
+ * carries the credits left. The app used to show a credit meter of its own invention — 3,500 a
  * month, spent per post — which nothing could have charged for or counted.
  *
- * Credit days are real and buyable here: a dollar a day, bought through the
+ * Credits are real and buyable here: a dollar each, bought through the
  * store the same way a plan is, and the backend adds them to the workspace once
  * the store's receipt has been verified.
  */
@@ -41,11 +41,19 @@ import { CREDIT_DAY_USD, CREDIT_PACKS, PLANS, pkr, usd } from '../plans';
 import { useDb } from '../store';
 import { C, R } from '../theme';
 
+interface Usage {
+  month: string;
+  usedPct: number;
+  creditDaysThisMonth: number;
+  /** Null when no five hours run. */
+  session?: { usedPct: number; endsAtMs: number } | null;
+}
+
 export default function UsageScreen({ onOpen }: { onOpen?: (title: string) => void }) {
   const data = useDb();
   const work = useWork();
   const [toast, say] = useToast();
-  const [usage, setUsage] = useState<{ month: string; usedPct: number; creditDaysThisMonth: number } | null>(null);
+  const [usage, setUsage] = useState<Usage | null>(null);
   const [top, setTop] = useState(false);
   const [buy, setBuy] = useState<number | null>(null);
 
@@ -53,7 +61,7 @@ export default function UsageScreen({ onOpen }: { onOpen?: (title: string) => vo
     const a = data.account;
     if (!a) return;
     await refresh();
-    setUsage(await call<{ month: string; usedPct: number; creditDaysThisMonth: number }>('studioUsage', {}, a).catch(() => null));
+    setUsage(await call<Usage>('studioUsage', {}, a).catch(() => null));
   };
 
   useEffect(() => {
@@ -64,12 +72,13 @@ export default function UsageScreen({ onOpen }: { onOpen?: (title: string) => vo
   const ws = data.workspace;
   const days = ws?.creditDays ?? 0;
   const pct = Math.min(1, Math.max(0, (usage?.usedPct ?? 0) / 100));
+  const hours = usage?.session;
 
   return (
     <>
       <LoadingBar active={work.busy} />
       <Page bottom={30}>
-        <Lede text="How much of this month Vexa has used, and the days you have bought on top. A day of credit is a day of the whole team's work, for a dollar." />
+        <Lede text="What you can still ask her now, how much of this month is used, and your credits. A credit is a dollar: it carries her on when your five hours are used up, or keeps the whole team working for a day when the month has run out." />
 
         <SlowNote visible={work.slow} />
 
@@ -94,12 +103,12 @@ export default function UsageScreen({ onOpen }: { onOpen?: (title: string) => vo
                   <View style={{ flex: 1, gap: 7 }}>
                     <Text style={st.heroTitle}>{usage?.month ?? 'This month'}</Text>
                     <Text style={st.heroSub}>
-                      {data.me.plan ? PLANS[data.me.plan].short : 'No plan'} · {days} credit {days === 1 ? 'day' : 'days'} left
+                      {data.me.plan ? PLANS[data.me.plan].short : 'No plan'} · {days} credit{days === 1 ? '' : 's'} left
                     </Text>
                     <Meter pct={pct} />
                     <Text style={st.heroNote}>
                       {pct >= 1
-                        ? 'This month’s work is used up — a credit day keeps her going.'
+                        ? 'This month’s work is used up — a credit a day keeps her going.'
                         : 'The share of this month’s work Vexa has used.'}
                     </Text>
                   </View>
@@ -107,10 +116,25 @@ export default function UsageScreen({ onOpen }: { onOpen?: (title: string) => vo
               </Glass>
             </Stagger>
 
+            <Stagger>
+              <Glass style={{ alignSelf: 'stretch', marginTop: 12 }} radius={R.lg}>
+                <View style={{ gap: 8, padding: 15 }}>
+                  <Text style={st.lowTitle}>Your five hours: {hours?.usedPct ?? 0}% used</Text>
+                  <Meter pct={(hours?.usedPct ?? 0) / 100} />
+                  <Text style={st.lowLine}>
+                    {hours
+                      ? `Fresh at ${new Date(hours.endsAtMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`
+                      : 'They start with the next thing you ask.'}{' '}
+                    Your daily posts and replies are not part of it.
+                  </Text>
+                </View>
+              </Glass>
+            </Stagger>
+
             <View style={st.statRow}>
-              <Stat label="Credit days left" value={days} index={0} />
+              <Stat label="Credits left" value={days} index={0} />
               <Stat label="Used this month" value={usage?.creditDaysThisMonth ?? 0} index={1} />
-              <Stat label="A day costs" value={CREDIT_DAY_USD} prefix="$" index={2} />
+              <Stat label="A credit costs" value={CREDIT_DAY_USD} prefix="$" index={2} />
             </View>
 
             {pct >= 1 && days === 0 ? (
@@ -120,7 +144,7 @@ export default function UsageScreen({ onOpen }: { onOpen?: (title: string) => vo
                     <CoinIcon size={20} />
                     <View style={{ flex: 1 }}>
                       <Text style={st.lowTitle}>This month is used up</Text>
-                      <Text style={st.lowLine}>Buy a few credit days and Vexa carries on at once.</Text>
+                      <Text style={st.lowLine}>Buy a few credits and Vexa carries on at once.</Text>
                     </View>
                   </View>
                 </Glass>
@@ -128,7 +152,7 @@ export default function UsageScreen({ onOpen }: { onOpen?: (title: string) => vo
             ) : null}
 
             <Btn
-              label="Buy credit days"
+              label="Buy credits"
               icon={<CoinIcon size={17} color="#0A1206" />}
               onPress={() => setTop(true)}
               full
@@ -138,7 +162,7 @@ export default function UsageScreen({ onOpen }: { onOpen?: (title: string) => vo
         )}
       </Page>
 
-      <Sheet open={top} onClose={() => setTop(false)} title="Buy credit days">
+      <Sheet open={top} onClose={() => setTop(false)} title="Buy credits">
         <View style={{ gap: 10 }}>
           {CREDIT_PACKS.map((n, i) => (
             <Stagger key={n} index={i}>
@@ -146,8 +170,8 @@ export default function UsageScreen({ onOpen }: { onOpen?: (title: string) => vo
                 <View style={st.pack}>
                   <CoinIcon size={22} />
                   <View style={{ flex: 1 }}>
-                    <Text style={st.packTitle}>{n} days</Text>
-                    <Text style={st.packSub}>{n} days of the whole team’s work</Text>
+                    <Text style={st.packTitle}>{n} credits</Text>
+                    <Text style={st.packSub}>Used only when you need more</Text>
                   </View>
                   <Text style={st.packPrice}>{usd(n * CREDIT_DAY_USD)}</Text>
                 </View>
@@ -155,8 +179,8 @@ export default function UsageScreen({ onOpen }: { onOpen?: (title: string) => vo
             </Stagger>
           ))}
           <Text style={st.packNote}>
-            A dollar a day — about PKR {pkr(CREDIT_DAY_USD).toLocaleString('en-US')} each, charged by {storeName()}. The
-            days are on your workspace the moment the store confirms it.
+            A dollar each — about PKR {pkr(CREDIT_DAY_USD).toLocaleString('en-US')}, charged by {storeName()}. They are on
+            your workspace the moment the store confirms it.
           </Text>
         </View>
       </Sheet>
@@ -165,12 +189,12 @@ export default function UsageScreen({ onOpen }: { onOpen?: (title: string) => vo
         <PayCard
           open={!!buy}
           buying={{ kind: 'credits', days: buy }}
-          what={`${buy} credit days`}
+          what={`${buy} credits`}
           amount={buy * CREDIT_DAY_USD}
           onClose={() => setBuy(null)}
           onPaid={() => {
             void work.run(read);
-            say('Credit days added');
+            say('Credits added');
             setBuy(null);
             setTop(false);
           }}

@@ -204,7 +204,7 @@ export async function fetchCompetitor(competitor: string, nowMs = Date.now()): P
   return found.length;
 }
 
-export const researchFetchCompetitorAds = deskCall('research', { timeoutSeconds: 120 }, async (req) => {
+export const researchFetchCompetitorAds = deskCall('research', { asks: 0.02, timeoutSeconds: 120 }, async (req) => {
   await rateLimit(requireAuth(req).uid, 'adLibraryFetch', 15, 3600);
   const parsed = z.object({ competitor: z.string().trim().min(2).max(80) }).safeParse(req.data);
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Name the competitor — their page or brand name.');

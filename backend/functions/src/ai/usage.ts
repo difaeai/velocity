@@ -7,12 +7,15 @@
  * made the call), by what was asked for (`what`, e.g. "The market read") and by
  * day. The admin page reads these rows; the budget check reads `usd`.
  *
- * Prices are Google's published paid-tier rates, per 1M tokens, as of October
- * 2026 (ai.google.dev/gemini-api/docs/pricing). The key is on prepaid credit,
+ * Prices are Google's published paid-tier rates, per 1M tokens, from 1 January
+ * 2027 (aistudio.google.com/docs/pricing). The key is on prepaid credit,
  * so nothing is free — "free tier" in older comments meant the model, not the
  * bill. Thinking tokens are billed as output, so they are counted as output.
- * Grounded searches are counted but priced at 0: 2.5 Flash includes 1,500 a
- * day and the desk uses a handful.
+ * Input that Google still had from an earlier call costs a tenth, and it says
+ * how much of a call that was.
+ * shortcut: grounded searches are counted but priced at 0. Google gives 5,000 a
+ * month for all workspaces together, then takes $14 per 1,000; price them here
+ * when a month comes near that.
  *
  * A write that fails is logged and dropped: a meter must never be the reason a
  * reply did not go out.
@@ -20,8 +23,8 @@
 import { logger } from 'firebase-functions';
 
 import { db, FieldValue } from '../lib/firebase';
-import { currentWorkspace } from '../social/scope';
-import { dayOfMonth, monthKey, noteSpend, usageId } from './config';
+import { askedNow, currentWorkspace } from '../social/scope';
+import { dayOfMonth, fiveHoursPath, monthKey, noteSpend, usageId } from './config';
 
 /** USD per 1M tokens. */
 interface Price {
@@ -32,14 +35,14 @@ interface Price {
 export const PRICES: Record<string, Price> = {
   'gemini-2.5-flash': { in: 0.3, out: 2.5 },
   'gemini-2.5-flash-lite': { in: 0.1, out: 0.4 },
-  // The 3.6/3.8 rates are the introductory ones, which Google says double after 2026.
-  'gemini-3.8-flash': { in: 0.75, out: 3.75 },
-  'gemini-3.6-flash': { in: 0.75, out: 3.75 },
+  // Google doubles the 3.6 and 3.8 rates, speech too, on 1 January 2027. A few days early is the safe side for a cap.
+  'gemini-3.8-flash': { in: 1.5, out: 7.5 },
+  'gemini-3.6-flash': { in: 1.5, out: 7.5 },
   'gemini-3.5-flash-lite': { in: 0.3, out: 2.5 },
   'gemini-3.1-flash-lite': { in: 0.25, out: 1.5 },
   // Text in, audio out: a voice-over is almost all output.
-  'gemini-3.8-flash-tts': { in: 0.5, out: 9 },
-  'gemini-3.8-flash-lite-tts': { in: 0.5, out: 6 },
+  'gemini-3.8-flash-tts': { in: 1, out: 18 },
+  'gemini-3.8-flash-lite-tts': { in: 1, out: 12 },
 };
 
 /** Gemini Live, per minute of a call: $0.005 heard + $0.018 spoken. */
@@ -58,6 +61,8 @@ export function priceFor(model: string): Price {
 
 export interface TokenUsage {
   inTok: number;
+  /** The part of `inTok` that came out of Google's cache. */
+  cachedTok: number;
   outTok: number;
   grounded: number;
 }
@@ -68,15 +73,16 @@ export function readUsage(raw: unknown): TokenUsage {
   const n = (k: string) => (typeof u[k] === 'number' && Number.isFinite(u[k]) ? (u[k] as number) : 0);
   return {
     inTok: n('total_input_tokens') + n('total_tool_use_tokens'),
+    cachedTok: Math.min(n('total_cached_tokens'), n('total_input_tokens')),
     outTok: n('total_output_tokens') + n('total_thought_tokens'),
     grounded: n('grounding_tool_count'),
   };
 }
 
 /** What a call cost, USD. Pure. */
-export function costUsd(model: string, u: Pick<TokenUsage, 'inTok' | 'outTok'>): number {
+export function costUsd(model: string, u: Pick<TokenUsage, 'inTok' | 'outTok'> & { cachedTok?: number }): number {
   const p = priceFor(model);
-  return (u.inTok * p.in + u.outTok * p.out) / 1_000_000;
+  return ((u.inTok - 0.9 * (u.cachedTok ?? 0)) * p.in + u.outTok * p.out) / 1_000_000;
 }
 
 /** Which part of the product a Cloud Run service belongs to. Pure. */
@@ -138,15 +144,20 @@ export async function recordAi(e: UsageEntry): Promise<void> {
   const wid = e.wid ?? currentWorkspace();
   const service = keyOf(e.service ?? process.env.K_SERVICE ?? 'local');
   const usd = Math.max(0, e.usd);
-  if (!e.apart) noteSpend(wid, usd);
+  // Somebody asked for it: it also counts on their five hours.
+  const asked = e.apart || e.wid ? undefined : askedNow();
+  if (asked) asked.leftUsd -= usd;
+  if (!e.apart) noteSpend(wid, usd, Boolean(asked));
   const inc = FieldValue.increment;
   const what = keyOf(e.what ?? 'other');
   try {
+    if (asked) await db.doc(fiveHoursPath(wid)).set({ usd: inc(usd), updatedAtMs: Date.now() }, { merge: true });
     await db.doc(`aiUsage/${usageId(wid)}`).set(
       {
         month: monthKey(),
         wid,
         usd: inc(usd),
+        ...(asked ? { askedUsd: inc(usd) } : {}),
         ...(e.apart ? { apartUsd: inc(usd) } : {}),
         calls: inc(1),
         inTok: inc(e.inTok ?? 0),

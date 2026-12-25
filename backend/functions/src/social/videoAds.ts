@@ -40,6 +40,7 @@ import { metricsFrom, type AdMetrics, type AdPlanSpec } from './adsExpert';
 import { gads, GoogleAdsError, inCurrency, linked, search, sumMetrics, type GoogleApp } from './googleAds';
 import { open, tokenVaultReady, type SealedSecret } from './secrets';
 import { linkedinNumbers } from './linkedinAds';
+import { pinterestNumbers } from './pinterestAds';
 import { setXAdStatus, xNumbers } from './xAds';
 import { sdb } from './workspace';
 
@@ -485,7 +486,7 @@ async function tiktokNumbers(currency: string) {
  */
 export async function syncVideoCampaigns(currency: string): Promise<void> {
   const snap = await sdb.collection('socialAds').where('managed', '==', true).get();
-  const rows = snap.docs.filter((d) => /^(yt|tt|x|li)-/.test(d.id) && d.get('status') !== 'ARCHIVED');
+  const rows = snap.docs.filter((d) => /^(yt|tt|x|li|pn)-/.test(d.id) && d.get('status') !== 'ARCHIVED');
   for (const [prefix, read] of [
     ['yt-', (ids: string[]) => youtubeNumbers(ids, currency)],
     ['tt-', () => tiktokNumbers(currency)],
@@ -498,6 +499,11 @@ export async function syncVideoCampaigns(currency: string): Promise<void> {
     // analytics window is one range, not week-and-lifetime, so the 90 days it
     // reads stand in for the week rather than pretending to be a lifetime.
     ['li-', async (ids: string[]) => ({ week: await linkedinNumbers(ids), life: new Map<string, Numbers>() })],
+    // Pinterest reports in the ad account's own currency too, and its
+    // analytics is one date range rather than week-and-lifetime, so the same
+    // reading holds: the 90 days stand in for the week, nothing pretends to be
+    // a lifetime.
+    ['pn-', async (ids: string[]) => ({ week: await pinterestNumbers(ids), life: new Map<string, Numbers>() })],
   ] as const) {
     const mine = rows.filter((d) => d.id.startsWith(prefix));
     if (!mine.length) continue;

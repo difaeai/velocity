@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import '../core.js';
 
-const { answer, oneByOne, stops, holdsBack, onlyTalk, needsYes, isPrivate, cleanUrl, pickVoice, pieces } = globalThis.vexa;
+const { answer, oneByOne, stops, holdsBack, onlyTalk, needsYes, isPrivate, runsUntil, cleanUrl, pickVoice, pieces } = globalThis.vexa;
 
 test('a yes, as both recognisers write it down', () => {
   // The first two are what Chrome really wrote for these clips.
@@ -37,9 +37,9 @@ test('anything that is not plainly a yes is not one', () => {
 });
 
 test('one yes may cover many replies, never money or deleting', () => {
-  for (const name of ['Press “Delete”', 'Press “Place order”', 'Start this ad for 500 PKR a day, 5 days', 'Give the ad "Eid" 900 PKR a day', 'Press “حذف کریں”'])
+  for (const name of ['Press “Delete”', 'Press “Place order”', 'Start this ad for 500 PKR a day, 5 days', 'Give the ad "Eid" 900 PKR a day', 'Press “حذف کریں”', 'Press “Cancel items”', 'Press “Mark as paid”', 'Press “Reject”'])
     assert.ok(oneByOne(name), name);
-  for (const name of ['Press “Reply”', 'Press “Send”', 'Reply to Sana on instagram', 'Post this reel now on instagram']) assert.ok(!oneByOne(name), name);
+  for (const name of ['Press “Reply”', 'Press “Send”', 'Reply to Sana on instagram', 'Post this reel now on instagram', 'Press “Mark as fulfilled”', 'Press “Ready to Ship”']) assert.ok(!oneByOne(name), name);
 });
 
 test('stop is heard, and only when it is the whole point', () => {
@@ -139,6 +139,25 @@ test('nothing leaves, spends or disappears without a yes', () => {
   assert.ok(needsYes({ by: 'enter' }));
 });
 
+test('running a shop: she asks before goods, money or the customer are touched, and not to look around', () => {
+  const click = (name, more) => needsYes({ by: 'click', name, ...more });
+  for (const name of [
+    'Fulfill items', 'Fulfil order', 'Mark as fulfilled', 'Mark 3 orders as fulfilled', 'Mark as paid', 'Mark as completed', 'Complete', 'Complete order', 'Ready to Ship', 'Pack & Print', 'Ship now', 'Arrange shipment',
+    'Cancel order', 'Cancel items', 'Cancel selected orders', 'Refund', 'Void', 'Reject', 'Decline return', 'Buy shipping label', 'Resend invoice', 'Unpublish', 'Set as draft', 'Move to Trash', 'Close store', 'Launch campaign', 'Turn on ad', 'Mark as sold', 'Mark as ready for pickup', 'Mark as processing', 'آرڈر منسوخ کریں',
+  ])
+    assert.ok(click(name), name);
+  for (const name of ['Orders', 'Cancel', 'Cancelled', 'Completed', 'Unfulfilled', 'Fulfillment', 'Shipping', 'To ship', 'Paid', 'Returns', 'Mark as read', 'Mark all as read', 'Mark as unread', 'View order', 'Print packing slip', 'Analytics', 'Campaigns', 'Ads', 'Export', 'Close', 'Buy again', 'Best Buy', 'Last 30 days'])
+    assert.ok(!click(name, { words: 'half a draft', chosen: 'Status: Completed' }), name);
+  assert.ok(!click('Mark as done'));
+  // Picked from a list, and then carried out. Without a pick "Update" only does something when words are waiting.
+  for (const name of ['Update', 'Save changes', 'Create', 'Apply', 'محفوظ کریں']) {
+    assert.ok(!click(name), name);
+    assert.ok(click(name, { chosen: 'Status: Completed' }), name);
+  }
+  // A size picked in somebody's shop, or a month to look at, is not something to ask about.
+  for (const name of ['Add to cart', 'Filter']) assert.ok(!click(name, { chosen: 'Size: 42', submit: true }), name);
+});
+
 test('passwords, codes and cards are the user’s own to type', () => {
   for (const f of [
     { type: 'password' },
@@ -162,6 +181,16 @@ test('another site is opened at its front door, with nothing in the address', ()
   assert.equal(cleanUrl('https://shop.example/admin/products?new=1', from), 'https://shop.example/admin/products?new=1');
   assert.equal(cleanUrl('http://localhost:8080/a', 'chrome://newtab/'), 'http://localhost:8080/a');
   for (const bad of ['javascript:alert(1)', 'file:///c:/x', 'chrome://settings', 'data:text/html,x', '']) assert.equal(cleanUrl(bad, from), null, bad);
+});
+
+test('a plan has to be paid first, and one that runs is not sold again', () => {
+  assert.equal(runsUntil(undefined, 100), 0);
+  assert.equal(runsUntil({}, 100), 0);
+  assert.equal(runsUntil({ paidUntilMs: 100, trialEndsAtMs: 90, creditDays: 0 }, 100), 0);
+  assert.equal(runsUntil({ paidUntilMs: 200, trialEndsAtMs: 90 }, 100), 200);
+  assert.equal(runsUntil({ paidUntilMs: 0, trialEndsAtMs: 150 }, 100), 150);
+  // Credit days, a pause and Velocity's own desk are the server's to settle: nobody is asked for money there.
+  for (const plan of [{ paidUntilMs: 50, creditDays: 2 }, { suspended: true }, { house: true }]) assert.ok(runsUntil(plan, 100) > 100);
 });
 
 test('a known site’s search page takes the words to look for, and nothing else', () => {

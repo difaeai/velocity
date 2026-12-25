@@ -618,6 +618,7 @@ export {
   adminDesignAd,
   adminAdAction,
   adminLinkedinAds,
+  adminPinterestAds,
   adminXAds,
   adminDraftAd,
   adminDiscardAdDraft,

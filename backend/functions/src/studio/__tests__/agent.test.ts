@@ -120,6 +120,7 @@ describe('one Vexa in the browser and on the phone', () => {
       desk('socialComments/instagram_9', { platform: 'instagram', commentId: '9', authorName: 'Sana', text: 'Price?', status: 'new', createdAtMs: 5 }),
       desk('socialAds/120001', { name: 'Eid', status: 'ACTIVE', dailyBudget: 500, week: { spend: 900, results: 12 } }),
       desk('adDrafts/d1', { brief: 'Sell shoes', network: 'meta', plan: { headline: 'New shoes', primaryText: 'In stock', days: 5 }, budget: 500, currency: 'PKR', atMs: 1 }),
+      desk('productHunts/old', { ask: 'toys', category: null, country: 'Pakistan', currency: 'PKR', products: [], atMs: Date.now() - 9 * 86_400_000 }),
     ]);
     answers({
       lang: 'en', heard: 'All of it', say: 'Starting.',
@@ -138,6 +139,7 @@ describe('one Vexa in the browser and on the phone', () => {
     expect(prompt().desk).toContain('1. "Eid", running, 500 PKR a day, this week 900 PKR spent, 12 results');
     expect(prompt().desk).not.toContain('Not theirs');
     expect(prompt().desk).toContain('Sana on instagram: "Price?"');
+    expect(prompt().desk).toContain('PRODUCT HUNT: none this week');
     expect(actions).toEqual([
       expect.objectContaining({ call: 'adminReviewSocialPost', data: expect.objectContaining({ postId: 'p-wait', approve: true, publishNow: true }), ask: true, words: 'Eid shoes' }),
       expect.objectContaining({ call: 'adminReplySocialComment', data: { platform: 'instagram', commentId: '9', text: 'Rs 2,000, Sana.' }, ask: true, words: 'Rs 2,000, Sana.' }),
@@ -159,6 +161,28 @@ describe('one Vexa in the browser and on the phone', () => {
     const profile = { url: 'https://www.instagram.com/gulshoes/', text: '[1] link "Brown shoes"' };
     expect(commentsHere(profile, { ur: '', en: 'comments dikhao' })).toBeNull();
     expect(commentsHere({ ...profile, text: 'Price?\n[2] button "Reply"' }, { ur: '', en: 'pehle comment ka jawab likho' })).toBe('shown');
+
+    // A product hunt: started on a word, and told from the desk once it is there.
+    answers({ lang: 'en', heard: 'Do a product hunt', say: 'Hunting.', actions: [{ do: 'desk', task: 'hunt', text: 'kitchen things under Rs 2,000' }] });
+    expect(await ask({ ...input, desk: true }, shop)).toMatchObject({
+      actions: [{ call: 'productHuntSearch', data: { ask: 'kitchen things under Rs 2,000' }, ask: false, name: 'Hunt for products to sell: "kitchen things under Rs 2,000"' }],
+      // What they ask for is counted on five hours that start with the first word.
+      session: { usedPct: 0, endsAtMs: expect.any(Number) },
+    });
+    await desk('productHunts/new', {
+      ask: 'kitchen things under Rs 2,000', category: null, country: 'Pakistan', currency: 'PKR', atMs: Date.now(),
+      products: [
+        {
+          name: 'Vegetable chopper', signals: { rating: 4.6, reviews: 1200, retail: 1800, cost: 950, sellers: 9 }, score: { score: 78, known: 4 }, risks: ['Blades break'],
+          vendors: [{ name: 'Retail shop', url: 'https://shop.example/1', supply: false, city: '' }, { name: 'Boulton Market Traders', url: 'https://supply.example/2', supply: true, city: 'Karachi' }],
+        },
+        { name: 'Oil sprayer', signals: { rating: null, reviews: null, retail: 900, cost: null, sellers: null }, score: { score: 40, known: 1 }, risks: [], vendors: [] },
+      ],
+    });
+    answers({ lang: 'en', heard: 'What did you find?', say: 'A chopper.', actions: [] });
+    await ask({ ...input, desk: true }, shop);
+    expect(prompt().desk).toContain('1. "Vegetable chopper", sells for 1800 PKR, costs a seller 950 PKR, 4.6 stars from 1200 ratings, score 78 on 4 of 4 checks, buy from Boulton Market Traders in Karachi: https://supply.example/2, risk: Blades break');
+    expect(prompt().desk).toContain('2. "Oil sprayer", sells for 900 PKR, wholesale price not found, score 40 on 1 of 4 checks');
 
     answers({ lang: 'en', heard: 'Post the new year one', say: 'Posting it.', actions: [{ do: 'desk', task: 'publish', n: 2 }] });
     expect(await ask({ ...input, desk: true }, shop)).toMatchObject({ actions: [{ call: '', name: '"New year" is approved already and goes out on 2099-01-01' }] });

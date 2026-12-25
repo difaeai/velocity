@@ -174,7 +174,7 @@ export const STUDIO_TRIAL_HOURS = 24;
  */
 export const STUDIO_TRIAL_USD = 1;
 
-/** Credits: a day of the team's work for $1, used only when a plan runs out or a month's AI work is used up. Mirrors the backend. */
+/** Credits: $1 each, on top of a plan. One carries Vexa on when the five hours are used up, or the team for a day when the plan or its month has run out. Mirrors the backend. */
 export const STUDIO_CREDIT_DAY_USD = 1;
 /** The packs on sale, in days (one day = one dollar). */
 export const STUDIO_CREDIT_PACKS = [5, 10, 20] as const;
@@ -261,9 +261,9 @@ export interface StudioWorkspace {
   };
   /** Paused by a Velocity admin. */
   suspended?: boolean;
-  /** Credit days bought and not yet used. */
+  /** Credits bought and not yet used. */
   creditDays?: number;
-  /** The Pakistan day the last credit day was spent. */
+  /** The Pakistan day a credit last kept the team working. */
   creditDayOn?: string;
   /** The networks chosen at sign-up: the console asks to connect these first. */
   platforms?: SocialPlatform[];
@@ -276,14 +276,14 @@ export interface StudioWorkspace {
   setupAtMs?: number | null;
 }
 
-/** `workspaces/{id}/creditLog/{id}`: what the customer sees of their credits — never what a day really cost. */
+/** `workspaces/{id}/creditLog/{id}`: what the customer sees of their credits — never what one really cost. */
 export interface StudioCreditEntry {
   atMs: number;
   day: string;
   /** +n bought, −1 spent. */
   days: number;
   usd: number;
-  why: 'bought' | 'lapsed' | 'allowance';
+  why: 'bought' | 'asked' | 'lapsed' | 'allowance';
 }
 
 /** `studioUsers/{uid}`: everyone who started a Studio sign-up, finished or not. Admin-only. */

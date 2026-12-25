@@ -75,7 +75,7 @@ export async function writeOne(
 }
 
 /** Write one script per show for a date. A show that will not come right is named with the reason, never handed over broken. */
-export const adminWriteReelScripts = deskCall('content', { timeoutSeconds: 540, memory: '512MiB' }, async (req) => {
+export const adminWriteReelScripts = deskCall('content', { asks: 0.02, timeoutSeconds: 540, memory: '512MiB' }, async (req) => {
   const ctx = requireAuth(req);
   // The shows, the map and the machine that draws them are Velocity's own.
   if (!isHouse()) throw new HttpsError('permission-denied', 'These shows are made for Velocity Rides only.');

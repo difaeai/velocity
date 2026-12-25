@@ -418,6 +418,25 @@ export function VideoConnect({
         ) : (
           <p style={{ color: colors.muted, margin: 0, fontSize: 13.5 }}>{copy.title} is not available on this desk yet.</p>
         )}
+        {isAdmin && provider === 'pinterest' && app?.ready && !app.adsEnabled ? (
+          <div style={{ marginTop: 10 }}>
+            <Button variant="ghost" disabled={busy} onClick={async () => {
+              setBusy(true);
+              try { await videoConnectApi.enableAds({ action: 'enableAds', provider: 'pinterest' }); load(); }
+              catch (e) { setError(e instanceof Error ? e.message : 'Could not turn on Pinterest Ads.'); }
+              finally { setBusy(false); }
+            }}>
+              This app may use the Pinterest Ads API
+            </Button>
+          </div>
+        ) : null}
+        {provider === 'pinterest' && app?.adsEnabled && connected ? (
+          <p style={{ margin: '10px 0 0', color: colors.muted, fontSize: 12.5, lineHeight: 1.5 }}>
+            A Pinterest token keeps the scopes it was issued with, so ads only work on an
+            account connected <em>after</em> this was turned on. Press &ldquo;Choose a different board&rdquo;
+            once to connect it again.
+          </p>
+        ) : null}
         {isAdmin && app?.ready && !connected && provider !== 'youtube' ? (
           replacing ? (
             <div style={{ marginTop: 14, paddingTop: 14, borderTop: `1px solid ${colors.border}` }}>
@@ -558,12 +577,14 @@ function AppSetup({
       {!vaultReady ? <p style={{ color: colors.danger, margin: 0 }}>SOCIAL_TOKEN_KEY is missing, so nothing can be stored.</p> : null}
       <input style={field} placeholder={names[0]} value={id} onChange={(e) => setId(e.target.value)} aria-label={names[0]} />
       <input style={field} placeholder={names[1]} value={secret} onChange={(e) => setSecret(e.target.value)} aria-label={names[1]} type="password" />
-      {provider === 'x' || provider === 'linkedin' ? (
+      {provider === 'x' || provider === 'linkedin' || provider === 'pinterest' ? (
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: colors.muted }}>
           <input type="checkbox" checked={ads} onChange={(e) => setAds(e.target.checked)} />
           {provider === 'x'
             ? "This app is in X's Ads Project (ads can run)"
-            : 'LinkedIn has granted this app the Advertising API (ads can run)'}
+            : provider === 'linkedin'
+              ? 'LinkedIn has granted this app the Advertising API (ads can run)'
+              : 'This app may use the Pinterest Ads API (ads can run)'}
         </label>
       ) : null}
       <div>

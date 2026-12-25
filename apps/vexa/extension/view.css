@@ -95,7 +95,8 @@ h1 {
   font-size: 13px;
 }
 
-#confirm {
+#confirm,
+#limit {
   padding: 12px;
   border: 1px solid var(--lime);
   border-radius: 16px;
@@ -103,7 +104,9 @@ h1 {
 }
 
 #confirm h2,
-#consent h2 {
+#limit h2,
+#consent h2,
+#pay h2 {
   margin: 0;
   font-size: 15px;
 }
@@ -136,23 +139,146 @@ h1 {
   color: var(--lime);
 }
 
-/* In a low window the card scrolls, and that has to be seen: its buttons come after the words. */
-#consent {
+/* In a low window a card scrolls, and that has to be seen: its buttons come after the words. */
+#consent,
+#limit,
+#pay {
   overflow-y: auto;
 }
 
-:root:has(#consent:not([hidden])) {
+:root:has(:is(#consent, #limit, #pay):not([hidden])) {
   scrollbar-width: thin;
   scrollbar-color: var(--dim) transparent;
 }
 
 /* It gets the room of her picture and of the conversation. */
-:root:has(#consent:not([hidden])) :is(.figure, #log) {
+:root:has(:is(#consent, #pay):not([hidden])) :is(.figure, #log) {
   display: none;
 }
 
-:root:has(#consent:not([hidden])) header {
+:root:has(:is(#consent, #pay):not([hidden])) header {
   height: auto;
+}
+
+[data-place='page']:has(#limit:not([hidden])) .figure {
+  display: none;
+}
+
+/* ── The plans, for somebody who has not paid yet ── */
+
+#pay p,
+#limit p,
+#arrived p {
+  margin: 8px 0;
+  color: var(--dim);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+#pay #checking {
+  color: var(--lime);
+}
+
+:is(#pay, #limit, #session) a {
+  color: var(--lime);
+}
+
+/* Links to our website stand on a line of their own. */
+:is(#pay, #limit) > a {
+  display: block;
+}
+
+#fresh {
+  color: var(--text);
+}
+
+#packs {
+  display: grid;
+  gap: 8px;
+}
+
+:is(#talk, #later) {
+  margin-top: 12px;
+}
+
+#session {
+  margin: 0;
+  color: var(--dim);
+  font-size: 12px;
+  text-align: center;
+}
+
+#payer {
+  color: var(--text);
+}
+
+#other {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  color: var(--dim);
+  font-weight: 400;
+  text-decoration: underline;
+}
+
+.plan,
+.tick {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.plan {
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  font-size: 14px;
+}
+
+.plan:has(:checked) {
+  border-color: var(--lime);
+}
+
+.plan :is(span, small) {
+  grid-column: 2;
+}
+
+.plan span {
+  color: var(--lime);
+}
+
+.plan small {
+  color: var(--dim);
+}
+
+/* So that on a small screen the button to pay is in sight. */
+.plan:not(:has(:checked)) small {
+  display: none;
+}
+
+.tick {
+  min-height: 44px;
+  font-size: 14px;
+}
+
+:is(.plan, .tick) input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--lime);
+}
+
+#choice button {
+  margin: 0 8px 8px 0;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 button {

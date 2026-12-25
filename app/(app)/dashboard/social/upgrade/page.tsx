@@ -2,7 +2,7 @@
 
 /**
  * Velocity Studio → Plans. The three plans side by side, a month or a year,
- * and credits underneath for anyone who wants more days without a new month.
+ * and credits underneath for anyone who wants more than their plan holds.
  * Every button goes to the checkout (`billing`) with its choice in the URL;
  * nothing is paid here.
  */
@@ -107,14 +107,15 @@ export default function UpgradePage() {
 
       <section className={a.credits} id="credits" aria-labelledby="credits-title">
         <div>
-          <h2 id="credits-title">Need more days? Add credits.</h2>
+          <h2 id="credits-title">Need more? Add credits.</h2>
           <p>
-            ${STUDIO_CREDIT_DAY_USD} buys a full day of your team&apos;s work — content, comments, ads, sales. A credit day is
-            used only when your plan has run out or this month&apos;s AI work is used up, so the team never stops halfway.
+            Your posts, replies and ads run by themselves all month. What you ask Vexa for yourself is counted five hours at a
+            time. When those are used up, a credit (${STUDIO_CREDIT_DAY_USD}) carries her on at once. When your plan or its month has
+            run out, one a day keeps your team working.
           </p>
           {credits > 0 ? (
             <span className={a.balance}>
-              You have ${credits * STUDIO_CREDIT_DAY_USD}.00 — {credits} day{credits === 1 ? '' : 's'} of work
+              You have {credits} credit{credits === 1 ? '' : 's'}
             </span>
           ) : null}
         </div>
@@ -122,7 +123,7 @@ export default function UpgradePage() {
           {STUDIO_CREDIT_PACKS.map((days) => (
             <Link key={days} href={`/dashboard/social/billing?credits=${days}`} className={a.pack}>
               <b>${days * STUDIO_CREDIT_DAY_USD}</b>
-              <small>{days} days of work</small>
+              <small>{days} credits</small>
             </Link>
           ))}
         </div>

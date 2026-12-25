@@ -18,7 +18,7 @@ import { rateLimit } from '../lib/ratelimit';
 import { dummyCampaign } from './ads';
 import { deskCall } from './workspace';
 
-export const researchDummyCampaign = deskCall('research', { timeoutSeconds: 300, memory: '512MiB' }, async (req) => {
+export const researchDummyCampaign = deskCall('research', { asks: 0.02, timeoutSeconds: 300, memory: '512MiB' }, async (req) => {
   // Up to three model calls a run: the AI month caps the cost, this caps a runaway tab.
   await rateLimit(requireAuth(req).uid, 'researchDummy', 20, 3600);
   const parsed = z

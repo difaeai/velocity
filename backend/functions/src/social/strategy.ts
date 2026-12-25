@@ -293,7 +293,7 @@ export const adminEditPlanSlot = deskCall('content', async (req) => {
   return { ok: true };
 });
 
-export const adminPlanSocialMonth = deskCall('content', { timeoutSeconds: 300, memory: '1GiB' }, async (req) => {
+export const adminPlanSocialMonth = deskCall('content', { asks: 0.02, timeoutSeconds: 300, memory: '1GiB' }, async (req) => {
   const parsed = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }).safeParse(req.data ?? {});
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Pass the month as YYYY-MM.');
   try {
