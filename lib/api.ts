@@ -1280,7 +1280,7 @@ export interface ConnectField {
 /** A connector that can be waiting on its platform's review. Mirrors `GATED` in backend `social/approvals.ts`. */
 export type GatedConnector =
   | 'facebook' | 'instagram' | 'threads' | 'youtube' | 'tiktok' | 'x' | 'linkedin' | 'pinterest'
-  | 'meta-ads' | 'google-ads' | 'tiktok-ads' | 'x-ads' | 'linkedin-ads';
+  | 'meta-ads' | 'google-ads' | 'tiktok-ads' | 'x-ads' | 'linkedin-ads' | 'pinterest-ads';
 
 export interface ConnectSchema {
   vaultReady: boolean;
@@ -3179,6 +3179,7 @@ export const videoConnectApi = {
   creator: () => videoConnect<TikTokCreatorInfo>({ action: 'creator' }),
   postToTikTok: callable<TikTokPostRequest, { ok: boolean; url: string }>('adminPostToTikTok', 5 * 60_000),
   enableXAds: callable<{ action: 'enableXAds' }, { ok: boolean }>('adminSetVideoApp'),
+  enableAds: callable<{ action: 'enableAds'; provider: 'x' | 'linkedin' | 'pinterest' }, { ok: boolean }>('adminSetVideoApp'),
   /** Approval day: let customers at one connector, or take it back. Admins only. */
   setPlatformLive: callable<{ action: 'platformLive'; platform: GatedConnector; live: boolean }, { ok: boolean }>(
     'adminSetVideoApp',
@@ -3357,11 +3358,23 @@ export interface LinkedInAdsLink {
   lastError: string | null;
 }
 
+/** A Pinterest ad account the desk may promote Pins on. Mirrors `PinterestAdsLink` in backend `social/pinterestAds.ts`. */
+export interface PinterestAdsLink {
+  accountId: string;
+  name: string;
+  currency: string;
+  connectedBy: string;
+  connectedAtMs: number;
+  lastError: string | null;
+}
+
 export interface AdsConfigDoc {
   /** Absent or null until a Google Ads account is connected. */
   google?: GoogleAdsLink | null;
   /** Absent or null until a LinkedIn ad account is chosen. */
   linkedin?: LinkedInAdsLink | null;
+  /** Absent or null until a Pinterest ad account is chosen. */
+  pinterest?: PinterestAdsLink | null;
   /** Absent or null until a TikTok ad account is connected. */
   tiktok?: TikTokAdsLink | null;
   /** Absent or null until an X ad account is chosen. */
@@ -3568,6 +3581,35 @@ interface LinkedInPromotionInput {
   accountId: string;
   requestId: string;
 }
+
+interface PinterestPromotionInput {
+  pinId: string;
+  name: string;
+  dailyBudget: number;
+  days: number;
+  market: string;
+  accountId: string;
+  requestId: string;
+}
+
+type PinterestAdsRequest = { action: 'accounts' | 'forget' } | { action: 'choose'; accountId: string }
+  | ({ action: 'promote' } & PinterestPromotionInput);
+
+function pinterestAdsCall<R>(data: PinterestAdsRequest) {
+  return callable<PinterestAdsRequest, R>('adminPinterestAds', 5 * 60_000)(data);
+}
+
+export const pinterestAdsApi = {
+  accounts: () =>
+    pinterestAdsCall<{ accounts: { accountId: string; name: string; currency: string }[] }>({ action: 'accounts' }),
+  choose: (accountId: string) => pinterestAdsCall<{ ok: boolean; pinterest: PinterestAdsLink }>({ action: 'choose', accountId }),
+  forget: () => pinterestAdsCall<{ ok: boolean; pinterest: null }>({ action: 'forget' }),
+  promote: (p: PinterestPromotionInput) =>
+    pinterestAdsCall<{ ok: boolean; id: string; launched: boolean; note: string | null; dailyBudget: number; days: number }>({
+      action: 'promote',
+      ...p,
+    }),
+};
 
 type LinkedInAdsRequest = { action: 'accounts' | 'forget' } | { action: 'choose'; accountId: string }
   | ({ action: 'promote' } & LinkedInPromotionInput);

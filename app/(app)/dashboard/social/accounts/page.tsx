@@ -64,6 +64,7 @@ import { GoogleAdsConnect } from '@/components/social/googleAdsConnect';
 import { VideoConnect } from '@/components/social/videoConnect';
 import { StoreConnect } from '@/components/social/storeConnect';
 import { LinkedInAdsConnect } from '@/components/social/linkedinAds';
+import { PinterestAdsConnect } from '@/components/social/pinterestAds';
 import { XAdsConnect } from '@/components/social/xAds';
 import { SkeletonRows } from '@/components/states';
 import { AREA_CSS, Area } from '@/components/social/dashboard';
@@ -556,6 +557,21 @@ export default function AccountsPage() {
             </Tool>
             <Tool
               i={6}
+              logo={<Logos of={['pinterest']} />}
+              brand="#e60023"
+              title="Pinterest Ads"
+              status={ads?.pinterest?.accountId ? 'connected' : 'off'}
+              said={ads?.pinterest?.accountId ? ads.pinterest.name : 'Not connected'}
+              says="Put money behind a Pin that is already up, on your own Pinterest ad account, inside your daily limit. It uses the same sign-in as pinning."
+            >
+              <Gate which="pinterest-ads" label="Pinterest Ads" live={schema?.live?.['pinterest-ads']} admin={pasteHere}>
+                <div id="pinterest-ads">
+                  <PinterestAdsConnect link={ads?.pinterest} connected={accounts.pinterest?.status === 'connected'} />
+                </div>
+              </Gate>
+            </Tool>
+            <Tool
+              i={7}
               logo={<NavIcon name="money" size={24} />}
               brand="#11794c"
               title="Your online shop (WooCommerce)"
