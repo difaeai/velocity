@@ -239,8 +239,8 @@ ask for.
 **Real now.** Sign-in and sign-up (Firebase email and password, the web
 console's own accounts); the email code that proves an address
 (`studioSendEmailCode` / `studioVerifyEmailCode`); the three plans and their
-prices, mirrored in `src/plans.ts` from the server, with this customer's own
-price clock (`studioPriceClock`); buying a plan, a year or a pack of credit
+prices, mirrored in `src/plans.ts` from the server (the website's price clock
+stays out: the stores sell at fixed prices); buying a plan, a year or a pack of credit
 days through the app stores (`src/iap.ts` -> `studioIapConfirm`); the free
 first day (`studioAppTrial`); the workspace a first payment opens
 (`studioCreateWorkspace`); the brief Vexa works from (`studioSaveBusiness`);
