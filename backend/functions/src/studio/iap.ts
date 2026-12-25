@@ -47,7 +47,7 @@ import { HttpsError, onCall } from '../lib/sessionCallable';
 import { z } from 'zod';
 
 import { db, FieldValue } from '../lib/firebase';
-import { requireAuth } from '../lib/guards';
+import { isDocId, requireAuth } from '../lib/guards';
 import { decideStudioPayment } from './index';
 import { CREDIT_PACKS, PLAN_IDS, priceUsd, type Billing, type PlanId } from './plans';
 
@@ -252,6 +252,24 @@ type Confirmation =
   | { status: 'invalid'; reason?: string };
 
 /**
+ * The workspace this person owns, or null before they have one.
+ *
+ * Sign-up records it as `workspaceId` (`touchStudioUser`); only the admin comp
+ * path writes `wid`; a row made before either has neither, so the query is the
+ * one answer that is always true. Reading the wrong field is not a cosmetic
+ * slip: `decideStudioPayment` parks a payment with no workspace as `prepaid`,
+ * and nothing spends a prepaid for somebody who already has a workspace — the
+ * renewal is taken and the plan never moves.
+ */
+async function workspaceOf(uid: string): Promise<string | null> {
+  const user = (await db.doc(`studioUsers/${uid}`).get()).data() ?? {};
+  const named = (user.workspaceId ?? user.wid) as unknown;
+  if (typeof named === 'string' && isDocId(named)) return named;
+  const owned = await db.collection('workspaces').where('ownerUid', '==', uid).limit(1).get();
+  return owned.empty ? null : owned.docs[0].id;
+}
+
+/**
  * A verified purchase, recorded and approved. The document id is the store's
  * own: one per Apple transaction, one per Play order, so the store replaying a
  * receipt — which it does on every launch — credits nothing twice, and a
@@ -275,7 +293,7 @@ async function grant(
   // needs a plan, and `decideStudioPayment` reads `kind` rather than this one.
   const plan: PlanId = what.kind === 'credits' ? 'all' : what.plan;
   const billing: Billing = what.kind === 'credits' ? 'month' : what.billing;
-  const wid = ((await db.doc(`studioUsers/${uid}`).get()).data()?.wid as string | undefined) ?? null;
+  const wid = await workspaceOf(uid);
   await db.runTransaction(async (tx) => {
     if ((await tx.get(payRef)).exists) return;
     tx.create(payRef, {
@@ -398,7 +416,8 @@ export const studioAppTrial = onCall(async (req) => {
     const user = (await tx.get(userRef)).data() ?? {};
     if (user.trialUsedAtMs) throw new HttpsError('failed-precondition', 'You have already had your free day.');
     if (user.prepaid) throw new HttpsError('failed-precondition', 'You have already paid — your plan is waiting, not a trial.');
-    if (user.wid) throw new HttpsError('failed-precondition', 'Your workspace is already running.');
+    // `workspaceId` is what sign-up writes; `wid` only ever comes from the admin comp path.
+    if (user.workspaceId ?? user.wid) throw new HttpsError('failed-precondition', 'Your workspace is already running.');
     if ((await tx.get(db.doc(`studioPayments/${id}`))).exists) return;
     tx.create(db.doc(`studioPayments/${id}`), {
       wid: null,
