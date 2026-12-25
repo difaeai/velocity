@@ -47,7 +47,8 @@ import { recordPiece } from '../ai/usage';
 import { db, FieldValue, SCHEDULE_REGION, storage } from '../lib/firebase';
 import { requireAuth } from '../lib/guards';
 import { rateLimit } from '../lib/ratelimit';
-import { deskCall, forEachWorkspace, sdb, wsPath } from './workspace';
+import { TRIAL_DAYS_AHEAD, type Workspace } from '../studio/plans';
+import { deskCall, forEachWorkspace, sdb, workspaceRef, wsPath } from './workspace';
 import { dayKey } from '../analytics';
 import { flagIfDead, healAccounts, loadCredentials, publishableAccounts } from './accounts';
 import { postFolder, refreshAssetUrls, storeFile } from './assets';
@@ -1553,12 +1554,18 @@ async function makeAhead(settings: SocialSettings): Promise<void> {
   if (settings.batchUntil !== fill) await patchSettings({ batchUntil: fill });
   if (!batchAllows()) return;
 
+  // On the trial day, with nothing paid for yet, the batch makes its first days and waits there, still open: the hour
+  // after a plan is paid for goes on with it. Counted from the day the trial began, which midnight does not move.
+  const ws = (await workspaceRef(currentWorkspace()).get()).data() as Workspace | undefined;
+  const waitAt = ws && ws.paidUntilMs <= Date.now() ? dayKey(ws.createdAtMs + TRIAL_DAYS_AHEAD * 86_400_000) : fill;
+
   const started = Date.now();
   const wanted = Math.max(1, Math.min(settings.postsPerDay, FORMATS.length));
   let made = 0;
   for (let i = 1; ; i++) {
     const date = dayKey(Date.now() + i * 86_400_000);
     if (date > fill) break;
+    if (date > waitAt) return;
     // The batch crosses into next month long before the 1st's own run would plan it.
     await ensureMonthPlan(date.slice(0, 7));
     for (const piece of dayPieces(await plannedSlots(date, settings.formats), wanted, settings.dailyStory)) {

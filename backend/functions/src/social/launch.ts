@@ -396,7 +396,7 @@ async function stepContent(): Promise<Outcome> {
   return {
     status: 'done',
     note: planned
-      ? `Planned ${planned} days from the market read. The calendar fills ${MAKE_AHEAD_DAYS} days ahead once the desk is on.`
+      ? `Planned ${planned} days from the market read. The calendar fills ahead by itself once the desk is on.`
       : 'The month was already planned; the brief now carries the market read.',
   };
 }

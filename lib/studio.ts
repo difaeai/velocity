@@ -173,6 +173,8 @@ export const STUDIO_TRIAL_HOURS = 24;
  * `studio/plans.ts` TRIAL_USD.
  */
 export const STUDIO_TRIAL_USD = 1;
+/** Days of the calendar made ahead before a plan is paid for. Mirrors backend `studio/plans.ts` TRIAL_DAYS_AHEAD. */
+export const STUDIO_TRIAL_DAYS_AHEAD = 3;
 
 /** Credits: $1 each, on top of a plan. One carries Vexa on when the five hours are used up, or the team for a day when the plan or its month has run out. Mirrors the backend. */
 export const STUDIO_CREDIT_DAY_USD = 1;

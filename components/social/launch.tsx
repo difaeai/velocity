@@ -19,6 +19,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useWorkspace } from '@/lib/workspace';
 import { colors } from '@/lib/config';
+import { STUDIO_TRIAL_DAYS_AHEAD } from '@/lib/studio';
 import {
   LAUNCH_STEPS,
   socialApi,
@@ -33,7 +34,7 @@ import { Button, Card } from '@/components/ui';
 
 const STEP_META: Record<LaunchStepId, { icon: string; title: string; blurb: string }> = {
   market: { icon: '🔎', title: 'Market analysis', blurb: 'Your notes and links, a live market search and an audience test.' },
-  content: { icon: '🗓️', title: 'Content setup', blurb: 'A month planned from the analysis, made 30 days ahead.' },
+  content: { icon: '🗓️', title: 'Content setup', blurb: 'A month planned from the analysis, then made ahead.' },
   execute: { icon: '🚀', title: 'Execute', blurb: 'Posts go out every day at your time.' },
   funnel: { icon: '🎯', title: 'Sales funnel', blurb: 'The offer, and the Meta Ad Expert’s first campaign.' },
   close: { icon: '🤝', title: 'Lead close', blurb: 'Emails, two follow-ups, and an answer to every reply.' },
@@ -405,13 +406,16 @@ function Facts({ title, items, links }: { title: string; items: string[]; links?
 // ── 2–5 ─────────────────────────────────────────────────────────────────────
 
 function ContentPanel({ settings }: { settings: SocialSettings | null }) {
+  const { trial } = useWorkspace();
   return (
     <div style={{ display: 'grid', gap: 10, fontSize: 13.5, lineHeight: 1.6 }}>
       <p style={{ margin: 0 }}>
         The team planned the month from your market analysis — a goal, the kinds of story it will tell, a theme per week
         and a piece for every day — and{' '}
         {settings?.makeAheadDays
-          ? `makes ${settings.makeAheadDays} days at a time once the desk is on — every post and story — then only posts until the calendar runs low.`
+          ? trial()
+            ? `makes the first ${STUDIO_TRIAL_DAYS_AHEAD} days once the desk is on — every post and story — and goes on to ${settings.makeAheadDays} days once you choose a plan.`
+            : `makes ${settings.makeAheadDays} days at a time once the desk is on — every post and story — then only posts until the calendar runs low.`
           : 'makes each day on the day.'}
       </p>
       <p style={{ margin: 0 }}>

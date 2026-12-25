@@ -187,6 +187,8 @@ export interface Prepaid {
  * the whole reason for it.
  */
 export const TRIAL_USD = 1;
+/** Days of the calendar made ahead before a plan is paid for: what the day brings in does not cover more. Mirrored in lib/studio.ts. */
+export const TRIAL_DAYS_AHEAD = 3;
 
 /** A new workspace's time: the day that was paid for, or the plan that was. */
 export function startTerms(prepaid: Prepaid, nowMs: number): Pick<Workspace, 'trialEndsAtMs' | 'paidUntilMs' | 'accessUntilMs'> {

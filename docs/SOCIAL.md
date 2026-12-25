@@ -940,6 +940,12 @@ saw it on the Gemini usage page and asked for batches instead. A capped
 workspace's batch stops at `BATCH_SHARE` (85%) of its month, keeping the rest for
 comment replies and change requests.
 
+**On the $1 trial day only the first 3 days are made** (`TRIAL_DAYS_AHEAD` in
+`studio/plans.ts`, 2026-12-25). In 24 hours a batch makes up to 46 pieces, about
+$1 to $1.50 of Gemini by estimate, and Stripe leaves about 67 cents of the dollar.
+The batch waits after those days, still open, so once a plan is paid for the next
+hour goes on with it to the usual 30.
+
 A piece approved before its own Pakistan day is `scheduled`: the publish sweep
 holds it until `dueAtMs(date, runHour)`, worked out from the hour as it is then,
 so moving the posting time moves the month. Today's pieces, and anything
