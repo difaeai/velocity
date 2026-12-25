@@ -41,6 +41,30 @@
       </section>
       <ol id="log" aria-live="polite"></ol>
       <button type="button" id="sign-in" class="yes" hidden>Sign in to Vexa</button>
+      <!-- Paying comes first. The plans and prices are our website's, and the card is typed on Stripe's page only. -->
+      <form id="pay" aria-labelledby="plans-title" hidden>
+        <h2 id="plans-title">Vexa in Chrome comes with every plan</h2>
+        <p>For <b id="payer"></b>. <button type="button" id="other">Another account</button></p>
+        <p id="checking">Your bank transfer is being checked. I start when it is approved, so do not pay again.</p>
+        <div id="choice">
+          <div id="plans" role="radiogroup" aria-labelledby="plans-title"></div>
+          <label class="tick"><input type="checkbox" id="yearly" /><span id="saving"></span></label>
+          <button id="buy" class="yes"></button>
+          <button type="button" id="day"></button>
+          <p>
+            You pay by card on Stripe’s own page, in US dollars. Nothing renews by itself. The seller is Berreto (Private)
+            Limited, the maker of Vexa, not Google. <a href="https://velocityrides.app/vexa/terms" target="_blank">Terms and refunds</a>
+          </p>
+        </div>
+        <a id="site" target="_blank">Pay on our website, also by bank transfer</a>
+      </form>
+      <template id="plan">
+        <label class="plan"><input type="radio" name="plan" /><b></b><span></span><small></small></label>
+      </template>
+      <section id="arrived" hidden>
+        <p>One page is left, on our website. Open it and I start.</p>
+        <button type="button" id="finish" class="yes">Open it</button>
+      </section>
       <section id="confirm" aria-labelledby="ask" hidden>
         <h2 id="ask"></h2>
         <blockquote id="words"></blockquote>

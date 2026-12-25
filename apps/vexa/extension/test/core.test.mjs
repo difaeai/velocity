@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import '../core.js';
 
-const { answer, oneByOne, stops, holdsBack, onlyTalk, needsYes, isPrivate, cleanUrl, pickVoice, pieces } = globalThis.vexa;
+const { answer, oneByOne, stops, holdsBack, onlyTalk, needsYes, isPrivate, runsUntil, cleanUrl, pickVoice, pieces } = globalThis.vexa;
 
 test('a yes, as both recognisers write it down', () => {
   // The first two are what Chrome really wrote for these clips.
@@ -181,6 +181,16 @@ test('another site is opened at its front door, with nothing in the address', ()
   assert.equal(cleanUrl('https://shop.example/admin/products?new=1', from), 'https://shop.example/admin/products?new=1');
   assert.equal(cleanUrl('http://localhost:8080/a', 'chrome://newtab/'), 'http://localhost:8080/a');
   for (const bad of ['javascript:alert(1)', 'file:///c:/x', 'chrome://settings', 'data:text/html,x', '']) assert.equal(cleanUrl(bad, from), null, bad);
+});
+
+test('a plan has to be paid first, and one that runs is not sold again', () => {
+  assert.equal(runsUntil(undefined, 100), 0);
+  assert.equal(runsUntil({}, 100), 0);
+  assert.equal(runsUntil({ paidUntilMs: 100, trialEndsAtMs: 90, creditDays: 0 }, 100), 0);
+  assert.equal(runsUntil({ paidUntilMs: 200, trialEndsAtMs: 90 }, 100), 200);
+  assert.equal(runsUntil({ paidUntilMs: 0, trialEndsAtMs: 150 }, 100), 150);
+  // Credit days, a pause and Velocity's own desk are the server's to settle: nobody is asked for money there.
+  for (const plan of [{ paidUntilMs: 50, creditDays: 2 }, { suspended: true }, { house: true }]) assert.ok(runsUntil(plan, 100) > 100);
 });
 
 test('a known site’s search page takes the words to look for, and nothing else', () => {

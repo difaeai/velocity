@@ -3,7 +3,8 @@
  * page can neither read what is said nor press her buttons.
  */
 (() => {
-  if (document.querySelector('vexa-box')) return;
+  // Nothing of hers goes on the page where they type their card.
+  if (document.querySelector('vexa-box') || location.origin === 'https://checkout.stripe.com') return;
   const box = document.createElement('vexa-box');
   box.style.cssText = 'all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483647';
   const frame = document.createElement('iframe');

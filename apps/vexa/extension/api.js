@@ -10,8 +10,11 @@ const FUNCTIONS = 'https://asia-south1-velocity-fe379.cloudfunctions.net/';
 const TOKENS = 'https://securetoken.googleapis.com/v1/token';
 const SIGN_IN = 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken';
 const WEB = 'https://velocityrides.app';
+const DATABASE = 'projects/velocity-fe379/databases/(default)/documents';
 /** Google's tokens last an hour. */
 const FRESH_MS = 55 * 60_000;
+
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A refusal with the words to put on the screen. */
 export class ApiError extends Error {}
@@ -56,7 +59,7 @@ export async function signIn() {
   const { id, claimKey } = (await post(`${FUNCTIONS}vexaAppSigninStart`, { data: {} })).result;
   const tab = await browser.open(`${WEB}/studio/app-signin?s=${encodeURIComponent(id)}`);
   for (let i = 0; ; i++) {
-    await new Promise((r) => setTimeout(r, 1000));
+    await sleep(1000);
     const { url } = await browser.tab(tab.id).catch(() => {
       throw new ApiError('The sign-in page was closed before it finished.');
     });
@@ -70,10 +73,10 @@ export async function signIn() {
   await browser.close(tab.id).catch(() => {});
 }
 
-async function idToken() {
+async function idToken(renewed) {
   const account = await browser.account();
   if (!account) throw new SignedOut('Sign in to Vexa first.');
-  if (Date.now() - account.atMs < FRESH_MS) return account.idToken;
+  if (!renewed && Date.now() - account.atMs < FRESH_MS) return account.idToken;
   let next;
   try {
     next = await post(`${TOKENS}?key=${API_KEY}`, { grant_type: 'refresh_token', refresh_token: account.refreshToken });
@@ -90,3 +93,89 @@ export const call = async (name, data, ms) => (await post(FUNCTIONS + name, { da
 
 /** The first call after a quiet spell waits for a server to start; this starts it while the user is still talking. */
 export const warm = () => void fetch(`${FUNCTIONS}vexaAgentStep`, { method: 'OPTIONS' }).catch(() => {});
+
+// ── Paying comes first ──────────────────────────────────────────────────────
+
+/** What the sign-in says of itself: who they are and, once something was paid, their workspace (`ws`). */
+async function me(renewed) {
+  const [, claims] = (await idToken(renewed)).split('.');
+  return JSON.parse(atob(claims.replace(/-/g, '+').replace(/_/g, '/')));
+}
+
+/** Look something up as the signed-in person. The database shows everybody their own documents only. */
+async function read(how, what) {
+  const rows = await post(`https://firestore.googleapis.com/v1/${DATABASE}:${how}`, what, { token: await idToken() });
+  // Whole numbers arrive as text.
+  const plain = ({ fields = {} }) => Object.fromEntries(Object.entries(fields).map(([key, v]) => [key, 'integerValue' in v ? Number(v.integerValue) : Object.values(v)[0]]));
+  return rows.map((row) => row.found ?? row.document).filter(Boolean).map(plain);
+}
+
+/** Their workspace with its plan, for `runsUntil` in core.js. Undefined while nothing was paid. */
+export async function plan() {
+  let { ws, role } = await me();
+  if (!ws && role === 'admin') return { house: true }; // Velocity's own desk
+  // A workspace opened since the sign-in was last renewed is not in it yet.
+  if (!ws) ({ ws } = await me(true));
+  if (!ws) return undefined;
+  const [found] = await read('batchGet', { documents: [`${DATABASE}/workspaces/${ws}`], mask: { fieldPaths: ['plan', 'suspended', 'creditDays', 'paidUntilMs', 'trialEndsAtMs'] } });
+  return found;
+}
+
+/**
+ * What the card in view.html sells to somebody without a running plan. `had` is the plan that ran out, if there was one.
+ * With no plans in it the card only leads to our website.
+ */
+export async function offer(had) {
+  const { email, email_verified: proved, user_id: uid } = await me();
+  const mine = { fieldFilter: { field: { fieldPath: 'uid' }, op: 'EQUAL', value: { stringValue: uid } } };
+  const [list, { raised }, paid, [money]] = await Promise.all([
+    fetch(`${WEB}/vexa/plans`, { cache: 'no-cache' }).then((res) => res.json()),
+    call('studioPriceClock', {}),
+    read('runQuery', { structuredQuery: { from: [{ collectionId: 'studioPayments' }], select: { fields: [{ fieldPath: 'status' }, { fieldPath: 'wid' }] }, where: mine } }),
+    read('batchGet', { documents: [`${DATABASE}/config/settlementAccounts`], mask: { fieldPaths: ['cardLive'] } }),
+  ]).catch(() => [{}, {}, [], []]);
+  // Only while we take cards (the switch on our Receiving accounts page), and a first plan only to a proved address, as
+  // `studioCardCheckout` has it.
+  const plans = (money?.cardLive && (had || proved) && (raised ? list.raised : list.today)) || [];
+  return {
+    email,
+    plans,
+    pick: plans.some(({ id }) => id === had?.plan) ? had.plan : 'all',
+    // One day of it for a dollar is what a workspace may start on, not what it goes on with.
+    day: had ? 0 : list.day,
+    site: `${WEB}${had ? '/dashboard/social/billing' : '/studio/start'}`,
+    /** A bank transfer nobody has looked at yet. */
+    checking: paid.some(({ status }) => status === 'pending'),
+    /** Paid and approved, but never back on our website, which opens the workspace. */
+    arrived: !had && paid.some(({ status, wid }) => status === 'approved' && !wid),
+  };
+}
+
+/** The address of Stripe's page for this choice. The server works out the price, and where the page leads back to. */
+export async function checkout(choice) {
+  const { ws } = await me();
+  const { url } = await call('studioCardCheckout', { ...choice, where: ws ? 'billing' : 'start' });
+  // It comes from our own server. Still, nothing but Stripe's page may ask for a card.
+  if (!url.startsWith('https://checkout.stripe.com/')) throw new ApiError('The card page did not open. Try again, or pay on our website.');
+  return url;
+}
+
+let followed;
+/**
+ * Open the page where they pay, or ours where a workspace is opened, and wait there until `running` says yes. Of that tab
+ * only the address is looked at, never what is on it. False when a newer press took over.
+ */
+export async function follow(url, running) {
+  const tab = (followed = await browser.open(url));
+  for (let looks = 0; followed === tab; await sleep(1500)) {
+    const at = await browser.tab(tab.id).then((now) => now.url ?? '', () => null);
+    if (at?.startsWith(`${WEB}/`) && at.includes('paid=cancelled')) throw new ApiError('Nothing was charged. Choose a plan when you are ready.');
+    // Still on Stripe's page, or on their bank's.
+    if (at !== null && !at.startsWith(`${WEB}/`)) continue;
+    if (await running()) return true;
+    if (++looks > (at === null ? 4 : 40)) {
+      throw new ApiError(at === null ? 'The page was closed. If you did pay, open me again in a minute.' : 'Your payment is not here yet. Look at the page I opened, then open me again.');
+    }
+  }
+  return false;
+}

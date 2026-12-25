@@ -26,8 +26,8 @@ chrome.tabs.onUpdated.addListener((tabId, { status }, tab) => void (status && ta
 chrome.windows.onFocusChanged.addListener(async () => place((await active())?.id));
 
 chrome.action.onClicked.addListener(async (tab) => {
-  // A page still on its way is a page: she is put on it when it comes.
-  if (!/^https?:/.test(tab.pendingUrl ?? tab.url ?? '')) return chrome.sidePanel.open({ windowId: tab.windowId });
+  // A page still on its way is a page: she is put on it when it comes. On Stripe's she is not (box.js).
+  if (!/^https?:\/\/(?!checkout\.stripe\.com\/)/.test(tab.pendingUrl ?? tab.url ?? '')) return chrome.sidePanel.open({ windowId: tab.windowId });
   await wakeHer();
   return chrome.runtime.sendMessage({ to: 'vexa' });
 });

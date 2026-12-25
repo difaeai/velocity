@@ -120,6 +120,18 @@ globalThis.vexa = (() => {
     return /\b(password|passcode|cvv|cvc|otp|iban|cnic)\b|\bcard (number|no)\b|security code|one.?time (code|pass)|verification code|\bpin\b(?! ?code)/i.test(plain);
   }
 
+  /**
+   * Until when they may use her, 0 when a plan has to be paid first. The server has the last word at every request
+   * (`refusal` in `backend/functions/src/studio/plans.ts`). It also spends the credit days of a plan that has run out, and
+   * tells an account it has paused so: paying would not help there. In both cases she lets them in and looks again later.
+   */
+  function runsUntil(plan, now) {
+    if (!plan) return 0;
+    const until = Math.max(plan.paidUntilMs ?? 0, plan.trialEndsAtMs ?? 0);
+    if (until > now) return until;
+    return plan.house || plan.suspended || plan.creditDays >= 1 ? now + 3_600_000 : 0;
+  }
+
   /** Sites whose own search page may be opened with the words to look for: nobody but the site reads those. */
   const SEARCH = { 'www.daraz.pk/catalog/': 'q', 'www.youtube.com/results': 'search_query', 'www.google.com/search': 'q', 'www.amazon.com/s': 'k' };
 
@@ -170,5 +182,5 @@ globalThis.vexa = (() => {
   /** Chrome's online voices go silent about fifteen seconds in, so long speech is read a piece at a time. */
   const pieces = (text) => text.match(/[^.!?।؟۔]{1,180}(?:[.!?।؟۔]+|\s|$)/g)?.map((s) => s.trim()).filter(Boolean) ?? [text];
 
-  return { answer, oneByOne, stops, holdsBack, onlyTalk, needsYes, isPrivate, cleanUrl, pickVoice, pieces };
+  return { answer, oneByOne, stops, holdsBack, onlyTalk, needsYes, isPrivate, runsUntil, cleanUrl, pickVoice, pieces };
 })();
