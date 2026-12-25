@@ -29,6 +29,7 @@
  */
 import { Directory, File, Paths } from 'expo-file-system';
 import type { InferenceSession } from 'onnxruntime-react-native';
+import { NativeModules } from 'react-native';
 
 import { decodeWav, encodeWav, resample, spectrogram } from './audio';
 
@@ -48,11 +49,9 @@ let runtime: Onnx | null | undefined;
  */
 function onnx(): Onnx | null {
   if (runtime === undefined) {
-    try {
-      runtime = require('onnxruntime-react-native') as Onnx;
-    } catch {
-      runtime = null;
-    }
+    // Ask first: a module that throws while it loads is reported by Metro as a
+    // fatal error, which closes a release build before any `catch` here runs.
+    runtime = NativeModules.Onnxruntime ? (require('onnxruntime-react-native') as Onnx) : null;
   }
   return runtime;
 }
