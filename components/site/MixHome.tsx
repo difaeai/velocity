@@ -247,7 +247,7 @@ export function MixHome() {
                   <Sparkle /> Vexa — Your Social Media Virtual Assistant
                 </span>
                 <h3>Connect your account. Watch your team work.</h3>
-                <p>The first {STUDIO_TRIAL_HOURS} hours cost {studioUsd(STUDIO_TRIAL_USD)} — the market analysis starts the minute you sign up.</p>
+                <p>The first {STUDIO_TRIAL_HOURS} hours cost {studioUsd(STUDIO_TRIAL_USD)} — the market analysis starts the minute you finish signing up.</p>
                 <div className={home.duoActions}>
                   <Link href="/studio/signup" className={`${styles.btn} ${styles.btnLime}`}>
                     Try a day <ArrowRight />

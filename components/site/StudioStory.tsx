@@ -333,7 +333,7 @@ export function StudioStory() {
                       ))}
                       <span className={s.me}>
                         <b>B</b> Bake House
-                        <small>Free trial</small>
+                        <small>Trial day</small>
                       </span>
                     </nav>
                     <div className={s.main}>
@@ -547,7 +547,9 @@ function Scene({ k }: { k: StepKey }) {
           <div className={`${s.card} ${s.a}`} style={d(1.6)}>
             <small>How you pay</small>
             <div className={s.flow}>
-              <span>Free {STUDIO_TRIAL_HOURS} hours</span>
+              <span>
+                {STUDIO_TRIAL_HOURS} hours · {studioUsd(STUDIO_TRIAL_USD)}
+              </span>
               <i>→</i>
               <span>Pick a plan</span>
               <i>→</i>

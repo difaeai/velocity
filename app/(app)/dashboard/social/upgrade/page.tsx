@@ -68,7 +68,7 @@ export default function UpgradePage() {
           const mine = id === ws.plan;
           const best = id === 'all';
           const price = studioPriceUsd(id, billing, raised);
-          const ribbon = mine && trial ? `Free trial · ${hoursLeft} hour${hoursLeft === 1 ? '' : 's'} left` : mine && paid ? 'Your plan' : best ? 'Best value — the whole team' : null;
+          const ribbon = mine && trial ? `Trial day · ${hoursLeft} hour${hoursLeft === 1 ? '' : 's'} left` : mine && paid ? 'Your plan' : best ? 'Best value — the whole team' : null;
           return (
             <div key={id} className={a.planWrap}>
               <span className={`${a.ribbon} ${best && !mine ? a.ribbonLime : ''} ${ribbon ? '' : a.ribbonGhost}`}>{ribbon ?? '—'}</span>
