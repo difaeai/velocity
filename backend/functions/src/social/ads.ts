@@ -113,6 +113,7 @@ import { loadCredentials } from './accounts';
 import { publishTo, youtubeProcessed } from './platforms';
 import { createOnTikTok, createOnYouTube, setVideoAdStatus, syncVideoCampaigns, tiktokAdsSpend, type VideoNetwork } from './videoAds';
 import { linkedinAdAccounts, promoteOnLinkedIn, setLinkedinAdStatus, type LinkedInAdsLink } from './linkedinAds';
+import { pinterestAdAccounts, promoteOnPinterest, setPinterestAdStatus, type PinterestAdsLink } from './pinterestAds';
 import { X_ADS_SECRET, promoteOnX, setXAdStatus, xAdAccounts, type XAdsLink } from './xAds';
 import { getSocialSettings } from './settings';
 import { planRef, type MonthPlan } from './strategy';
@@ -2003,6 +2004,144 @@ export const adminLinkedinAds = deskCall('ads', { timeoutSeconds: 300 }, async (
 });
 
 /**
+ * Pinterest ads: pick the ad account, then put money behind a Pin that is
+ * already up.
+ *
+ * The same shape as LinkedIn's, because the job is the same — a Promoted Pin is
+ * a Pin that exists — so there is no ad-creative branch here, only a Pin id the
+ * publish result already gave us. Everything Pinterest creates is PAUSED and
+ * the campaign lands with `approval: 'pending'`, so the owner's approval mode
+ * decides whether anything starts.
+ */
+export const adminPinterestAds = deskCall('ads', { timeoutSeconds: 300 }, async (req) => {
+  const ctx = requireAuth(req);
+  const parsed = z
+    .discriminatedUnion('action', [
+      z.object({ action: z.literal('accounts') }),
+      z.object({ action: z.literal('choose'), accountId: z.string().trim().min(3).max(40) }),
+      z.object({ action: z.literal('forget') }),
+      z.object({
+        action: z.literal('promote'),
+        // A Pin id, which Pinterest writes as a long number.
+        pinId: z.string().trim().regex(/^\d{5,30}$/),
+        market: z.string().trim().min(2).max(80).optional(),
+        accountId: z.string().trim().min(1).max(40).optional(),
+        requestId: z.string().uuid().optional(),
+        name: z.string().trim().min(3).max(120),
+        dailyBudget: z.number().positive().max(10_000_000).optional(),
+        days: z.number().int().min(1).max(30).optional(),
+      }),
+    ])
+    .safeParse(req.data);
+  if (!parsed.success) throw new HttpsError('invalid-argument', 'Invalid request.');
+  const input = parsed.data;
+  const cfg = await adsConfig();
+
+  if (input.action === 'accounts') {
+    await rateLimit(ctx.uid, 'pinterestAdsAccounts', 20, 3600);
+    return { accounts: await pinterestAdAccounts() };
+  }
+  if (input.action === 'forget') {
+    await sdb.doc(CONFIG_PATH).set({ pinterest: null }, { merge: true });
+    return { ok: true, pinterest: null };
+  }
+  if (input.action === 'choose') {
+    const found = (await pinterestAdAccounts()).find((a) => a.accountId === input.accountId);
+    if (!found) throw new HttpsError('failed-precondition', 'Pick one of the ad accounts that Pinterest account reaches.');
+    if (!found.currency) {
+      throw new HttpsError('failed-precondition', 'Add a payment method to this account in Pinterest Ads Manager, then try again.');
+    }
+    const pinterest: PinterestAdsLink = { ...found, connectedBy: ctx.uid, connectedAtMs: Date.now(), lastError: null };
+    await sdb.doc(CONFIG_PATH).set({ pinterest }, { merge: true });
+    return { ok: true, pinterest };
+  }
+
+  if (!cfg.mode) throw new HttpsError('failed-precondition', 'Choose an approval mode on the Ads page first.');
+  const request = sdb.collection('socialPinterestAdRequests').doc(input.requestId ?? randomUUID());
+  const existing = async () => {
+    const saved = (await request.get()).get('result');
+    if (saved) return saved;
+    throw new HttpsError('aborted', 'This Pinterest campaign is being prepared. Check the Ads page before trying again.');
+  };
+  const previous = await request.get();
+  if (previous.exists && (previous.get('result') || previous.get('preparingUntil') > Date.now())) return existing();
+  await rateLimit(ctx.uid, 'pinterestAdsPromote', 10, 3600);
+  const days = Math.min(input.days ?? 3, cfg.maxDays);
+  const committed = await committedDaily();
+  const asked = input.dailyBudget ?? minDailyFor(cfg.currency);
+  const budget = Math.floor(Math.min(asked, cfg.dailyCap - committed) * 100) / 100;
+  if (budget <= 0) throw new HttpsError('failed-precondition', 'Your daily limit has no room for this campaign.');
+  const note = budget < asked ? `Budget limited to ${cfg.currency} ${budget} per day.` : null;
+  const accountId = input.accountId ?? (await sdb.doc(CONFIG_PATH).get()).get('pinterest.accountId');
+  if (!accountId) throw new HttpsError('failed-precondition', 'Connect a Pinterest ad account first.');
+  try {
+    const preparing = { createdAt: FieldValue.serverTimestamp(), preparingUntil: Date.now() + 360_000 };
+    if (previous.exists) await request.update(preparing, { lastUpdateTime: previous.updateTime! });
+    else await request.create(preparing);
+  } catch (e) {
+    if ([6, 9].includes((e as { code?: number }).code ?? 0)) return existing();
+    throw e;
+  }
+  const market = input.market ?? marketName();
+  let created: Awaited<ReturnType<typeof promoteOnPinterest>>;
+  try {
+    created = await promoteOnPinterest({
+      accountId, pinId: input.pinId, budget, currency: cfg.currency, days, name: input.name, market,
+    });
+  } catch (e) {
+    // Whatever Pinterest made before it refused is PAUSED, so nothing spends.
+    await request.delete();
+    if (e instanceof HttpsError) throw e;
+    throw new HttpsError('failed-precondition', `Pinterest refused the campaign: ${(e as Error).message}`);
+  }
+
+  const { docId, adGroupId, endMs, creativeType } = created;
+  const result = { ok: true, id: docId, launched: false, note, dailyBudget: budget, days };
+  const batch = db.batch();
+  batch.set(
+    campaignRef(docId),
+    {
+      id: docId.slice(3),
+      network: 'pinterest',
+      name: input.name,
+      objective: 'CONSIDERATION',
+      objectiveKind: 'traffic' as AdObjective,
+      status: 'PAUSED',
+      effectiveStatus: 'PAUSED',
+      managed: true,
+      approval: 'pending',
+      dailyBudget: budget,
+      endMs,
+      pinterestAccountId: accountId,
+      market,
+      adsetId: adGroupId,
+      adId: '',
+      video: creativeType === 'VIDEO',
+      previewUrl: `https://www.pinterest.com/pin/${input.pinId}/`,
+      source: { kind: 'boost', postId: input.pinId },
+      brief: `Promote the Pin ${input.pinId} on Pinterest for ${days} day${days === 1 ? '' : 's'}.`,
+      plan: null,
+      targeting: { cities: [], interests: [] },
+      forecast: null,
+      targets: null,
+      budgetNote: note,
+      pretest: null,
+      engine: 'the owner asked for it',
+      plannedBy: 'Vexa',
+      createdBy: ctx.uid,
+      createdAtMs: Date.now(),
+      lastScaledMs: null,
+      verdict: null,
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true },
+  );
+  batch.update(request, { result });
+  await batch.commit();
+  return result;
+});
+
+/**
  * "Design a campaign with me": one turn of the conversation on the Ads page.
  * Works before the ad account is connected — understanding a campaign costs
  * nothing — and never touches Meta. The budget it shows is already held to the
@@ -2458,6 +2597,7 @@ async function videoAdAction(campaignId: string, action: string, uid: string, au
     const change = action === 'pause' ? 'pause' : action === 'end' ? 'end' : 'run';
     if (isX) await setXAdStatus(campaignId.slice(2), change, doc.xAccountId, doc.adsetId);
     else if (campaignId.startsWith('li-')) await setLinkedinAdStatus(campaignId.slice(3), change, doc.adsetId);
+    else if (campaignId.startsWith('pn-')) await setPinterestAdStatus(campaignId.slice(3), change, doc.adsetId);
     else await setVideoAdStatus(campaignId, change);
   } catch (e) {
     if (isX) await ref.update({ xActionUntilMs: 0 }); // An uncertain activation still reserves its budget until retried or paused.

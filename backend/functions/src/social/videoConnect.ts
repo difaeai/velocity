@@ -167,7 +167,15 @@ export function consentUrl(provider: VideoProvider, appId: string, state: string
       // and a Pin needs BOTH pins:write and boards:write — Pinterest refused the
       // first real Pin with "Missing: ['boards:write']", because writing a Pin
       // is writing to a board. Proved against the live API on 2026-12-24.
-      scope: 'boards:read,boards:write,pins:read,pins:write,user_accounts:read',
+      // ads:read/ads:write are Pinterest's own strings, from the Scope enum in
+      // its quickstart. They are asked for only once an admin ticks that the
+      // app holds them, exactly as X's and LinkedIn's are: both of those
+      // refuse an entire sign-in that asks for a scope the app was never
+      // granted, which would take this working connect down with it, and
+      // Pinterest documents no ads approval either way.
+      scope: `boards:read,boards:write,pins:read,pins:write,user_accounts:read${
+        ads ? ',ads:read,ads:write' : ''
+      }`,
       state,
     })}`;
   }
@@ -617,9 +625,18 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
 /** Store a TikTok, LinkedIn or X app once, for every workspace. Admins only. */
 export const adminSetVideoApp = onCall(async (req) => {
   const ctx = requireAdmin(req);
-  if (req.data?.action === 'enableXAds') {
-    if (!(await appFor('x'))) throw new HttpsError('failed-precondition', 'Set up the X OAuth app first.');
-    await appRef('x').set({ adsApproved: true, updatedBy: ctx.uid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  // A network has approved this app for its Ads API. Its own action, because
+  // saving the app again would mean pasting the secret again, and Pinterest
+  // (like X) shows a secret once — so the only way to tick this box would be to
+  // reset the secret and risk the connector that already works.
+  if (req.data?.action === 'enableXAds' || req.data?.action === 'enableAds') {
+    const which = z
+      .object({ provider: z.enum(['x', 'linkedin', 'pinterest']).default('x') })
+      .safeParse(req.data);
+    if (!which.success) throw new HttpsError('invalid-argument', 'Which network approved the app?');
+    const { provider } = which.data;
+    if (!(await appFor(provider))) throw new HttpsError('failed-precondition', `Set up the ${provider} OAuth app first.`);
+    await appRef(provider).set({ adsApproved: true, updatedBy: ctx.uid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     return { ok: true, redirectUri: redirectUri() };
   }
   // Approval day: one tick lets customers at a connector, with no deploy. The
@@ -650,7 +667,12 @@ export const adminSetVideoApp = onCall(async (req) => {
     .batch()
     .set(
       appRef(target),
-      { [idField]: id, ...(provider === 'x' || provider === 'linkedin' ? { adsApproved: ads === true } : {}), updatedAt: FieldValue.serverTimestamp(), updatedBy: ctx.uid },
+      {
+        [idField]: id,
+        ...(provider === 'x' || provider === 'linkedin' || provider === 'pinterest' ? { adsApproved: ads === true } : {}),
+        updatedAt: FieldValue.serverTimestamp(),
+        updatedBy: ctx.uid,
+      },
       { merge: true },
     )
     .set(appSecretRef(target), { [secretField]: seal(secret), updatedAt: FieldValue.serverTimestamp() }, { merge: true })

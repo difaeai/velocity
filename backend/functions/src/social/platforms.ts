@@ -745,7 +745,7 @@ export type PinterestBoard = { id: string; name: string };
  * shape as TikTok. A token pasted by hand has no app beside it, so it is used
  * as it stands and stops working when Pinterest expires it.
  */
-async function pinterestAccessToken(c: PlatformCredentials): Promise<string> {
+export async function pinterestAccessToken(c: PlatformCredentials): Promise<string> {
   if (!c.clientId || !c.clientSecret) return c.accessToken;
   const res = await call<{ access_token?: string; refresh_token?: string }>('pinterest', `${PINTEREST}/oauth/token`, {
     form: { grant_type: 'refresh_token', refresh_token: c.accessToken },

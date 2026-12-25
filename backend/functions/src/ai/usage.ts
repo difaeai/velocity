@@ -7,8 +7,8 @@
  * made the call), by what was asked for (`what`, e.g. "The market read") and by
  * day. The admin page reads these rows; the budget check reads `usd`.
  *
- * Prices are Google's published paid-tier rates, per 1M tokens, as of October
- * 2026 (ai.google.dev/gemini-api/docs/pricing). The key is on prepaid credit,
+ * Prices are Google's published paid-tier rates, per 1M tokens, from 1 January
+ * 2027 (aistudio.google.com/docs/pricing). The key is on prepaid credit,
  * so nothing is free — "free tier" in older comments meant the model, not the
  * bill. Thinking tokens are billed as output, so they are counted as output.
  * Grounded searches are counted but priced at 0: 2.5 Flash includes 1,500 a
@@ -32,14 +32,14 @@ interface Price {
 export const PRICES: Record<string, Price> = {
   'gemini-2.5-flash': { in: 0.3, out: 2.5 },
   'gemini-2.5-flash-lite': { in: 0.1, out: 0.4 },
-  // The 3.6/3.8 rates are the introductory ones, which Google says double after 2026.
-  'gemini-3.8-flash': { in: 0.75, out: 3.75 },
-  'gemini-3.6-flash': { in: 0.75, out: 3.75 },
+  // Google doubles the 3.6 and 3.8 rates, speech too, on 1 January 2027. A few days early is the safe side for a cap.
+  'gemini-3.8-flash': { in: 1.5, out: 7.5 },
+  'gemini-3.6-flash': { in: 1.5, out: 7.5 },
   'gemini-3.5-flash-lite': { in: 0.3, out: 2.5 },
   'gemini-3.1-flash-lite': { in: 0.25, out: 1.5 },
   // Text in, audio out: a voice-over is almost all output.
-  'gemini-3.8-flash-tts': { in: 0.5, out: 9 },
-  'gemini-3.8-flash-lite-tts': { in: 0.5, out: 6 },
+  'gemini-3.8-flash-tts': { in: 1, out: 18 },
+  'gemini-3.8-flash-lite-tts': { in: 1, out: 12 },
 };
 
 /** Gemini Live, per minute of a call: $0.005 heard + $0.018 spoken. */

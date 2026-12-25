@@ -46,7 +46,7 @@ describe('the meter', () => {
 
   it('prices by the model, and an unknown one reads as dear rather than free', () => {
     expect(costUsd('gemini-2.5-flash', { inTok: 1_000_000, outTok: 1_000_000 })).toBeCloseTo(2.8, 6);
-    expect(costUsd('models/gemini-3.8-flash-tts', { inTok: 0, outTok: 1_000_000 })).toBeCloseTo(9, 6);
+    expect(costUsd('models/gemini-3.8-flash-tts', { inTok: 0, outTok: 1_000_000 })).toBeCloseTo(18, 6);
     expect(priceFor('gemini-9-flash-new')).toEqual(priceFor('gemini-3.8-flash'));
     expect(priceFor('gemini-9-pro').out).toBeGreaterThan(priceFor('gemini-3.8-flash').out);
   });

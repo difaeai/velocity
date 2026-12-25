@@ -44,6 +44,7 @@ export const GATED = [
   'tiktok-ads',
   'x-ads',
   'linkedin-ads',
+  'pinterest-ads',
 ] as const;
 
 export type Gated = (typeof GATED)[number];
@@ -65,6 +66,7 @@ const LABEL: Record<Gated, string> = {
   'tiktok-ads': 'TikTok Ads',
   'x-ads': 'X Ads',
   'linkedin-ads': 'LinkedIn Ads',
+  'pinterest-ads': 'Pinterest Ads',
 };
 
 const ref = () => db.doc('system/platformsLive');

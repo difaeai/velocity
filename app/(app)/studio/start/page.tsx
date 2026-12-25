@@ -229,7 +229,7 @@ function Start() {
         </header>
 
         <div className={s.center}>
-          {initializing || !user || workspaceId ? null : (
+          {initializing || !user || (workspaceId && ws?.setupAtMs !== null) ? null : (
             <div className={`${s.inner} ${s.wide} ${paying ? s.payWide : ''}`}>
               <ol className={s.steps} aria-label="Getting started">
                 {STAGES.map((label, i) => {
