@@ -3179,6 +3179,7 @@ export const videoConnectApi = {
   creator: () => videoConnect<TikTokCreatorInfo>({ action: 'creator' }),
   postToTikTok: callable<TikTokPostRequest, { ok: boolean; url: string }>('adminPostToTikTok', 5 * 60_000),
   enableXAds: callable<{ action: 'enableXAds' }, { ok: boolean }>('adminSetVideoApp'),
+  enableAds: callable<{ action: 'enableAds'; provider: 'x' | 'linkedin' | 'pinterest' }, { ok: boolean }>('adminSetVideoApp'),
   /** Approval day: let customers at one connector, or take it back. Admins only. */
   setPlatformLive: callable<{ action: 'platformLive'; platform: GatedConnector; live: boolean }, { ok: boolean }>(
     'adminSetVideoApp',

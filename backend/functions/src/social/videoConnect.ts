@@ -625,9 +625,18 @@ export const adminVideoConnect = deskCall('any', { timeoutSeconds: 60 }, async (
 /** Store a TikTok, LinkedIn or X app once, for every workspace. Admins only. */
 export const adminSetVideoApp = onCall(async (req) => {
   const ctx = requireAdmin(req);
-  if (req.data?.action === 'enableXAds') {
-    if (!(await appFor('x'))) throw new HttpsError('failed-precondition', 'Set up the X OAuth app first.');
-    await appRef('x').set({ adsApproved: true, updatedBy: ctx.uid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  // A network has approved this app for its Ads API. Its own action, because
+  // saving the app again would mean pasting the secret again, and Pinterest
+  // (like X) shows a secret once — so the only way to tick this box would be to
+  // reset the secret and risk the connector that already works.
+  if (req.data?.action === 'enableXAds' || req.data?.action === 'enableAds') {
+    const which = z
+      .object({ provider: z.enum(['x', 'linkedin', 'pinterest']).default('x') })
+      .safeParse(req.data);
+    if (!which.success) throw new HttpsError('invalid-argument', 'Which network approved the app?');
+    const { provider } = which.data;
+    if (!(await appFor(provider))) throw new HttpsError('failed-precondition', `Set up the ${provider} OAuth app first.`);
+    await appRef(provider).set({ adsApproved: true, updatedBy: ctx.uid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     return { ok: true, redirectUri: redirectUri() };
   }
   // Approval day: one tick lets customers at a connector, with no deploy. The

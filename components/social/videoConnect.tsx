@@ -418,6 +418,25 @@ export function VideoConnect({
         ) : (
           <p style={{ color: colors.muted, margin: 0, fontSize: 13.5 }}>{copy.title} is not available on this desk yet.</p>
         )}
+        {isAdmin && provider === 'pinterest' && app?.ready && !app.adsEnabled ? (
+          <div style={{ marginTop: 10 }}>
+            <Button variant="ghost" disabled={busy} onClick={async () => {
+              setBusy(true);
+              try { await videoConnectApi.enableAds({ action: 'enableAds', provider: 'pinterest' }); load(); }
+              catch (e) { setError(e instanceof Error ? e.message : 'Could not turn on Pinterest Ads.'); }
+              finally { setBusy(false); }
+            }}>
+              This app may use the Pinterest Ads API
+            </Button>
+          </div>
+        ) : null}
+        {provider === 'pinterest' && app?.adsEnabled && connected ? (
+          <p style={{ margin: '10px 0 0', color: colors.muted, fontSize: 12.5, lineHeight: 1.5 }}>
+            A Pinterest token keeps the scopes it was issued with, so ads only work on an
+            account connected <em>after</em> this was turned on. Press &ldquo;Choose a different board&rdquo;
+            once to connect it again.
+          </p>
+        ) : null}
         {isAdmin && app?.ready && !connected && provider !== 'youtube' ? (
           replacing ? (
             <div style={{ marginTop: 14, paddingTop: 14, borderTop: `1px solid ${colors.border}` }}>
