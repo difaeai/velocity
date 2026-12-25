@@ -4,7 +4,7 @@
  * Google sign-in arrives with a verified address. An email-and-password account
  * does not, so the backend mails a six-digit code and the next screen asks for
  * it; only then does Firebase mark the address verified, and only a verified
- * address can open a workspace (and its free day) in `studioCreateWorkspace`.
+ * address can open a workspace in `studioCreateWorkspace`.
  *
  * The code is stored as a keyed hash, lives ten minutes, allows five tries, and
  * a new one cannot be sent more than once every 45 seconds or five times an

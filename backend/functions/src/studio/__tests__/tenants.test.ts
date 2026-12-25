@@ -104,7 +104,7 @@ describe('every plan gets exactly its parts', () => {
     await customer('lapsed', 'all', { trialEndsAtMs: Date.now() - 1 });
     await customer('paused', 'all', { suspended: true });
     for (const need of NEEDS) {
-      await expect(reach('lapsed', need)).rejects.toThrow(/free day is over/);
+      await expect(reach('lapsed', need)).rejects.toThrow(/trial day is over/);
       await expect(reach('paused', need)).rejects.toThrow(/paused this workspace/);
     }
   });

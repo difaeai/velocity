@@ -74,7 +74,10 @@ export default function ProPlans() {
   }, [data.account]);
 
   const live = data.me.access !== 'none';
-  const bought = buying?.kind === 'plan' ? planPrice(buying.plan, buying.billing, raised) : null;
+  /** A store product carries one fixed price, so the clock can only raise
+   *  the figures we show when the store has not quoted its own. */
+  const clockApplies = raised && Object.keys(listed).length === 0;
+  const bought = buying?.kind === 'plan' ? planPrice(buying.plan, buying.billing, clockApplies) : null;
 
   return (
     <>
@@ -139,13 +142,13 @@ export default function ProPlans() {
           />
         </View>
 
-        {raised ? <Text style={st.raised}>Your three days at the old price are over, so these are the new ones.</Text> : null}
+        {clockApplies ? <Text style={st.raised}>Your three days at the old price are over, so these are the new ones.</Text> : null}
 
         <SectionTitle text="PLANS" />
 
         {PLAN_IDS.map((id, i) => {
           const p = PLANS[id];
-          const price = planPrice(id, billing, raised);
+          const price = planPrice(id, billing, clockApplies);
           const mine = live && data.me.plan === id;
           return (
             <Stagger key={id} index={i} style={{ marginBottom: 11 }}>

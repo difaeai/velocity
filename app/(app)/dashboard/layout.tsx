@@ -482,7 +482,7 @@ function StudioShell({ email, name, signOut, children }: ShellProps) {
 
   const over = ws !== null && nowMs > 0 && Math.max(ws.trialEndsAtMs, ws.paidUntilMs) <= nowMs;
   const credits = ws?.creditDays ?? 0;
-  // Nothing paid for right now — the free day over, the plan run out with no credits, or paused by Velocity: only
+  // Nothing paid for right now — the trial day over, the plan run out with no credits, or paused by Velocity: only
   // the ways to pay. With credits the desk stays open: its first call puts the day on credit.
   const locked = Boolean(ws?.suspended) || (over && credits < 1);
   const home = locked
@@ -597,7 +597,7 @@ function StudioShell({ email, name, signOut, children }: ShellProps) {
             <AccountMenu
               name={name || ws.name}
               email={email}
-              status={`${STUDIO_PLANS[ws.plan].name} · ${ws.suspended ? 'Paused' : trial ? 'Free trial' : over ? (credits ? 'On credit' : 'Run out') : 'Paid'}`}
+              status={`${STUDIO_PLANS[ws.plan].name} · ${ws.suspended ? 'Paused' : trial ? 'Trial day' : over ? (credits ? 'On credit' : 'Run out') : 'Paid'}`}
               signOut={signOut}
             />
           }
@@ -610,7 +610,7 @@ function StudioShell({ email, name, signOut, children }: ShellProps) {
         ) : null}
         {trial && !ws.suspended ? (
           <Banner tone="info" href={UPGRADE} cta="Choose a plan">
-            Free trial — {hoursLeft} hour{hoursLeft === 1 ? '' : 's'} left. Pay before it ends and nothing stops.
+            Trial day — {hoursLeft} hour{hoursLeft === 1 ? '' : 's'} left. Pay before it ends and nothing stops.
           </Banner>
         ) : null}
         {over && !ws.suspended && !credits ? (

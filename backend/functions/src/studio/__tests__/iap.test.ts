@@ -196,14 +196,29 @@ describe('a purchase made in the app', () => {
 
   it('puts the month on the workspace when there already is one', async () => {
     const wid = 'ws-of-the-buyer';
-    await db().doc(`workspaces/${wid}`).set({ plan: 'research', trialEndsAtMs: 0, paidUntilMs: 0, accessUntilMs: 0, creditDays: 0 });
-    await db().doc(`studioUsers/${UID}`).set({ wid });
+    await db().doc(`workspaces/${wid}`).set({ plan: 'research', trialEndsAtMs: 0, paidUntilMs: 0, accessUntilMs: 0, creditDays: 0, ownerUid: UID });
+    // `workspaceId` is what sign-up writes. Seeding `wid` here instead is what
+    // hid a renewal going nowhere: the test wrote the field the code read.
+    await db().doc(`studioUsers/${UID}`).set({ workspaceId: wid });
     playSays(bought());
 
     expect(await confirm(asBuyer())).toEqual({ status: 'entitled', alreadyGranted: false });
     const ws = (await db().doc(`workspaces/${wid}`).get()).data() ?? {};
     expect(ws.plan).toBe('all');
     expect(ws.paidUntilMs).toBeGreaterThan(Date.now() + 29 * 86_400_000);
+  });
+
+  it('finds the workspace by its owner when the row names none', async () => {
+    // A row written before sign-up recorded the workspace at all: the renewal
+    // must still reach it, not park as `prepaid` where nothing can spend it.
+    const wid = 'ws-named-nowhere';
+    await db().doc(`workspaces/${wid}`).set({ plan: 'research', trialEndsAtMs: 0, paidUntilMs: 0, accessUntilMs: 0, creditDays: 0, ownerUid: UID });
+    await db().doc(`studioUsers/${UID}`).set({ email: 'someone@example.com' });
+    playSays(bought());
+
+    expect(await confirm(asBuyer())).toEqual({ status: 'entitled', alreadyGranted: false });
+    expect((await db().doc(`workspaces/${wid}`).get()).get('plan')).toBe('all');
+    expect((await db().doc(`studioUsers/${UID}`).get()).get('prepaid')).toBeUndefined();
   });
 
   it('is harmless when the store delivers the same receipt again', async () => {
@@ -260,8 +275,8 @@ describe('a purchase made in the app', () => {
 
   it('adds the credit days a pack holds, however many packs were bought', async () => {
     const wid = 'ws-with-credits';
-    await db().doc(`workspaces/${wid}`).set({ plan: 'all', trialEndsAtMs: 0, paidUntilMs: Date.now() + 86_400_000, accessUntilMs: 0, creditDays: 2 });
-    await db().doc(`studioUsers/${UID}`).set({ wid });
+    await db().doc(`workspaces/${wid}`).set({ plan: 'all', trialEndsAtMs: 0, paidUntilMs: Date.now() + 86_400_000, accessUntilMs: 0, creditDays: 2, ownerUid: UID });
+    await db().doc(`studioUsers/${UID}`).set({ workspaceId: wid });
     playSays(bought({ orderId: 'GPA.0000-1111-2222-33333', quantity: 3, purchaseType: 0 }));
 
     expect(await confirm(asBuyer({ productId: creditsProductId(5) }))).toEqual({ status: 'entitled', alreadyGranted: false });
@@ -310,7 +325,8 @@ describe('the free day in the app', () => {
   });
 
   it('is not offered to a workspace that is already running', async () => {
-    await db().doc(`studioUsers/${UID}`).set({ wid: 'ws-already-running' });
+    // Seeded the way sign-up writes it, not the admin comp path's `wid`.
+    await db().doc(`studioUsers/${UID}`).set({ workspaceId: 'ws-already-running' });
     expect(await refused(trial())).toMatch(/FAILED_PRECONDITION|already running/i);
   });
 });

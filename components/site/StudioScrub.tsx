@@ -25,7 +25,7 @@ import { hush, say, score, useAtMiddle } from './siteSound';
 import { useReducedMotion } from './useReducedMotion';
 import site from './site.module.css';
 import styles from './studioScrub.module.css';
-import { STUDIO_TRIAL_HOURS } from '@/lib/studio';
+import { STUDIO_TRIAL_HOURS, STUDIO_TRIAL_USD, studioUsd } from '@/lib/studio';
 
 const FILM_SECONDS = 12;
 /** The last stretch of scroll holds the final frame, so the closing chapter stays up to be read. */
@@ -84,7 +84,7 @@ const CHAPTERS = [
     chord: [130.81, 196, 293.66, 329.63, 493.88],
     kicker: '05 · And you',
     title: 'You run the shop. Your team does the rest.',
-    body: `The first ${STUDIO_TRIAL_HOURS} hours are free, and the market analysis starts the minute you sign up. No card.`,
+    body: `The first ${STUDIO_TRIAL_HOURS} hours cost ${studioUsd(STUDIO_TRIAL_USD)}, and the market analysis starts the minute you finish signing up.`,
   },
 ];
 
@@ -234,8 +234,8 @@ export function StudioScrub() {
                 <p>{c.body}</p>
                 {i === LAST ? (
                   <div className={styles.actions}>
-                    <Link href="/studio/signup" className={`${site.btn} ${site.btnLime}`}>
-                      Start free for {STUDIO_TRIAL_HOURS} hours <ArrowRight />
+                    <Link href="/studio/signup?day=1" className={`${site.btn} ${site.btnLime}`}>
+                      Try a day for {studioUsd(STUDIO_TRIAL_USD)} <ArrowRight />
                     </Link>
                     <a href="#how-it-works" className={`${site.btn} ${site.btnGhost}`}>
                       See the five steps
