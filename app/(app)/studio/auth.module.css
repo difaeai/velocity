@@ -105,6 +105,7 @@
   font-weight: 800;
 }
 .planDot {
+  flex: none;
   width: 18px;
   height: 18px;
   border-radius: 50%;

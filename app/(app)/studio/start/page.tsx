@@ -2,7 +2,7 @@
 
 /**
  * Velocity Studio's first run, once there is an account: prove the email, pay
- * for a plan — or take the free day instead — describe the business, say which
+ * for a plan — or for one day of it, a dollar — describe the business, say which
  * networks you post on, and the console opens.
  *
  * Signing in and signing up live at /studio/login and /studio/signup; anyone
@@ -15,7 +15,8 @@
  * Paying comes before the business (owner, 2026-11-10): the receipt and the
  * transaction ID go to `studioSubmitPayment` with no workspace yet, a person
  * approves it, and the workspace made afterwards starts on that plan, paid, with
- * no trial. The free day is the way past paying.
+ * no trial. The one day is bought on the same step, and nothing starts unpaid
+ * (owner, 2026-11-11).
  *
  * The pay step is two columns and three numbered steps, because in one column
  * the money ended up below the fold and nobody saw it (owner, 2026-11-12):
@@ -269,6 +270,7 @@ function Start() {
                     onPlan={setPlan}
                     billing={billing}
                     onBilling={setBilling}
+                    day={params.get('day') === '1'}
                     rejected={prepay?.status === 'rejected' ? prepay : null}
                   />
                 )
@@ -290,6 +292,7 @@ function Start() {
                   found={found}
                   connected={connected as Connected}
                   plan={bought as StudioPlanId}
+                  day={!ws?.paidUntilMs}
                   email={user.email}
                   onSignOut={signOut}
                   onBack={() => setConnected(null)}
@@ -494,6 +497,7 @@ function PayCard({
   onPlan,
   billing,
   onBilling,
+  day,
   rejected,
 }: {
   uid: string;
@@ -501,6 +505,8 @@ function PayCard({
   onPlan: (p: StudioPlanId) => void;
   billing: StudioBilling;
   onBilling: (b: StudioBilling) => void;
+  /** They pressed "Try a day for $1", so it opens on the day and the plan is a link away. */
+  day: boolean;
   rejected: StudioPaymentDoc | null;
 }) {
   const raised = useStudioPriceRaised();
@@ -512,7 +518,7 @@ function PayCard({
   /** What the customer picked, or null while they have picked nothing. */
   const [picked, setPicked] = useState<'transfer' | 'card' | null>(null);
   /** A month (or a year) of the plan, or one day of it for a dollar. */
-  const [buying, setBuying] = useState<'plan' | 'trial'>('plan');
+  const [buying, setBuying] = useState<'plan' | 'trial'>(day ? 'trial' : 'plan');
   const [copied, setCopied] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [txnId, setTxnId] = useState('');
@@ -659,7 +665,7 @@ function PayCard({
               You are buying <b>one day</b> of {STUDIO_PLANS[plan].name} for {studioUsd(STUDIO_TRIAL_USD)} — the same
               team, for {STUDIO_TRIAL_HOURS} hours.{' '}
               <button type="button" className={s.link} onClick={() => setBuying('plan')}>
-                Pay for the whole month instead
+                Pay for the whole {billing === 'year' ? 'year' : 'month'} instead
               </button>
             </p>
           ) : (
@@ -893,6 +899,8 @@ function CardWaitCard({ onGiveUp }: { onGiveUp: () => void }) {
 }
 
 function WaitingCard({ payment }: { payment: StudioPaymentDoc }) {
+  // The day is filed with `billing: 'month'` too, so only `kind` tells it from a month.
+  const day = payment.kind === 'trial';
   return (
     <div className={s.card} style={{ maxWidth: 520, justifySelf: 'center', width: '100%' }}>
       <div className={s.thanks}>
@@ -905,9 +913,9 @@ function WaitingCard({ payment }: { payment: StudioPaymentDoc }) {
           Thank you!
         </h1>
         <p className={s.sub}>
-          Waiting for your transaction to be confirmed. We have your receipt for the{' '}
+          Waiting for your transaction to be confirmed. We have your receipt for {day ? 'one day of ' : ''}the{' '}
           <strong style={{ color: '#1c1b1b' }}>{STUDIO_PLANS[payment.plan].name}</strong> plan ({studioUsd(payment.amountUsd)}
-          {payment.billing === 'year' ? ' a year' : ' a month'}), sent {when(payment.createdAtMs)}.
+          {day ? '' : payment.billing === 'year' ? ' a year' : ' a month'}), sent {when(payment.createdAtMs)}.
         </p>
       </div>
 
@@ -922,7 +930,7 @@ function WaitingCard({ payment }: { payment: StudioPaymentDoc }) {
         </li>
         <li>
           <span aria-hidden />
-          Your plan starts
+          {day ? 'Your day starts' : 'Your plan starts'}
         </li>
       </ol>
 
@@ -968,7 +976,7 @@ function OpeningCard({ error }: { error: string | null }) {
     <div className={s.card}>
       <VexaSays>
         {error
-          ? 'Your payment is in, but I could not open your workspace just now. Nothing has been lost — your plan is paid for.'
+          ? 'Your payment is in, but I could not open your workspace just now. Nothing has been lost — your payment is safe.'
           : 'Thank you — your payment is in. Opening your workspace…'}
       </VexaSays>
       {error ? (
@@ -1147,6 +1155,7 @@ function BusinessCard({
   found,
   connected,
   plan,
+  day,
   email,
   onSignOut,
   onBack,
@@ -1157,6 +1166,8 @@ function BusinessCard({
   connected: Connected;
   /** Always the plan that was paid for. It cannot be changed here. */
   plan: StudioPlanId;
+  /** One day of that plan was paid for, not a month or a year. */
+  day: boolean;
   email: string | null;
   onSignOut: () => void;
   onBack: () => void;
@@ -1316,7 +1327,7 @@ function BusinessCard({
         </label>
 
         <p className={s.fine}>
-          Your plan: <b>{STUDIO_PLANS[plan].name}</b> — paid.
+          {day ? 'One day of' : 'Your plan:'} <b>{STUDIO_PLANS[plan].name}</b> — paid.
         </p>
 
         {error ? (

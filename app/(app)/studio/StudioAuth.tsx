@@ -15,7 +15,8 @@
  *
  * Whoever is signed in is sent on: a customer with a workspace to their team, an
  * admin to the console, anyone else to the first-run steps at /studio/start. The
- * plan and billing picked on the pricing page ride along in the query.
+ * plan and billing picked on the pricing page ride along in the query, and so does
+ * `day=1` from a "Try a day" button.
  */
 
 import { Suspense, useEffect, useState, useSyncExternalStore } from 'react';
@@ -27,7 +28,14 @@ import { FirebaseError } from 'firebase/app';
 import { auth } from '@/lib/firebase';
 import { takeSessionEnded, useAuth } from '@/lib/auth';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/site';
-import { STUDIO_PLAN_IDS, STUDIO_PLANS, STUDIO_TRIAL_HOURS, type StudioPlanId } from '@/lib/studio';
+import {
+  STUDIO_PLAN_IDS,
+  STUDIO_PLANS,
+  STUDIO_TRIAL_HOURS,
+  STUDIO_TRIAL_USD,
+  studioUsd,
+  type StudioPlanId,
+} from '@/lib/studio';
 import { VelocityIcon } from '@/components/BrandMark';
 import { useReducedMotion } from '@/components/site/useReducedMotion';
 import s from './auth.module.css';
@@ -42,12 +50,13 @@ export function StudioAuth({ mode }: { mode: AuthMode }) {
   );
 }
 
-/** The pricing page's plan and billing, as a query string for the next page. */
+/** The pricing page's plan and billing, and whether they came for one day, as a query string for the next page. */
 export function carried(params: { get: (k: string) => string | null }): string {
   const q = new URLSearchParams();
   const plan = params.get('plan');
   if (plan && STUDIO_PLAN_IDS.includes(plan as StudioPlanId)) q.set('plan', plan);
   if (params.get('billing') === 'year') q.set('billing', 'year');
+  if (params.get('day') === '1') q.set('day', '1');
   const out = q.toString();
   return out ? `?${out}` : '';
 }
@@ -65,6 +74,8 @@ function AuthForm({ mode }: { mode: AuthMode }) {
   const next = params.get('next') ?? '';
   const deskDestination = /^\/dashboard\/social(?:\/[a-z-]+)?(?:\?chat=[A-Za-z0-9_-]{8,80})?$/.test(next) ? next : null;
   const plan = params.get('plan') as StudioPlanId | null;
+  /** "Buy now" on a plan; every other way here leads to the $1 day or offers it. */
+  const buying = Boolean(plan && STUDIO_PLANS[plan]) && params.get('day') !== '1';
   const signup = mode === 'signup';
 
   const [busy, setBusy] = useState(false);
@@ -112,16 +123,21 @@ function AuthForm({ mode }: { mode: AuthMode }) {
             {signup && plan && STUDIO_PLANS[plan] ? (
               <span className={s.planPill}>
                 <span className={s.planDot}>✓</span>
-                Free for {STUDIO_TRIAL_HOURS} hours: <b>{STUDIO_PLANS[plan].name}</b>
+                <span>
+                  {buying ? 'Your plan' : `${STUDIO_TRIAL_HOURS} hours for ${studioUsd(STUDIO_TRIAL_USD)}`}:{' '}
+                  <b>{STUDIO_PLANS[plan].name}</b>
+                </span>
               </span>
             ) : null}
 
             <div className={s.head}>
               <h1 className={s.title}>{signup ? 'Hire Vexa in two minutes' : 'Welcome back'}</h1>
               <p className={s.sub}>
-                {signup
-                  ? `Create your account. The first ${STUDIO_TRIAL_HOURS} hours are free — no card.`
-                  : 'Log in to see what your team did while you were away.'}
+                {!signup
+                  ? 'Log in to see what your team did while you were away.'
+                  : buying
+                    ? 'Create your account, then pay by card or bank transfer.'
+                    : `Create your account. The first ${STUDIO_TRIAL_HOURS} hours cost ${studioUsd(STUDIO_TRIAL_USD)}, by card or bank transfer.`}
               </p>
             </div>
 

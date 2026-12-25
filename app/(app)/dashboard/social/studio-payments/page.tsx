@@ -147,7 +147,7 @@ function PendingRow({ payment: p }: { payment: StudioPaymentDoc }) {
             : p.kind === 'credits'
               ? `${p.credits} credits`
               : `${STUDIO_PLANS[p.plan].name} plan`}{' '}
-          · <strong>{p.kind === 'credits' ? '$1 each' : p.billing === 'year' ? 'a year' : 'a month'}</strong> ·{' '}
+          · <strong>{p.kind === 'credits' ? '$1 each' : p.kind === 'trial' ? 'one day' : p.billing === 'year' ? 'a year' : 'a month'}</strong> ·{' '}
           <strong>{studioUsd(p.amountUsd)}</strong> (Rs {asked.toLocaleString('en-PK')}) · sent {day(p.createdAtMs)}
         </div>
         <div>
