@@ -29,6 +29,44 @@ function watch(button) {
   if (button) guard.observe(button);
 }
 
+const dollars = (n) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
+let offer = null;
+
+/** What their choice costs: beside every plan by the month, and on the button all of it. */
+function price() {
+  const billing = $('yearly').checked ? 'year' : 'month';
+  offer.plans.forEach((plan, i) => {
+    $('plans').children[i].querySelector('span').textContent = `${dollars(billing === 'year' ? plan.year / 12 : plan.month)} a month`;
+  });
+  const plan = offer.plans.find(({ id }) => id === $('pay').elements.plan.value);
+  $('saving').textContent = `Pay for a year and save ${dollars(plan.month * 12 - plan.year)}`;
+  $('buy').textContent = `Pay ${dollars(plan[billing])} for ${billing === 'year' ? 'a year' : '30 days'}`;
+}
+
+/** The card for somebody without a running plan. Drawn anew only when it changes, or their choice would be gone. */
+function sell(next) {
+  $('pay').hidden = !next || next.arrived;
+  $('arrived').hidden = !next?.arrived;
+  if (!next || JSON.stringify(next) === JSON.stringify(offer)) return;
+  offer = next;
+  $('payer').textContent = offer.email;
+  $('checking').hidden = !offer.checking;
+  $('choice').hidden = !offer.plans.length;
+  $('site').href = offer.site;
+  $('plans').replaceChildren(
+    ...offer.plans.map(({ id, name, tagline }) => {
+      const row = $('plan').content.cloneNode(true);
+      Object.assign(row.querySelector('input'), { value: id, checked: id === offer.pick });
+      row.querySelector('b').textContent = name;
+      row.querySelector('small').textContent = tagline;
+      return row;
+    }),
+  );
+  $('day').hidden = !offer.day;
+  $('day').textContent = `One day for ${dollars(offer.day || 0)}`;
+  if (offer.plans.length) price();
+}
+
 let mouth;
 function draw(s) {
   if (s.close) return window.close();
@@ -37,8 +75,10 @@ function draw(s) {
   document.body.toggleAttribute('data-busy', s.busy);
   $('note').textContent = s.note;
   $('consent').hidden = s.agreed !== false; // null: not known yet
-  $('sign-in').hidden = s.ready || !s.agreed;
+  $('sign-in').hidden = !s.agreed || s.signed !== false;
   $('bar').hidden = $('sign-out').hidden = !s.ready;
+  sell(s.offer);
+  $('buy').disabled = $('day').disabled = s.opening;
 
   $('confirm').hidden = !s.ask;
   $('ask').textContent = s.ask?.title ?? '';
@@ -74,7 +114,15 @@ $('mic').onclick = () => press('mic');
 $('no').onclick = () => press('no');
 $('close').onclick = () => press('close');
 $('sign-in').onclick = () => press('signIn');
-$('sign-out').onclick = () => press('signOut');
+$('sign-out').onclick = $('other').onclick = () => press('signOut');
+$('finish').onclick = () => press('finish');
+const pay = (trial) => press('pay', { plan: $('pay').elements.plan.value, billing: $('yearly').checked ? 'year' : 'month', trial });
+$('day').onclick = () => pay(true);
+$('pay').onchange = price;
+$('pay').onsubmit = (e) => {
+  e.preventDefault();
+  pay();
+};
 document.onkeydown = (e) => {
   if (e.key === 'Escape' && document.body.hasAttribute('data-busy')) press('mic');
 };

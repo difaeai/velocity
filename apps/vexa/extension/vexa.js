@@ -7,10 +7,9 @@
  * none left. She hears Urdu and English at the same time, so nobody picks a language. She does not listen while she talks,
  * or she would answer herself.
  */
-import { ApiError, SignedOut, browser, call, signIn, signedIn, warm } from './api.js';
+import { ApiError, SignedOut, browser, call, checkout, follow, offer, plan, signIn, signedIn, sleep, warm } from './api.js';
 
-const { answer, oneByOne, stops, holdsBack, onlyTalk, cleanUrl, pickVoice, pieces } = globalThis.vexa;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { answer, oneByOne, stops, holdsBack, onlyTalk, runsUntil, cleanUrl, pickVoice, pieces } = globalThis.vexa;
 
 /** Said by her and not by the model. `hi` and `ur` are the same words for the voice that reads those letters. */
 const LINES = {
@@ -36,7 +35,7 @@ const news = [];
 
 // ── What the user sees ──────────────────────────────────────────────────────
 
-const state = { agreed: null, ready: false, on: false, busy: false, talking: false, mood: 'idle', note: '', lines: [], ask: null };
+const state = { agreed: null, signed: null, offer: null, opening: false, ready: false, on: false, busy: false, talking: false, mood: 'idle', note: '', lines: [], ask: null };
 const views = new Set();
 
 function show(change) {
@@ -450,6 +449,7 @@ async function obey(heard, line, steps = []) {
     await Promise.race([work(mine, line), halted]);
   } catch (e) {
     if (mine.stop) return;
+    runs = 0; // perhaps their plan is what ended: begin() looks
     if (e instanceof SignedOut) await browser.forget();
     else if (!(e instanceof ApiError)) console.error(e);
     const say = e instanceof ApiError ? e.message : 'Something went wrong on this page. Try again.';
@@ -473,13 +473,42 @@ function halt() {
 
 // ── What the user presses ───────────────────────────────────────────────────
 
-/** Ready for the next request, or first for the sign-in, and before that for their yes to the card. */
+/** Until when their plan runs, as far as she knows. 0: she has to look. */
+let runs = 0;
+let begun;
+
+/** Ready for the next request. Before that comes their yes to the card, then the sign-in, then a plan that is paid for. */
 async function begin() {
+  const mine = (begun = {});
   const agreed = (await browser.agreed()) === WORDING;
-  const ready = agreed && (await signedIn());
-  if (ready !== state.ready || agreed !== state.agreed) show({ agreed, ready });
+  let signed = agreed && (await signedIn());
+  let sells = null;
+  if (signed && runs < Date.now()) {
+    show({ agreed, signed, note: 'One moment…' });
+    try {
+      const theirs = await plan();
+      runs = runsUntil(theirs, Date.now());
+      if (!runs) sells = await offer(theirs);
+    } catch (e) {
+      // Any other fault: nobody could tell, and who has paid must not be kept out. The server looks at every request anyway.
+      if (e instanceof SignedOut) signed = await browser.forget().then(() => false);
+    }
+    if (mine !== begun) return; // signed out in the meantime, or opened again
+  }
+  const ready = signed && !sells;
+  show({ agreed, signed, ready, offer: sells });
   if (ready) attend();
-  else rest(agreed ? 'Sign in and I can start.' : 'Please read this first.');
+  else if (!agreed) rest('Please read this first.');
+  else if (!signed) rest('Sign in, choose a plan if you have none, and I can start.');
+  else rest(sells.arrived ? 'Your payment has arrived.' : 'Choose a plan and I can start.');
+}
+
+/** Open the page where they pay, or the one of ours that opens what was paid for, and begin once the plan runs. */
+async function untilPaid(page) {
+  show({ note: 'Finish on the page I opened, and I start.' });
+  if (!(await follow(page, async () => runsUntil(await plan(), Date.now()) > 0))) return;
+  await voice(state.on);
+  if (state.ready) write('vexa', 'Thank you, your plan is running. If our page asks about your business, answer it there, so that I know what I work for. What should I do first?');
 }
 
 /** Voice mode: on the page, listening and talking. Without it she is at the side, and quiet. */
@@ -529,8 +558,25 @@ const PRESSED = {
     await signIn();
     await voice(state.on);
   },
+  async pay({ plan: id, billing, trial }) {
+    if (state.opening) return;
+    let page;
+    show({ opening: true });
+    try {
+      // What they paid may have arrived since the card was drawn. Nobody pays twice.
+      await begin();
+      if (!state.offer || state.offer.arrived) return;
+      show({ note: 'Opening the card page…' });
+      page = await checkout({ plan: id, billing, trial });
+    } finally {
+      show({ opening: false });
+    }
+    await untilPaid(page);
+  },
+  finish: () => untilPaid(state.offer.site),
   async signOut() {
     halt();
+    runs = 0;
     await browser.forget();
     chat = crypto.randomUUID(); // the next person starts with an empty page
     show({ lines: [] });
