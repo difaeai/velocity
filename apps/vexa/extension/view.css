@@ -95,7 +95,8 @@ h1 {
   font-size: 13px;
 }
 
-#confirm {
+#confirm,
+#limit {
   padding: 12px;
   border: 1px solid var(--lime);
   border-radius: 16px;
@@ -103,6 +104,7 @@ h1 {
 }
 
 #confirm h2,
+#limit h2,
 #consent h2,
 #pay h2 {
   margin: 0;
@@ -139,11 +141,12 @@ h1 {
 
 /* In a low window a card scrolls, and that has to be seen: its buttons come after the words. */
 #consent,
+#limit,
 #pay {
   overflow-y: auto;
 }
 
-:root:has(:is(#consent, #pay):not([hidden])) {
+:root:has(:is(#consent, #limit, #pay):not([hidden])) {
   scrollbar-width: thin;
   scrollbar-color: var(--dim) transparent;
 }
@@ -157,9 +160,14 @@ h1 {
   height: auto;
 }
 
+[data-place='page']:has(#limit:not([hidden])) .figure {
+  display: none;
+}
+
 /* ── The plans, for somebody who has not paid yet ── */
 
 #pay p,
+#limit p,
 #arrived p {
   margin: 8px 0;
   color: var(--dim);
@@ -171,8 +179,33 @@ h1 {
   color: var(--lime);
 }
 
-#pay a {
+:is(#pay, #limit, #session) a {
   color: var(--lime);
+}
+
+/* Links to our website stand on a line of their own. */
+:is(#pay, #limit) > a {
+  display: block;
+}
+
+#fresh {
+  color: var(--text);
+}
+
+#packs {
+  display: grid;
+  gap: 8px;
+}
+
+:is(#talk, #later) {
+  margin-top: 12px;
+}
+
+#session {
+  margin: 0;
+  color: var(--dim);
+  font-size: 12px;
+  text-align: center;
 }
 
 #payer {

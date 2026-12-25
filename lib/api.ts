@@ -2084,22 +2084,30 @@ export interface StudioPaymentDoc {
   /** How it was paid. Absent on every payment sent before cards were taken: those were all transfers. */
   method?: 'card';
   /**
-   * A month of AI agents or credit days rather than a plan (`plan` is then the
+   * A month of AI agents or credits rather than a plan (`plan` is then the
    * plan the workspace already had), or `trial` — a dollar for one day of
    * `plan`, which is the only way a workspace starts without a month behind it.
    */
   kind?: 'agents' | 'credits' | 'trial';
   agents?: AgentPackage;
-  /** Credit days bought, a dollar each. */
+  /** Credits bought, a dollar each. */
   credits?: number;
   /** What was asked in rupees, when it was not the plan price (an agent package, credits). */
   amountPkr?: number;
 }
 
+export interface StudioUsage {
+  month: string;
+  usedPct: number;
+  creditDaysThisMonth: number;
+  /** What they asked for in the five hours that run now. Null when none run. */
+  session: { usedPct: number; endsAtMs: number } | null;
+}
+
 /** What a Studio payment bought, in words. */
 export function studioPaymentLabel(p: Pick<StudioPaymentDoc, 'kind' | 'credits' | 'plan'>, planName: string): string {
   if (p.kind === 'agents') return 'AI agents package';
-  if (p.kind === 'credits') return `Credits · ${p.credits} day${p.credits === 1 ? '' : 's'}`;
+  if (p.kind === 'credits') return `${p.credits} credits`;
   if (p.kind === 'trial') return `One day · ${planName}`;
   return planName;
 }
@@ -2610,7 +2618,7 @@ export const studioApi = {
     { ok: boolean; workspaceId: string }
   >('studioSaveBusiness'),
   submitPayment: callable<
-    // A plan, a month of AI agents (`agents`) or credit days (`credits`) — exactly one.
+    // A plan, a month of AI agents (`agents`) or credits (`credits`) — exactly one.
     {
       plan?: StudioPlanId;
       billing?: StudioBilling;
@@ -2623,8 +2631,8 @@ export const studioApi = {
     },
     { ok: boolean; paymentId: string }
   >('studioSubmitPayment'),
-  /** This month's AI work as a share of the allowance — never a dollar of real cost. */
-  usage: callable<Record<string, never>, { month: string; usedPct: number; creditDaysThisMonth: number }>('studioUsage'),
+  /** This month's AI work, and the five hours that run now, as shares of the allowance — never a dollar of real cost. */
+  usage: callable<Record<string, never>, StudioUsage>('studioUsage'),
   decidePayment: callable<{ paymentId: string; approve: boolean; note?: string }, { ok: boolean; status: string }>(
     'adminDecideStudioPayment',
   ),
@@ -2633,12 +2641,12 @@ export const studioApi = {
   /** This customer's own time at today's price, and whether the higher price applies yet. */
   priceClock: callable<Record<string, never>, { leftMs: number; raised: boolean }>('studioPriceClock'),
   /**
-   * A Stripe Checkout page for the plan picked, paid by card from any country.
+   * A Stripe Checkout page for the plan or the credits picked, paid by card from any country.
    * The price is worked out on the server; `where` only chooses which of our own
    * pages Stripe returns to. Approval needs no admin: the gateway proves it.
    */
   cardCheckout: callable<
-    { plan: StudioPlanId; billing?: StudioBilling; where?: 'start' | 'billing'; trial?: true },
+    { plan: StudioPlanId; billing?: StudioBilling; where?: 'start' | 'billing'; trial?: true; credits?: number },
     { url: string }
   >('studioCardCheckout'),
   /**

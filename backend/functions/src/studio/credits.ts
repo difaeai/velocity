@@ -1,13 +1,14 @@
 /**
- * Credits: the team's work, bought a day at a time on top of a plan.
+ * Credits: more work on top of a plan, a dollar each.
  *
- * A customer buys credits in dollars — $5 is five days — through the same
- * manual payment as a plan. Each day the team works on credit, the customer
- * sees $1 spent; that day may spend up to `CREDIT_DAY_AI_USD` on Gemini, and
- * the rest of the dollar is the margin. The real figure never reaches them:
- * the AI meter (`aiUsage`) is admin-only, and `studioUsage` gives a percentage.
+ * A customer buys them by card, in the app store or by transfer, like a plan.
+ * One credit may spend up to `CREDIT_DAY_AI_USD` on Gemini, and the rest of the
+ * dollar is the margin. The real figure never reaches them: the AI meter
+ * (`aiUsage`) is admin-only, and `studioUsage` gives a percentage.
  *
- * A credit day is spent only when the team would otherwise stop:
+ * What the person asks for opens one when the five hours are used up
+ * (`letIn` in `ai/fiveHours.ts`). What the team does by itself takes a credit a
+ * day, here, and only when it would otherwise stop:
  *  - `lapsed`: the trial or the paid month has run out (or will within the
  *    sweep's gap) — the day adds 24 hours of access on the current plan;
  *  - `allowance`: this month's AI allowance is used up — the day adds its AI
@@ -22,6 +23,7 @@ import { logger } from 'firebase-functions';
 import { db, FieldValue } from '../lib/firebase';
 import { isDocId, requireAuth } from '../lib/guards';
 import { allowanceUsd, baseBudget, budgets, monthKey, noteExtra, overBudget, usageId, warmAi } from '../ai/config';
+import { sessionNow } from '../ai/fiveHours';
 import { CREDIT_DAY_AI_USD, CREDIT_DAY_USD, type Workspace } from './plans';
 
 export type CreditWhy = 'lapsed' | 'allowance';
@@ -92,15 +94,15 @@ export const studioCreditSweep = onSchedule({ schedule: 'every 30 minutes', time
 });
 
 /**
- * The customer's Usage page: how much of this month's AI work is used, as a
- * percentage of their plan's allowance plus the credit days spent this month.
- * Never a dollar of real cost.
+ * The customer's Usage page: the five hours that run now, and how much of this
+ * month's AI work is used, as percentages of their plan's allowance plus the
+ * credits spent. Never a dollar of real cost.
  */
 export const studioUsage = onCall(async (req) => {
   const ctx = requireAuth(req);
   const wid = ctx.token.ws;
   if (typeof wid !== 'string' || !isDocId(wid)) throw new HttpsError('failed-precondition', 'Sign up for Vexa first.');
-  const [row, ws] = await Promise.all([db.doc(`aiUsage/${usageId(wid)}`).get(), db.doc(`workspaces/${wid}`).get()]);
+  const [row, ws, session] = await Promise.all([db.doc(`aiUsage/${usageId(wid)}`).get(), db.doc(`workspaces/${wid}`).get(), sessionNow(wid)]);
   if (ws.get('ownerUid') !== ctx.uid) throw new HttpsError('permission-denied', 'This workspace is not yours.');
   await warmAi(wid);
   const extra = Number(row.get('extraUsd') ?? 0) || 0;
@@ -111,5 +113,6 @@ export const studioUsage = onCall(async (req) => {
     month: monthKey(),
     usedPct: cap > 0 ? Math.min(100, Math.round((used / cap) * 100)) : 0,
     creditDaysThisMonth: Number(row.get('creditDays') ?? 0) || 0,
+    session,
   };
 });

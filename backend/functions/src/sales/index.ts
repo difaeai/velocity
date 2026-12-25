@@ -787,7 +787,7 @@ export const salesSaveSettings = deskCall('sales', async (req) => {
   return { ok: true, settings: await getSales() };
 });
 
-export const salesFindLeads = deskCall('sales', { timeoutSeconds: 300, memory: '512MiB' }, async (req) => {
+export const salesFindLeads = deskCall('sales', { asks: 0.03, timeoutSeconds: 300, memory: '512MiB' }, async (req) => {
   const parsed = z
     .object({ kind: z.string().trim().min(2).max(80), city: z.string().trim().min(2).max(80), write: z.boolean().optional() })
     .safeParse(req.data ?? {});
@@ -821,7 +821,7 @@ export const salesAddLeads = deskCall('sales', { timeoutSeconds: 120 }, async (r
   return { ok: true, added: added.length };
 });
 
-export const salesWriteEmails = deskCall('sales', { timeoutSeconds: 300 }, async (req) => {
+export const salesWriteEmails = deskCall('sales', { asks: 0.02, timeoutSeconds: 300 }, async (req) => {
   const parsed = z.object({ leadIds: z.array(z.string().regex(/^[a-f0-9]{20}$/)).max(10).optional() }).safeParse(req.data ?? {});
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Invalid request.');
   return { ok: true, written: await writeFor(parsed.data.leadIds ?? null, 10) };
@@ -909,7 +909,7 @@ export const salesLeadAction = deskCall('sales', { timeoutSeconds: 120 }, async 
  * whoever dials. It never places a call itself: that needs a phone line, and
  * none is connected.
  */
-export const salesCallScript = deskCall('sales', { timeoutSeconds: 120 }, async (req) => {
+export const salesCallScript = deskCall('sales', { asks: 0.01, timeoutSeconds: 120 }, async (req) => {
   const parsed = z
     .object({ leadId: z.string().regex(/^[a-f0-9]{20}$/), agentId: z.string().regex(/^[a-z0-9-]{3,40}$/) })
     .safeParse(req.data ?? {});
@@ -1012,7 +1012,7 @@ export function parseCustomers(lines: string): { email: string; name: string; no
  * customer — and writes the first few now; the sweep writes the rest. With no
  * brief it carries on the current one.
  */
-export const mailWriteCustomers = deskCall('sales', { timeoutSeconds: 300 }, async (req) => {
+export const mailWriteCustomers = deskCall('sales', { asks: 0.02, timeoutSeconds: 300 }, async (req) => {
   const parsed = z.object({ brief: z.string().trim().min(5).max(2000).optional() }).safeParse(req.data ?? {});
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Say what to tell your customers, in a sentence or two.');
   const s = await getSales();

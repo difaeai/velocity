@@ -16,9 +16,11 @@ import { logger } from 'firebase-functions';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { z } from 'zod';
 
+import { sessionOf } from '../ai/fiveHours';
 import { requireAuth } from '../lib/guards';
 import { rateLimit } from '../lib/ratelimit';
 import { generateJson } from '../social/engine';
+import { askedNow } from '../social/scope';
 import { getSocialSettings } from '../social/settings';
 import { deskCall, workspaceBrand } from '../social/workspace';
 import { deskCallFor, deskTask, deskText, readDesk, type Desk, type DeskCall } from './agentDesk';
@@ -139,7 +141,7 @@ export function commentsHere({ url, text }: { url: string; text: string }, heard
   return ONE_POST.test(url) ? 'below' : null;
 }
 
-const NO_DESK: Desk = { accounts: [], posts: [], comments: [], ads: [], drafts: [], currency: 'PKR', store: null };
+const NO_DESK: Desk = { accounts: [], posts: [], comments: [], ads: [], drafts: [], currency: 'PKR', store: null, hunt: null };
 /** The letters her voice reads, and what they look like: the live model copies what it is shown, and only half follows what it is told. */
 const LETTERS = {
   ur: { name: 'Urdu', search: 'دراز پر پاور بینک ڈھونڈ رہی ہوں۔', found: 'یوگرین کا پاور بینک دو ہزار ایک سو پچاس روپے کا ہے۔' },
@@ -184,10 +186,12 @@ On your desk, for their connected accounts, ads and store:
 {"do":"desk","task":"start_ad","n":1}   ad draft 1 starts and spends. For a running ad: "pause_ad", "resume_ad", "end_ad", and "budget" with "perDay"
 {"do":"desk","task":"refresh","what":"comments"}   or "ads" or "store"
 {"do":"desk","task":"connect_store","url":"https://…"}   a WooCommerce store, to read its orders
+{"do":"desk","task":"hunt","text":"kitchen things under Rs 2,000"}   a product hunt: you search the web for things worth selling, what they cost and who sells them to shops. "text" is what to look for; when they name nothing, what suits their business. "country" only when they name one. It takes some minutes; then it is on the desk: name the best two or three with their prices and the seller, and say what nobody could find out
 
 WHERE TO WORK
 - What is on the page comes first: when it shows comments or messages, "the first comment" and "this one" are on the page. When a video or a post is open, its own comments are meant, also while they are still further down: scroll to them.
 - Otherwise posts, reels, stories, ads and comment answers for their own business are on the desk. Your desk needs no page.
+- What to sell, and where to buy it in bulk, is a product hunt on the desk, not a search on a page. All of one, with its links: https://velocityrides.app/dashboard/social/product-hunt
 - Views, likes, reach and how their posts did are not on the desk: open https://velocityrides.app/dashboard/social/performance
 - Any other store (Shopify, Daraz and the rest), and every other site: in the browser, on its own pages, with nothing to connect first. A Shopify store is run at https://admin.shopify.com, a Daraz shop at https://sellercenter.daraz.pk
 - To look for something on Daraz, YouTube, Google or Amazon, open the results at once: https://www.daraz.pk/catalog/?q=power+bank https://www.youtube.com/results?search_query=power+bank https://www.google.com/search?q=power+bank https://www.amazon.com/s?k=power+bank On any other site open the front page, then use its own search box.
@@ -217,7 +221,7 @@ then, with those words in the box and [33] button "Post" → {"now":"They want S
 /** Said again right beside the question: the live model lost these on the way from the top of a long instruction. */
 const remember = (reads: 'ur' | 'hi', comments: ReturnType<typeof commentsHere>) => `Begin with "now": what they asked for, which steps already did it, what the page shows of it, what is left. When steps did it and the page shows it, nothing is left: actions [] and say what came of it, with names and prices. Otherwise actions has the next move, and say tells what you are about to do. Nothing is done that no step shows. ${comments ? `Comments means the ones on this page${comments === 'shown' ? ', and they are on the screen now: work with those' : ': scroll down to them'}. ` : ''}What neither page nor desk shows, you do not know: say so, or open the page that has it. voice only in ${LETTERS[reads].name} letters: "${LETTERS[reads].search}"`;
 
-export const vexaAgentStep = deskCall('any', { invoker: 'public', timeoutSeconds: 120 }, async (req) => {
+export const vexaAgentStep = deskCall('any', { asks: 0.002, invoker: 'public', timeoutSeconds: 120 }, async (req) => {
   const { uid } = requireAuth(req);
   const parsed = input.safeParse(req.data);
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Vexa could not read that page. Reload it and ask again.');
@@ -254,5 +258,6 @@ export const vexaAgentStep = deskCall('any', { invoker: 'public', timeoutSeconds
   }
   // Its beginning and its end; writing down every move between them would only keep the person waiting.
   if (turn && reply.say && !(steps.length && reply.actions.length)) await keepTurn(uid, chat, turn, reply.heard || heard.en || heard.ur, reply.say);
-  return reply;
+  const asked = askedNow();
+  return asked ? { ...reply, session: sessionOf(asked) } : reply;
 });

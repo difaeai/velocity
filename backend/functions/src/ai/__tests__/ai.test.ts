@@ -39,9 +39,15 @@ describe('the meter', () => {
   it('reads the Interactions API usage block, thinking counted as output', () => {
     expect(
       readUsage({ total_input_tokens: 1000, total_tool_use_tokens: 200, total_output_tokens: 300, total_thought_tokens: 700, grounding_tool_count: 1 }),
-    ).toEqual({ inTok: 1200, outTok: 1000, grounded: 1 });
-    expect(readUsage(undefined)).toEqual({ inTok: 0, outTok: 0, grounded: 0 });
-    expect(readUsage({ total_input_tokens: 'lots' })).toEqual({ inTok: 0, outTok: 0, grounded: 0 });
+    ).toEqual({ inTok: 1200, cachedTok: 0, outTok: 1000, grounded: 1 });
+    expect(readUsage(undefined)).toEqual({ inTok: 0, cachedTok: 0, outTok: 0, grounded: 0 });
+    expect(readUsage({ total_input_tokens: 'lots' })).toEqual({ inTok: 0, cachedTok: 0, outTok: 0, grounded: 0 });
+  });
+
+  it('counts what Google still had from an earlier call at a tenth', () => {
+    const usage = readUsage({ total_input_tokens: 1_000_000, total_cached_tokens: 900_000, total_output_tokens: 0 });
+    expect(usage).toMatchObject({ inTok: 1_000_000, cachedTok: 900_000 });
+    expect(costUsd('gemini-3.5-flash-lite', usage)).toBeCloseTo(0.3 * 0.19, 6);
   });
 
   it('prices by the model, and an unknown one reads as dear rather than free', () => {
@@ -90,11 +96,13 @@ describe('budgets', () => {
     expect(budgetFor('velocity', DEFAULT_BUDGETS, undefined, 0.4)).toBe(0);
   });
 
-  it('a customer who has spent the month is over budget; the uncapped house never is', () => {
+  it('a desk that has spent its own month is over budget; the uncapped house never is', () => {
     expect(overBudget('wsA')).toBe(false);
-    noteSpend('wsA', 2.5);
+    noteSpend('wsA', 2.2);
+    // What they asked for has a month of its own.
+    noteSpend('wsA', 0.6, true);
     expect(overBudget('wsA')).toBe(false);
-    noteSpend('wsA', 0.6);
+    noteSpend('wsA', 0.2);
     expect(overBudget('wsA')).toBe(true);
     expect(overBudget('wsB')).toBe(false);
     noteSpend('velocity', 500);
@@ -102,17 +110,17 @@ describe('budgets', () => {
   });
 
   it('a credit day lifts a spent month at once', () => {
-    // Where a month actually stops: within the reserve of the $3 cap, never past it.
-    noteSpend('wsA', 2.95);
+    // Where a month actually stops: within the reserve of the desk's own $2.40, never past it.
+    noteSpend('wsA', 2.35);
     expect(overBudget('wsA')).toBe(true);
     noteExtra('wsA', 0.2);
     expect(overBudget('wsA')).toBe(false);
   });
 
   it('stops a reserve short of the cap, so the call that would cross it is never made', () => {
-    noteSpend('wsA', 3 - CAP_RESERVE_USD - 0.01);
+    noteSpend('wsA', 2.4 - CAP_RESERVE_USD - 0.01);
     expect(overBudget('wsA')).toBe(false);
-    noteSpend('wsA', 0.01);
+    noteSpend('wsA', 0.011);
     expect(overBudget('wsA')).toBe(true);
   });
 

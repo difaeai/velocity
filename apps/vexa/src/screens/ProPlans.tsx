@@ -219,7 +219,7 @@ export default function ProPlans() {
               ? 'One day free — the whole team'
               : buying.kind === 'plan'
                 ? `${PLANS[buying.plan].short} — ${buying.billing === 'year' ? 'one year' : '30 days'}`
-                : `${buying.days} credit days`
+                : `${buying.days} credits`
           }
           amount={bought?.charged ?? 0}
           onClose={() => setBuying(null)}

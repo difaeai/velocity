@@ -5,9 +5,9 @@
  * Plans page — `?plan=content&billing=year`, `?credits=5`, or an AI agents
  * package from the Sales page (`?agents=1&numbers=1&calls=20&min=2&wa=300`).
  *
- * A plan can be paid by card (Stripe Checkout, `studio/cardPay.ts`), which
- * needs no admin: the gateway proves it and the plan switches on. Otherwise —
- * and always for credits and agent packages — the customer sends the money to
+ * A plan or credits can be paid by card (Stripe Checkout, `studio/cardPay.ts`),
+ * which needs no admin: the gateway proves it and it switches on. Otherwise —
+ * and always for agent packages — the customer sends the money to
  * the receiving accounts on file (the same `config/settlementAccounts` the
  * driver top-ups use), then tells us with the receipt screenshot and the
  * transaction ID — both. Our OCR reads the receipt the moment it arrives; an
@@ -144,7 +144,7 @@ function Checkout() {
   const chosen = plan ?? (STUDIO_PLAN_IDS.includes(ws.plan) ? ws.plan : 'all');
   // Back from Stripe: the redirect beats its webhook by a second or two, and the
   // listener above is what ends the wait — the card payment arrives approved.
-  const cardWait = params.get('paid') === 'card' && !payments.some((pay) => pay.method === 'card');
+  const cardWait = params.get('paid') === 'card' && !payments.some((pay) => pay.method === 'card' && pay.createdAtMs > nowMs - 600_000);
   const P = STUDIO_PLANS[chosen];
   const amount = kind === 'agents' ? (agentQuote?.usd ?? 0) : kind === 'credits' ? (credits ?? 0) * STUDIO_CREDIT_DAY_USD : studioPriceUsd(chosen, billing, raised);
   const amountPkr = kind === 'agents' ? (agentQuote?.pkr ?? 0) : studioPkr(amount);
@@ -214,7 +214,7 @@ function Checkout() {
     setBusy(true);
     setError(null);
     try {
-      const { url } = await studioApi.cardCheckout({ plan: chosen, billing, where: 'billing' });
+      const { url } = await studioApi.cardCheckout({ plan: chosen, billing, where: 'billing', ...(credits ? { credits } : {}) });
       window.location.assign(url);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The card page would not open. Send a transfer instead.');
@@ -235,7 +235,7 @@ function Checkout() {
             <h1 className={a.h1}>{title}</h1>
             <p className={a.lead}>
               {kind === 'credits'
-                ? `$${STUDIO_CREDIT_DAY_USD} buys a day of your team's work. Days are used one at a time, only when your plan has run out or this month's AI work is used up.`
+                ? `$${STUDIO_CREDIT_DAY_USD} a credit, on top of your plan. When your five hours are used up, a credit carries Vexa on with what you ask. When your plan or its month has run out, one a day keeps your team working.`
                 : kind === 'agents'
                   ? 'AI calling and WhatsApp for 30 days, on top of your plan.'
                   : P.tagline}
@@ -252,13 +252,13 @@ function Checkout() {
           {cardWait ? (
             <div className={a.box} style={{ marginBottom: 12 }}>
               <p style={{ fontSize: 14, lineHeight: 1.55, margin: 0 }}>
-                <strong>Confirming your card payment.</strong> It takes a few seconds. Your plan switches on by itself —
+                <strong>Confirming your card payment.</strong> It takes a few seconds. What you bought switches on by itself —
                 you can close this page, and we email you either way.
               </p>
             </div>
           ) : null}
 
-          <h2 className={a.label}>{kind === 'credits' ? 'How many days' : kind === 'agents' ? 'Package' : 'Plan details'}</h2>
+          <h2 className={a.label}>{kind === 'credits' ? 'How many credits' : kind === 'agents' ? 'Package' : 'Plan details'}</h2>
           {kind === 'plan' ? (
             <>
               <div className={a.options} role="radiogroup" aria-label="Billing">
@@ -285,8 +285,8 @@ function Checkout() {
             <div className={a.options} role="radiogroup" aria-label="Credits">
               {STUDIO_CREDIT_PACKS.map((d) => (
                 <button key={d} type="button" role="radio" aria-checked={credits === d} className={a.option} onClick={() => setCredits(d)}>
-                  <b>{d} days</b>
-                  <span>${d * STUDIO_CREDIT_DAY_USD} · ${STUDIO_CREDIT_DAY_USD} a day</span>
+                  <b>{d} credits</b>
+                  <span>${d * STUDIO_CREDIT_DAY_USD}</span>
                 </button>
               ))}
             </div>
@@ -302,7 +302,7 @@ function Checkout() {
           ) : null}
 
           <h2 className={a.label}>Payment method</h2>
-          {kind === 'plan' && accounts?.cardLive ? (
+          {kind !== 'agents' && accounts?.cardLive ? (
             <div className={a.box} style={{ marginBottom: 12 }}>
               <p style={{ fontSize: 14, lineHeight: 1.55, margin: 0 }}>
                 <strong>Pay {studioUsd(amount)} by card.</strong> Visa or Mastercard from any country, taken on
@@ -378,7 +378,7 @@ function Checkout() {
 
         <aside className={a.order} aria-label="Order">
           <h2 className={a.orderTitle}>
-            {kind === 'credits' ? `${credits} days of work` : kind === 'agents' ? 'AI agents' : `${P.name} plan`}
+            {kind === 'credits' ? `${credits} credits` : kind === 'agents' ? 'AI agents' : `${P.name} plan`}
           </h2>
           <div className={a.lines}>
             <h3>Order details</h3>
@@ -387,7 +387,7 @@ function Checkout() {
                 {kind === 'credits' ? 'Credits' : kind === 'agents' ? 'AI agents package' : P.name}
                 <small>
                   {kind === 'credits'
-                    ? `${credits} days × $${STUDIO_CREDIT_DAY_USD}`
+                    ? `${credits} × $${STUDIO_CREDIT_DAY_USD}`
                     : kind === 'agents'
                       ? '30 days'
                       : billing === 'year'
@@ -419,7 +419,7 @@ function Checkout() {
 
           <p className={a.info}>
             {kind === 'credits'
-              ? 'Each day your team works on credit shows as $1 on your Usage page. Unused days stay on your balance.'
+              ? 'Every credit that is used shows on your Usage page. The others stay on your balance.'
               : kind === 'agents'
                 ? 'The package starts when the payment is approved and runs for 30 days.'
                 : onTrial

@@ -266,7 +266,7 @@ export default function Drawer({
             label="Usage & Billing"
             sub={
               data.workspace
-                ? `${data.workspace.creditDays ?? 0} credit ${(data.workspace.creditDays ?? 0) === 1 ? 'day' : 'days'} left`
+                ? `${data.workspace.creditDays ?? 0} credit${(data.workspace.creditDays ?? 0) === 1 ? '' : 's'} left`
                 : 'This month’s work'
             }
             onPress={() => go('Usage & Billing')}

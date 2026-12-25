@@ -469,7 +469,7 @@ export async function decideStudioPayment(paymentId: string, approve: boolean, b
       tx.update(wsRef, { agentPlan: planFrom(pay.agents, card, until, by, now, pay.amountUsd) });
       return { ok: true, status: 'approved', paidUntilMs: until };
     }
-    // Credit days: added to the balance; `studio/credits.ts` spends them when the team would stop.
+    // Credits: added to the balance; `ai/fiveHours.ts` and `studio/credits.ts` spend them when she would stop.
     if (pay.kind === 'credits' && pay.credits) {
       tx.update(payRef, decided);
       tx.update(wsRef, { creditDays: FieldValue.increment(pay.credits) });

@@ -10,6 +10,7 @@ import { z } from 'zod';
 
 import type { AdDraftDoc } from '../social/ads';
 import { isAhead } from '../social/pipeline';
+import type { ProductHuntDoc } from '../social/productHunt';
 import type { StoreDoc } from '../social/store';
 import { FORMATS, PLATFORMS, WORKING_STATUSES, type SocialAccount, type SocialComment, type SocialPost } from '../social/types';
 import { sdb } from '../social/workspace';
@@ -33,12 +34,14 @@ export interface Desk {
   drafts: AdDraftDoc[];
   currency: string;
   store: StoreDoc | null;
+  /** This week's newest product hunt. */
+  hunt: ProductHuntDoc | null;
 }
 
 export async function readDesk(): Promise<Desk> {
   const newest = async <T>(path: string, by: string, n: number) =>
     (await sdb.collection(path).orderBy(by, 'desc').limit(n).get()).docs.map((d) => ({ ...d.data(), id: d.id }) as T);
-  const [accounts, posts, comments, ads, drafts, adAccount, store] = await Promise.all([
+  const [accounts, posts, comments, ads, drafts, adAccount, store, [hunt]] = await Promise.all([
     sdb.collection('socialAccounts').get(),
     newest<SocialPost>('socialPosts', 'date', 25),
     newest<SocialComment>('socialComments', 'createdAtMs', 15),
@@ -46,6 +49,7 @@ export async function readDesk(): Promise<Desk> {
     newest<AdDraftDoc>('adDrafts', 'atMs', 4),
     sdb.doc('system/socialAds').get(),
     sdb.doc('system/store').get(),
+    newest<ProductHuntDoc>('productHunts', 'atMs', 1),
   ]);
   // What waits for the person first, as the phone app lists it.
   const rank = (p: SocialPost) => (p.status === 'awaiting_approval' ? 0 : p.status === 'published' ? 2 : 1);
@@ -57,6 +61,8 @@ export async function readDesk(): Promise<Desk> {
     drafts,
     currency: (adAccount.get('currency') as string | undefined) ?? 'PKR',
     store: (store.data() as StoreDoc | undefined) ?? null,
+    // An older one is read on its own page: every request would pay for carrying it along.
+    hunt: hunt && hunt.atMs > Date.now() - 7 * 86_400_000 ? hunt : null,
   };
 }
 
@@ -65,6 +71,24 @@ const titleOf = (p: SocialPost) => short(p.script?.hook || p.caption || p.angle,
 /** Booked for later: approving it now does not send it now. */
 const later = (p: SocialPost) => (p.publishAtMs ? p.publishAtMs > Date.now() : isAhead(p.date));
 const live = (c: Campaign) => (c.effectiveStatus ?? c.status) === 'ACTIVE';
+
+/** A hunt as somebody deciding what to sell needs it: only what a page said, and what nobody could find out. */
+function huntText(h: ProductHuntDoc): string {
+  const rows = h.products.slice(0, 5).map((p, i) => {
+    const { retail, cost, rating, reviews } = p.signals;
+    const from = p.vendors.find((v) => v.supply) ?? p.vendors[0];
+    return [
+      `${i + 1}. "${short(p.name, 80)}"`,
+      retail === null ? 'selling price not found' : `sells for ${retail} ${h.currency}`,
+      cost === null ? 'wholesale price not found' : `costs a seller ${cost} ${h.currency}`,
+      ...(reviews === null ? [] : [`${rating} stars from ${reviews} ratings`]),
+      `score ${p.score.score} on ${p.score.known} of 4 checks`,
+      ...(from ? [`buy from ${short(from.name, 50)}${from.city ? ` in ${short(from.city, 30)}` : ''}: ${from.url}`] : []),
+      ...(p.risks[0] ? [`risk: ${short(p.risks[0], 100)}`] : []),
+    ].join(', ');
+  });
+  return `PRODUCT HUNT of ${new Date(h.atMs + 5 * 3_600_000).toISOString().slice(0, 10)}, ${short(h.ask || h.category, 100)}, in ${h.country}:\n${rows.join('\n')}`;
+}
 
 /** The desk in a few lines, with or without its comments. The numbers are what a task points at. Pure. */
 export function deskText(d: Desk, comments = true): string {
@@ -84,6 +108,7 @@ export function deskText(d: Desk, comments = true): string {
     d.store
       ? `STORE: ${d.store.url}${sales ? `, this week ${sales.week.orders} orders worth ${Math.round(sales.week.revenue)} ${sales.currency}, 30 days ${sales.month.orders} orders worth ${Math.round(sales.month.revenue)} ${sales.currency}` : ''}`
       : 'STORE: none connected',
+    d.hunt ? huntText(d.hunt) : 'PRODUCT HUNT: none this week',
   ].join('\n');
 }
 
@@ -106,6 +131,7 @@ export const deskTask = z.discriminatedUnion('task', [
   z.object({ do: desk, task: z.literal('budget'), n, perDay }),
   z.object({ do: desk, task: z.literal('refresh'), what: z.enum(['comments', 'ads', 'store']) }),
   z.object({ do: desk, task: z.literal('connect_store'), url: z.string().trim().min(4).max(300) }),
+  z.object({ do: desk, task: z.literal('hunt'), text: z.string().trim().min(3).max(400), country: z.string().trim().min(2).max(60).optional() }),
 ]);
 
 export interface DeskCall {
@@ -190,5 +216,7 @@ export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk): DeskCall {
     case 'connect_store':
       // Asked, because it opens that address: a page could talk her into one of its own.
       return go('storeStartConnect', { url: t.url }, `Connect the store ${t.url}`, true);
+    case 'hunt':
+      return go('productHuntSearch', { ask: t.text, country: t.country }, `Hunt for products to sell: "${short(t.text, 200)}"`);
   }
 }

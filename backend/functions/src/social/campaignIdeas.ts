@@ -425,7 +425,7 @@ async function thinkUpIdeas(campaign: CampaignRead): Promise<CampaignIdeasDoc> {
  * anything older than a week is replaced on its own, because the campaign's own
  * figures have moved by then.
  */
-export const adsCampaignIdeas = deskCall('ads', { timeoutSeconds: 300, memory: '1GiB' }, async (req) => {
+export const adsCampaignIdeas = deskCall('ads', { asks: 0.03, timeoutSeconds: 300, memory: '1GiB' }, async (req) => {
   const parsed = z
     .object({ campaignId: z.string().trim().regex(/^[\w.-]{1,120}$/), refresh: z.boolean().optional() })
     .safeParse(req.data);

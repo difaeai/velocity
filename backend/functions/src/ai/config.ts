@@ -19,6 +19,10 @@
  * model or the local writer, so the desk slows down rather than the bill
  * running on. 0 means no cap.
  *
+ * A customer's month is two parts that never touch each other: what the person
+ * asks for, let in five hours at a time (`fiveHours.ts`), and what the desk does
+ * by itself, which is what the checks here are about.
+ *
  * Everything the engine asks here is synchronous (`modelReady()` is), so the
  * async part is `warmAi()`, which `inWorkspace` runs on the way in. Cached a
  * minute per instance: a new key or budget reaches every instance within one.
@@ -27,7 +31,7 @@ import { logger } from 'firebase-functions';
 
 import { db } from '../lib/firebase';
 import { open, type SealedSecret } from '../social/secrets';
-import { HOUSE, currentWorkspace } from '../social/scope';
+import { HOUSE, askedNow, currentWorkspace } from '../social/scope';
 import { PLANS, type PlanId } from '../studio/plans';
 
 export type KeySlot = 'house' | 'customers' | 'voice';
@@ -60,12 +64,23 @@ export const monthKey = (ms = Date.now()): string => new Date(ms + 5 * 3600_000)
 export const dayOfMonth = (ms = Date.now()): string => new Date(ms + 5 * 3600_000).toISOString().slice(8, 10);
 /** One workspace's month of AI spend lives at `aiUsage/{id}`. */
 export const usageId = (wid: string, month = monthKey()): string => `${month}_${wid}`;
+/** The five hours a customer's asking is counted in right now (`fiveHours.ts`). It has no `month`, so no page counts it as one. */
+export const fiveHoursPath = (wid: string): string => `aiUsage/now_${wid}`;
 
 const TTL_MS = 60_000;
 
 let loaded: { keys: Partial<Record<KeySlot, string>>; budgets: AiBudgets; atMs: number } | null = null;
-/** Per workspace: the month's spend, the credit days' dollars added to it, and the plan. */
-const spent = new Map<string, { usd: number; extraUsd: number; plan?: PlanId; month: string; atMs: number }>();
+/** One workspace's month: what is spent and what credits added, each with the part of it that was asked for, and the plan. */
+interface Month {
+  usd: number;
+  askedUsd: number;
+  extraUsd: number;
+  askedExtraUsd: number;
+  plan?: PlanId;
+  month: string;
+  atMs: number;
+}
+const spent = new Map<string, Month>();
 
 const env = (name: string): string => (process.env[name] ?? '').trim();
 
@@ -112,7 +127,9 @@ async function warmSpend(wid: string): Promise<void> {
     spent.set(wid, {
       // What counts against the month: everything but what is paid for apart (AI calls).
       usd: allowanceUsd(row.data()),
+      askedUsd: num(row.get('askedUsd') ?? 0),
       extraUsd: num(row.get('extraUsd') ?? 0),
+      askedExtraUsd: num(row.get('askedExtraUsd') ?? 0),
       plan: plan && PLANS[plan] ? plan : undefined,
       month,
       atMs: Date.now(),
@@ -128,21 +145,21 @@ export async function warmAi(wid: string = currentWorkspace()): Promise<void> {
 }
 
 /** This month's cached row for `wid`, or a blank one that keeps the known plan. */
-function thisMonth(wid: string, month = monthKey()) {
+function thisMonth(wid: string, month = monthKey()): Month {
   const have = spent.get(wid);
-  return have && have.month === month ? have : { usd: 0, extraUsd: 0, plan: have?.plan, month, atMs: 0 };
+  return have && have.month === month ? have : { usd: 0, askedUsd: 0, extraUsd: 0, askedExtraUsd: 0, plan: have?.plan, month, atMs: 0 };
 }
 
 /** Count a call against the cached spend at once, so a cap bites before the next read. */
-export function noteSpend(wid: string, usd: number): void {
+export function noteSpend(wid: string, usd: number, asked = false): void {
   const have = thisMonth(wid);
-  spent.set(wid, { ...have, usd: have.usd + usd });
+  spent.set(wid, { ...have, usd: have.usd + usd, askedUsd: have.askedUsd + (asked ? usd : 0) });
 }
 
-/** Count a credit day's AI dollars at once, so the desk resumes before the next read. */
-export function noteExtra(wid: string, usd: number): void {
+/** Count a credit's AI dollars at once, so the work resumes before the next read. */
+export function noteExtra(wid: string, usd: number, asked = false): void {
   const have = thisMonth(wid);
-  spent.set(wid, { ...have, extraUsd: have.extraUsd + usd });
+  spent.set(wid, { ...have, extraUsd: have.extraUsd + usd, askedExtraUsd: have.askedExtraUsd + (asked ? usd : 0) });
 }
 
 export function budgets(): AiBudgets {
@@ -158,7 +175,7 @@ export function baseBudget(wid: string, b: AiBudgets = budgets(), plan: PlanId |
   return b.perWorkspace[wid] ?? (plan ? PLANS[plan].aiUsd : b.customerUsd);
 }
 
-/** The monthly cap, USD; 0 = none: the base plus the credit days spent this month. Pure over its inputs. */
+/** The monthly cap, USD; 0 = none: the base plus the credits spent this month. Pure over its inputs. */
 export function budgetFor(
   wid: string,
   b: AiBudgets = budgets(),
@@ -167,6 +184,32 @@ export function budgetFor(
 ): number {
   const base = baseBudget(wid, b, plan);
   return base > 0 ? base + extraUsd : 0;
+}
+
+/**
+ * What of a customer's month is for what they ask, USD: their plan's part of the cap, what credits added to it, and what
+ * is used. `shareUsd` is 0 where nobody counts: Velocity's own desk, and a workspace without a cap.
+ */
+export function askedMonth(wid: string, nowMs = Date.now()): { shareUsd: number; extraUsd: number; usedUsd: number } {
+  const have = thisMonth(wid, monthKey(nowMs));
+  const { aiUsd, askedUsd } = PLANS[have.plan ?? 'content'];
+  return { shareUsd: wid === HOUSE ? 0 : (baseBudget(wid) * askedUsd) / aiUsd, extraUsd: have.askedExtraUsd, usedUsd: have.askedUsd };
+}
+
+/** The desk's own month, USD: its cap before credits, what credits added, and what the work that runs by itself has spent. */
+function ownMonth(wid: string, nowMs = Date.now()): { baseUsd: number; extraUsd: number; usedUsd: number } {
+  const have = thisMonth(wid, monthKey(nowMs));
+  return {
+    baseUsd: baseBudget(wid) - askedMonth(wid, nowMs).shareUsd,
+    extraUsd: wid === HOUSE ? 0 : have.extraUsd - have.askedExtraUsd,
+    usedUsd: have.usd - have.askedUsd,
+  };
+}
+
+/** What is left of the desk's own month, USD; Infinity when it is uncapped. */
+function ownLeft(wid: string, nowMs = Date.now()): number {
+  const own = ownMonth(wid, nowMs);
+  return own.baseUsd > 0 ? own.baseUsd + own.extraUsd - own.usedUsd : Number.POSITIVE_INFINITY;
 }
 
 /** A month's usage row as it counts against the allowance: the meter total less what is paid apart. Pure. */
@@ -183,20 +226,33 @@ export function allowanceUsd(row: { usd?: unknown; apartUsd?: unknown } | undefi
  */
 export const CAP_RESERVE_USD = 0.1;
 
-/** True when this workspace has spent its month — or is close enough that the next call could cross it. */
+/**
+ * True when the desk has spent its own month — or is close enough that the next call could cross it. Never for something
+ * a person asked for: that was let in at the door (`fiveHours.ts`), and what is let in is finished.
+ */
 export function overBudget(wid: string = currentWorkspace()): boolean {
-  const cap = budgetFor(wid);
-  return cap > 0 && thisMonth(wid).usd + CAP_RESERVE_USD >= cap;
-}
-
-/** What is left of this workspace's month, USD; Infinity when it is uncapped. */
-export function budgetLeft(wid: string = currentWorkspace()): number {
-  const cap = budgetFor(wid);
-  return cap > 0 ? Math.max(0, cap - thisMonth(wid).usd) : Number.POSITIVE_INFINITY;
+  return !askedNow() && ownLeft(wid) <= CAP_RESERVE_USD;
 }
 
 /**
- * The share of a capped month a batch of content may use. The rest is kept for
+ * What a day of the calendar costs to write, USD: a piece, its story, the
+ * morning read and the replies, rounded up from what was measured.
+ */
+export const WRITING_DAY_USD = 0.08;
+
+/**
+ * Whether the desk's own month still covers the writing of every day left in it
+ * once `more` is spent. A post every day is what the customer pays for, so it
+ * comes first: a picture is drawn only while this holds (after that it is a
+ * stock photo), and while it holds no day's piece is held back.
+ */
+export function calendarSafe(more = 0, wid: string = currentWorkspace(), nowMs = Date.now()): boolean {
+  const { day, days } = monthDays(nowMs);
+  return ownLeft(wid, nowMs) - CAP_RESERVE_USD - more >= WRITING_DAY_USD * (days - day + 1);
+}
+
+/**
+ * The share of the desk's own month a batch of content may use. The rest is kept for
  * the month's management — comment replies, a change asked for — so making the
  * calendar never leaves the desk unable to answer anyone.
  */
@@ -204,8 +260,8 @@ export const BATCH_SHARE = 0.85;
 
 /** Whether the desk may go on making the calendar ahead now. Always, when uncapped. */
 export function batchAllows(wid: string = currentWorkspace()): boolean {
-  const cap = budgetFor(wid);
-  return cap <= 0 || thisMonth(wid).usd < cap * BATCH_SHARE;
+  const own = ownMonth(wid);
+  return own.baseUsd <= 0 || own.usedUsd < (own.baseUsd + own.extraUsd) * BATCH_SHARE;
 }
 
 /** The Pakistan day of the month, and how many days that month has. */
@@ -228,8 +284,8 @@ export function withinPace(spentUsd: number, capUsd: number, nowMs: number, extr
 
 /** Whether the desk may make an automatic piece now, on this instance's cached spend. */
 export function paceAllows(wid: string = currentWorkspace(), nowMs = Date.now()): boolean {
-  const have = thisMonth(wid, monthKey(nowMs));
-  return withinPace(have.usd, baseBudget(wid), nowMs, wid === HOUSE ? 0 : have.extraUsd);
+  const own = ownMonth(wid, nowMs);
+  return withinPace(own.usedUsd, own.baseUsd, nowMs, own.extraUsd) || calendarSafe(0, wid, nowMs);
 }
 
 /** The slot a text call made now draws on. */

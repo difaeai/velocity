@@ -67,6 +67,32 @@ function sell(next) {
   if (offer.plans.length) price();
 }
 
+/** "at 5:20 PM", or "on Jan 1, 5:20 PM" when that is another day. */
+const at = (ms) => {
+  const day = new Date(ms).toDateString() === new Date().toDateString() ? {} : { month: 'short', day: 'numeric' };
+  return `${day.month ? 'on' : 'at'} ${new Date(ms).toLocaleString('en', { ...day, hour: 'numeric', minute: '2-digit' })}`;
+};
+
+let drawn = '';
+/** Their five hours, as Claude shows them: how much of them is used, and when they are fresh again. */
+function hours({ limit, session }) {
+  $('limit').hidden = !limit;
+  $('session').hidden = Boolean(limit) || !(session?.endsAtMs > Date.now());
+  if (session) $('used').textContent = `${session.usedPct}% of your five hours used · fresh ${at(session.endsAtMs)}`;
+  // Drawn anew only when it changes: a button must not be exchanged under a press.
+  if (!limit || JSON.stringify(limit) === drawn) return;
+  drawn = JSON.stringify(limit);
+  $('fresh').textContent = at(limit.fitsAtMs);
+  $('pack-terms').hidden = !limit.packs.length;
+  $('packs').replaceChildren(
+    ...limit.packs.map((credits) => {
+      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: `${credits} credits for ${dollars(credits * limit.usd)}` });
+      button.onclick = () => press('credits', { credits });
+      return button;
+    }),
+  );
+}
+
 let mouth;
 function draw(s) {
   if (s.close) return window.close();
@@ -76,9 +102,12 @@ function draw(s) {
   $('note').textContent = s.note;
   $('consent').hidden = s.agreed !== false; // null: not known yet
   $('sign-in').hidden = !s.agreed || s.signed !== false;
-  $('bar').hidden = $('sign-out').hidden = !s.ready;
-  sell(s.offer);
-  $('buy').disabled = $('day').disabled = s.opening;
+  $('bar').hidden = $('sign-out').hidden = !s.ready && !s.free;
+  $('box').placeholder = $('box').ariaLabel = s.free ? 'Tell Vexa about your business' : 'Tell Vexa what to do';
+  $('plans-now').hidden = !s.free;
+  sell(s.free ? null : s.offer);
+  hours(s);
+  document.querySelectorAll('#buy, #day, #packs button').forEach((button) => (button.disabled = s.opening));
 
   $('confirm').hidden = !s.ask;
   $('ask').textContent = s.ask?.title ?? '';
@@ -116,6 +145,9 @@ $('close').onclick = () => press('close');
 $('sign-in').onclick = () => press('signIn');
 $('sign-out').onclick = $('other').onclick = () => press('signOut');
 $('finish').onclick = () => press('finish');
+$('plans-now').onclick = () => press('plans');
+$('talk').onclick = () => press('talk');
+$('later').onclick = () => press('later');
 const pay = (trial) => press('pay', { plan: $('pay').elements.plan.value, billing: $('yearly').checked ? 'year' : 'month', trial });
 $('day').onclick = () => pay(true);
 $('pay').onchange = price;

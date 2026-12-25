@@ -123,7 +123,7 @@ export const vexaMeetingHistory = accountCall(async (req) => {
   };
 });
 
-export const vexaMeetingTurn = deskCall('any', { invoker: 'public' }, async (req) => {
+export const vexaMeetingTurn = deskCall('any', { asks: 0.002, invoker: 'public' }, async (req) => {
   const { uid } = requireAuth(req);
   const { meetingId, requestId, text, audience } = z
     .object({ meetingId: id, requestId: id, audience: id.optional(), text: z.string().trim().min(1).max(4000) })
@@ -221,7 +221,7 @@ async function workContext(person: Member) {
   );
 }
 
-export const vexaMeetingReply = deskCall('any', { invoker: 'public', timeoutSeconds: 120 }, async (req) => {
+export const vexaMeetingReply = deskCall('any', { asks: 0.004, invoker: 'public', timeoutSeconds: 120 }, async (req) => {
   const { uid } = requireAuth(req);
   const input = z.object({ meetingId: id, requestId: id, member: id }).parse(req.data);
   const home = desk(uid);
