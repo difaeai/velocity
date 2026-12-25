@@ -25,6 +25,7 @@ import { collection, doc, onSnapshot, orderBy, query, limit } from 'firebase/fir
 import { db } from '@/lib/firebase';
 import { useWorkspace } from '@/lib/workspace';
 import { colors } from '@/lib/config';
+import { STUDIO_TRIAL_DAYS_AHEAD } from '@/lib/studio';
 import {
   SOCIAL_FORMATS,
   postAssets,
@@ -68,7 +69,7 @@ const STATUS_DOT: Record<string, string> = {
 type Slot = SocialMonthPlan['days'][string][number];
 
 export default function CalendarPage() {
-  const { path } = useWorkspace();
+  const { path, trial } = useWorkspace();
   const today = todayPkt();
   const [cursor, setCursor] = useState(() => today.slice(0, 7)); // YYYY-MM
   /** Keyed by date, because one date can now hold several pieces. */
@@ -206,11 +207,13 @@ export default function CalendarPage() {
             <span style={{ fontSize: 12.5, color: colors.muted, flex: 1, minWidth: 220 }}>
               {ahead
                 ? `${
-                    settings.batchUntil
-                      ? `The team is making the next ${ahead} days in one go — ${madeAhead} pieces made so far.`
-                      : settings.calendarUntil
-                        ? `The calendar is made until ${settings.calendarUntil}; until then the team only posts. The next ${ahead} days are made when it runs low.`
-                        : `The team makes ${ahead} days at a time, then only posts until the calendar runs low.`
+                    trial()
+                      ? `On your trial day the team makes the first ${STUDIO_TRIAL_DAYS_AHEAD} days — ${madeAhead} pieces made so far. Choose a plan and it goes on to ${ahead} days by itself.`
+                      : settings.batchUntil
+                        ? `The team is making the next ${ahead} days in one go — ${madeAhead} pieces made so far.`
+                        : settings.calendarUntil
+                          ? `The calendar is made until ${settings.calendarUntil}; until then the team only posts. The next ${ahead} days are made when it runs low.`
+                          : `The team makes ${ahead} days at a time, then only posts until the calendar runs low.`
                   } ${settings.autoPublish ? 'Each goes out on its day by itself.' : 'Approve any day below and it goes out on its day.'}`
                 : 'Each day is made on its day, at this time.'}
             </span>

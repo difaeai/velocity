@@ -28,6 +28,8 @@ interface WorkspaceState {
   includes: (need: StudioNeeds) => boolean;
   /** Whether it may be used right now (trial or paid month running). */
   live: (need: StudioNeeds) => boolean;
+  /** The trial day: nothing is paid for yet, so only the first days of the calendar are made ahead. */
+  trial: () => boolean;
 }
 
 const WorkspaceContext = createContext<WorkspaceState | null>(null);
@@ -57,6 +59,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       path,
       includes: (need) => house || (ws ? planIncludes(ws.plan, need) : false),
       live: (need) => house || (ws ? studioCanUse(ws, need, Date.now()) : false),
+      trial: () => !house && ws !== null && ws.paidUntilMs <= Date.now(),
     };
   }, [workspaceId, ws, path]);
 
