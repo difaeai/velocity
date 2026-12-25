@@ -36,6 +36,7 @@ import { useWorkspace } from '@/lib/workspace';
 import { TikTokPost } from '@/components/social/tiktokPost';
 import { XPost } from '@/components/social/xPost';
 import { LinkedInPromote } from '@/components/social/linkedinAds';
+import { PinterestPromote } from '@/components/social/pinterestAds';
 import { XPromote } from '@/components/social/xAds';
 import { colors } from '@/lib/config';
 import {
@@ -626,6 +627,8 @@ function PostCard({ post }: { post: SocialPostDoc }) {
           <XPromote post={post} />
 
           <LinkedInPromote post={post} />
+
+          <PinterestPromote post={post} />
 
           <button
             onClick={() => setShowDetail(!showDetail)}

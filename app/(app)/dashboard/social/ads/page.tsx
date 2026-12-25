@@ -50,6 +50,7 @@ import { ChartCard, Stat, TimeSeries, SERIES } from '@/components/charts';
 import { GRADE_META, adMoney, campaignState, tone } from '@/components/social/ads';
 import { LaunchSequence } from '@/components/social/launch';
 import { LinkedInCampaign } from '@/components/social/linkedinAds';
+import { PinterestCampaign } from '@/components/social/pinterestAds';
 import { XCampaign } from '@/components/social/xAds';
 import { CampaignDesigner, DESIGNER_CSS } from '@/components/social/designer';
 import { AdDrafts } from '@/components/social/adDraft';
@@ -261,6 +262,7 @@ export default function AdsPage() {
         <p><Link id="linkedin-campaign" href="/dashboard/social/accounts#linkedin-ads">Connect your LinkedIn Ads account →</Link></p>
       )}
       {cfg?.linkedin && setUp ? <LinkedInCampaign cfg={cfg} posts={posts} /> : null}
+      {cfg?.pinterest && setUp ? <PinterestCampaign cfg={cfg} posts={posts} /> : null}
       {cfg?.adAccountId || cfg?.google || cfg?.tiktok ? <CampaignDesigner
         cfg={cfg}
         ready={setUp}

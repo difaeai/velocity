@@ -558,12 +558,14 @@ function AppSetup({
       {!vaultReady ? <p style={{ color: colors.danger, margin: 0 }}>SOCIAL_TOKEN_KEY is missing, so nothing can be stored.</p> : null}
       <input style={field} placeholder={names[0]} value={id} onChange={(e) => setId(e.target.value)} aria-label={names[0]} />
       <input style={field} placeholder={names[1]} value={secret} onChange={(e) => setSecret(e.target.value)} aria-label={names[1]} type="password" />
-      {provider === 'x' || provider === 'linkedin' ? (
+      {provider === 'x' || provider === 'linkedin' || provider === 'pinterest' ? (
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: colors.muted }}>
           <input type="checkbox" checked={ads} onChange={(e) => setAds(e.target.checked)} />
           {provider === 'x'
             ? "This app is in X's Ads Project (ads can run)"
-            : 'LinkedIn has granted this app the Advertising API (ads can run)'}
+            : provider === 'linkedin'
+              ? 'LinkedIn has granted this app the Advertising API (ads can run)'
+              : 'This app may use the Pinterest Ads API (ads can run)'}
         </label>
       ) : null}
       <div>
