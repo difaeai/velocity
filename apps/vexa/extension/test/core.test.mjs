@@ -149,13 +149,13 @@ test('running a shop: she asks before goods, money or the customer are touched, 
   for (const name of ['Orders', 'Cancel', 'Cancelled', 'Completed', 'Unfulfilled', 'Fulfillment', 'Shipping', 'To ship', 'Paid', 'Returns', 'Mark as read', 'Mark all as read', 'Mark as unread', 'View order', 'Print packing slip', 'Analytics', 'Campaigns', 'Ads', 'Export', 'Close', 'Buy again', 'Best Buy', 'Last 30 days'])
     assert.ok(!click(name, { words: 'half a draft', chosen: 'Status: Completed' }), name);
   assert.ok(!click('Mark as done'));
-  // Picked from a list, and then kept. Without a pick "Update" only does something when words are waiting.
-  for (const name of ['Update', 'Save changes', 'محفوظ کریں']) {
+  // Picked from a list, and then carried out. Without a pick "Update" only does something when words are waiting.
+  for (const name of ['Update', 'Save changes', 'Create', 'Apply', 'محفوظ کریں']) {
     assert.ok(!click(name), name);
     assert.ok(click(name, { chosen: 'Status: Completed' }), name);
   }
-  // A size picked in somebody's shop, or a filter, is not something to ask about.
-  for (const name of ['Add to cart', 'Apply']) assert.ok(!click(name, { chosen: 'Size: 42', submit: true }), name);
+  // A size picked in somebody's shop, or a month to look at, is not something to ask about.
+  for (const name of ['Add to cart', 'Filter']) assert.ok(!click(name, { chosen: 'Size: 42', submit: true }), name);
 });
 
 test('passwords, codes and cards are the user’s own to type', () => {

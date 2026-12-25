@@ -92,8 +92,11 @@ globalThis.vexa = (() => {
   /** Opens a box while nothing is written; sends it once something is. */
   const SENDS =
     /\b(post|reply|comment|share|tweet|repost|done|save|update|create|finish|apply|add (product|item|listing))\b|پوسٹ|تبصرہ|جواب|محفوظ/i;
-  /** Keeps what was picked from a list: an order's new status, and then "Update". */
-  const KEEPS = /\b(save|update)\b|محفوظ/i;
+  /**
+   * Carries out what was picked from a list. In WooCommerce "Change status to completed" and "Send order details to
+   * customer" both go with "Apply". It costs one question too many where "Apply" only filters.
+   */
+  const KEEPS = /\b(save|update|create|apply)\b|محفوظ/i;
 
   /**
    * May this happen only on the user's yes? `words` is text written on the page and not sent yet, `chosen` what she
