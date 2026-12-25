@@ -68,6 +68,15 @@ function storagePathFromUrl(url: string): string | null {
   return m ? decodeURIComponent(m[1]) : null;
 }
 
+/** The caller's own photo: what `uploadUserPhoto` writes, or something under users/{uid}/. */
+export function isOwnPhotoPath(path: string, uid: string): boolean {
+  return (
+    path.startsWith(`avatars/${uid}.`) ||
+    path.startsWith(`travelMatePhotos/${uid}.`) ||
+    path.startsWith(`users/${uid}/`)
+  );
+}
+
 /** Copy the user's ride photo into travelMate/{uid}/ as an independent file. */
 async function copyRidePhotoToTravelMate(uid: string): Promise<string | null> {
   const userSnap = await db.doc(`users/${uid}`).get(); // sanctioned one-time read
@@ -78,7 +87,7 @@ async function copyRidePhotoToTravelMate(uid: string): Promise<string | null> {
   const srcPath = storagePathFromUrl(rideUrl);
   const destPath = `travelMate/${uid}/avatar_${Date.now()}.jpg`;
 
-  if (srcPath) {
+  if (srcPath && isOwnPhotoPath(srcPath, uid)) {
     // Intra-bucket file copy – fast, fully independent copy of the bytes.
     await bucket.file(srcPath).copy(bucket.file(destPath));
     const token = randomUUID();
@@ -89,8 +98,9 @@ async function copyRidePhotoToTravelMate(uid: string): Promise<string | null> {
            `/o/${encodeURIComponent(destPath)}?alt=media&token=${token}`;
   }
 
-  // Ride photo isn't in our Storage (e.g. a social-login avatar): fall back to
-  // referencing the URL. Still independent of identity; just not a file copy.
+  // Not our Storage, or not theirs (a social-login avatar, or a path they
+  // picked): reference the URL, copy nothing. A link on your own profile is
+  // the same thing `photoURL` in the input already lets you set.
   return rideUrl;
 }
 
