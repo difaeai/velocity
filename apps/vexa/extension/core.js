@@ -34,7 +34,7 @@ globalThis.vexa = (() => {
   }
 
   /** "Yes to all" never covers money or deleting: those are asked every single time. */
-  const oneByOne = (name) => /\b(delete|remove|erase|buy|order|pay|payment|check ?out|purchase|refund|transfer|withdraw|donate|boost|ad)\b|حذف|خرید|آرڈر|ادائیگی/i.test(name);
+  const oneByOne = (name) => /\b(delete|remove|erase|trash|buy|order|pay|paid|payment|check ?out|purchase|refund|cancel|reject|decline|void|transfer|withdraw|donate|boost|ad|campaign)\b|حذف|خرید|آرڈر|ادائیگی/i.test(name);
 
   /** Said while she works. A long sentence with "wait" in it is not a stop. */
   const stops = (heard) => [heard.ur, heard.en].map(words).some((w) => w.length <= 4 && some(w, STOP));
@@ -83,21 +83,30 @@ globalThis.vexa = (() => {
   /** Cannot be taken back, or spends money. */
   const FINAL =
     /\b(delete|remove|erase|discard|buy (it )?now|place (your |my )?order|order now|pay|payment|check ?out|purchase|publish|submit|send|confirm|approve|accept|agree|allow|authori[sz]e|refund|transfer|withdraw|donate|block|report|unfriend|deactivate|log ?out|sign ?out|boost|go live|schedule)\b|شائع|بھیج|جمع کر|حذف|خرید|آرڈر کر|ادائیگی|تصدیق/i;
+  /**
+   * The same on the pages where a shop is run: goods or money move, the customer is told, or buyers see it. "Cancel" alone
+   * only closes a box, "Completed" and "Unfulfilled" are lists of orders, "Mark as read" harms nobody.
+   */
+  const SHOP =
+    /\bfulfill?\b|\bmark (\w+ ){0,2}as (?!(un)?read\b|seen\b|done\b|important\b)|\b(cancel|reject|decline|complete|void) (\w+ )?(orders?|items?|sale|booking|returns?|requests?|shipments?|fulfill?ments?|subscription|plan|membership)\b|^(complete|reject|decline|void)$|\bclose (\w+ )?(store|shop|account)$|\bready to ship\b|\bship (orders?|items?|now)\b|\b(arrange|create) shipment\b|\b(dispatch|resend|unpublish)\b|\bpack (&|and) print\b|\bbuy (\w+ )?(labels?|postage|shipping)\b|\b(move to|empty) (the )?(trash|bin)\b|\bset as (active|draft)\b|\b(launch|start|resume|enable|turn on) (\w+ )?(campaigns?|ads?|ad sets?)\b|آرڈر منسوخ|رقم واپس/i;
   /** Opens a box while nothing is written; sends it once something is. */
   const SENDS =
     /\b(post|reply|comment|share|tweet|repost|done|save|update|create|finish|apply|add (product|item|listing))\b|پوسٹ|تبصرہ|جواب|محفوظ/i;
+  /** Keeps what was picked from a list: an order's new status, and then "Update". */
+  const KEEPS = /\b(save|update)\b|محفوظ/i;
 
   /**
-   * May this happen only on the user's yes? `words` is text written on the page and not sent yet, `final` the model's
-   * own warning, `submit` a form's own button. Unsure means ask.
+   * May this happen only on the user's yes? `words` is text written on the page and not sent yet, `chosen` what she
+   * picked or ticked there, `final` the model's own warning, `submit` a form's own button. A switch works at once: on an
+   * ads page it starts the spending. Unsure means ask.
    */
-  function needsYes({ by, name, words: waiting, search, submit, final }) {
-    if (final) return true;
+  function needsYes({ by, kind, name, words: waiting, chosen, search, submit, final }) {
+    if (final || kind === 'switch') return true;
     if (by === 'enter') return !search;
     const label = (name ?? '').trim();
     // Buttons are short. "How to delete your account and start again" is an article.
     const short = label.split(/\s+/).length <= 5;
-    if (short && FINAL.test(label)) return true;
+    if (short && (FINAL.test(label) || SHOP.test(label) || (chosen && KEEPS.test(label)))) return true;
     return Boolean(waiting) && (!label || Boolean(submit) || (short && SENDS.test(label)));
   }
 

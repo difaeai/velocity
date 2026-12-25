@@ -162,8 +162,10 @@
     return now.length === before.length ? now[before.indexOf(was)] : null;
   }
 
+  /** `querySelectorAll` stops at the parts a site builds as components of its own; this goes into them. */
+  const fields = (root) => [...root.querySelectorAll(FIELD), ...[root, ...root.querySelectorAll('*')].flatMap((el) => (el.shadowRoot ? fields(el.shadowRoot) : []))];
   /** Everything on the screen that words can go into. */
-  const boxes = () => [...(front() ?? document).querySelectorAll(FIELD)].filter((el) => typable(el) && near(el));
+  const boxes = () => fields(front() ?? document).filter((el) => typable(el) && near(el));
 
   /** Words written on the page and not sent yet: what a "Post" beside them would post. */
   const waiting = () =>
@@ -172,6 +174,11 @@
       .map((el) => clean(written(el), 1000))
       .filter(Boolean)
       .join('\n');
+
+  /** What she picked or ticked at this address, and nobody has saved yet. */
+  const chosen = new Map();
+  const pick = (el, list, name) => chosen.set(list || el, [location.href, [list, name].filter(Boolean).join(': ')]);
+  const picked = () => [...chosen.values()].filter(([at]) => at === location.href).map(([, what]) => what).join('\n');
 
   let ring;
   /** Show the user where she is about to act. */
@@ -242,16 +249,20 @@
     if (key === 'Enter' && went.every(Boolean) && (el.tagName === 'INPUT' || isSearch(el))) el.form?.requestSubmit();
   }
 
-  async function click(el, yes, final) {
+  async function click(el, yes, final, list) {
+    const [kind, name] = [kindOf(el), nameOf(el)];
     const submit = el.type === 'submit' && Boolean(el.form) && !el.form.matches('[role=search]');
-    if (!yes && needsYes({ by: 'click', name: nameOf(el), words: waiting(), submit, final })) return { ask: nameOf(el) || 'this button', words: waiting() };
-    const what = `${kindOf(el)} "${nameOf(el)}"`;
+    if (!yes && needsYes({ by: 'click', kind, name, words: waiting(), chosen: picked(), submit, final }))
+      return { ask: name || 'this button', words: [waiting(), picked()].filter(Boolean).join('\n') };
+    const what = `${kind} "${name}"`;
     await point(el);
     const link = el.closest('a[href]');
     // Chrome blocks a new tab that no human hand opened, so the extension opens it.
     if (link && link.target && !/^_(self|top|parent)$/.test(link.target) && /^https?:/.test(link.href)) return { note: `Opened ${what}`, tab: link.href };
     pressed = { el, cursor: document.activeElement, had: boxes() };
     press(el);
+    if (yes) chosen.clear();
+    else if (list !== undefined || /^(option|radio|checkbox|menuitem(radio|checkbox))$/.test(kind)) pick(el, list, name);
     return { note: `Pressed ${what}` };
   }
 
@@ -283,15 +294,16 @@
 
     if (a.do === 'choose') {
       const want = a.text.trim().toLowerCase();
-      const pick = (all, name) => all.find((o) => name(o).toLowerCase() === want) ?? all.find((o) => name(o).toLowerCase().includes(want));
+      const list = nameOf(el);
+      const among = (all, name) => all.find((o) => name(o).toLowerCase() === want) ?? all.find((o) => name(o).toLowerCase().includes(want));
       if (!el.options) {
         // A drop-down the site drew itself: open it, then press the choice, which is marked as one or is in a box of its own.
         const drawn = () => {
           const kept = seen;
           look();
-          const list = seen.filter((s) => s && (/^(option|menuitemradio)$/.test(s.kind) || !(s.el.closest(POPUP)?.contains(el) ?? true)));
+          const choices = seen.filter((s) => s && (/^(option|menuitemradio)$/.test(s.kind) || !(s.el.closest(POPUP)?.contains(el) ?? true)));
           seen = kept;
-          return pick(list, (s) => s.name)?.el;
+          return among(choices, (s) => s.name)?.el;
         };
         let choice = drawn();
         if (!choice && el.getAttribute('aria-expanded') !== 'true') {
@@ -300,13 +312,14 @@
           await sleep(700);
           choice = drawn();
         }
-        return choice ? click(choice, yes, a.final) : { note: `The list of ${what} has no "${a.text}": look at what it has`, lost: true };
+        return choice ? click(choice, yes, a.final, list) : { note: `The list of ${what} has no "${a.text}": look at what it has`, lost: true };
       }
-      const option = pick([...el.options], (o) => o.text.trim());
+      const option = among([...el.options], (o) => o.text.trim());
       if (!option) return { note: `${what} has no "${a.text}"`, lost: true };
       await point(el);
       option.selected = true;
       for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true }));
+      pick(el, list, clean(option.text));
       return { note: `Chose "${clean(option.text)}" in ${what}` };
     }
 

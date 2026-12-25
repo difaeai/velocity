@@ -33,7 +33,7 @@ the desk's own functions (`agentDesk.ts` beside it).
 
 * Until the user presses "I agree" on the card in `view.html`, nothing is heard, read or sent. Other words on that card need a
   higher `WORDING` in `vexa.js`; she then asks everybody again.
-* She asks before anything that posts, sends, deletes, orders or spends. `core.js` and `agentDesk.ts` decide that.
+* She asks before anything that posts, sends, deletes, orders or spends, that moves a shop’s order on, or that saves what she changed. `core.js` and `agentDesk.ts` decide that.
 * Password, code and card fields are neither read nor filled in.
 
 ## Good to know
