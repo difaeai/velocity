@@ -28,9 +28,37 @@
  * phone (`scripts/check-audio.mjs`).
  */
 import { Directory, File, Paths } from 'expo-file-system';
-import { InferenceSession, Tensor } from 'onnxruntime-react-native';
+import type { InferenceSession } from 'onnxruntime-react-native';
 
 import { decodeWav, encodeWav, resample, spectrogram } from './audio';
+
+type Onnx = typeof import('onnxruntime-react-native');
+let runtime: Onnx | null | undefined;
+
+/**
+ * The runtime, or null on a build that does not carry it.
+ *
+ * shortcut: iPhone builds ship without it, so this screen refuses there.
+ * ONNX Runtime's own CocoaPods download (download.onnxruntime.ai) serves a
+ * certificate covering only *.azureedge.net, so `pod install` cannot fetch the
+ * pod and the whole app fails to build with it in. It is left out of iOS
+ * autolinking by `expo.autolinking.ios.exclude` in package.json — Android still
+ * links it, so the voice clone works there. Drop that entry and this guard
+ * together the day Microsoft fixes the certificate.
+ */
+function onnx(): Onnx | null {
+  if (runtime === undefined) {
+    try {
+      runtime = require('onnxruntime-react-native') as Onnx;
+    } catch {
+      runtime = null;
+    }
+  }
+  return runtime;
+}
+
+/** Whether this phone's copy of Vexa can speak in your voice at all. */
+export const canSpeakAsMe = (): boolean => onnx() !== null;
 
 /** The models and the numbers they were trained with, as the desk reports them. */
 export interface VoiceModels {
@@ -124,16 +152,19 @@ export async function downloadModels(m: VoiceModels, onProgress?: (fraction: num
 }
 
 /** Loading a session takes seconds, so each one is loaded once per app run. */
-let loaded: { key: string; extract: InferenceSession; convert: InferenceSession } | null = null;
+let loaded: { key: string; rt: Onnx; extract: InferenceSession; convert: InferenceSession } | null = null;
 
 async function sessions(m: VoiceModels) {
+  const rt = onnx();
+  if (!rt) throw new Error('This phone cannot speak in your voice yet.');
   const key = `${m.extract.bytes}:${m.convert.bytes}`;
   if (loaded?.key === key) return loaded;
   if (!modelsReady(m)) throw new Error('Vexa has not downloaded your voice models yet.');
   loaded = {
     key,
-    extract: await InferenceSession.create(modelFile('extract', m).uri),
-    convert: await InferenceSession.create(modelFile('convert', m).uri),
+    rt,
+    extract: await rt.InferenceSession.create(modelFile('extract', m).uri),
+    convert: await rt.InferenceSession.create(modelFile('convert', m).uri),
   };
   return loaded;
 }
@@ -150,10 +181,10 @@ async function fetchWav(url: string, m: VoiceModels) {
 
 /** One voice as 256 numbers. Both the target voice and the read's own go through here. */
 async function toneOf(samples: Float32Array, m: VoiceModels): Promise<Float32Array> {
-  const { extract } = await sessions(m);
+  const { rt, extract } = await sessions(m);
   const spec = spectrogram(samples, m.fft, m.hop);
   const out = await extract.run({
-    [extract.inputNames[0]]: new Tensor('float32', spec.data, [1, spec.bins, spec.frames]),
+    [extract.inputNames[0]]: new rt.Tensor('float32', spec.data, [1, spec.bins, spec.frames]),
   });
   const value = out[extract.outputNames[0]];
   return Float32Array.from(value.data as Float32Array);
@@ -232,14 +263,14 @@ export async function speakAsMe(
   const source = await toneOf(samples, m);
   await breathe();
 
-  const { convert } = await sessions(m);
+  const { rt, convert } = await sessions(m);
   const spec = spectrogram(samples, m.fft, m.hop);
   const out = await convert.run({
-    audio: new Tensor('float32', spec.data, [1, spec.bins, spec.frames]),
-    audio_length: new Tensor('int64', BigInt64Array.from([BigInt(spec.frames)]), [1]),
-    src_tone: new Tensor('float32', source, [1, 256, 1]),
-    dest_tone: new Tensor('float32', Float32Array.from(profile.tone), [1, 256, 1]),
-    tau: new Tensor('float32', Float32Array.from([TAU]), [1]),
+    audio: new rt.Tensor('float32', spec.data, [1, spec.bins, spec.frames]),
+    audio_length: new rt.Tensor('int64', BigInt64Array.from([BigInt(spec.frames)]), [1]),
+    src_tone: new rt.Tensor('float32', source, [1, 256, 1]),
+    dest_tone: new rt.Tensor('float32', Float32Array.from(profile.tone), [1, 256, 1]),
+    tau: new rt.Tensor('float32', Float32Array.from([TAU]), [1]),
   });
   const spoken = Float32Array.from(out[convert.outputNames[0]].data as Float32Array);
   if (!spoken.length) throw new Error('Your voice came back empty. Try again.');
