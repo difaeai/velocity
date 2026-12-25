@@ -383,8 +383,8 @@ export const studioIapConfirm = onCall(async (req) => {
 /**
  * The first day, free, in the app.
  *
- * On the web a card is checked and released to prove the customer is real. In
- * the app there is no card to check — the stores allow no payment but their
+ * On the web the day costs a dollar, which proves the customer is real. In
+ * the app there is no card to charge — the stores allow no payment but their
  * own, and neither sells a one-day trial — so the day is given on the account
  * alone: once ever, kept by `trialUsedAtMs`, and never to somebody who has
  * already paid or already has a workspace running.

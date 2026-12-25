@@ -133,6 +133,38 @@ describe('a card payment Stripe has proved', () => {
     }
   });
 
+  it('comes back from Stripe with the same thing picked', async () => {
+    const forms: Record<string, string>[] = [];
+    vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_played');
+    vi.stubEnv('VELOCITY_WEB_ORIGIN', 'https://velocityrides.app');
+    vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
+      forms.push(Object.fromEntries(new URLSearchParams(init.body)));
+      return { ok: true, json: async () => ({ url: 'https://checkout.stripe.com/c/pay/cs_test_x' }) };
+    });
+    const back = async (data: object, token: object) => {
+      await (studioCardCheckout as unknown as { run: (r: unknown) => Promise<unknown> }).run({ data, auth: { uid: UID, token } });
+      const { success_url, cancel_url } = forms.at(-1)!;
+      return [success_url, cancel_url].map((url) => url.replace('https://velocityrides.app', ''));
+    };
+    try {
+      const fresh = { email_verified: true };
+      expect(await back({ plan: 'content', trial: true }, fresh)).toEqual([
+        '/studio/start?paid=card&plan=content&day=1',
+        '/studio/start?paid=cancelled&plan=content&day=1',
+      ]);
+      expect((await back({ plan: 'research', billing: 'year' }, fresh))[1]).toBe('/studio/start?paid=cancelled&plan=research&billing=year');
+      expect((await back({ plan: 'all' }, fresh))[1]).toBe('/studio/start?paid=cancelled&plan=all');
+      // The console's billing page has its own choice on the screen.
+      expect(await back({ plan: 'all', where: 'billing' }, { ws: 'shop' })).toEqual([
+        '/dashboard/social/billing?paid=card',
+        '/dashboard/social/billing?paid=cancelled',
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('writes nothing for a session nobody paid', async () => {
     expect(await recordCardPayment(paidSession({ payment_status: 'unpaid', status: 'open' }))).toBe('ignored');
     expect((await db().collection('studioPayments').get()).empty).toBe(true);

@@ -301,7 +301,7 @@ describe('whose desk a call reaches', () => {
   it('refuses everything once the trial is over and nothing is paid', async () => {
     const wid = await signUp('all');
     await db().doc(`workspaces/${wid}`).update({ trialEndsAtMs: Date.now() - 1, accessUntilMs: Date.now() - 1 });
-    await expect(deskWorkspace(asUser({}, OWNER, { ws: wid }), 'any')).rejects.toThrow(/free day is over/);
+    await expect(deskWorkspace(asUser({}, OWNER, { ws: wid }), 'any')).rejects.toThrow(/trial day is over/);
     expect(await liveWorkspaces('any')).not.toContain(wid);
   });
 

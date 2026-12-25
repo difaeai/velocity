@@ -53,8 +53,8 @@ describe('canUse', () => {
 });
 
 describe('refusal', () => {
-  it('says the free day is over before anything is paid', () => {
-    expect(refusal({ plan: 'content', trialEndsAtMs: NOW - 1, paidUntilMs: 0 }, 'content', NOW)).toMatch(/free day is over/);
+  it('says the trial day is over, not a free one, before a plan is paid', () => {
+    expect(refusal({ plan: 'content', trialEndsAtMs: NOW - 1, paidUntilMs: 0 }, 'content', NOW)).toMatch(/^Your trial day is over\./);
   });
   it('says the plan ran out once something was paid', () => {
     expect(refusal({ plan: 'content', trialEndsAtMs: NOW - 9, paidUntilMs: NOW - 1 }, 'content', NOW)).toMatch(/run out/);

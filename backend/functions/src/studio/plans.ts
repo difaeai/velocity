@@ -112,7 +112,7 @@ export const PKR_PER_USD = 280;
 export const pricePkr = (plan: PlanId, billing: Billing, raised = false): number =>
   Math.ceil((Math.round(priceUsd(plan, billing, raised) * 100) * PKR_PER_USD) / 100);
 
-/** One free day, then a plan has to be paid for. */
+/** One trial day, then a plan has to be paid for. */
 export const TRIAL_MS = 24 * 3600_000;
 /** What one approved monthly payment buys. */
 export const PERIOD_MS = 30 * 86_400_000;
@@ -219,7 +219,7 @@ export function refusal(
   if (Math.max(ws.trialEndsAtMs, ws.paidUntilMs) <= nowMs) {
     return ws.paidUntilMs
       ? 'Your Vexa plan has run out. Pay for the next month — or buy credits, $1 a day — on the Billing page to carry on.'
-      : 'Your free day is over. Choose a plan — or buy credits, $1 a day — on the Billing page to carry on.';
+      : 'Your trial day is over. Choose a plan — or buy credits, $1 a day — on the Billing page to carry on.';
   }
   // 'any' never gets here: it is refused only for time or a pause, both answered above.
   const first = (typeof need === 'string' ? need : need[0]) as Exclude<Need, 'any'>;

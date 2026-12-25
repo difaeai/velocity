@@ -18,7 +18,7 @@
  *    Sign-up asks for the payment before the business (owner, 2026-11-10): a
  *    plan can be paid for with no workspace yet (`wid: null`); approval parks it
  *    on `studioUsers/{uid}.prepaid`, and the workspace made next starts on that
- *    plan, paid, with no trial. The free day is the way past paying.
+ *    plan, paid, with no trial. The one day is bought the same way, for TRIAL_USD.
  * 3. **Approving.** An admin checks the money arrived and approves: the plan is
  *    set to what was paid for and a month (or a year) is added; days still paid
  *    on another plan carry over at their worth (`paidAfter`). Credits add days
@@ -162,7 +162,7 @@ export const studioCreateWorkspace = onCall(async (req) => {
   if (ctx.role === 'admin') {
     throw new HttpsError('failed-precondition', 'Admins run the Velocity desk. Sign up with a different account.');
   }
-  // The free day is for a real address: Google's, or one proved with the emailed code.
+  // A workspace is for a real address: Google's, or one proved with the emailed code.
   if (ctx.token.email_verified !== true) {
     throw new HttpsError('failed-precondition', 'Verify your email first — type the code we sent you.');
   }

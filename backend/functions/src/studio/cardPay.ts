@@ -44,8 +44,8 @@ const env = (name: string): string => (process.env[name] ?? '').trim();
 
 /** Where Stripe sends the customer back to. Never a URL from the client: that is an open redirect. */
 const RETURNS = {
-  start: '/studio/start?paid=card',
-  billing: '/dashboard/social/billing?paid=card',
+  start: '/studio/start',
+  billing: '/dashboard/social/billing',
 } as const;
 
 const webOrigin = (): string => (process.env.VELOCITY_WEB_ORIGIN ?? 'https://velocityrides.app').replace(/\/+$/, '');
@@ -115,14 +115,16 @@ export const studioCardCheckout = onCall(async (req) => {
   const raised = trial || credits ? false : await customerPriceRaised(ctx.uid, Date.now());
   const usd = credits ? credits * CREDIT_DAY_USD : trial ? TRIAL_USD : priceUsd(plan, billing, raised);
   const email = typeof ctx.token.email === 'string' ? ctx.token.email : '';
-  const base = webOrigin();
+  // The pay step picks it again from here. Only what the idempotency key below has too: Stripe refuses a key whose addresses changed.
+  const picked = where === 'start' ? `&plan=${plan}${billing === 'year' ? '&billing=year' : ''}${trial ? '&day=1' : ''}` : '';
+  const back = (paid: 'card' | 'cancelled'): string => `${webOrigin()}${RETURNS[where]}?paid=${paid}${picked}`;
 
   const session = await stripe(
     'checkout/sessions',
     {
       mode: 'payment',
-      success_url: `${base}${RETURNS[where]}`,
-      cancel_url: `${base}${RETURNS[where].split('?')[0]}?paid=cancelled`,
+      success_url: back('card'),
+      cancel_url: back('cancelled'),
       ...(email ? { customer_email: email } : {}),
       client_reference_id: ctx.uid,
       'line_items[0][quantity]': '1',

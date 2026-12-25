@@ -303,7 +303,7 @@ test('a payment that is stopped costs nothing, and one that has arrived is not a
   const side = await somebody({ ws: undefined });
   await side.press('plans');
   await side.press('pay', { plan: 'all', billing: 'year' });
-  server.tab.url = 'https://velocityrides.app/studio/start?paid=cancelled';
+  server.tab.url = 'https://velocityrides.app/studio/start?paid=cancelled&plan=all&billing=year';
   await later(() => /Nothing was charged/.test(side.sees.note));
   assert.equal(side.sees.ready, false);
   server.payments = [{ status: 'approved', wid: null }]; // their transfer, while the card was on the screen

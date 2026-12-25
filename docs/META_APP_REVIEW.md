@@ -66,7 +66,8 @@ app, and may need a separate review.
 Meta reviewers must *see* each permission used. Record the screen at
 https://velocityrides.app with a test business account, in this order:
 
-1. Open `/studio`, press **Start free**, sign up, fill the business form.
+1. Open `/studio`, press **Try a day for $1**, sign up, pay the dollar, fill the
+   business form.
 2. **Connected accounts → Connect Instagram**: the Facebook Login dialog, choose
    the Page, see Instagram + Facebook marked Connected (`pages_show_list`,
    `business_management`, `instagram_basic`).
