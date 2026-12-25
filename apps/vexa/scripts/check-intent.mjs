@@ -118,7 +118,6 @@ ok(!IAP_PRODUCT_IDS.some((id) => /sales|ads/.test(id)), 'the retired plans are n
 ok(PLAN_IDS.length === 3 && PLANS.research.usd === 20 && PLANS.content.usd === 26 && PLANS.all.usd === 32, 'the three plans are $20, $26 and $32');
 ok(planPrice('all', 'month').charged === 32, 'a month of the whole team is $32');
 ok(planPrice('all', 'year').month === 29 && planPrice('all', 'year').charged === 348, 'a year of it is $29 a month, $348 charged');
-ok(planPrice('research', 'month', true).month === 22, 'once the three days are over a month costs $2 more');
 ok(planPrice('content', 'year').days === 365 && planPrice('content', 'month').days === 30, 'a year buys 365 days and a month 30');
 ok(pkr(26) === 7280 && pkr(0.5) === 140, '$26 is PKR 7,280 and half a dollar is PKR 140');
 ok(usd(32) === '$32' && usd(0.5) === '$0.50', 'dollars are written the way the console writes them');

@@ -3,11 +3,9 @@
  *
  * Three plans, the server's own (`src/plans.ts` mirrors them): the Research
  * Assistant, Content, and the whole team. The words under each are hers, from
- * the pricing page. The price is the server's too — `studioPriceClock` says
- * whether this customer's own three days at today's price are over, so the
- * figure on the screen is the figure the store is asked for. Where the store
- * answers with its own price — the one it will really charge, in the
- * customer's own currency — that is what is shown instead of ours.
+ * the pricing page. The stores sell each one at a fixed price, so the
+ * website's price clock does not reach this screen. Where the store answers
+ * with its own price, in the customer's own currency, that is shown too.
  *
  * Nothing renews by itself: each payment buys one month or one year, which is
  * why there is no subscription here to cancel.
@@ -18,7 +16,6 @@ import Glass from '../components/Glass';
 import { CheckIcon, CrownIcon, SparkleIcon, StarIcon } from '../components/Icons';
 import PayCard, { type Buying } from '../components/PayCard';
 import { Btn, Lede, Page, SectionTitle, Segment, Sheet, Stagger, Tag, useToast } from '../components/kit';
-import { call } from '../api';
 import { storeName, storePrices } from '../iap';
 import { refresh } from '../money';
 import { useWork } from '../net';
@@ -44,8 +41,6 @@ export default function ProPlans() {
   const [toast, say] = useToast();
 
   const [yearly, setYearly] = useState(false);
-  /** True once this customer's own three days at today's price are over. */
-  const [raised, setRaised] = useState(false);
   const [buying, setBuying] = useState<Exclude<Buying, { kind: 'viral' }> | null>(null);
   const [why, setWhy] = useState<PlanId | null>(null);
   /** What the stores say these cost, by product id. Empty until they answer. */
@@ -64,20 +59,8 @@ export default function ProPlans() {
     };
   }, []);
 
-  // The price clock is the customer's own, kept on the server.
-  useEffect(() => {
-    const a = data.account;
-    if (!a) return;
-    void call<{ raised: boolean }>('studioPriceClock', {}, a)
-      .then((s) => setRaised(s.raised))
-      .catch(() => setRaised(false));
-  }, [data.account]);
-
   const live = data.me.access !== 'none';
-  /** A store product carries one fixed price, so the clock can only raise
-   *  the figures we show when the store has not quoted its own. */
-  const clockApplies = raised && Object.keys(listed).length === 0;
-  const bought = buying?.kind === 'plan' ? planPrice(buying.plan, buying.billing, clockApplies) : null;
+  const bought = buying?.kind === 'plan' ? planPrice(buying.plan, buying.billing) : null;
 
   return (
     <>
@@ -142,13 +125,11 @@ export default function ProPlans() {
           />
         </View>
 
-        {clockApplies ? <Text style={st.raised}>Your three days at the old price are over, so these are the new ones.</Text> : null}
-
         <SectionTitle text="PLANS" />
 
         {PLAN_IDS.map((id, i) => {
           const p = PLANS[id];
-          const price = planPrice(id, billing, clockApplies);
+          const price = planPrice(id, billing);
           const mine = live && data.me.plan === id;
           return (
             <Stagger key={id} index={i} style={{ marginBottom: 11 }}>
@@ -263,8 +244,6 @@ const st = StyleSheet.create({
   now: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
   nowTitle: { color: C.text, fontSize: 16, fontWeight: '900' },
   nowSub: { color: C.textDim, fontSize: 12, marginTop: 3 },
-
-  raised: { color: '#FFC24B', fontSize: 11.5, fontWeight: '700', marginTop: 10, lineHeight: 16 },
 
   plan: { padding: 16, gap: 12 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },

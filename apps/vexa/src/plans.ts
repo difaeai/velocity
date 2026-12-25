@@ -68,8 +68,6 @@ export type Billing = 'month' | 'year';
 
 /** What a year takes off the monthly rate, in dollars (`YEAR_SAVING_USD`). */
 export const YEAR_SAVING = 3;
-/** What a month costs once a customer's own three days at today's price are over. */
-export const PRICE_RISE = 2;
 /** The rate a dollar is asked for in rupees (`PKR_PER_USD`). */
 export const PKR_PER_USD = 280;
 /** One free day, and what the server grants on it. */
@@ -99,8 +97,8 @@ export const IAP_PRODUCT_IDS: string[] = [
 ];
 
 /** The monthly rate of a plan on this cycle, what one payment charges, and the days it buys. */
-export function planPrice(plan: AnyPlanId, billing: Billing, raised = false) {
-  const month = Math.max(1, PLANS[plan].usd + (raised ? PRICE_RISE : 0) - (billing === 'year' ? YEAR_SAVING : 0));
+export function planPrice(plan: AnyPlanId, billing: Billing) {
+  const month = Math.max(1, PLANS[plan].usd - (billing === 'year' ? YEAR_SAVING : 0));
   return {
     month,
     charged: billing === 'year' ? Math.round(month * 12 * 100) / 100 : month,

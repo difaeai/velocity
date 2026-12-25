@@ -9,7 +9,6 @@
     "userInterfaceStyle": "dark",
     "backgroundColor": "#000000",
     "icon": "./assets/icon.png",
-    "newArchEnabled": true,
     "ios": {
       "bundleIdentifier": "com.vexavelocity.com",
       "supportsTablet": false,
@@ -49,10 +48,28 @@
           }
         }
       ],
-      ["expo-speech-recognition", { "microphonePermission": "Use your microphone to speak in Vexa meetings.", "speechRecognitionPermission": "Turn your speech into a meeting message for your team." }],
-      ["expo-audio", { "microphonePermission": "Record a line in your own voice, so your reels are narrated by you." }],
-      ["expo-image-picker", { "photosPermission": "Pick your own pictures and videos, so your posts show your business rather than stock footage." }],
-      "expo-iap"
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Use your microphone to speak in Vexa meetings.",
+          "speechRecognitionPermission": "Turn your speech into a meeting message for your team."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Record a line in your own voice, so your reels are narrated by you."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Pick your own pictures and videos, so your posts show your business rather than stock footage."
+        }
+      ],
+      "expo-iap",
+      "expo-video",
+      "expo-asset"
     ],
     "extra": {
       "eas": {
