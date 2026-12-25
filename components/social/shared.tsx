@@ -449,7 +449,7 @@ export function Readiness({
           : readiness.engine === 'free'
             ? 'The engine (free model)'
             : readiness.engine === 'gemini'
-              ? 'The engine (Gemini, free tier)'
+              ? 'The engine (Gemini)'
               : 'The engine (Claude)',
       note:
         readiness.engine === 'local'
@@ -457,7 +457,7 @@ export function Readiness({
           : readiness.engine === 'free'
             ? 'FREE_MODEL_KEY is set — everyone can write, plan and decide on a free model. It cannot search the web, so the market read still cannot run; everything else is a model again. ANTHROPIC_API_KEY and GEMINI_KEY_RESEARCH both take precedence over it.'
             : readiness.engine === 'gemini'
-              ? 'GEMINI_KEY_RESEARCH is set — everyone can write, plan and decide, and this one can also search, so the morning market read is a real read again: 500 grounded reads a day at no charge against a desk that uses one. On Google’s free tier the prompts may be used to improve their products; what goes out is brand material and a competitor list, never rider or driver data. ANTHROPIC_API_KEY takes precedence whenever both exist.'
+              ? 'GEMINI_KEY_RESEARCH is set — everyone can write, plan and decide, and this one can also search, so the morning market read is a real read again. What goes out is brand material and a competitor list, never rider or driver data. ANTHROPIC_API_KEY takes precedence whenever both exist.'
               : 'ANTHROPIC_API_KEY is set — everyone can research, write and decide.',
     },
     {

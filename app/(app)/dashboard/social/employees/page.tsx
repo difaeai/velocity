@@ -400,9 +400,9 @@ export default function EmployeesPage() {
         <h2 style={{ ...h2, marginBottom: 4 }}>The tools</h2>
         <p style={{ fontSize: 12.5, color: colors.muted, margin: '0 0 12px', lineHeight: 1.5 }}>
           Everyone thinks and writes with whichever engine this deployment has, in one order:{' '}
-          <strong>Claude</strong> (<code>ANTHROPIC_API_KEY</code>, the only paid one), then{' '}
-          <strong>Gemini’s free tier</strong> (<code>GEMINI_KEY_RESEARCH</code> — the only free one that can also
-          search, so the only free one with a live market read), then any <strong>OpenAI-compatible free model</strong>{' '}
+          <strong>Claude</strong> (<code>ANTHROPIC_API_KEY</code>), then{' '}
+          <strong>Gemini</strong> (<code>GEMINI_KEY_RESEARCH</code>, which can also search, so it has a live market
+          read), then any <strong>OpenAI-compatible free model</strong>{' '}
           (<code>FREE_MODEL_KEY</code>), then the <strong>local engine</strong>, which needs no key at all and composes
           from the brand material, scoring every candidate against the same checks: no cost, no failed runs, and
           plainer writing.{' '}
@@ -413,7 +413,7 @@ export default function EmployeesPage() {
                 {engine === 'claude'
                   ? 'Claude'
                   : engine === 'gemini'
-                    ? 'Gemini’s free tier'
+                    ? 'Gemini'
                     : engine === 'free'
                       ? 'the free model'
                       : 'the local engine'}
