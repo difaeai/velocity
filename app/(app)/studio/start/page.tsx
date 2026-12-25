@@ -270,6 +270,7 @@ function Start() {
                     onPlan={setPlan}
                     billing={billing}
                     onBilling={setBilling}
+                    day={params.get('day') === '1'}
                     rejected={prepay?.status === 'rejected' ? prepay : null}
                   />
                 )
@@ -496,6 +497,7 @@ function PayCard({
   onPlan,
   billing,
   onBilling,
+  day,
   rejected,
 }: {
   uid: string;
@@ -503,6 +505,8 @@ function PayCard({
   onPlan: (p: StudioPlanId) => void;
   billing: StudioBilling;
   onBilling: (b: StudioBilling) => void;
+  /** They pressed "Try a day for $1", so it opens on the day and the plan is a link away. */
+  day: boolean;
   rejected: StudioPaymentDoc | null;
 }) {
   const raised = useStudioPriceRaised();
@@ -514,7 +518,7 @@ function PayCard({
   /** What the customer picked, or null while they have picked nothing. */
   const [picked, setPicked] = useState<'transfer' | 'card' | null>(null);
   /** A month (or a year) of the plan, or one day of it for a dollar. */
-  const [buying, setBuying] = useState<'plan' | 'trial'>('plan');
+  const [buying, setBuying] = useState<'plan' | 'trial'>(day ? 'trial' : 'plan');
   const [copied, setCopied] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [txnId, setTxnId] = useState('');
@@ -661,7 +665,7 @@ function PayCard({
               You are buying <b>one day</b> of {STUDIO_PLANS[plan].name} for {studioUsd(STUDIO_TRIAL_USD)} — the same
               team, for {STUDIO_TRIAL_HOURS} hours.{' '}
               <button type="button" className={s.link} onClick={() => setBuying('plan')}>
-                Pay for the whole month instead
+                Pay for the whole {billing === 'year' ? 'year' : 'month'} instead
               </button>
             </p>
           ) : (

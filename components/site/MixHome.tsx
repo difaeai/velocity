@@ -48,7 +48,7 @@ const LINKS = [
   { href: '#how-it-works', label: 'How it works' },
   { href: '#pricing', label: 'Pricing' },
   { href: '/rides', label: 'Velocity Rides' },
-  { href: '/studio/signup', label: 'Try a day' },
+  { href: '/studio/signup?day=1', label: 'Try a day' },
 ];
 // The homepage sells the assistant, so its nav button is the way back in; /rides keeps "Get the app".
 const STUDIO_LOGIN = { href: '/studio/login', label: 'Vexa login' };
@@ -102,7 +102,7 @@ const SLIDES: HeroSlide[] = [
           your leads — while you run the shop.
         </p>
         <div className={styles.heroActions}>
-          <Link href="/studio/signup" className={`${styles.btn} ${styles.btnLime}`}>
+          <Link href="/studio/signup?day=1" className={`${styles.btn} ${styles.btnLime}`}>
             Try a day for {studioUsd(STUDIO_TRIAL_USD)} <ArrowRight />
           </Link>
           <a href="#how-it-works" className={`${styles.btn} ${styles.btnGhost}`}>
@@ -249,7 +249,7 @@ export function MixHome() {
                 <h3>Connect your account. Watch your team work.</h3>
                 <p>The first {STUDIO_TRIAL_HOURS} hours cost {studioUsd(STUDIO_TRIAL_USD)} — the market analysis starts the minute you finish signing up.</p>
                 <div className={home.duoActions}>
-                  <Link href="/studio/signup" className={`${styles.btn} ${styles.btnLime}`}>
+                  <Link href="/studio/signup?day=1" className={`${styles.btn} ${styles.btnLime}`}>
                     Try a day <ArrowRight />
                   </Link>
                   <Link href="/vexa" className={`${styles.btn} ${styles.btnGhost}`}>
@@ -293,7 +293,7 @@ export function MixHome() {
               <h3>Vexa</h3>
               <a href="#how-it-works">How it works</a>
               <a href="#pricing">Pricing</a>
-              <Link href="/studio/signup">Try a day</Link>
+              <Link href="/studio/signup?day=1">Try a day</Link>
               <Link href="/studio/login">Log in</Link>
             </div>
 

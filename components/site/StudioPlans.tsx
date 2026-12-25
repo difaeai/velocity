@@ -254,7 +254,7 @@ export function StudioPlans() {
                   <p className={styles.tagline}>{p.tagline}</p>
                   <PlanJobs plan={id} lines={p.includes} className={styles.list} />
                   <Link
-                    href={`/studio/signup?plan=${id}${billing === 'year' ? '&billing=year' : ''}`}
+                    href={`/studio/signup?plan=${id}${billing === 'year' ? '&billing=year' : ''}&day=1`}
                     className={`${site.btn} ${best ? site.btnLime : site.btnGhost} ${styles.cta}`}
                   >
                     Try a day for {studioUsd(STUDIO_TRIAL_USD)} <ArrowRight />

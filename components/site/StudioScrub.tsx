@@ -234,7 +234,7 @@ export function StudioScrub() {
                 <p>{c.body}</p>
                 {i === LAST ? (
                   <div className={styles.actions}>
-                    <Link href="/studio/signup" className={`${site.btn} ${site.btnLime}`}>
+                    <Link href="/studio/signup?day=1" className={`${site.btn} ${site.btnLime}`}>
                       Try a day for {studioUsd(STUDIO_TRIAL_USD)} <ArrowRight />
                     </Link>
                     <a href="#how-it-works" className={`${site.btn} ${site.btnGhost}`}>

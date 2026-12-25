@@ -306,7 +306,7 @@ export default function StudioPage() {
                 <Play className={s.ghostIcon} />
                 Watch the demo
               </DemoButton>
-              <Link href="/studio/signup?plan=all" className={s.tryLink}>
+              <Link href="/studio/signup?plan=all&day=1" className={s.tryLink}>
                 <Gift className={s.tryIcon} />
                 <span>
                   Try Vexa for one day — {studioUsd(STUDIO_TRIAL_USD)}
@@ -513,7 +513,7 @@ export default function StudioPage() {
             The first {STUDIO_TRIAL_HOURS} hours cost {studioUsd(STUDIO_TRIAL_USD)}.
           </p>
           <div className={s.heroActions} style={{ justifyContent: 'center' }}>
-            <Link href="/studio/signup" className={`${site.btn} ${site.btnLime}`}>
+            <Link href="/studio/signup?day=1" className={`${site.btn} ${site.btnLime}`}>
               Try a day for {studioUsd(STUDIO_TRIAL_USD)} <ArrowRight />
             </Link>
           </div>

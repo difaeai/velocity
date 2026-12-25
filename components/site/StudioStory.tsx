@@ -284,7 +284,7 @@ export function StudioStory() {
                 ) : null}
                 {i === LAST ? (
                   <div className={s.cta}>
-                    <Link href="/studio/signup" className={`${site.btn} ${site.btnLime}`}>
+                    <Link href="/studio/signup?day=1" className={`${site.btn} ${site.btnLime}`}>
                       Try a day for {studioUsd(STUDIO_TRIAL_USD)} <ArrowRight />
                     </Link>
                   </div>
