@@ -131,11 +131,9 @@ export const VEXA_PRIVACY: Clause[] = [
     t: 'Vexa in Chrome: your voice',
     d: 'The microphone is used only after you press Vexa’s button and allow it in Chrome. Chrome’s own speech recognition turns what it hears into words, and for that the sound goes to Google. It hears anybody near the microphone, not only you. Our servers get the words, never the sound. While she works she goes on listening, so that you can say stop. While she waits for you she closes the microphone after a minute in which nobody speaks, and you can close it yourself with Stop listening or Close. Her answers are read aloud by Chrome’s voices. Some of those are made on Google’s computers, so the words of an answer can go to Google too.',
   },
-  // "Free service" is true while the Gemini key is on Google's free tier. Once a paid key is in, take those two
-  // sentences out and add the Limited Use statement the Chrome Web Store asks for.
   {
     t: 'Vexa in Chrome: where it goes',
-    d: 'The page, your words and the steps she has taken go to our servers. From there they go to Google Gemini, which works out the next step, together with the last messages of that chat, your business brief and what is on your desk. When Gemini cannot answer, the same goes to Groq instead. We use it only to do what you asked. We do not sell it or pass it to advertisers or data brokers. One thing to know: today we use Gemini’s free service, where Google may use what it is sent to improve its products and people working for Google may read it. So do not use Vexa on a page that shows something confidential.',
+    d: 'The page, your words and the steps she has taken go to our servers. From there they go to Google Gemini, which works out the next step, together with the last messages of that chat, your business brief and what is on your desk. When Gemini cannot answer, the same goes to Groq instead. We use it only to do what you asked. We do not sell it or pass it to advertisers or data brokers. Vexa in Chrome’s use of the information it receives will adhere to the Chrome Web Store User Data Policy, including the Limited Use requirements.',
   },
   {
     t: 'Vexa in Chrome: what is kept',
