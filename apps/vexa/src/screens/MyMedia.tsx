@@ -31,6 +31,7 @@ import Glass from '../components/Glass';
 import { ImageIcon, MicIcon, PlayIcon, TrashIcon } from '../components/Icons';
 import { Btn, Empty, Field, IconBtn, Lede, Meter, Page, SectionTitle, SkeletonList, Tag, useToast } from '../components/kit';
 import {
+  canSpeakAsMe,
   downloadModels,
   forgetModels,
   forgetVoice,
@@ -458,6 +459,8 @@ function MyVoice({
 
       {!work ? (
         <SkeletonList rows={1} />
+      ) : !canSpeakAsMe() ? (
+        <Lede text="This phone's copy of Vexa cannot do the voice itself yet — the part that makes it is not in this build. It works on Android today and comes to iPhone in an update." />
       ) : !recordings.length ? (
         <Lede text="Record a line above first — that recording is what Vexa listens to. Ten seconds of you talking normally is enough." />
       ) : profile ? (
