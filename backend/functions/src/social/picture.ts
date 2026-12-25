@@ -25,10 +25,11 @@ import { writeFile } from 'node:fs/promises';
 
 import { logger } from 'firebase-functions';
 
-import { budgetLeft, overBudget } from '../ai/config';
+import { calendarSafe, overBudget } from '../ai/config';
 import { houseStyle } from './designer';
 import { stockPhoto } from './footage';
-import { geminiImage, geminiReady } from './gemini';
+import { IMAGE_USD, geminiImage, geminiReady } from './gemini';
+import { askedNow } from './scope';
 import type { StillAspect, StillLayout } from './still';
 
 /** What every drawn picture is held to, whatever the art direction says. */
@@ -60,11 +61,14 @@ export function picturePrompt(scene: string, aspect: StillAspect | '16:9', layou
 export type PictureSource = 'drawn' | 'stock';
 
 /**
- * A capped month keeps this much for the writing: pictures are the dearest
- * thing per piece, so once the month is this low they come from stock instead
- * and the rest of the calendar still gets written.
+ * Whether there is room for one more drawn picture, the dearest thing in a
+ * piece: in the five hours of whoever asked for it, or beside the writing of
+ * every day the month has left. When there is not, it comes from stock.
  */
-export const PICTURE_FLOOR_USD = 1;
+function pictureFits(): boolean {
+  const asked = askedNow();
+  return asked ? asked.leftUsd >= IMAGE_USD : calendarSafe(IMAGE_USD);
+}
 
 /**
  * One picture for a frame, written to `out`. Null when neither the model nor
@@ -81,7 +85,7 @@ export async function pictureFor(params: {
   skip?: Set<number>;
   drawn?: boolean;
 }): Promise<{ path: string; source: PictureSource } | null> {
-  const mayDraw = params.drawn !== false && geminiReady() && !overBudget() && budgetLeft() > PICTURE_FLOOR_USD;
+  const mayDraw = params.drawn !== false && geminiReady() && !overBudget() && pictureFits();
   if (params.scene.trim() && mayDraw) {
     try {
       const bytes = await geminiImage(picturePrompt(params.scene, params.aspect, params.layout), params.aspect);

@@ -75,7 +75,7 @@ export const PKR_PER_USD = 280;
 /** One free day, and what the server grants on it. */
 export const TRIAL_HOURS = 24;
 export const TRIAL_PLAN: PlanId = 'all';
-/** Credit days: the team's work bought a day at a time, on top of a plan. */
+/** Credits: a dollar each, on top of a plan. One carries her on when the five hours are used up, or the team for a day. */
 export const CREDIT_DAY_USD = 1;
 export const CREDIT_PACKS = [5, 10, 20] as const;
 

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 
 import { SUPPORT_ADDRESS, SUPPORT_EMAIL, SUPPORT_PHONE } from './site';
 import {
+  STUDIO_CREDIT_DAY_USD,
   STUDIO_PLANS,
   STUDIO_PLAN_IDS,
   STUDIO_TRIAL_HOURS,
@@ -30,7 +31,7 @@ import {
  */
 
 /** The day these last changed. One date for all three, so a reader can tell at a glance. */
-export const VEXA_LEGAL_EFFECTIVE = '24 December 2026';
+export const VEXA_LEGAL_EFFECTIVE = '25 December 2026';
 
 export interface Clause {
   t: string;
@@ -68,6 +69,9 @@ export function vexaDocMetadata(title: string, description: string, path: string
 const PLAN_LIST = STUDIO_PLAN_IDS.map(
   (id) => `${studioUsd(STUDIO_PLANS[id].usd)} (${STUDIO_PLANS[id].name})`,
 ).join(', ');
+
+/** What is held back and what never is: `ai/fiveHours.ts` on the server. */
+const FIVE_HOURS = `What you ask Vexa to do yourself is counted five hours at a time, from the first thing you ask; your daily posts and replies are not part of it. When those five hours are used up she tells you when she can go on, or goes on at once with credits. A credit costs ${studioUsd(STUDIO_CREDIT_DAY_USD)}, is used by itself when it is needed, and stays on your balance until then.`;
 
 export const VEXA_PRIVACY: Clause[] = [
   {
@@ -121,7 +125,7 @@ export const VEXA_PRIVACY: Clause[] = [
   // Vexa in Chrome: apps/vexa/extension, and studio/agent.ts, agentDesk.ts and chat.ts on the server.
   {
     t: 'Vexa in Chrome: what she reads',
-    d: 'If you add our Chrome extension, Vexa can work on the page you have open. When you tell her something, or she hears somebody speak while she is listening, she reads that page: its address, its title, the text on the screen and a little below it, the names of its buttons and links, and what is already written in its boxes. She reads it again after each step she takes, reads the sites she opens for you, and looks once more when work you left with her finishes later. Names, comments and messages of other people are read too if they are on the screen. Boxes marked as asking for a password, a PIN, a one-time code or a card number are neither read nor filled in; if a site does not mark such a box, she can take it for an ordinary one. The rest of the time she reads nothing, even while her picture is on the page.',
+    d: 'If you add our Chrome extension, Vexa can work on the page you have open. When you tell her something, or she hears somebody speak while she is listening, she reads that page: its address, its title, the text on the screen and a little below it, the names of its buttons and links, and what is already written in its boxes. She reads it again after each step she takes, reads the sites she opens for you, and looks once more when work you left with her finishes later. Names, comments and messages of other people are read too if they are on the screen. When you ask her to work in a shop you run, that includes the names, addresses, phone numbers and orders of your customers shown there. Boxes marked as asking for a password, a PIN, a one-time code or a card number are neither read nor filled in; if a site does not mark such a box, she can take it for an ordinary one. The rest of the time she reads nothing, even while her picture is on the page.',
   },
   {
     t: 'Vexa in Chrome: your voice',
@@ -135,7 +139,7 @@ export const VEXA_PRIVACY: Clause[] = [
   },
   {
     t: 'Vexa in Chrome: what is kept',
-    d: 'Your question and her answer are kept with your Vexa chats, the same ones the phone app shows, until your account is deleted. An answer can repeat something from the page. The page itself is not kept, and neither is anything she decides was not meant for her. If an answer from the AI arrives broken, up to 600 characters of it go into our error log. Our servers also note the time and internet address (IP) of requests, and count sign-in attempts from one address. You sign in with Google on our website, so no password reaches the extension. The sign-in stays in Chrome on your computer until you press Sign out or remove the extension. Web pages cannot read it, but anybody using your Chrome can use Vexa as you, so sign out on a shared computer.',
+    d: 'Your question and her answer are kept with your Vexa chats, the same ones the phone app shows, until your account is deleted. An answer can repeat something from the page. The page itself is not kept, and neither is anything she decides was not meant for her. If an answer from the AI arrives broken, up to 600 characters of it go into our error log. Our servers also note the time and internet address (IP) of requests, and count sign-in attempts from one address. You sign in on our website, with Google or with your email and password, so no password reaches the extension. The sign-in stays in Chrome on your computer until you press Sign out or remove the extension. Web pages cannot read it, but anybody using your Chrome can use Vexa as you, so sign out on a shared computer.',
   },
   {
     t: 'Market analysis',
@@ -215,11 +219,11 @@ export const VEXA_TERMS: Clause[] = [
   },
   {
     t: 'Plans and prices',
-    d: `Vexa is sold by the month or by the year, in US dollars: ${PLAN_LIST} a month. Paid by the year it is $${STUDIO_YEAR_SAVING_USD} a month less, charged once for the twelve months. Any plan can start with ${STUDIO_TRIAL_HOURS} hours for ${studioUsd(STUDIO_TRIAL_USD)}, so you can see it work first. Prices on the site may change; the price you paid is the price for the period you paid for.`,
+    d: `Vexa is sold by the month or by the year, in US dollars: ${PLAN_LIST} a month. Paid by the year it is $${STUDIO_YEAR_SAVING_USD} a month less, charged once for the twelve months. Any plan can start with ${STUDIO_TRIAL_HOURS} hours for ${studioUsd(STUDIO_TRIAL_USD)}, so you can see it work first. ${FIVE_HOURS} Prices on the site may change; the price you paid is the price for the period you paid for.`,
   },
   {
     t: 'Paying',
-    d: 'By debit or credit card, taken by Stripe on Stripe’s own page, or by bank transfer — you send the payment, upload the proof, and the workspace opens once it is checked. Each payment buys exactly one month or one year: nothing renews on its own, no card is kept on file, and your statement shows the amount in US dollars, at the exchange rate your own bank chooses.',
+    d: 'By debit or credit card, taken by Stripe on Stripe’s own page, or by bank transfer — you send the payment, upload the proof, and the workspace opens once it is checked. A payment for a plan buys exactly one month or one year, and credits are bought once: nothing renews on its own, no card is kept on file, and your statement shows the amount in US dollars, at the exchange rate your own bank chooses.',
   },
   {
     t: 'Stopping, and refunds',
@@ -302,7 +306,7 @@ export const VEXA_SUPPORT: Clause[] = [
   },
   {
     t: 'What it costs',
-    d: `Sold by the month or by the year, in US dollars: ${PLAN_LIST} a month. Paid by the year it is $${STUDIO_YEAR_SAVING_USD} a month less, charged once for the twelve months. Any plan can start with ${STUDIO_TRIAL_HOURS} hours for ${studioUsd(STUDIO_TRIAL_USD)}, so you can see it work before you pay for a month. Each payment buys exactly that one period — nothing renews on its own and no card is kept on file to be charged again.`,
+    d: `Sold by the month or by the year, in US dollars: ${PLAN_LIST} a month. Paid by the year it is $${STUDIO_YEAR_SAVING_USD} a month less, charged once for the twelve months. Any plan can start with ${STUDIO_TRIAL_HOURS} hours for ${studioUsd(STUDIO_TRIAL_USD)}, so you can see it work before you pay for a month. Each payment buys exactly that one period — nothing renews on its own and no card is kept on file to be charged again. ${FIVE_HOURS}`,
   },
   {
     t: 'How you pay',

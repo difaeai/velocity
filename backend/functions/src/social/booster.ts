@@ -676,7 +676,7 @@ export const boosterForgetNetwork = deskCall('any', { timeoutSeconds: 300 }, asy
 });
 
 /** One search: the ask in, a short list of real people and what to say out. */
-export const boosterSearch = deskCall('any', { timeoutSeconds: 540, memory: '512MiB' }, async (req) => {
+export const boosterSearch = deskCall('any', { asks: 0.03, timeoutSeconds: 540, memory: '512MiB' }, async (req) => {
   const ctx = requireAuth(req);
   // Two model calls a search, one of them a grounded search: ten an hour is a day's real use and not a runaway tab.
   await rateLimit(ctx.uid, 'boosterSearch', 10, 3600);

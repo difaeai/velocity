@@ -2147,7 +2147,7 @@ export const adminPinterestAds = deskCall('ads', { timeoutSeconds: 300 }, async 
  * nothing — and never touches Meta. The budget it shows is already held to the
  * owner's limit, the same way the create call will hold it.
  */
-export const adminDesignAd = deskCall('ads', { timeoutSeconds: 120 }, async (req) => {
+export const adminDesignAd = deskCall('ads', { asks: 0.02, timeoutSeconds: 120 }, async (req) => {
   // One model call a turn: the AI month caps the cost, this caps a runaway tab.
   await rateLimit(requireAuth(req).uid, 'adsDesign', 40, 3600);
   const parsed = z
@@ -2376,7 +2376,7 @@ async function draftCampaign(params: {
  * "Make an ad" — the brief in, a finished campaign the owner can look at out.
  * Nothing on any network until they approve it.
  */
-export const adminDraftAd = deskCall('ads', { timeoutSeconds: 540, memory: '2GiB' }, async (req) => {
+export const adminDraftAd = deskCall('ads', { asks: 0.05, timeoutSeconds: 540, memory: '2GiB' }, async (req) => {
   const ctx = requireAuth(req);
   // A draft costs two or three model calls and a render. Twenty an hour is a
   // day's real deciding and not a runaway tab.

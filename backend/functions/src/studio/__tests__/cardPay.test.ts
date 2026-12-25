@@ -19,7 +19,7 @@ vi.mock('../mailer', () => ({ sendStudioMail: async () => undefined }));
 vi.mock('../paymentCheck', () => ({ checkStudioPayment: async () => undefined }));
 
 import { clearFirestore, db } from '../../travelMate/__tests__/helpers';
-import { recordCardPayment } from '../cardPay';
+import { recordCardPayment, studioCardCheckout } from '../cardPay';
 
 const UID = 'card-buyer';
 const SESSION_ID = 'cs_test_a0WZnuJBgiAkzqZ6btmgVEAnDrdvCINTpCYZaZqOfkB1iUGeTcSWZTsvEW';
@@ -102,6 +102,35 @@ describe('a card payment Stripe has proved', () => {
     expect(pay).toMatchObject({ kind: 'trial', plan: 'all', amountUsd: 1, method: 'card', status: 'approved', decidedBy: 'stripe' });
     // `startTerms` reads this and gives 24 hours instead of a month.
     expect((await db().doc(`studioUsers/${UID}`).get()).get('prepaid')).toMatchObject({ plan: 'all', trial: true });
+  });
+
+  it('sells credits on top of a plan, a dollar each, and adds what was paid for', async () => {
+    const forms: Record<string, string>[] = [];
+    vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_played');
+    vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
+      forms.push(Object.fromEntries(new URLSearchParams(init.body)));
+      return { ok: true, json: async () => ({ url: 'https://checkout.stripe.com/c/pay/cs_test_x' }) };
+    });
+    const buy = (data: object, token: object) =>
+      (studioCardCheckout as unknown as { run: (r: unknown) => Promise<{ url: string }> }).run({ data, auth: { uid: UID, token } });
+    try {
+      // Credits are nothing without a plan to put them on, and there are only three packs.
+      await expect(buy({ plan: 'all', credits: 10 }, { email_verified: true })).rejects.toMatchObject({ code: 'failed-precondition' });
+      await db().doc('workspaces/shop').set({ ownerUid: UID, plan: 'all', creditDays: 1, trialEndsAtMs: 0, paidUntilMs: 0 });
+      await expect(buy({ plan: 'all', credits: 7 }, { ws: 'shop' })).rejects.toMatchObject({ code: 'invalid-argument' });
+      expect(forms).toEqual([]);
+
+      expect(await buy({ plan: 'all', where: 'billing', credits: 10 }, { ws: 'shop' })).toEqual({ url: 'https://checkout.stripe.com/c/pay/cs_test_x' });
+      expect(forms[0]).toMatchObject({ 'line_items[0][price_data][unit_amount]': '1000', 'line_items[0][price_data][product_data][name]': 'Vexa — 10 credits' });
+      const metadata = Object.fromEntries(Object.entries(forms[0]).flatMap(([k, v]) => (k.startsWith('metadata[') ? [[k.slice(9, -1), v]] : [])));
+      expect(await recordCardPayment(paidSession({ amount_total: 1000, metadata }))).toBe('approved');
+      expect(await recordCardPayment(paidSession({ amount_total: 1000, metadata }))).toBe('already');
+      expect((await db().doc('workspaces/shop').get()).data()).toMatchObject({ creditDays: 11, plan: 'all', paidUntilMs: 0 });
+      expect((await db().collection('workspaces/shop/creditLog').get()).docs.map((d) => d.data())).toMatchObject([{ days: 10, usd: 10, why: 'bought' }]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
   });
 
   it('writes nothing for a session nobody paid', async () => {

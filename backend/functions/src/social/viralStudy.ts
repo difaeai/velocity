@@ -296,7 +296,7 @@ const AskSchema = z.object({
 });
 
 /** Watch viral reels now, and read back everything learned so far. */
-export const researchStudyViral = deskCall('research', { timeoutSeconds: 540, memory: '1GiB' }, async (req) => {
+export const researchStudyViral = deskCall('research', { asks: 0.02, timeoutSeconds: 540, memory: '1GiB' }, async (req) => {
   const ctx = requireAuth(req);
   const ask = AskSchema.parse(req.data ?? {});
   if (!geminiReady()) {

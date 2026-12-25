@@ -459,7 +459,7 @@ export function priceCeiling(currency: string): number {
  * One hunt. A single grounded search, read strictly, scored in code, ranked,
  * and kept with the pages it came from.
  */
-export const productHuntSearch = deskCall('research', { timeoutSeconds: 540, memory: '512MiB' }, async (req) => {
+export const productHuntSearch = deskCall('research', { asks: 0.03, timeoutSeconds: 540, memory: '512MiB' }, async (req) => {
   const ctx = requireAuth(req);
   // One grounded search a hunt. Ten an hour is a day of real deciding and not a runaway tab.
   await rateLimit(ctx.uid, 'productHunt', 10, 3600);

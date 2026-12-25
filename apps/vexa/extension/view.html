@@ -40,6 +40,8 @@
         <button type="button" id="not-now">Not now</button>
       </section>
       <ol id="log" aria-live="polite"></ol>
+      <!-- For somebody new: she talks first (lines.js), and the plans are one press away all the time. -->
+      <button type="button" id="plans-now" class="yes" hidden>See the plans</button>
       <button type="button" id="sign-in" class="yes" hidden>Sign in to Vexa</button>
       <!-- Paying comes first. The plans and prices are our website's, and the card is typed on Stripe's page only. -->
       <form id="pay" aria-labelledby="plans-title" hidden>
@@ -57,6 +59,7 @@
           </p>
         </div>
         <a id="site" target="_blank">Pay on our website, also by bank transfer</a>
+        <button type="button" id="talk">Talk to Vexa first, free</button>
       </form>
       <template id="plan">
         <label class="plan"><input type="radio" name="plan" /><b></b><span></span><small></small></label>
@@ -64,6 +67,18 @@
       <section id="arrived" hidden>
         <p>One page is left, on our website. Open it and I start.</p>
         <button type="button" id="finish" class="yes">Open it</button>
+      </section>
+      <!-- What they asked no longer fits into their five hours. -->
+      <section id="limit" aria-labelledby="limit-title" hidden>
+        <h2 id="limit-title">Not enough left of these five hours</h2>
+        <p>I can do this <b id="fresh"></b>, or now with credits: I go on where I stopped. Your daily posts and replies do not stop.</p>
+        <div id="packs"></div>
+        <p id="pack-terms">
+          Credits are used only when you need them. You pay by card on Stripe’s own page, in US dollars. The seller is Berreto
+          (Private) Limited, the maker of Vexa, not Google. <a href="https://velocityrides.app/vexa/terms" target="_blank">Terms and refunds</a>
+        </p>
+        <a href="https://velocityrides.app/dashboard/social/billing?credits=5" target="_blank">Buy on our website, also by bank transfer</a>
+        <button type="button" id="later">Not now</button>
       </section>
       <section id="confirm" aria-labelledby="ask" hidden>
         <h2 id="ask"></h2>
@@ -80,6 +95,7 @@
           </svg>
         </button>
       </form>
+      <p id="session" hidden><span id="used"></span> · <a href="https://velocityrides.app/dashboard/social/billing?credits=5" target="_blank">Add credits</a></p>
     </main>
   </body>
 </html>

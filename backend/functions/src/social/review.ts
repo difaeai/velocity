@@ -1225,4 +1225,4 @@ export const socialSelfReview = onSchedule(
 );
 
 /** "Review now" on the Analytics page. The report is the return value and the stored document both. */
-export const adminSelfReview = deskCall('content', { timeoutSeconds: 540, memory: '1GiB' }, () => review());
+export const adminSelfReview = deskCall('content', { asks: 0.02, timeoutSeconds: 540, memory: '1GiB' }, () => review());

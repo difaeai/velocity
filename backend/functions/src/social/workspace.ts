@@ -20,13 +20,14 @@ import { onCall, HttpsError, type CallableOptions, type CallableRequest } from '
 import { logger } from 'firebase-functions';
 
 import { overBudget, warmAi } from '../ai/config';
+import { letIn } from '../ai/fiveHours';
 import { db } from '../lib/firebase';
 import { isDocId, requireAuth } from '../lib/guards';
 import { wake } from '../lib/jobSleep';
 import { canUse, refusal, type Needs, type Workspace } from '../studio/plans';
 import { creditDue, spendCreditDay } from '../studio/credits';
 import { modelReady } from './engine';
-import { HOUSE, currentWorkspace, scope } from './scope';
+import { HOUSE, currentWorkspace, scope, type Asked } from './scope';
 
 export { HOUSE, currentWorkspace, isHouse, workspaceBrand } from './scope';
 
@@ -44,14 +45,14 @@ export const sdb = {
 
 export const workspaceRef = (wid: string) => db.doc(`workspaces/${wid}`);
 
-/** Run `fn` as workspace `wid`. */
-export async function inWorkspace<T>(wid: string, fn: () => Promise<T>): Promise<T> {
+/** Run `fn` as workspace `wid`; `asked` when a person asked for it. */
+export async function inWorkspace<T>(wid: string, fn: () => Promise<T>, asked?: Asked): Promise<T> {
   // Its keys and this month's AI spend, so the engine's sync checks see them.
   await warmAi(wid);
   if (wid === HOUSE) return scope.run({ wid, brand: null }, fn);
   const ws = (await workspaceRef(wid).get()).data() as Workspace | undefined;
   if (!ws || ws.deleting) throw new HttpsError('not-found', 'That Vexa workspace no longer exists.');
-  return scope.run({ wid, brand: ws.brand }, fn);
+  return scope.run({ wid, brand: ws.brand, asked }, fn);
 }
 
 /**
@@ -81,7 +82,7 @@ export function accountCall<T>(handler: Handler<T>, options: Pick<CallableOption
   });
 }
 
-export async function deskWorkspace(req: CallableRequest, need: Needs): Promise<string> {
+export async function deskWorkspace(req: CallableRequest, need: Needs, asks = false): Promise<string> {
   const owned = await ownedDesk(req);
   const { wid } = owned;
   if (wid === HOUSE) return wid;
@@ -94,10 +95,10 @@ export async function deskWorkspace(req: CallableRequest, need: Needs): Promise<
   const no = refusal(ws, need, Date.now());
   if (no) throw new HttpsError('failed-precondition', no);
   // The key-free local engine only knows Velocity; a customer's desk needs a model.
-  if (!modelReady(wid)) {
+  if (!modelReady(wid, asks)) {
     throw new HttpsError(
       'unavailable',
-      overBudget(wid)
+      !asks && overBudget(wid)
         ? 'This month’s work allowance for your workspace is used up. Buy credits on the Billing page to carry on today — or it starts again on the 1st.'
         : 'Vexa is offline for a moment. Try again shortly.',
     );
@@ -106,20 +107,27 @@ export async function deskWorkspace(req: CallableRequest, need: Needs): Promise<
 }
 
 type Handler<T> = (req: CallableRequest) => Promise<T>;
+/**
+ * `asks` marks what a person asks Vexa for and she has to think about, with what it usually costs, USD of AI. It is counted
+ * on their five hours, and refused once those are used up (`ai/fiveHours.ts`). Whatever approves, connects, stops or saves
+ * something has none, so it works at any hour.
+ */
+type DeskOptions = CallableOptions & { asks?: number };
 
 /**
  * `onCall` for the desk: checks the caller's plan for `need`, then runs the
  * handler inside their workspace. Handlers only need `requireAuth` for the uid.
  */
 export function deskCall<T>(need: Needs, handler: Handler<T>): ReturnType<typeof onCall>;
-export function deskCall<T>(need: Needs, opts: CallableOptions, handler: Handler<T>): ReturnType<typeof onCall>;
-export function deskCall<T>(need: Needs, a: CallableOptions | Handler<T>, b?: Handler<T>): ReturnType<typeof onCall> {
-  const [opts, handler] = typeof a === 'function' ? [{}, a] : [a, b as Handler<T>];
+export function deskCall<T>(need: Needs, opts: DeskOptions, handler: Handler<T>): ReturnType<typeof onCall>;
+export function deskCall<T>(need: Needs, a: DeskOptions | Handler<T>, b?: Handler<T>): ReturnType<typeof onCall> {
+  const [{ asks, ...opts }, handler] = typeof a === 'function' ? [{} as DeskOptions, a] : [a, b as Handler<T>];
   return onCall(opts, async (req) => {
-    const wid = await deskWorkspace(req, need);
+    const wid = await deskWorkspace(req, need, Boolean(asks));
     // Somebody is working in the desk: its sleeping jobs must be running.
     await wake('desk');
-    return inWorkspace(wid, () => handler(req));
+    const asked = asks ? await letIn(wid, asks) : undefined;
+    return inWorkspace(wid, () => handler(req), asked);
   });
 }
 

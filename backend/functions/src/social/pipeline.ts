@@ -1854,7 +1854,7 @@ async function keepUpload(params: {
 }
 
 /** An explicitly requested draft. A turn can commission exactly one calendar piece. */
-export const vexaDraftFromChat = deskCall('content', { invoker: 'public', timeoutSeconds: RUN_TIMEOUT_SECONDS, memory: '2GiB' }, async (req) => {
+export const vexaDraftFromChat = deskCall('content', { asks: 0.03, invoker: 'public', timeoutSeconds: RUN_TIMEOUT_SECONDS, memory: '2GiB' }, async (req) => {
   const { uid } = requireAuth(req);
   const idSchema = z.string().regex(/^[A-Za-z0-9_-]{8,80}$/);
   const parsed = z.object({ sessionId: idSchema, turnId: idSchema }).safeParse(req.data);
@@ -1880,7 +1880,7 @@ export const vexaDraftFromChat = deskCall('content', { invoker: 'public', timeou
 
 /** "Put the team on it" — the same run the scheduler does, on demand. */
 export const adminGenerateSocialPost = deskCall('content',
-  { timeoutSeconds: RUN_TIMEOUT_SECONDS, memory: '2GiB' },
+  { asks: 0.06, timeoutSeconds: RUN_TIMEOUT_SECONDS, memory: '2GiB' },
   async (req) => {
     const ctx = requireAuth(req);
     // A run is minutes of a 2GiB render: the AI budget caps the model, this caps the machine.
@@ -1998,7 +1998,7 @@ const SCOPE_STAGES: Record<RevisionScope, Stage[]> = {
  * being true.
  */
 export const adminRequestSocialChanges = deskCall('content',
-  { timeoutSeconds: RUN_TIMEOUT_SECONDS, memory: '2GiB' },
+  { asks: 0.03, timeoutSeconds: RUN_TIMEOUT_SECONDS, memory: '2GiB' },
   async (req) => {
     const ctx = requireAuth(req);
     await rateLimit(ctx.uid, 'socialChanges', 30, 3600);
@@ -2326,7 +2326,7 @@ export const adminPostToTikTok = deskCall('content', { timeoutSeconds: 300, memo
  * own last words rather than "something went wrong".
  */
 export const adminRenderSocialPost = deskCall('content',
-  { timeoutSeconds: RUN_TIMEOUT_SECONDS, memory: '2GiB' },
+  { asks: 0.03, timeoutSeconds: RUN_TIMEOUT_SECONDS, memory: '2GiB' },
   async (req) => {
     await rateLimit(requireAuth(req).uid, 'socialRender', 12, 3600);
     const parsed = z.object({ postId: z.string().min(1).max(64) }).safeParse(req.data);

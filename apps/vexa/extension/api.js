@@ -47,7 +47,7 @@ async function post(url, body, { token, ms = 130_000 } = {}) {
   if (res.status === 401) throw new SignedOut('Sign in to Vexa again.');
   const said = json.error?.message;
   // The backend writes its refusals for people; anything in capitals is a code from Google.
-  throw Object.assign(new ApiError(said && !/^[A-Z_ :]+$/.test(said) ? said : 'Vexa did not answer. Try again in a minute.'), { status: res.status });
+  throw Object.assign(new ApiError(said && !/^[A-Z_ :]+$/.test(said) ? said : 'Vexa did not answer. Try again in a minute.'), { status: res.status, details: json.error?.details });
 }
 
 const keep = (idToken, refreshToken) => browser.keep({ idToken, refreshToken, atMs: Date.now() });
@@ -121,6 +121,14 @@ export async function plan() {
   return found;
 }
 
+/** Our prices, which our website keeps, and whether we take cards at all (the switch on our Receiving accounts page). */
+const priceList = () => fetch(`${WEB}/vexa/plans`, { cache: 'no-cache' }).then((res) => res.json());
+const takesCards = async () => (await read('batchGet', { documents: [`${DATABASE}/config/settlementAccounts`], mask: { fieldPaths: ['cardLive'] } }))[0]?.cardLive;
+
+/** What the card for used-up five hours sells: packs of credits, and what one costs. No packs: only the way to our website. */
+export const credits = () =>
+  Promise.all([priceList(), takesCards()]).then(([list, live]) => (live && list.credits) || {}, () => ({}));
+
 /**
  * What the card in view.html sells to somebody without a running plan. `had` is the plan that ran out, if there was one.
  * With no plans in it the card only leads to our website.
@@ -128,15 +136,14 @@ export async function plan() {
 export async function offer(had) {
   const { email, email_verified: proved, user_id: uid } = await me();
   const mine = { fieldFilter: { field: { fieldPath: 'uid' }, op: 'EQUAL', value: { stringValue: uid } } };
-  const [list, { raised }, paid, [money]] = await Promise.all([
-    fetch(`${WEB}/vexa/plans`, { cache: 'no-cache' }).then((res) => res.json()),
+  const [list, { raised }, paid, live] = await Promise.all([
+    priceList(),
     call('studioPriceClock', {}),
     read('runQuery', { structuredQuery: { from: [{ collectionId: 'studioPayments' }], select: { fields: [{ fieldPath: 'status' }, { fieldPath: 'wid' }] }, where: mine } }),
-    read('batchGet', { documents: [`${DATABASE}/config/settlementAccounts`], mask: { fieldPaths: ['cardLive'] } }),
-  ]).catch(() => [{}, {}, [], []]);
-  // Only while we take cards (the switch on our Receiving accounts page), and a first plan only to a proved address, as
-  // `studioCardCheckout` has it.
-  const plans = (money?.cardLive && (had || proved) && (raised ? list.raised : list.today)) || [];
+    takesCards(),
+  ]).catch(() => [{}, {}, [], false]);
+  // Only while we take cards, and a first plan only to a proved address, as `studioCardCheckout` has it.
+  const plans = (live && (had || proved) && (raised ? list.raised : list.today)) || [];
   return {
     email,
     plans,
@@ -163,19 +170,19 @@ export async function checkout(choice) {
 let followed;
 /**
  * Open the page where they pay, or ours where a workspace is opened, and wait there until `running` says yes. Of that tab
- * only the address is looked at, never what is on it. False when a newer press took over.
+ * only the address is looked at, never what is on it. The tab when it did, null when a newer press took over.
  */
 export async function follow(url, running) {
   const tab = (followed = await browser.open(url));
   for (let looks = 0; followed === tab; await sleep(1500)) {
     const at = await browser.tab(tab.id).then((now) => now.url ?? '', () => null);
-    if (at?.startsWith(`${WEB}/`) && at.includes('paid=cancelled')) throw new ApiError('Nothing was charged. Choose a plan when you are ready.');
+    if (at?.startsWith(`${WEB}/`) && at.includes('paid=cancelled')) throw new ApiError('Nothing was charged. Choose again when you are ready.');
     // Still on Stripe's page, or on their bank's.
     if (at !== null && !at.startsWith(`${WEB}/`)) continue;
-    if (await running()) return true;
+    if (await running()) return tab;
     if (++looks > (at === null ? 4 : 40)) {
       throw new ApiError(at === null ? 'The page was closed. If you did pay, open me again in a minute.' : 'Your payment is not here yet. Look at the page I opened, then open me again.');
     }
   }
-  return false;
+  return null;
 }

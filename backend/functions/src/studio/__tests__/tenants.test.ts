@@ -159,7 +159,11 @@ describe('each customer’s AI month', () => {
   });
 
   it('never runs past $5 on any plan', () => {
-    for (const plan of Object.keys(PLANS) as PlanId[]) expect(PLANS[plan].aiUsd).toBeLessThanOrEqual(5);
+    for (const plan of Object.keys(PLANS) as PlanId[]) {
+      expect(PLANS[plan].aiUsd).toBeLessThanOrEqual(5);
+      // What they ask for is a part of it, so the calendar always keeps its own.
+      expect(PLANS[plan].askedUsd).toBeLessThan(PLANS[plan].aiUsd);
+    }
   });
 
   it('one customer’s spend never counts against another’s', async () => {
@@ -190,7 +194,7 @@ describe('each customer’s AI month', () => {
 
   it('a credit day lets a customer who used up the month carry on today', async () => {
     await customer('credited', 'content', { creditDays: 2 });
-    await spend('credited', PLANS.content.aiUsd);
+    await spend('credited', PLANS.content.aiUsd - PLANS.content.askedUsd);
     await expect(reach('credited', 'content')).resolves.toBe('credited');
     const ws = (await db().doc('workspaces/credited').get()).data() as Workspace;
     expect(ws.creditDays).toBe(1);

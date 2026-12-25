@@ -12,7 +12,7 @@ the same functions and keeps the same chats, so either one can carry on from the
 1. Open `chrome://extensions`, switch on **Developer mode**, press **Load unpacked** and choose this folder.
 2. Press the puzzle piece beside the address bar and pin Vexa.
 3. Open any website, press Vexa, read the card and press **I agree**, then **Sign in to Vexa**.
-   Choose a plan if the account has none, and allow the microphone.
+   Allow the microphone, and choose a plan if the account has none.
 
 After getting a newer version, press the round arrow on her card in `chrome://extensions` and reload the open pages.
 
@@ -22,6 +22,7 @@ After getting a newer version, press the round arrow on her card in `chrome://ex
 | --- | --- |
 | `vexa.js` | Vexa herself, in a hidden page: her ears, her voice, and one request from start to end |
 | `core.js` | Her judgement: what counts as a yes, what needs one, which fields are private |
+| `lines.js` | What she says by herself, in each language, and the free talk before a plan is bought |
 | `page.js` | Her eyes and hands inside the page |
 | `background.js` | The only part that may touch the browser's tabs |
 | `box.js`, `view.*` | What is seen of her, on the page and at the side |
@@ -30,10 +31,12 @@ After getting a newer version, press the round arrow on her card in `chrome://ex
 What to do next is decided by `vexaAgentStep` (`backend/functions/src/studio/agent.ts`). Work on the desk goes through
 the desk's own functions (`agentDesk.ts` beside it).
 
-## Paying comes first
+## A free talk, then the plans
 
-After the sign-in she looks up the account's plan. While none runs there is only a card with the plans, and nothing is heard
-or read.
+After the sign-in she looks up the account's plan. While none runs she asks about the person's work, says what she takes over
+and shows the card with the plans. This talk costs us nothing: her lines are ready-made (`lines.js`), the voices and the
+listening are Chrome's, no page is read, and what is said goes to neither our server nor the model. What they said they want
+done is kept in memory, and after they have paid she asks whether to begin with it.
 
 * The plans and prices come from our website (`app/vexa/plans/route.ts`), so a new price needs no new version in the store.
 * "Pay" asks `studioCardCheckout` for Stripe's page and opens it in a tab. The payment card is typed there. She is not on
@@ -44,6 +47,14 @@ or read.
   when our website does not answer, the card only links to our website. Bank transfers are always made there.
 * The server has the last word (`deskCall`). When she cannot look the plan up she lets them in, and the server refuses whoever
   has not paid.
+
+## Five hours at a time
+
+What a person asks for themselves is counted in windows of five hours (`backend/functions/src/ai/fiveHours.ts`); the daily posts
+and replies are not part of it. Under the box she shows how much of the window is used and when it is fresh again. When a request
+does not fit any more the server answers 429 with `details.fitsAtMs`. She keeps the job, says so, and shows a card with credits:
+bought through the same `studioCardCheckout`, and as soon as they are on the workspace the same job goes on where it stopped.
+Credits bought earlier are used by themselves, and she says so each time.
 
 ## What holds whatever the model says
 

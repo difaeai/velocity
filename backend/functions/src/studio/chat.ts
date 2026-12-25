@@ -58,7 +58,7 @@ export const vexaChatHistory = accountCall(async (req) => {
   };
 });
 
-export const vexaChatSend = deskCall('any', { invoker: 'public', timeoutSeconds: 120 }, async (req) => {
+export const vexaChatSend = deskCall('any', { asks: 0.004, invoker: 'public', timeoutSeconds: 120 }, async (req) => {
   const { uid } = requireAuth(req);
   const parsed = z.object({ sessionId: chatId, requestId: chatId, text: z.string().trim().min(1).max(4000) }).safeParse(req.data);
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Write a message of up to 4,000 characters.');

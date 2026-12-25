@@ -22,19 +22,24 @@ export type Needs = Need | readonly Need[];
  * it. Content's 30 days of reels, posts, carousels and comment replies fit in
  * $3, and so do the Research Assistant's market reads and dummy campaigns; the
  * Ad Expert's daily reads of every campaign take the whole team to $5.
+ *
+ * `askedUsd` is the part of it for what the person asks Vexa to do, five hours
+ * at a time (`ai/fiveHours.ts`). The rest belongs to what runs by itself, so a
+ * customer who talks to her all day still gets tomorrow's post and every reply.
  */
-export const PLANS: Record<PlanId, { name: string; usd: number; aiUsd: number; can: Exclude<Need, 'any'>[] }> = {
-  research: { name: 'Research Assistant for Social Media', usd: 20, aiUsd: 3, can: ['research'] },
-  content: { name: 'Content', usd: 26, aiUsd: 3, can: ['content'] },
+export const PLANS: Record<PlanId, { name: string; usd: number; aiUsd: number; askedUsd: number; can: Exclude<Need, 'any'>[] }> = {
+  research: { name: 'Research Assistant for Social Media', usd: 20, aiUsd: 3, askedUsd: 2, can: ['research'] },
+  content: { name: 'Content', usd: 26, aiUsd: 3, askedUsd: 0.6, can: ['content'] },
   all: {
     name: 'Social Media Manager + Meta & Google Ad Expert',
     usd: 32,
     aiUsd: 5,
+    askedUsd: 2,
     can: ['research', 'content', 'ads', 'sales'],
   },
   // No longer sold: kept so a workspace already on one keeps working.
-  sales: { name: 'Sales agents', usd: 17, aiUsd: 3, can: ['sales'] },
-  ads: { name: 'Meta Ad Expert (ads only)', usd: 24, aiUsd: 5, can: ['ads'] },
+  sales: { name: 'Sales agents', usd: 17, aiUsd: 3, askedUsd: 1, can: ['sales'] },
+  ads: { name: 'Meta Ad Expert (ads only)', usd: 24, aiUsd: 5, askedUsd: 2, can: ['ads'] },
 };
 
 /** Who does each part, as a refusal names them. */
@@ -46,14 +51,14 @@ const WHO: Record<Exclude<Need, 'any'>, string> = {
 };
 
 /**
- * Credits: the team's work bought a day at a time, on top of a plan. $5 buys
- * five days; each day the team works on credit, the customer sees $1 spent.
- * Mirrored in lib/studio.ts.
+ * Credits: more work on top of a plan, a dollar each. One carries her on when
+ * the five hours are used up, or keeps the team working for a day when the plan
+ * or its month has run out (`studio/credits.ts`). Mirrored in lib/studio.ts.
  */
 export const CREDIT_DAY_USD = 1;
-/** What one credit day may spend on Gemini. The rest of the dollar is the margin; never shown to a customer. */
+/** What one credit may spend on Gemini. The rest of the dollar is the margin; never shown to a customer. */
 export const CREDIT_DAY_AI_USD = 0.2;
-/** The packs on sale, in days (one day = one dollar). Mirrored in lib/studio.ts. */
+/** The packs on sale, in credits (one = one dollar). Mirrored in lib/studio.ts. */
 export const CREDIT_PACKS = [5, 10, 20] as const;
 
 /** The plans on sale, left to right as the pricing page shows them. */
@@ -147,9 +152,9 @@ export interface Workspace {
   suspended?: boolean;
   /** Account deletion is in progress. New desk jobs must stop. */
   deleting?: boolean;
-  /** Credit days bought and not yet used (`studio/credits.ts`). */
+  /** Credits bought and not yet used (`studio/credits.ts`). */
   creditDays?: number;
-  /** The Pakistan day (`YYYY-MM-DD`) the last credit day was spent: one a day at most. */
+  /** The Pakistan day (`YYYY-MM-DD`) a credit last kept the team working: one a day at most. */
   creditDayOn?: string;
   /** The networks the owner said they post on at sign-up: what the console asks them to connect first. */
   platforms?: Platform[];

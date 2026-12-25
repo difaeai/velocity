@@ -33,7 +33,7 @@ type ServerPayment = {
 function bought(p: ServerPayment): string {
   if (p.kind === 'viral') return 'Go Viral with Vexa campaign credits';
   if (p.kind === 'trial') return 'One day free — nothing charged';
-  if (p.kind === 'credits') return `${p.credits ?? 0} credit days`;
+  if (p.kind === 'credits') return `${p.credits ?? 0} credits`;
   if (p.kind === 'agents') return 'AI calling agents';
   const name = p.plan ? PLANS[p.plan].short : 'Vexa';
   return `${name} — ${p.billing === 'year' ? 'one year' : '30 days'}`;

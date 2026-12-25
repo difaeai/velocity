@@ -128,7 +128,7 @@ async function readAd(competitor: string, text: string): Promise<Pick<Competitor
   }
 }
 
-export const researchAddCompetitorAd = deskCall('research', { timeoutSeconds: 120, memory: '1GiB' }, async (req) => {
+export const researchAddCompetitorAd = deskCall('research', { asks: 0.01, timeoutSeconds: 120, memory: '1GiB' }, async (req) => {
   await rateLimit(requireAuth(req).uid, 'competitorAd', 30, 3600);
   const parsed = z
     .object({

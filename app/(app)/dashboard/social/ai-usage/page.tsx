@@ -475,13 +475,18 @@ export default function AiUsagePage() {
                 <strong>Monthly budgets</strong>
                 <p style={{ color: colors.muted, fontSize: 13, margin: '4px 0 0' }}>
                   Dollars a month per workspace, spread evenly: the desk makes its automatic pieces only while spending is inside
-                  today’s share, so the content lasts the whole month. Pieces you ask for yourself are never held back. A budget
+                  today’s share, so the content lasts the whole month. Pieces you ask for on Velocity’s desk are never held back. A budget
                   used up stops Gemini until the 1st and the team carries on more plainly. 0 means no cap.
                 </p>
                 <p style={{ color: colors.muted, fontSize: 13, margin: '6px 0 0' }}>
                   A Studio customer’s month comes from their plan — the Research Assistant and Content $3, the whole team $5 —
-                  and each credit day they use adds $0.20 on top (they are shown $1 a day). The customer figure below is only the
-                  fallback while a plan cannot be read; a workspace’s own figure beats both.
+                  and each credit they use adds $0.20 on top (they are shown $1). The customer figure below is only the fallback
+                  while a plan cannot be read; a workspace’s own figure beats both.
+                </p>
+                <p style={{ color: colors.muted, fontSize: 13, margin: '6px 0 0' }}>
+                  Part of it is for what the customer asks Vexa for — $2 of the whole team’s $5, $0.60 of Content’s $3, $2 of the
+                  Research Assistant’s $3 — let in five hours at a time. Used up, she pauses until the five hours are over or
+                  they use a credit. The rest is only for what runs by itself, so nobody’s talk stops a daily post.
                 </p>
               </div>
               <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
