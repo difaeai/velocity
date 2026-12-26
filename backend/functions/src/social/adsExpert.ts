@@ -15,18 +15,32 @@
  * a hint.
  */
 
-export const AD_OBJECTIVES = ['traffic', 'messages', 'awareness', 'engagement'] as const;
+export const AD_OBJECTIVES = ['traffic', 'messages', 'leads', 'sales', 'installs', 'awareness', 'engagement'] as const;
 export type AdObjective = (typeof AD_OBJECTIVES)[number];
 
-export const AD_CTAS = ['LEARN_MORE', 'DOWNLOAD', 'SIGN_UP', 'APPLY_NOW', 'BOOK_TRAVEL', 'GET_OFFER', 'WHATSAPP_MESSAGE'] as const;
+export const AD_CTAS = [
+  'LEARN_MORE',
+  'SHOP_NOW',
+  'DOWNLOAD',
+  'SIGN_UP',
+  'APPLY_NOW',
+  'GET_QUOTE',
+  'BOOK_TRAVEL',
+  'GET_OFFER',
+  'WHATSAPP_MESSAGE',
+  'INSTALL_MOBILE_APP',
+] as const;
 export type AdCta = (typeof AD_CTAS)[number];
 
 /** The goals this desk can run, for a model that talks one through with an owner, and what to say about the rest. */
 export const AD_GOALS =
-  'messages (people start a WhatsApp chat with the business: the best one for selling, and for leads), traffic (people visit its website), ' +
+  'messages (people start a WhatsApp chat with the business: the best one when buyers ask before they order), ' +
+  'leads (a short form opens inside Facebook with their name and phone number already in it: for a business that calls people back; needs Facebook’s lead form terms accepted for the Page, and a privacy policy page), ' +
+  'sales (people buy on its website: needs a Meta pixel there that already reports purchases), ' +
+  'installs (people install its Android app from Google Play: needs the app registered with Meta), traffic (people visit its website), ' +
   'awareness (as many of the right people as possible see it) or engagement (likes, comments, shares and video views). ' +
-  'Sales counted on a website, lead forms and app installs cannot be the goal here: say so plainly and offer the nearest one, ' +
-  'messages for sales and leads, traffic to a page with the download button for an app.';
+  'When the account is not set up for the goal they want, say what is missing and how they do it, and offer the nearest one that works today: ' +
+  'messages for sales and leads, traffic to a page with the download button for an app. An iPhone app cannot have installs as its goal here.';
 
 /** Meta's name for a WhatsApp chat that an ad started. */
 const CHAT_STARTED = 'onsite_conversion.messaging_conversation_started_7d';
@@ -38,6 +52,10 @@ export const META_OBJECTIVE: Record<
 > = {
   traffic: { objective: 'OUTCOME_TRAFFIC', optimization: 'LINK_CLICKS', destination: 'WEBSITE', resultLabel: 'link clicks' },
   messages: { objective: 'OUTCOME_ENGAGEMENT', optimization: 'CONVERSATIONS', destination: 'WHATSAPP', resultLabel: 'WhatsApp chats' },
+  // For these three Meta's own table (ad-campaign-group, "Objective Mapping") names a destination for the form only.
+  leads: { objective: 'OUTCOME_LEADS', optimization: 'LEAD_GENERATION', destination: 'ON_AD', resultLabel: 'leads' },
+  sales: { objective: 'OUTCOME_SALES', optimization: 'OFFSITE_CONVERSIONS', destination: null, resultLabel: 'sales' },
+  installs: { objective: 'OUTCOME_APP_PROMOTION', optimization: 'APP_INSTALLS', destination: null, resultLabel: 'installs' },
   awareness: { objective: 'OUTCOME_AWARENESS', optimization: 'REACH', destination: null, resultLabel: 'people reached' },
   engagement: {
     objective: 'OUTCOME_ENGAGEMENT',
@@ -196,10 +214,10 @@ export type ConversionKind = 'purchase' | 'lead' | 'message' | 'signup' | 'insta
  */
 const CONVERSIONS: { kind: ConversionKind; types: string[] }[] = [
   { kind: 'purchase', types: ['omni_purchase', 'purchase', 'offsite_conversion.fb_pixel_purchase', 'onsite_web_purchase'] },
-  { kind: 'lead', types: ['lead', 'onsite_conversion.lead_grouped', 'offsite_conversion.fb_pixel_lead'] },
+  { kind: 'lead', types: ['lead', 'onsite_conversion.lead_grouped', 'leadgen_grouped', 'offsite_conversion.fb_pixel_lead'] },
   { kind: 'message', types: [CHAT_STARTED] },
   { kind: 'signup', types: ['complete_registration', 'offsite_conversion.fb_pixel_complete_registration'] },
-  { kind: 'install', types: ['mobile_app_install', 'app_install'] },
+  { kind: 'install', types: ['mobile_app_install', 'omni_app_install', 'app_install'] },
 ];
 
 export function conversionsFrom(row: InsightRow): { kind: ConversionKind | null; count: number; value: number } {
@@ -219,9 +237,19 @@ const num = (v: string | number | undefined): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-/** What a Meta objective counts as a result. Meta files chats under engagement, so `kind` says when chats were bought. */
+/** What was bought, when the desk knows it: Meta files chats under engagement, and an app ad may have bought taps. */
+const RESULT_OF: Partial<Record<AdObjective, string>> = {
+  traffic: 'link_click',
+  messages: CHAT_STARTED,
+  leads: 'lead',
+  sales: 'purchase',
+  installs: 'mobile_app_install',
+};
+
+/** What a campaign counts as a result: by what was bought (`kind`), else by what its Meta objective says. */
 export function resultActionFor(metaObjective: string, video = false, kind?: AdObjective): string {
-  if (kind === 'messages') return CHAT_STARTED;
+  const bought = kind && RESULT_OF[kind];
+  if (bought) return bought;
   switch (metaObjective) {
     case 'OUTCOME_AWARENESS':
     case 'REACH':
@@ -254,7 +282,11 @@ export function metricsFrom(row: InsightRow, resultAction: string, valuePerConve
   const impressions = num(row.impressions);
   const reach = num(row.reach);
   const linkClicks = num(row.inline_link_clicks);
-  const action = (type: string) => num(row.actions?.find((a) => a.action_type === type)?.value);
+  // By the first name Meta reports it under, as in `conversionsFrom`.
+  const action = (type: string) =>
+    (CONVERSIONS.find((f) => f.types.includes(type))?.types ?? [type])
+      .map((t) => num(row.actions?.find((a) => a.action_type === t)?.value))
+      .find((count) => count > 0) ?? 0;
 
   const results =
     resultAction === 'reach'
@@ -321,6 +353,9 @@ export function resultBand(objective: AdObjective, bench: Benchmarks): Band {
   if (objective === 'awareness') return scale(bench.cpm, 1.6); // ~1.6 impressions per person in a week
   if (objective === 'engagement') return bench.cpe;
   if (objective === 'messages') return scale(bench.cpc, 5); // about one tap in five becomes a chat
+  if (objective === 'installs') return scale(bench.cpc, 5); // about one visitor in five of a store page installs
+  if (objective === 'leads') return scale(bench.cpc, 8); // about one in eight who open the form send it
+  if (objective === 'sales') return scale(bench.cpc, 50); // about two visitors in a hundred buy; what one is worth decides, see `diagnose`
   return bench.cpc;
 }
 
@@ -555,7 +590,8 @@ export function diagnose(input: {
   const burning =
     (m.results >= 30 && cpr > band.high * 1.5) ||
     (objective !== 'awareness' && m.impressions >= 5000 && m.ctr < bench.ctr.low * 0.6) ||
-    (m.results === 0 && m.spend >= band.high * 25);
+    // Nothing for the price of 25 clicks, or of five sales, leads or installs.
+    (m.results === 0 && m.spend >= band.high * (['sales', 'leads', 'installs'].includes(objective) ? 5 : 25));
   if (burning) {
     return {
       grade: 'bad',
@@ -622,6 +658,8 @@ export interface AdPlanSpec {
   lines: string[];
   /** What the photograph behind the words shows. Absent on plans made before 2026-10-27. */
   picture?: string;
+  /** What a lead form asks beyond the name and the phone number. Only on plans for leads. */
+  ask?: string[];
   /** The expert's case for all of the above, in a few sentences. */
   why: string;
 }
@@ -634,9 +672,17 @@ const int = (v: unknown, lo: number, hi: number, fallback: number): number => {
   return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : fallback;
 };
 
-/** A chat ad has one button, and no other ad may wear it. */
-export const buttonFor = (objective: AdObjective, cta: AdCta): AdCta =>
-  objective === 'messages' ? 'WHATSAPP_MESSAGE' : cta === 'WHATSAPP_MESSAGE' ? 'LEARN_MORE' : cta;
+/** The only buttons Meta takes on an ad that opens a lead form. */
+const FORM_CTAS: AdCta[] = ['SIGN_UP', 'GET_QUOTE', 'APPLY_NOW', 'LEARN_MORE', 'DOWNLOAD'];
+
+/** A chat ad and an app ad have one button each, and no other ad may wear it. */
+export function buttonFor(objective: AdObjective, cta: AdCta): AdCta {
+  if (objective === 'messages') return 'WHATSAPP_MESSAGE';
+  if (objective === 'installs') return 'INSTALL_MOBILE_APP';
+  if (objective === 'leads') return FORM_CTAS.includes(cta) ? cta : 'SIGN_UP';
+  if (cta === 'WHATSAPP_MESSAGE' || cta === 'INSTALL_MOBILE_APP') return objective === 'sales' ? 'SHOP_NOW' : 'LEARN_MORE';
+  return cta;
+}
 
 /**
  * Whatever the model sent, made into a plan that can be trusted with money.
@@ -668,6 +714,7 @@ export function normalisePlan(raw: Record<string, unknown>, fallback: AdPlanSpec
     cta: buttonFor(objective, AD_CTAS.includes(raw.cta as AdCta) ? (raw.cta as AdCta) : fallback.cta),
     lines: lines.length ? lines : fallback.lines,
     ...(clip(raw.picture, 600) || fallback.picture ? { picture: clip(raw.picture, 600) || fallback.picture } : {}),
+    ...(objective === 'leads' ? { ask: Array.isArray(raw.ask) ? strings(raw.ask, 3, 80) : (fallback.ask ?? []) } : {}),
     why: clip(raw.why, 1200) || fallback.why,
   };
 }
@@ -690,6 +737,18 @@ export const PK_CITIES = [
   'Abbottabad',
 ];
 
+/** The goal, when the words name one that somebody has to be able to count. Pure. */
+const goalSaid = (lower: string): AdObjective | null =>
+  /\b(whats ?app|messages?|message (me|us)|chats?)\b/.test(lower)
+    ? 'messages'
+    : /\bleads?\b/.test(lower)
+      ? 'leads'
+      : /\binstalls\b/.test(lower)
+        ? 'installs'
+        : /\b(online|website|web) (sales?|orders?|purchases?)\b/.test(lower)
+          ? 'sales'
+          : null;
+
 /**
  * A plan with no model at all: the objective and cities read from the brief,
  * broad targeting (which is what Meta's delivery does best with anyway), and
@@ -707,13 +766,12 @@ export function localPlan(params: {
   const lower = text.toLowerCase();
   const objective: AdObjective =
     params.goal ??
-    (/\b(whats ?app|messages?|chats?)\b/.test(lower)
-      ? 'messages'
-      : /\b(reach|awareness|brand|pehchan|log jaan)/.test(lower)
-        ? 'awareness'
-        : /\b(engage|like|comment|views?|boost)/.test(lower)
-          ? 'engagement'
-          : 'traffic');
+    goalSaid(lower) ??
+    (/\b(reach|awareness|brand|pehchan|log jaan)/.test(lower)
+      ? 'awareness'
+      : /\b(engage|like|comment|views?|boost)/.test(lower)
+        ? 'engagement'
+        : 'traffic');
   const drivers = /\b(driver|captain|earn|kamai|car owner|rickshaw|bike)/.test(lower);
   const cities = PK_CITIES.filter((c) => lower.includes(c.toLowerCase()));
   const first = text.split(/(?<=[.!?])\s+/)[0] ?? text;
@@ -730,8 +788,9 @@ export function localPlan(params: {
     format: 'image',
     primaryText: text.slice(0, 600),
     headline,
-    cta: buttonFor(objective, objective === 'traffic' ? 'DOWNLOAD' : 'LEARN_MORE'),
+    cta: buttonFor(objective, objective === 'traffic' ? 'DOWNLOAD' : objective === 'sales' ? 'SHOP_NOW' : 'LEARN_MORE'),
     lines: [headline],
+    ...(objective === 'leads' ? { ask: [] } : {}),
     why:
       'Written without a model: broad targeting so Meta can find the cheapest people itself, a budget sized to get ' +
       'out of the learning phase in a week, and your own words as the copy.',
@@ -741,6 +800,9 @@ export function localPlan(params: {
 const GOAL_IN_WORDS: Record<AdObjective, string> = {
   traffic: 'get people to tap through to your link',
   messages: 'get people to message you on WhatsApp',
+  leads: 'get names and phone numbers of people who want to hear from you',
+  sales: 'get people to buy on your website',
+  installs: 'get people to install your app',
   awareness: 'show it to as many of the right people as possible, as cheaply as possible',
   engagement: 'get likes, comments, shares and views',
 };
@@ -781,12 +843,13 @@ export function applyAnswer(plan: AdPlanSpec, said: string, maxDays: number): Ad
   const cities = PK_CITIES.filter((c) => t.includes(c.toLowerCase()));
   if (cities.length) next.audience.cities = cities;
   else if (/\b(whole|all of|across) (the )?(country|pakistan)\b/.test(t)) next.audience.cities = [];
+  const goal = goalSaid(t);
   const cta: AdCta | null = /\b(download|install)/.test(t) ? 'DOWNLOAD' : /\b(sign ?up|register|join)\b/.test(t) ? 'SIGN_UP' : null;
-  if (cta) {
+  if (goal && !(goal === 'messages' && cta)) next.objective = goal;
+  else if (cta) {
     next.objective = 'traffic';
     next.cta = cta;
-  } else if (/\b(whats ?app|message (me|us)|messages|chats?)\b/.test(t)) next.objective = 'messages';
-  else if (/\b(awareness|know (us|about)|reach)\b/.test(t)) next.objective = 'awareness';
+  } else if (/\b(awareness|know (us|about)|reach)\b/.test(t)) next.objective = 'awareness';
   return normalisePlan(next as unknown as Record<string, unknown>, plan, maxDays);
 }
 

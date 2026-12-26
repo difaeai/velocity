@@ -302,7 +302,7 @@ describe('plans', () => {
   it('clamps whatever the model sends', () => {
     const plan = normalisePlan(
       {
-        objective: 'sales',
+        objective: 'calls',
         audience: { ageMin: 10, ageMax: 99, genders: 'robots', cities: ['Lahore'] },
         days: 90,
         cta: 'BUY_NOW',
@@ -351,6 +351,34 @@ describe('designing a campaign with the owner', () => {
     expect(resultActionFor('OUTCOME_ENGAGEMENT')).toBe('post_engagement');
     expect(forecast({ objective: 'messages', dailyBudget: 1000, days: 5, bench }).label).toBe('WhatsApp chats');
     expect(resultBand('messages', bench).typical).toBeGreaterThan(resultBand('traffic', bench).typical);
+  });
+
+  it('buys leads, website sales and installs, each with a button Meta takes', () => {
+    const local = (brief: string) => localPlan({ brief, bench, maxDays: 14 });
+    expect(local('I want leads for my clinic in Lahore')).toMatchObject({ objective: 'leads', cta: 'LEARN_MORE', ask: [] });
+    expect(local('More online orders this week')).toMatchObject({ objective: 'sales', cta: 'SHOP_NOW' });
+    expect(local('App installs in Karachi')).toMatchObject({ objective: 'installs', cta: 'INSTALL_MOBILE_APP' });
+    const leads = applyAnswer(plan, 'I want leads', 14);
+    expect(leads).toMatchObject({ objective: 'leads', cta: 'DOWNLOAD', ask: [] });
+    expect(normalisePlan({ ...leads, cta: 'BOOK_TRAVEL', ask: ['a', 'b', 'c', 'd'] }, plan, 14)).toMatchObject({ cta: 'SIGN_UP', ask: ['a', 'b', 'c'] });
+    // A patch that says nothing of the questions keeps them; another goal has none.
+    expect(normalisePlan({ headline: 'x' }, { ...leads, ask: ['Which area?'] }, 14).ask).toEqual(['Which area?']);
+    expect(normalisePlan({ ...leads, objective: 'traffic' }, plan, 14)).not.toHaveProperty('ask');
+    expect(normalisePlan({ ...local('App installs'), objective: 'traffic' }, plan, 14).cta).toBe('LEARN_MORE');
+  });
+
+  it('counts what was bought by the first name Meta reports it under', () => {
+    const row = { spend: '900', impressions: '5000', inline_link_clicks: '60', actions: [{ action_type: 'offsite_conversion.fb_pixel_purchase', value: '3' }] };
+    expect(metricsFrom(row, resultActionFor('OUTCOME_SALES', false, 'sales'))).toMatchObject({ results: 3, costPerResult: 300 });
+    // An app that reports no installs is counted by its taps, and a sales campaign somebody else made still is.
+    expect(resultActionFor('OUTCOME_APP_PROMOTION', false, 'traffic')).toBe('link_click');
+    expect(metricsFrom(row, resultActionFor('OUTCOME_SALES', false, 'traffic')).results).toBe(60);
+  });
+
+  it('stops a sales ad after the price of five sales with none, not of twenty-five', () => {
+    const none = metrics({ spend: resultBand('sales', bench).high * 5, results: 0, costPerResult: 0 });
+    expect(judge(none, { objective: 'sales' }).action.kind).toBe('pause');
+    expect(judge({ ...none, spend: none.spend / 2 }, { objective: 'sales' }).action.kind).toBe('none');
   });
 
   it('asks only what the brief has not said', () => {

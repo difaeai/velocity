@@ -2936,7 +2936,7 @@ export const socialApi = {
 // Meta campaigns planned, made, launched and steered from Manage social → Ads.
 // Mirrors backend/functions/src/social/ads.ts and adsExpert.ts.
 
-export type AdObjectiveKind = 'traffic' | 'messages' | 'awareness' | 'engagement';
+export type AdObjectiveKind = 'traffic' | 'messages' | 'leads' | 'sales' | 'installs' | 'awareness' | 'engagement';
 
 export interface AdMetrics {
   spend: number;
@@ -2998,6 +2998,8 @@ export interface AdPlan {
   headline: string;
   cta: string;
   lines: string[];
+  /** What a lead form asks beyond the name and the phone number. */
+  ask?: string[];
   why: string;
 }
 
@@ -3402,6 +3404,8 @@ export interface AdsConfigDoc {
   link: string;
   /** What one sale or lead is worth to the owner — prices conversions Meta cannot value. 0 = not said. */
   valuePerConversion?: number;
+  /** The privacy policy a lead form links to. */
+  privacyUrl?: string;
   lastSyncAtMs: number | null;
   lastSyncStatus: string | null;
   review: { atMs: number; summary: string; moves: string[]; engine: string } | null;
@@ -3480,6 +3484,8 @@ export interface AdCampaignDoc {
   /** "In Meta review", or Meta's reason for rejecting it. */
   review?: string | null;
   previewUrl?: string | null;
+  /** The lead form the ad opens; Meta keeps what people write in it. */
+  leadFormId?: string;
   brief?: string;
   plan?: AdPlan;
   forecast?: AdForecast | null;

@@ -46,15 +46,20 @@ const CTA_LABEL: Record<string, string> = {
   DOWNLOAD: 'Download',
   SIGN_UP: 'Sign up',
   APPLY_NOW: 'Apply now',
+  GET_QUOTE: 'Get quote',
   BOOK_TRAVEL: 'Book now',
   GET_OFFER: 'Get offer',
   SHOP_NOW: 'Shop now',
   WHATSAPP_MESSAGE: 'Send WhatsApp message',
+  INSTALL_MOBILE_APP: 'Install now',
 };
 
 const GOAL: Record<AdDraftDoc['plan']['objective'], string> = {
   traffic: 'get people to tap through to your link',
   messages: 'get people to start a WhatsApp chat with you',
+  leads: 'get names and phone numbers of people who want to hear from you',
+  sales: 'get people to buy on your website',
+  installs: 'get people to install your app from Google Play',
   awareness: 'put it in front of as many of the right people as possible',
   engagement: 'get likes, comments, shares and views',
 };
@@ -237,6 +242,7 @@ function DraftCard({
           </Field>
           <Field label="Button">{CTA_LABEL[p.cta] ?? p.cta}</Field>
           {p.lines.length ? <Field label="Words on the picture">{p.lines.join(' · ')}</Field> : null}
+          {p.objective === 'leads' ? <Field label="The form asks">{['Name', 'phone number', ...(p.ask ?? [])].join(' · ')}</Field> : null}
         </div>
       </div>
 

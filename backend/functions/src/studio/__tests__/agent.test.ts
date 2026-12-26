@@ -170,7 +170,7 @@ describe('one Vexa in the browser and on the phone', () => {
       lang: 'en', heard: 'Go ahead', say: 'Making it.',
       actions: [
         { do: 'desk', task: 'ad', goal: 'messages', text: 'Winter shoes, Rs 2,499, for women in Lahore', perDay: 500, days: 5 },
-        { do: 'desk', task: 'ad', goal: 'sales', text: 'Winter shoes' },
+        { do: 'desk', task: 'ad', goal: 'calls', text: 'Winter shoes' },
         { do: 'desk', task: 'change_ad', n: 1, text: 'Say that delivery is free', perDay: 700 },
       ],
     });

@@ -29,18 +29,24 @@ import { Mascot } from './shared';
 const GOAL: Record<AdPlan['objective'], { icon: string; label: string; means: string }> = {
   traffic: { icon: '👆', label: 'Traffic', means: 'people tap through to your link' },
   messages: { icon: '💬', label: 'WhatsApp messages', means: 'people start a chat with you on WhatsApp' },
+  leads: { icon: '📇', label: 'Leads', means: 'people send you their name and phone number' },
+  sales: { icon: '🛒', label: 'Sales', means: 'people buy on your website' },
+  installs: { icon: '📲', label: 'App installs', means: 'people install your app from Google Play' },
   awareness: { icon: '📢', label: 'Awareness', means: 'as many of the right people as possible see it' },
   engagement: { icon: '❤️', label: 'Engagement', means: 'likes, comments, shares and views' },
 };
 
 const CTA: Record<string, string> = {
   LEARN_MORE: 'Learn more',
+  SHOP_NOW: 'Shop now',
   DOWNLOAD: 'Download',
   SIGN_UP: 'Sign up',
   APPLY_NOW: 'Apply now',
+  GET_QUOTE: 'Get quote',
   BOOK_TRAVEL: 'Book now',
   GET_OFFER: 'Get offer',
   WHATSAPP_MESSAGE: 'WhatsApp',
+  INSTALL_MOBILE_APP: 'Install now',
 };
 
 const STARTERS_HOUSE = [
@@ -53,6 +59,7 @@ const STARTERS = [
   'More customers from Instagram this month',
   'Promote my offer to people nearby this week',
   'Get WhatsApp messages from people who want to buy',
+  'Get names and phone numbers of people I can call',
 ];
 
 export function CampaignDesigner({
@@ -323,6 +330,11 @@ export function CampaignDesigner({
               <Row icon={GOAL[plan.objective].icon} title={`Goal · ${GOAL[plan.objective].label}`}>
                 {GOAL[plan.objective].means}
               </Row>
+              {plan.objective === 'leads' ? (
+                <Row icon="📝" title="The form asks">
+                  {['Name', 'phone number', ...(plan.ask ?? [])].join(' · ')}
+                </Row>
+              ) : null}
               <Row icon="👥" title="Who sees it">
                 {plan.audience.genders === 'all' ? 'Everyone' : plan.audience.genders === 'men' ? 'Men' : 'Women'} aged{' '}
                 {plan.audience.ageMin}–{plan.audience.ageMax}, in{' '}
