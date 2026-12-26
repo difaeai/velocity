@@ -31,7 +31,7 @@ import {
  */
 
 /** The day these last changed. One date for all three, so a reader can tell at a glance. */
-export const VEXA_LEGAL_EFFECTIVE = '25 December 2026';
+export const VEXA_LEGAL_EFFECTIVE = '26 December 2026';
 
 export interface Clause {
   t: string;
