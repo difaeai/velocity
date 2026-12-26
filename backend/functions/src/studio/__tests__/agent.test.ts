@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearFirestore } from '../../travelMate/__tests__/helpers';
 import { generateJson } from '../../social/engine';
 import { db } from '../../lib/firebase';
-import { cleanReply, commentsHere, spokenIn, vexaAgentStep } from '../agent';
+import { cleanReply, commentsHere, emptyLibrary, spokenIn, vexaAgentStep } from '../agent';
 import { vexaChatHistory } from '../chat';
 
 vi.mock('../../social/engine', async (original) => ({
@@ -119,7 +119,7 @@ describe('one Vexa in the browser and on the phone', () => {
       desk('socialPosts/p-wait', { date: '2020-01-01', format: 'reel', status: 'awaiting_approval', caption: 'Eid shoes', targets: ['instagram', 'facebook'] }),
       desk('socialComments/instagram_9', { platform: 'instagram', commentId: '9', authorName: 'Sana', text: 'Price?', status: 'new', createdAtMs: 5 }),
       desk('socialAds/120001', { name: 'Eid', status: 'ACTIVE', dailyBudget: 500, week: { spend: 900, results: 12 } }),
-      desk('adDrafts/d1', { brief: 'Sell shoes', network: 'meta', plan: { headline: 'New shoes', primaryText: 'In stock', days: 5 }, budget: 500, currency: 'PKR', atMs: 1 }),
+      desk('adDrafts/d1', { brief: 'Sell shoes', network: 'meta', plan: { headline: 'New shoes', primaryText: 'In stock', objective: 'messages', audience: { cities: ['Lahore'], ageMin: 20, ageMax: 40, genders: 'women', interests: [] }, days: 5 }, budget: 500, currency: 'PKR', atMs: 1 }),
       desk('productHunts/old', { ask: 'toys', category: null, country: 'Pakistan', currency: 'PKR', products: [], atMs: Date.now() - 9 * 86_400_000 }),
     ]);
     answers({
@@ -137,6 +137,8 @@ describe('one Vexa in the browser and on the phone', () => {
     expect(prompt().business).toContain('Gul Shoes');
     expect(prompt().desk).toContain('1. reel, 2020-01-01, ready, waits for their yes: "Eid shoes" for instagram, facebook');
     expect(prompt().desk).toContain('1. "Eid", running, 500 PKR a day, this week 900 PKR spent, 12 results');
+    expect(prompt().desk).toContain('AD ACCOUNT: not ready');
+    expect(prompt().desk).toContain('1. "New shoes", for messages, shown to women aged 20–40 in Lahore, 500 PKR a day for 5 days; it says: "In stock"');
     expect(prompt().desk).not.toContain('Not theirs');
     expect(prompt().desk).toContain('Sana on instagram: "Price?"');
     expect(prompt().desk).toContain('PRODUCT HUNT: none this week');
@@ -161,6 +163,29 @@ describe('one Vexa in the browser and on the phone', () => {
     const profile = { url: 'https://www.instagram.com/gulshoes/', text: '[1] link "Brown shoes"' };
     expect(commentsHere(profile, { ur: '', en: 'comments dikhao' })).toBeNull();
     expect(commentsHere({ ...profile, text: 'Price?\n[2] button "Reply"' }, { ur: '', en: 'pehle comment ka jawab likho' })).toBe('shown');
+
+    // An ad: made for the goal they settled on, and drawn again when they want it different.
+    await desk('system/socialAds', { adAccountId: 'act_1', currency: 'PKR', dailyCap: 3000, maxDays: 10 });
+    answers({
+      lang: 'en', heard: 'Go ahead', say: 'Making it.',
+      actions: [
+        { do: 'desk', task: 'ad', goal: 'messages', text: 'Winter shoes, Rs 2,499, for women in Lahore', perDay: 500, days: 5 },
+        { do: 'desk', task: 'ad', goal: 'sales', text: 'Winter shoes' },
+        { do: 'desk', task: 'change_ad', n: 1, text: 'Say that delivery is free', perDay: 700 },
+      ],
+    });
+    const library = 'https://www.facebook.com/ads/library/';
+    expect(await ask({ ...input, desk: true, page: { ...page, url: library } }, shop)).toMatchObject({
+      actions: [
+        { call: 'adminDraftAd', data: { goal: 'messages', dailyBudget: 500, days: 5 }, ask: false },
+        { call: 'adminDraftAd', data: { brief: 'Winter shoes', goal: undefined }, ask: false },
+        { call: 'adminDraftAd', data: { brief: 'Sell shoes', note: 'Say that delivery is free', replaces: 'd1', dailyBudget: 700, days: 5 }, ask: false },
+      ],
+    });
+    expect(prompt().desk).toContain('AD ACCOUNT: connected; all ads together may spend 3000 PKR a day, one ad runs 10 days at most');
+    expect(prompt().remember).toContain('open its whole address');
+    expect(emptyLibrary(`${library}?active_status=active&country=PK&q=shoes`)).toBe(false);
+    expect(emptyLibrary('https://www.facebook.com/')).toBe(false);
 
     // A product hunt: started on a word, and told from the desk once it is there.
     answers({ lang: 'en', heard: 'Do a product hunt', say: 'Hunting.', actions: [{ do: 'desk', task: 'hunt', text: 'kitchen things under Rs 2,000' }] });

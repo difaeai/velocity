@@ -8,7 +8,8 @@
  */
 import { z } from 'zod';
 
-import type { AdDraftDoc } from '../social/ads';
+import { adsConfig, type AdDraftDoc, type AdsConfig } from '../social/ads';
+import { AD_OBJECTIVES, peopleOf } from '../social/adsExpert';
 import { isAhead } from '../social/pipeline';
 import type { ProductHuntDoc } from '../social/productHunt';
 import type { StoreDoc } from '../social/store';
@@ -32,7 +33,8 @@ export interface Desk {
   comments: SocialComment[];
   ads: Campaign[];
   drafts: AdDraftDoc[];
-  currency: string;
+  /** Where the ads are paid from, and the most they may spend. */
+  adAccount: Pick<AdsConfig, 'adAccountId' | 'currency' | 'dailyCap' | 'maxDays'>;
   store: StoreDoc | null;
   /** This week's newest product hunt. */
   hunt: ProductHuntDoc | null;
@@ -47,7 +49,7 @@ export async function readDesk(): Promise<Desk> {
     newest<SocialComment>('socialComments', 'createdAtMs', 15),
     sdb.collection('socialAds').limit(15).get(),
     newest<AdDraftDoc>('adDrafts', 'atMs', 4),
-    sdb.doc('system/socialAds').get(),
+    adsConfig(),
     sdb.doc('system/store').get(),
     newest<ProductHuntDoc>('productHunts', 'atMs', 1),
   ]);
@@ -59,7 +61,7 @@ export async function readDesk(): Promise<Desk> {
     comments: comments.filter((c) => c.status !== 'replied' && c.status !== 'ignored').slice(0, 8),
     ads: ads.docs.map((d) => ({ ...d.data(), id: d.id }) as Campaign).filter((c) => c.status !== 'ARCHIVED').slice(0, 8),
     drafts,
-    currency: (adAccount.get('currency') as string | undefined) ?? 'PKR',
+    adAccount,
     store: (store.data() as StoreDoc | undefined) ?? null,
     // An older one is read on its own page: every request would pay for carrying it along.
     hunt: hunt && hunt.atMs > Date.now() - 7 * 86_400_000 ? hunt : null,
@@ -99,12 +101,14 @@ export function deskText(d: Desk, comments = true): string {
     : WORKING_STATUSES.includes(p.status) ? 'being made' : p.status.replace('_', ' ');
   const list = (title: string, rows: string[]) => `${title}: ${rows.length ? `\n${rows.map((r, i) => `${i + 1}. ${r}`).join('\n')}` : 'none'}`;
   const sales = d.store?.sales;
+  const { adAccountId, currency, dailyCap, maxDays } = d.adAccount;
   return [
     `ACCOUNTS: ${d.accounts.map((a) => `${a.platform} (${short(a.displayName, 40)}${a.status === 'error' ? ', needs connecting again' : ''})`).join(', ') || 'none connected'}`,
     list(d.posts.some((p) => p.status === 'awaiting_approval') ? 'POSTS' : 'POSTS (none waits for their yes)', d.posts.map((p) => `${p.format}, ${p.date}, ${status(p)}: "${titleOf(p)}" for ${p.targets?.join(', ')}`)),
     ...(comments ? [list('COMMENTS', d.comments.map((c) => `${short(c.authorName, 40)} on ${c.platform}: "${short(c.text, 200)}"${c.draftReply ? `; the team suggests "${short(c.draftReply, 160)}"` : ''}`))] : []),
-    list('ADS', d.ads.map((c) => `"${short(c.name, 60)}", ${live(c) ? 'running' : 'paused'}, ${c.dailyBudget ?? 'no'} ${d.currency} a day, this week ${Math.round(c.week?.spend ?? 0)} ${d.currency} spent, ${c.week?.results ?? 0} results${c.verdict?.headline ? `; ${short(c.verdict.headline, 100)}` : ''}`)),
-    list('AD DRAFTS', d.drafts.map((a) => `"${short(a.plan.headline, 80)}", ${a.budget} ${a.currency} a day for ${a.plan.days} days`)),
+    `AD ACCOUNT: ${adAccountId && dailyCap ? `connected; all ads together may spend ${dailyCap} ${currency} a day, one ad runs ${maxDays} days at most` : 'not ready: no ad can be made until they connect it and set the most it may spend a day at https://velocityrides.app/dashboard/social/ads'}`,
+    list('ADS', d.ads.map((c) => `"${short(c.name, 60)}", ${live(c) ? 'running' : 'paused'}, ${c.dailyBudget ?? 'no'} ${currency} a day, this week ${Math.round(c.week?.spend ?? 0)} ${currency} spent, ${c.week?.results ?? 0} results${c.verdict?.headline ? `; ${short(c.verdict.headline, 100)}` : ''}`)),
+    list('AD DRAFTS', d.drafts.map((a) => `"${short(a.plan.headline, 80)}", for ${a.plan.objective}, shown to ${peopleOf(a.plan.audience)}, ${a.budget} ${a.currency} a day for ${a.plan.days} days; it says: "${short(a.plan.primaryText, 200)}"`)),
     d.store
       ? `STORE: ${d.store.url}${sales ? `, this week ${sales.week.orders} orders worth ${Math.round(sales.week.revenue)} ${sales.currency}, 30 days ${sales.month.orders} orders worth ${Math.round(sales.month.revenue)} ${sales.currency}` : ''}`
       : 'STORE: none connected',
@@ -123,7 +127,8 @@ export const deskTask = z.discriminatedUnion('task', [
   z.object({ do: desk, task: z.literal('publish'), n, on }),
   z.object({ do: desk, task: z.literal('turn_down'), n }),
   z.object({ do: desk, task: z.literal('reply'), n, text: z.string().trim().min(1).max(500) }),
-  z.object({ do: desk, task: z.literal('ad'), text: z.string().trim().min(5).max(2000), perDay: perDay.optional(), days: z.coerce.number().int().min(1).max(30).optional() }),
+  z.object({ do: desk, task: z.literal('ad'), text: z.string().trim().min(5).max(2000), goal: z.enum(AD_OBJECTIVES).optional().catch(undefined), perDay: perDay.optional(), days: z.coerce.number().int().min(1).max(30).optional() }),
+  z.object({ do: desk, task: z.literal('change_ad'), n, text: z.string().trim().min(3).max(600), perDay: perDay.optional(), days: z.coerce.number().int().min(1).max(30).optional() }),
   z.object({ do: desk, task: z.literal('start_ad'), n }),
   z.object({ do: desk, task: z.literal('pause_ad'), n }),
   z.object({ do: desk, task: z.literal('resume_ad'), n }),
@@ -186,10 +191,18 @@ export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk): DeskCall {
       return go('adminReplySocialComment', { platform: c.platform, commentId: c.commentId, text: t.text }, `Reply to ${short(c.authorName, 40)} on ${c.platform}`, true, t.text);
     }
     case 'ad':
-      return go('adminDraftAd', { brief: t.text, dailyBudget: t.perDay, days: t.days }, `Plan an ad: "${short(t.text, 200)}"`);
+      return go('adminDraftAd', { brief: t.text, goal: t.goal, dailyBudget: t.perDay, days: t.days }, `Plan an ad: "${short(t.text, 200)}"`);
+    case 'change_ad':
     case 'start_ad': {
       const a = d.drafts[t.n - 1];
       if (!a) return no(`There is no ad draft ${t.n} on the desk`);
+      if (t.task === 'change_ad') {
+        return go(
+          'adminDraftAd',
+          { brief: a.brief, note: t.text, dailyBudget: t.perDay ?? a.budget, days: t.days ?? a.plan.days, network: a.network, replaces: a.id },
+          `Change the ad "${short(a.plan.headline, 80)}": ${short(t.text, 200)}`,
+        );
+      }
       return go(
         'adminCreateAd',
         { brief: a.brief, plan: a.plan, source: { kind: 'draft', draftId: a.id }, network: a.network, launch: true },
@@ -207,9 +220,9 @@ export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk): DeskCall {
       const ad = `the ad "${short(c.name, 60)}"`;
       const act = (action: string, name: string, ask: boolean, more = {}) => go('adminAdAction', { campaignId: c.id, action, ...more }, name, ask);
       if (t.task === 'pause_ad') return act('pause', `Pause ${ad}`, false);
-      if (t.task === 'resume_ad') return act('resume', `Run ${ad} again${c.dailyBudget ? ` for ${c.dailyBudget} ${d.currency} a day` : ''}`, true);
+      if (t.task === 'resume_ad') return act('resume', `Run ${ad} again${c.dailyBudget ? ` for ${c.dailyBudget} ${d.adAccount.currency} a day` : ''}`, true);
       if (t.task === 'end_ad') return act('end', `End ${ad} for good`, true);
-      return act('budget', `Give ${ad} ${t.perDay} ${d.currency} a day`, true, { dailyBudget: t.perDay });
+      return act('budget', `Give ${ad} ${t.perDay} ${d.adAccount.currency} a day`, true, { dailyBudget: t.perDay });
     }
     case 'refresh':
       return go({ comments: 'adminSyncSocialComments', ads: 'adminSyncAds', store: 'storeSyncNow' }[t.what], {}, `Fetch the newest ${t.what === 'store' ? 'orders' : t.what}`);

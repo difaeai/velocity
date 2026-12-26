@@ -54,6 +54,7 @@ const CTA_LABEL: Record<string, string> = {
 
 const GOAL: Record<AdDraftDoc['plan']['objective'], string> = {
   traffic: 'get people to tap through to your link',
+  messages: 'get people to start a WhatsApp chat with you',
   awareness: 'put it in front of as many of the right people as possible',
   engagement: 'get likes, comments, shares and views',
 };

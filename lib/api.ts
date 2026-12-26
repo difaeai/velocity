@@ -2936,7 +2936,7 @@ export const socialApi = {
 // Meta campaigns planned, made, launched and steered from Manage social → Ads.
 // Mirrors backend/functions/src/social/ads.ts and adsExpert.ts.
 
-export type AdObjectiveKind = 'traffic' | 'awareness' | 'engagement';
+export type AdObjectiveKind = 'traffic' | 'messages' | 'awareness' | 'engagement';
 
 export interface AdMetrics {
   spend: number;
@@ -3744,10 +3744,10 @@ export const adsApi = {
   /**
    * The brief in, a finished campaign the owner can look at out: the creative
    * drawn, the audience decided, the budget held to the limit — and nothing on
-   * any network. `note` is what they said when they sent the last one back.
+   * any network. `note` is what they said when they sent the last one back; `plan` the one designed together.
    */
   draft: callable<
-    { brief: string; note?: string; dailyBudget?: number; days?: number; network?: AdNetwork; replaces?: string },
+    { brief: string; note?: string; dailyBudget?: number; days?: number; plan?: AdPlan; network?: AdNetwork; replaces?: string },
     { ok: boolean; draftId: string; plan: AdPlan; budget: number; note: string | null; pretest: AdPretest | null }
   >('adminDraftAd', 10 * 60_000),
   /** Throw a draft away. It was never on a network, so there is nothing to undo. */

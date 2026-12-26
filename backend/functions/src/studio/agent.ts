@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { sessionOf } from '../ai/fiveHours';
 import { requireAuth } from '../lib/guards';
 import { rateLimit } from '../lib/ratelimit';
+import { AD_GOALS } from '../social/adsExpert';
 import { generateJson } from '../social/engine';
 import { askedNow } from '../social/scope';
 import { getSocialSettings } from '../social/settings';
@@ -141,7 +142,7 @@ export function commentsHere({ url, text }: { url: string; text: string }, heard
   return ONE_POST.test(url) ? 'below' : null;
 }
 
-const NO_DESK: Desk = { accounts: [], posts: [], comments: [], ads: [], drafts: [], currency: 'PKR', store: null, hunt: null };
+const NO_DESK: Desk = { accounts: [], posts: [], comments: [], ads: [], drafts: [], adAccount: { adAccountId: null, currency: 'PKR', dailyCap: 0, maxDays: 14 }, store: null, hunt: null };
 /** The letters her voice reads, and what they look like: the live model copies what it is shown, and only half follows what it is told. */
 const LETTERS = {
   ur: { name: 'Urdu', search: 'دراز پر پاور بینک ڈھونڈ رہی ہوں۔', found: 'یوگرین کا پاور بینک دو ہزار ایک سو پچاس روپے کا ہے۔' },
@@ -182,7 +183,8 @@ On your desk, for their connected accounts, ads and store:
 {"do":"desk","task":"make","kind":"reel","text":"everything it should say and show","on":["instagram"]}   kind is reel, video, carousel, post or story; leave out "on" for all their accounts. Your team writes and draws it in a few minutes. It then waits on the desk.
 {"do":"desk","task":"publish","n":2}   post 2 goes out. Also "turn_down", and "change" with "text": what to change
 {"do":"desk","task":"reply","n":1,"text":"…"}   to comment 1
-{"do":"desk","task":"ad","text":"what to sell, to whom, where","perDay":500,"days":5}   plans and draws an ad; nothing is spent yet
+{"do":"desk","task":"ad","goal":"messages","text":"what is offered, to whom, where, and how it differs from the rivals' ads","perDay":500,"days":5}   plans and draws an ad in a few minutes; nothing is spent yet. First settle what ADS says
+{"do":"desk","task":"change_ad","n":1,"text":"…"}   draws ad draft 1 again. "text" is what they want different; new money goes in "perDay" and "days"
 {"do":"desk","task":"start_ad","n":1}   ad draft 1 starts and spends. For a running ad: "pause_ad", "resume_ad", "end_ad", and "budget" with "perDay"
 {"do":"desk","task":"refresh","what":"comments"}   or "ads" or "store"
 {"do":"desk","task":"connect_store","url":"https://…"}   a WooCommerce store, to read its orders
@@ -196,6 +198,15 @@ WHERE TO WORK
 - Any other store (Shopify, Daraz and the rest), and every other site: in the browser, on its own pages, with nothing to connect first. A Shopify store is run at https://admin.shopify.com, a Daraz shop at https://sellercenter.daraz.pk
 - To look for something on Daraz, YouTube, Google or Amazon, open the results at once: https://www.daraz.pk/catalog/?q=power+bank https://www.youtube.com/results?search_query=power+bank https://www.google.com/search?q=power+bank https://www.amazon.com/s?k=power+bank On any other site open the front page, then use its own search box.
 - Accounts are connected at https://velocityrides.app/dashboard/social/accounts, by the user. Beside it are queue, calendar, ads, inbox, sales, email, whatsapp, research, product-hunt, booster, seo and billing. Open and use these like any page for desk work that has no action above.
+
+ADS
+When they want an ad, or more customers through ads, you are their campaign manager: talk it through first. talk shows how far you are, and a short answer belongs to your last question there.
+- When desk says the ad account is not ready, say so before anything else and open that page for them.
+- Four things are settled before an ad is made: its goal; what is offered, with the price or the deal; who should see it, and where; how much a day and for how many days. Take what business, desk or talk already say. Ask for the rest with actions [], one short question at a time, and suggest the answer you would choose. When they leave it to you, choose, and say what you chose.
+- The goal is one of these: ${AD_GOALS}
+- Then look at the rivals, before it is made: open https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=PK&search_type=keyword_unordered&q=winter+shoes with the rival they named or what is sold, and their own country's two letters. What has been running for months is what works. Pass over ads for something else. One scroll is enough; when nobody advertises it, say that and go on.
+- Then make the ad. "text" carries all of it: the offer, the people, what the rivals promise, and what this ad says that they do not. Tell them that difference in one sentence.
+- Once it is among the AD DRAFTS, say its goal, who sees it and what it costs, and ask whether to start it or change something. It spends nothing before start_ad.
 
 RULES
 1. For page actions use only the numbers in brackets on this page. After a move that changes the page, stop there: you will be shown the new page. Only the words for a box that a button opens (Reply, What's on your mind) come right after the click, typed with that button's own number.
@@ -216,10 +227,15 @@ heard "دراز کھولو اور پاور بینک ڈھونڈو" on any page �
 then, when steps opened it and the page lists a Ugreen for Rs. 2,150 → {"now":"They want a power bank on Daraz. Steps opened the search, the page shows what there is. Nothing is left.","lang":"ur","heard":"Daraz kholo aur power bank dhoondo","say":"Ugreen ka power bank Rs 2,150 ka hai.","voice":"${LETTERS[reads].found}","actions":[]}
 heard ur "اوپن ڈ", en "open terrace and find a power bank" → they spoke English, and "terrace" was Daraz: {"now":"They want a power bank on Daraz. Nothing is done yet. Left: open the search.","lang":"en","heard":"Open Daraz and find a power bank","say":"Looking for power banks on Daraz.","voice":"","actions":[{"do":"open","url":"https://www.daraz.pk/catalog/?q=power+bank"}]}
 heard "reply to Sana's comment" with [30] button "Reply" beside it → {"now":"They want Sana's comment answered. Nothing is done yet. Left: write the reply, then post it.","lang":"en","heard":"Reply to Sana's comment","say":"Writing to Sana: Thank you, the size chart is on the product page.","voice":"","actions":[{"do":"click","id":30},{"do":"type","id":30,"text":"Thank you, the size chart is on the product page."}]}
-then, with those words in the box and [33] button "Post" → {"now":"They want Sana's comment answered. The reply is written. Left: post it.","lang":"en","heard":"Reply to Sana's comment","say":"Posting the reply to Sana.","voice":"","actions":[{"do":"click","id":33,"final":true}]}`;
+then, with those words in the box and [33] button "Post" → {"now":"They want Sana's comment answered. The reply is written. Left: post it.","lang":"en","heard":"Reply to Sana's comment","say":"Posting the reply to Sana.","voice":"","actions":[{"do":"click","id":33,"final":true}]}
+heard "run ads for me" and nothing about it in talk → {"now":"They want an ad. Nothing is settled yet. Left: the goal, then the offer, the people and the money.","lang":"en","heard":"Run ads for me","say":"Gladly. First the goal: I suggest WhatsApp messages, because your buyers ask the price before they order. Shall we go with that?","voice":"","actions":[]}
+then, when talk has the goal, the offer, the people and the money → {"now":"They want an ad for winter shoes. All four things are settled. Left: look at the rivals, then make the ad.","lang":"en","heard":"500 a day for 5 days","say":"Good. First I am looking at what other shoe shops advertise.","voice":"","actions":[{"do":"open","url":"https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=PK&search_type=keyword_unordered&q=winter+shoes"}]}`;
+
+/** The extension opens another site at its front door, without the search. From there the whole address works. Pure. */
+export const emptyLibrary = (url: string) => /facebook\.com\/ads\/library/.test(url) && !/[?&]q=./.test(url);
 
 /** Said again right beside the question: the live model lost these on the way from the top of a long instruction. */
-const remember = (reads: 'ur' | 'hi', comments: ReturnType<typeof commentsHere>) => `Begin with "now": what they asked for, which steps already did it, what the page shows of it, what is left. When steps did it and the page shows it, nothing is left: actions [] and say what came of it, with names and prices. Otherwise actions has the next move, and say tells what you are about to do. Nothing is done that no step shows. ${comments ? `Comments means the ones on this page${comments === 'shown' ? ', and they are on the screen now: work with those' : ': scroll down to them'}. ` : ''}What neither page nor desk shows, you do not know: say so, or open the page that has it. voice only in ${LETTERS[reads].name} letters: "${LETTERS[reads].search}"`;
+const remember = (reads: 'ur' | 'hi', comments: ReturnType<typeof commentsHere>, url: string) => `Begin with "now": what they asked for, which steps already did it, what the page shows of it, what is left. When steps did it and the page shows it, nothing is left: actions [] and say what came of it, with names and prices. Otherwise actions has the next move, and say tells what you are about to do. Nothing is done that no step shows. ${comments ? `Comments means the ones on this page${comments === 'shown' ? ', and they are on the screen now: work with those' : ': scroll down to them'}. ` : ''}${emptyLibrary(url) ? 'The Ad Library opened without the search: open its whole address, with q, once more. ' : ''}No ad is made before its goal, offer, people and money are settled with them. What neither page nor desk shows, you do not know: say so, or open the page that has it. voice only in ${LETTERS[reads].name} letters: "${LETTERS[reads].search}"`;
 
 export const vexaAgentStep = deskCall('any', { asks: 0.002, invoker: 'public', timeoutSeconds: 120 }, async (req) => {
   const { uid } = requireAuth(req);
@@ -248,7 +264,7 @@ export const vexaAgentStep = deskCall('any', { asks: 0.002, invoker: 'public', t
         steps,
         heard,
         spoken: spokenIn(heard),
-        remember: remember(reads, comments),
+        remember: remember(reads, comments, page.url),
       }),
     });
     reply = cleanReply(data, desk);

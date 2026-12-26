@@ -28,6 +28,7 @@ import { Mascot } from './shared';
 
 const GOAL: Record<AdPlan['objective'], { icon: string; label: string; means: string }> = {
   traffic: { icon: '👆', label: 'Traffic', means: 'people tap through to your link' },
+  messages: { icon: '💬', label: 'WhatsApp messages', means: 'people start a chat with you on WhatsApp' },
   awareness: { icon: '📢', label: 'Awareness', means: 'as many of the right people as possible see it' },
   engagement: { icon: '❤️', label: 'Engagement', means: 'likes, comments, shares and views' },
 };
@@ -39,6 +40,7 @@ const CTA: Record<string, string> = {
   APPLY_NOW: 'Apply now',
   BOOK_TRAVEL: 'Book now',
   GET_OFFER: 'Get offer',
+  WHATSAPP_MESSAGE: 'WhatsApp',
 };
 
 const STARTERS_HOUSE = [
@@ -158,7 +160,7 @@ export function CampaignDesigner({
     try {
       if (kind !== 'make' && !pick) throw new Error('Pick the post to use.');
       if (kind === 'make') {
-        const res = await adsApi.draft({ brief, dailyBudget: plan.dailyBudget, days: plan.days });
+        const res = await adsApi.draft({ brief, plan, dailyBudget: plan.dailyBudget, days: plan.days });
         const t = res.pretest;
         const said =
           `Ready for you to look at — "${res.plan.name}", ${adMoney(res.budget, currency)} a day for ${res.plan.days} days. ` +

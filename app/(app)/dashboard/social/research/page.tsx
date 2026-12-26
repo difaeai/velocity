@@ -38,6 +38,7 @@ import { EmptyState, ErrorState, SkeletonRows } from '@/components/states';
 
 const GOAL: Record<string, string> = {
   traffic: 'Visits to your link',
+  messages: 'WhatsApp messages',
   awareness: 'Reach',
   engagement: 'Engagement',
 };
