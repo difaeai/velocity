@@ -10,7 +10,7 @@
 import { ApiError, SignedOut, browser, call, checkout, credits, follow, offer, plan, signIn, signedIn, sleep, warm } from './api.js';
 import { INTRO, LINES, freeTalk, tongueIn } from './lines.js';
 
-const { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, runsUntil, cleanUrl, pickVoice, pieces } = globalThis.vexa;
+const { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, takesForSaved, madeUp, runsUntil, cleanUrl, pickVoice, pieces } = globalThis.vexa;
 
 /** A request that needs more looks at the page than this has lost its way. */
 const MAX_LOOKS = 20;
@@ -343,7 +343,14 @@ async function move(mine, action, from, told) {
     await settle(mine.tab);
     return { note: `Opened ${url}`, lost: true };
   }
-  const act = (yes) => browser.page(mine.tab, 'act', action, yes).catch((e) => ({ note: `The page changed or refused (${e.message})`, lost: true }));
+  const act = (yes) => {
+    // A shop's own "OK or Cancel?" holds its whole page until somebody presses it, and no extension can.
+    const held = setTimeout(() => show({ note: 'The page is asking you something. Press OK or Cancel there.' }), 8000);
+    return browser
+      .page(mine.tab, 'act', action, yes)
+      .catch((e) => ({ note: `The page changed or refused (${e.message})`, lost: true }))
+      .finally(() => clearTimeout(held));
+  };
   let done = await act(false);
   if (done.ask) {
     const no = await refused(mine, { title: `Press “${done.ask}”`, kind: done.ask, words: done.words }, told);
@@ -542,7 +549,10 @@ async function work(mine, line) {
   mine.tab = tab.id;
   const tried = new Map();
   let slips = 0;
+  let warned = false;
   let at;
+  /** Everything read for this job, and said before it. */
+  let read = state.lines.filter((l) => l.who !== 'step').map((l) => l.text).join('\n');
   for (let i = 0; i < MAX_LOOKS; i++) {
     await heed(mine);
     if (mine.stop) return;
@@ -551,6 +561,7 @@ async function work(mine, line) {
     // What her last move led to. Scrolling a feed of videos goes on to the next one, too, and she must not take its comments for the first one's.
     if (at && at !== page.url) mine.steps.push(`Now on the page "${page.title.slice(0, 150)}", ${page.url.split(/[?#]/)[0].slice(0, 150)}`);
     at = page.url;
+    read += page.text;
     // Her desk is read at the start and after work on it; in between only the page changes.
     const cut = (s) => s.slice(0, 700);
     const heard = { ur: cut(mine.heard.ur), en: cut(mine.heard.en) };
@@ -568,6 +579,23 @@ async function work(mine, line) {
     if (reply.heard && line && !i) write('you', reply.heard, line);
     // Thought up before she heard the rest of it.
     if (await heed(mine)) continue;
+    // The team "has watched the video", and is still at it; the order "has been added", and stands in its form unsaved: that
+    // is said to her once. If she still does not press the button, they hear from the app how it stands.
+    if (!reply.actions.length && (takesForSaved(reply.say) || onlyTalk(reply.say, mine.steps))) {
+      const going = mine.steps.some((s) => /^Started: /.test(s)) && !/\b(will|when|minutes?|jab|abhi|rah[aei])\b/i.test(reply.say);
+      const form = !going && mine.steps.some((s) => /^(Wrote|Chose|Pressed)/.test(s)) ? await browser.page(mine.tab, 'unsaved').catch(() => null) : null;
+      if (form && warned) return tell(mine, [LINES.unsaved]);
+      if (!warned && (going || form)) {
+        warned = true;
+        mine.steps.push(
+          `You said "${reply.say.slice(0, 200)}", but ` +
+            (going
+              ? 'what you started is still going on, and nothing has come of it yet. Say that, and that you will tell them when it ends'
+              : `nothing is saved: this page still holds ${form.left.slice(0, 200)}. ${form.by ? `The button "${form.by}" saves it and is on the screen now: press it with "final":true` : 'Press the button that saves it'}. If they wanted to do that themselves, tell them that it is not saved yet`),
+        );
+        continue;
+      }
+    }
     // "Writing it now", or "written", with no move and no step that shows it: a small model's slip that would end the job
     // with nothing done. It is told so, twice at most.
     if (!reply.actions.length && slips < 2 && onlyTalk(reply.say, mine.steps)) {
@@ -610,7 +638,8 @@ async function work(mine, line) {
       if (await heed(mine)) break;
       if (mine.stop) return;
       show({ mood: 'working', note: 'Working…' });
-      const done = await move(mine, action, page.url, told);
+      const mail = action.do === 'type' && madeUp(action.text, read, `${mine.heard.ur} ${mine.heard.en} ${state.lines.filter((l) => l.who === 'you').map((l) => l.text).join(' ')}`);
+      const done = mail ? { note: `Did not write ${mail}: nobody gave you that address. Leave it empty, or ask them for it`, lost: true } : await move(mine, action, page.url, told);
       if (mine.stop) return;
       mine.steps.push(done.note);
       write('step', done.line ?? done.note);

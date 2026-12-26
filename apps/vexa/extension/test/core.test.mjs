@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import '../core.js';
 
-const { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, needsYes, isPrivate, runsUntil, cleanUrl, pickVoice, pieces } = globalThis.vexa;
+const { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, takesForSaved, madeUp, needsYes, isPrivate, runsUntil, cleanUrl, pickVoice, pieces } = globalThis.vexa;
 
 test('a yes, as both recognisers write it down', () => {
   // The first two are what Chrome really wrote for these clips.
@@ -146,6 +146,19 @@ test('says she is doing it, or did it: only talk when no step shows it', () => {
     ['Main dobara bhej rahi hun.', [...box, 'They did not say yes to "Press “Post”", so it was not done. What they said instead is in heard']],
   ])
     assert.ok(!onlyTalk(say, steps), say);
+});
+
+test('what still stands in the form is not done, and an address nobody gave is made up', () => {
+  // The first is what the live model said in a real shop, before "Create" was pressed.
+  for (const say of ['The new order for Hina Shah has been added for two Dew lamps, totaling Rs 4,900 with cash on delivery.', 'Hina ka order bana diya hai.', 'Order le liya hai.', 'Your order is saved.'])
+    assert.ok(takesForSaved(say), say);
+  for (const say of ['The form is filled in. Check it and press Create.', 'It is filled in, but not saved yet.', 'Shall I press Create, now that it is all entered?', 'Form bhar diya hai, abhi save nahi kiya.', 'Two orders are waiting.'])
+    assert.ok(!takesForSaved(say), say);
+  const said = 'Take a new order: Hina Shah, phone 0301 1111111, Lahore';
+  assert.equal(madeUp('hinashah@example.com', 'Ali Raza ali@example.com', said), 'hinashah@example.com');
+  assert.equal(madeUp('Ali@example.com', 'Ali Raza ali@example.com.', said), undefined);
+  assert.equal(madeUp('hina@gmail.com', '', 'hina at gmail dot com'), undefined);
+  assert.equal(madeUp('Two lamps @ 2,450', '', said), undefined);
 });
 
 test('nothing leaves, spends or disappears without a yes', () => {

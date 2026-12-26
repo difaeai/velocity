@@ -21,6 +21,12 @@ export const LINES = {
     hi: 'मैं इस पेज पर अटक गई हूँ। किसी और तरीक़े से बताएँ।',
     ur: 'میں اس پیج پر اٹک گئی ہوں۔ کسی اور طریقے سے بتائیں۔',
   },
+  unsaved: {
+    en: 'It is written on the page, but it is not saved yet. Look at it, and press the save button there, or tell me to.',
+    roman: 'Page par sab likh diya hai, lekin abhi save nahi hua. Dekh lein, aur wahan save ka button daba dein, ya mujhe keh dein.',
+    hi: 'पेज पर सब लिख दिया है, लेकिन अभी सेव नहीं हुआ। देख लें, और वहाँ सेव का बटन दबा दें, या मुझे कह दें।',
+    ur: 'پیج پر سب لکھ دیا ہے، لیکن ابھی سیو نہیں ہوا۔ دیکھ لیں، اور وہاں سیو کا بٹن دبا دیں، یا مجھے کہہ دیں۔',
+  },
   limit: {
     en: 'This is more than I have left for you in these five hours. With credits I go on right now, from where I stopped.',
     roman: 'In paanch ghanton mein itna kaam ab baqi nahi. Credits le lein, to jahan ruki hun wahin se abhi aage barhti hun.',

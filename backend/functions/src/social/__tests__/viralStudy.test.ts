@@ -154,6 +154,15 @@ describe('a video the owner hands over', () => {
     expect(JSON.stringify(kept.docs[0].data())).not.toContain('Buffer');
   });
 
+  it('says that nothing was learned when it could not be watched', async () => {
+    await clearFirestore();
+    vi.mocked(watchReference).mockRejectedValueOnce(new Error('429: You exceeded your current quota, please check your plan'));
+    const { watched, note } = await studyViral({ settings: settings('shoes'), links: ['https://youtu.be/abc12345678'] });
+    expect(watched).toBe(0);
+    expect(note).toMatch(/nothing was learned from it.*over its limit/);
+    expect(note).not.toContain('plan');
+  });
+
   it('is the newest lesson again when it was studied before', async () => {
     await clearFirestore();
     await studyRef().doc('abc12345678').set(study({ seconds: 20 }));

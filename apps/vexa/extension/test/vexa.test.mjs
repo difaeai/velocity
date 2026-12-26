@@ -82,6 +82,7 @@ globalThis.chrome = {
       if (!files?.includes('box.js')) did.push('read the page'); // box.js only puts her on it
       if (args?.[0] === 'watch') return [{ result: server.video && { seconds: 8, recorded: true } }];
       if (args?.[0] === 'watched') return [{ result: { at: 8, over: true, clip: server.video } }];
+      if (args?.[0] === 'unsaved') return [{ result: server.unsaved ?? null }];
       if (args?.[0] === 'act' && args[1][1]) return [{ result: { note: 'Pressed "Post"' } }];
       if (args?.[0] === 'act') return [{ result: args[1][0].do === 'type' ? { note: 'Wrote "Shukriya!" in text box "Reply"' } : { ask: 'Post', words: 'Shukriya!' } }];
       // The first look comes too early: nothing but a button is there.
@@ -327,6 +328,28 @@ test('what they said must not go out stays, without a question, and what is only
   assert.match(steps[1], /^Wrote/);
   assert.match(steps[2], /^Did not do "Press “Post”"/);
   assert.equal(steps.length, 3);
+});
+
+test('an order that only stands in its form is not told as taken, and nobody gets an address that is made up', async () => {
+  const side = open('side');
+  server.unsaved = { left: 'First name: Hina', by: 'Create' };
+  replies.push(
+    { say: 'I will write down the order.', actions: [{ do: 'type', id: 1, text: 'Hina' }, { do: 'type', id: 1, text: 'hina@example.com' }] },
+    { say: 'The new order for Hina has been added.' },
+    { say: 'It is all filled in, but not saved yet. Press Create.' },
+  );
+  assert.match(await side.ask('Take an order for Hina'), /^It is all filled in, but not saved yet/);
+  const { steps } = asked.at(-1);
+  assert.match(steps[1], /^Did not write hina@example\.com: nobody gave you that address/);
+  assert.match(steps[2], /^You said "The new order for Hina has been added\.", but nothing is saved: this page still holds First name: Hina\. The button "Create" saves it/);
+  // Told once, and she says it again: they hear from the app how it stands.
+  replies.push(
+    { say: 'I will write down the order.', actions: [{ do: 'type', id: 1, text: 'Hina' }] },
+    { say: 'The new order for Hina has been added.' },
+    { say: 'Hina’s order has been added.' },
+  );
+  assert.equal(await side.ask('Take the order again'), LINES.unsaved.en);
+  server.unsaved = null;
 });
 
 /** Somebody else signs in, about whom our servers know this. */

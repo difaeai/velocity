@@ -10,11 +10,27 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { GeminiError, geminiText } from '../gemini';
 import { ffmpegPath } from '../reel';
-import { CLIP, referenceBrief, shrinkVideo, youtubeLink } from '../reference';
-import type { ReferenceRead } from '../types';
+import { CLIP, referenceBrief, shrinkVideo, watchReference, youtubeLink } from '../reference';
+import type { ReferenceRead, SocialSettings } from '../types';
+
+vi.mock('../gemini', async (original) => ({ ...(await original<typeof import('../gemini')>()), geminiReady: () => true, geminiText: vi.fn() }));
+
+describe('watchReference', () => {
+  it('lets another model watch when the first is over its quota', async () => {
+    vi.mocked(geminiText)
+      .mockRejectedValueOnce(new GeminiError('429: You exceeded your current quota'))
+      .mockResolvedValueOnce({ text: '{"summary":"A cobbler"}', sources: [], searches: [] });
+    const settings = { textModel: 'gemini-2.5-flash' } as SocialSettings;
+    expect((await watchReference({ settings, date: '2026-12-26', youtube: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' })).summary).toBe('A cobbler');
+    const [first, second] = vi.mocked(geminiText).mock.calls.map(([asked]) => asked);
+    expect([first.grounded, second.grounded]).toEqual([true, false]);
+    expect(second.model).not.toBe(first.model);
+  });
+});
 
 describe('youtubeLink', () => {
   it('reads every shape a person pastes', () => {

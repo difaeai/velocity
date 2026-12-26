@@ -50,6 +50,29 @@ describe('what the browser agent is told to do', () => {
     await expect(ask(input)).rejects.toMatchObject({ code: 'unavailable' });
   });
 
+  it('does not promise a customer what nobody said', async () => {
+    const chatPage = { url: 'https://web.whatsapp.com/', title: 'WhatsApp', text: 'Hina: Multan bhejte hain?\n[5] text box "Type a message" = ""' };
+    const write = { lang: 'en', heard: 'Answer her', say: 'I tell Hina yes.', actions: [{ do: 'type', id: 5, name: 'Type a message', text: 'Yes, in 3 days.' }] };
+    const she = { ...input, heard: { ur: '', en: 'Answer her' }, lang: 'en' as const, chat: 'chat-promise', page: chatPage };
+    answers(write);
+    answers({ made_up: ['delivers to Multan'], say: 'Hina asks about Multan. Do you deliver there?', voice: 'x' });
+    expect(await ask({ ...she, turn: 'turn-pro1' })).toMatchObject({ say: 'Hina asks about Multan. Do you deliver there?', voice: '', actions: [] });
+    expect(prompt().message).toBe('Yes, in 3 days.');
+    // They said it now, and it goes. Without a second look it goes as well: every message waits for their yes.
+    answers(write);
+    answers({ made_up: [], say: '', voice: '' });
+    expect(await ask({ ...she, turn: 'turn-pro2', heard: { ur: '', en: 'Yes, in 3 days' } })).toMatchObject({ actions: write.actions });
+    expect(prompt().owner).toEqual([{ user: 'Answer her', vexa: 'Hina asks about Multan. Do you deliver there?' }, { user: 'Yes, in 3 days' }]);
+    answers(write);
+    vi.mocked(generateJson).mockRejectedValueOnce(new Error('429: quota'));
+    expect(await ask({ ...she, turn: 'turn-pro3' })).toMatchObject({ actions: write.actions });
+    // Anywhere else words are only words.
+    vi.clearAllMocks();
+    answers(write);
+    await ask({ ...she, turn: 'turn-pro4', page });
+    expect(generateJson).toHaveBeenCalledTimes(1);
+  });
+
   it('lets talk that was not meant for her pass, and keeps none of it', async () => {
     answers({ lang: 'ur', heard: 'Khana lagao', say: '', actions: [] });
     expect(await ask({ ...input, chat: 'chat-room' })).toMatchObject({ say: '', actions: [] });

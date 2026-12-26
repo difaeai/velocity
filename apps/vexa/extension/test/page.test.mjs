@@ -139,6 +139,34 @@ test('picks from a drop-down drawn outside its form, and still asks before a fin
   assert.equal(await js('kind.innerText'), 'Category Shoes');
 });
 
+test('a number that is one off is put right by the name beside it', async () => {
+  await act({ do: 'click', id: id(await look(), 'Sell') });
+  const text = await look();
+  const title = id(text, 'Title');
+  assert.match((await act({ do: 'type', id: title + 1, name: 'Title', text: 'Blue shoes' })).note, /in text box "Title"/);
+  // A name that is not there, or there twice, changes nothing.
+  assert.match((await act({ do: 'type', id: title, name: 'Headline', text: 'Red shoes' })).note, /in text box "Title"/);
+});
+
+test('nothing behind an open box is touched, and what nobody saved is named with its button', async () => {
+  const before = await look();
+  await act({ do: 'click', id: id(before, 'Sell') });
+  // Planned together with the click that opened the form.
+  assert.match((await act({ do: 'click', id: id(before, 'Reply') })).note, /a box is open in front of it/);
+  assert.equal(await js('vexaPage.unsaved()'), null);
+  await js(`sale.insertAdjacentHTML('beforeend', '<button id="far" style="position:absolute;top:4000px">Create</button>'); sale.style.overflow = 'auto'; 0`);
+  await act({ do: 'type', id: id(await look(), 'Title'), text: 'Green shoes' });
+  const { left, by } = await js('vexaPage.unsaved()');
+  assert.match(left, /Green shoes/);
+  assert.equal(by, 'Create');
+  assert.match(await look(), /button "Create"/);
+  // "New" in the shop's menu, pressed to save it, would have lost it all.
+  await js(`sale.insertAdjacentHTML('beforeend', '<a href="#new" role="menuitem" style="position:fixed;top:0;right:0">New</a>'); 0`);
+  const menu = id(await look(), 'menuitem "New"');
+  assert.equal((await act({ do: 'click', id: menu, final: true })).ask, 'Create');
+  assert.match((await act({ do: 'click', id: menu })).note, /Pressed menuitem "New"/);
+});
+
 test('a list that is fetched gets the words in its own search field first', async () => {
   await js(`document.body.insertAdjacentHTML('beforeend', '<div id="goods" role="combobox" tabindex="0" onclick="found.hidden=false;q.focus()">Search for a product</div><div id="found" role="dialog" style="position:fixed;top:0;background:#fff" hidden><input id="q" aria-autocomplete="list"><ul id="hits"></ul></div>');
     q.oninput = () => setTimeout(() => (hits.innerHTML = /boots/i.test(q.value) ? '<li role="option">Winter boots (#88)</li>' : ''), 300);
@@ -146,6 +174,14 @@ test('a list that is fetched gets the words in its own search field first', asyn
   const text = await look();
   assert.match((await act({ do: 'choose', id: id(text, 'Search for a product'), text: 'Winter boots' })).note, /Winter boots \(#88\)/);
   assert.equal(await js('goods.textContent'), 'Winter boots (#88)');
+  // The live model does it by hand: it presses the list, then types and presses Enter. That is no question to anybody.
+  for (const press of [true, false]) {
+    await js(`goods.textContent = 'Search for a product'; hits.innerHTML = q.value = ''; 0`);
+    const goods = id(await look(), 'Search for a product');
+    if (press) await act({ do: 'click', id: goods });
+    assert.match((await act({ do: 'type', id: goods, text: 'winter boots', enter: true })).note, /Winter boots \(#88\)/);
+    assert.equal(await js('goods.textContent'), 'Winter boots (#88)');
+  }
 });
 
 test('a video is watched from its start without a sound, copied, and given back as it was', async () => {

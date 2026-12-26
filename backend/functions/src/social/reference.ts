@@ -152,6 +152,9 @@ const text = (v: unknown, len: number): string => (typeof v === 'string' ? v.tri
 const texts = (v: unknown, max: number, len: number): string[] =>
   Array.isArray(v) ? v.map((x) => text(x, len)).filter(Boolean).slice(0, max) : [];
 
+/** The one Vexa in Chrome talks with. */
+const SPARE_MODEL = 'gemini-3.5-flash-lite';
+
 /** Watch one video — a public YouTube link or an uploaded file — and read our market around it. */
 export async function watchReference(params: {
   settings: SocialSettings;
@@ -173,9 +176,9 @@ export async function watchReference(params: {
     : { data: (await shrinkVideo(params.file!.bytes)).toString('base64'), mimeType: 'video/mp4' };
 
   const silent = params.file && isPictures(params.file.bytes) ? ' The site did not let the sound be copied: leave "sound" empty, and do not call the video silent.' : '';
-  const ask = (grounded: boolean) =>
+  const ask = (grounded: boolean, model = params.settings.textModel) =>
     geminiText({
-      model: params.settings.textModel,
+      model,
       system: [brandBlock(), TASK()].join('\n\n'),
       prompt: grounded
         ? `Date: ${params.date}. Market: ${marketName()}. Watch the video, search, then answer.${silent}`
@@ -187,12 +190,14 @@ export async function watchReference(params: {
   // A video and a search tool in one request is the one combination here that
   // has not been seen working against the live API. If Google refuses it, the
   // video is still worth reading, so it is read once more without the search.
+  // When that model's quota is used up, another one watches: Google counts quotas per model.
   let result;
   try {
     result = await ask(true);
   } catch (e) {
-    if (!(e instanceof GeminiError) || !/^400:/.test(e.message)) throw e;
-    result = await ask(false);
+    const refused = e instanceof GeminiError && e.message.match(/^(400|429):/)?.[1];
+    if (!refused) throw e;
+    result = refused === '429' ? await ask(false, SPARE_MODEL) : await ask(false);
   }
   const data = extractJson<Record<string, unknown>>(result.text);
   if (!data) throw new ReferenceError('The team watched it, but their notes came back unreadable. Try again.');

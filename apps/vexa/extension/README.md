@@ -82,6 +82,10 @@ Credits bought earlier are used by themselves, and she says so each time.
   higher `WORDING` in `vexa.js`; she then asks everybody again.
 * She asks before anything that posts, sends, deletes, orders or spends, that moves a shop’s order on, or that saves what she changed. `core.js` and `agentDesk.ts` decide that.
 * Password, code and card fields are neither read nor filled in.
+* What stands in a form that nobody has saved is never told as done: she is sent back to the button that saves it, and if she
+  does not press it, the app itself says that it is not saved (`unsaved` in `page.js`).
+* An email address nobody gave her is not written. A message to a customer is read a second time on the server (`promises` in
+  `agent.ts`): a price, stock or delivery that nobody told her becomes a question to the user, not a promise to the customer.
 
 ## Good to know
 
