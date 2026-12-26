@@ -459,6 +459,66 @@ svg {
   background: var(--bg);
 }
 
+#history {
+  display: flex;
+  gap: 8px;
+}
+
+:is(#history, #chats) > button,
+#earlier {
+  min-height: 32px;
+  padding: 0 14px;
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+#earlier {
+  align-self: center;
+}
+
+#old[aria-expanded='true'] {
+  border-color: var(--lime);
+  color: var(--text);
+}
+
+#chats {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+#sessions {
+  margin: 0 0 8px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  list-style: none;
+}
+
+#sessions button {
+  width: 100%;
+  padding: 10px 14px;
+  display: grid;
+  gap: 2px;
+  border-radius: 14px;
+  background: var(--card);
+  font-weight: 400;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+#sessions [aria-current='true'] {
+  border-color: var(--lime);
+}
+
+#sessions :is(small, span),
+#none {
+  color: var(--dim);
+  font-size: 13px;
+}
+
 /* The newest line sits at the bottom, beside the box to type in. */
 [data-place='side'] #log::before {
   content: '';

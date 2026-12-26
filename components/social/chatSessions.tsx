@@ -73,7 +73,9 @@ export function ChatSessions({ onBrief, expanded = false }: { onBrief?: (text: s
       <strong>{sessions.find((s) => s.id === selected)?.title ?? 'New chat'}</strong>
       {older && <Button variant="ghost" disabled={busy} onClick={() => void work(() => show(selected, older))}>Earlier messages</Button>}
       {turns.map((t) => <div key={t.id} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-        <b>You</b><p>{t.question}</p><b>Vexa</b><p>{t.answer}</p>
+        <b>You</b><p>{t.question}</p>
+        {t.did && <details><summary>What she did in Chrome</summary>{t.did.join('\n')}</details>}
+        <b>Vexa</b><p>{t.answer}</p>
         {t.work ? <p>Content calendar · {t.work}</p> : includes('content') && <Button disabled={busy} variant="ghost" onClick={() => void work(async () => {
           const task = await vexaChat.draft({ sessionId: selected, turnId: t.id });
           setTurns((old) => old.map((row) => row.id === t.id ? { ...row, work: task.status } : row));

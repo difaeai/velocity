@@ -26,13 +26,22 @@
 
   const typable = (el) => el.matches(FIELD) && !(el.tagName === 'INPUT' && NOT_TYPED.has(el.type));
   const written = (el) => ('value' in el ? el.value : el.innerText.trim());
+  /** What a box was called when it was empty: WhatsApp takes the name off its search box while words stand in it. */
+  const called = new WeakMap();
   const labelOf = (el) => {
     const by = el.getAttribute('aria-labelledby')?.split(/\s+/).map((id) => el.getRootNode().getElementById?.(id)?.innerText).join(' ');
-    return clean(by || el.getAttribute('aria-label') || el.labels?.[0]?.innerText.replace(el.innerText, '') || el.placeholder || el.getAttribute('aria-placeholder') || el.dataset.placeholder || el.title || el.name);
+    const now = clean(by || el.getAttribute('aria-label') || el.labels?.[0]?.innerText.replace(el.innerText, '') || el.placeholder || el.getAttribute('aria-placeholder') || el.dataset.placeholder || el.title || el.name);
+    if (now) called.set(el, now);
+    return now || (called.get(el) ?? '');
   };
   const secret = (el) => isPrivate({ type: el.type, autocomplete: el.autocomplete, about: `${labelOf(el)} ${el.name ?? ''} ${el.id}` });
+  /** The box for a message is called "Type a message to" and the person, who may be a "Job Search": outside a plain field only the first word counts. */
   const isSearch = (el) =>
-    el.type === 'search' || el.getAttribute('role') === 'searchbox' || Boolean(el.closest('[role=search]')) || /(?<!re)search|\bfind\b|تلاش/i.test(`${labelOf(el)} ${el.name ?? ''} ${el.id}`) || el.name === 'q';
+    el.type === 'search' ||
+    el.getAttribute('role') === 'searchbox' ||
+    Boolean(el.closest('[role=search]')) ||
+    (el.tagName === 'INPUT' ? /(?<!re)search|\bfind\b|تلاش/i : /^\s*(search|find\b|تلاش)/i).test(`${labelOf(el)} ${el.name ?? ''} ${el.id}`) ||
+    el.name === 'q';
 
   function nameOf(el) {
     if (typable(el) || el.tagName === 'SELECT') return labelOf(el);
@@ -60,8 +69,8 @@
   };
 
   const middle = () => document.elementFromPoint(innerWidth / 2, innerHeight / 2);
-  /** A box open in front of the page: only what is in it can be used. */
-  const front = () => middle()?.closest('dialog,[role=dialog],[role=alertdialog],[aria-modal=true]') ?? null;
+  /** A box open in front of the page: only what is in it can be used. WooCommerce does not mark its own as one. */
+  const front = () => middle()?.closest('dialog,[role=dialog],[role=alertdialog],[aria-modal=true],.wc-backbone-modal-content') ?? null;
 
   /**
    * What scrolls: the part of the page `el` is in, even when that part is at its end, or the feed of videos around it
@@ -122,8 +131,8 @@
       const hand = css.cursor === 'pointer';
       if (node.matches(CONTROL)) {
         if (near(node)) control(node, kindOf(node));
-        // A card that is one big link can hold buttons of its own.
-        if (node.matches(`select,${FIELD}`) || !node.querySelector(CONTROL)) return;
+        // A card that is one big link can hold buttons of its own. A closed drop-down only holds its own words once more.
+        if (node.matches(`select,${FIELD}`) || !node.querySelector(node.matches('[role=combobox]') ? FIELD : CONTROL)) return;
       } else if (hand && !pointer && !node.querySelector(CONTROL) && near(node) && (node.innerText ?? '').length < 200) {
         // Clickable to a person, though nothing in the page says so.
         control(node, 'button');
@@ -162,8 +171,11 @@
    * The thing with that number, or the one that took its place when the site redrew itself. Five comments have five
    * buttons called "Reply", so it must be the same one of them; when that cannot be told, nothing is pressed.
    */
-  function find(id) {
-    const was = seen[id];
+  function find(id, name) {
+    // The small model is now and then one number off. The words it copied beside the number then say which one it meant.
+    const says = (s) => s?.name.toLowerCase() === name.trim().toLowerCase();
+    const meant = name && !says(seen[id]) ? seen.filter(says) : [];
+    const was = meant.length === 1 ? meant[0] : seen[id];
     if (!was) return null;
     const same = (el) => kindOf(el) === was.kind && nameOf(el) === was.name;
     if (was.el.isConnected && same(was.el)) return was.el;
@@ -175,15 +187,14 @@
   /** `querySelectorAll` stops at the parts a site builds as components of its own; this goes into them. */
   const every = (what, root) => [...root.querySelectorAll(what), ...[root, ...root.querySelectorAll('*')].flatMap((el) => (el.shadowRoot ? every(what, el.shadowRoot) : []))];
   /** Everything on the screen that words can go into. */
-  const boxes = () => every(FIELD, front() ?? document).filter((el) => typable(el) && near(el));
+  const boxes = (all) => every(FIELD, front() ?? document).filter((el) => typable(el) && (all ? el.offsetWidth > 3 : near(el)));
 
   /** Words written on the page and not sent yet: what a "Post" beside them would post. */
-  const waiting = () =>
-    boxes()
-      .filter((el) => !secret(el) && !isSearch(el) && written(el) !== (el.defaultValue ?? ''))
-      .map((el) => clean(written(el), 1000))
-      .filter(Boolean)
-      .join('\n');
+  const waiting = (all) => {
+    const full = boxes(all).filter((el) => !secret(el) && !isSearch(el) && written(el) !== (el.defaultValue ?? '') && clean(written(el)));
+    // Of a whole form they have to see what stands where.
+    return full.map((el) => `${full.length > 1 && nameOf(el) ? `${nameOf(el)}: ` : ''}${clean(written(el), 1000)}`).join('\n');
+  };
 
   /** What she picked or ticked at this address, and nobody has saved yet. */
   const chosen = new Map();
@@ -196,7 +207,11 @@
   };
 
   /** Whom the words would reach: on WhatsApp nothing else on the card tells it. */
-  const chatWith = () => (location.host === 'web.whatsapp.com' && clean(document.querySelector('#main header')?.innerText.split('\n').find((s) => s.trim()), 60)) || '';
+  const chatWith = () => {
+    const head = location.host === 'web.whatsapp.com' && document.querySelector('#main header');
+    // Before the name stands its first letter, where somebody has no picture.
+    return head ? clean(head.querySelector('[data-testid*=chat-title],[dir=auto]')?.innerText || head.innerText.split('\n').find((s) => s.trim()), 60) : '';
+  };
   const sends = (name) => (chatWith() && waiting() ? `Send to ${chatWith()} on WhatsApp` : name);
 
   let ring;
@@ -273,7 +288,8 @@
     const submit = el.type === 'submit' && Boolean(el.form) && !el.form.matches('[role=search]');
     if (!yes && needsYes({ by: 'click', kind, name, words: waiting(), chosen: picked(), submit, final })) {
       const row = rowOf(el);
-      return { ask: sends(name || 'this button'), words: [row && clean(row.innerText), waiting(), picked(row)].filter(Boolean).join('\n') };
+      // The button at the foot of a long form saves all of it, the buyer's name at the top too.
+      return { ask: sends(name || 'this button'), words: [row && clean(row.innerText), waiting(el === saver()), picked(row)].filter(Boolean).join('\n') };
     }
     const what = `${kind} "${name}"`;
     await point(el);
@@ -283,8 +299,25 @@
     pressed = { el, cursor: document.activeElement, had: boxes() };
     press(el);
     if (yes) chosen.clear();
-    else if (list !== undefined || /^(option|radio|checkbox|menuitem(radio|checkbox))$/.test(kind)) pick(el, list, name);
+    // "Select Order – December 26" does not say whose order was ticked; its line does.
+    else if (list !== undefined || /^(option|radio|checkbox|menuitem(radio|checkbox))$/.test(kind)) pick(el, list, (kind === 'checkbox' && clean(rowOf(el)?.innerText)) || name);
     return { note: `Pressed ${what}` };
+  }
+
+  const among = (all, want, name) => all.find((o) => name(o).toLowerCase() === want) ?? all.find((o) => name(o).toLowerCase().includes(want));
+  /** The choice in a drop-down the site drew itself, which is marked as one or is in a box of its own. */
+  function drawn(el, want) {
+    const kept = seen;
+    look();
+    const choices = seen.filter((s) => s && (/^(option|menuitemradio)$/.test(s.kind) || !(s.el.closest(POPUP)?.contains(el) ?? true)));
+    seen = kept;
+    return among(choices, want, (s) => s.name)?.el;
+  }
+  /** The same in a list that is fetched, such as a shop's goods: it is empty until the words are in its own search field. */
+  async function fetched(el, want) {
+    let choice;
+    for (let i = 0; i < 6 && !(choice = drawn(el, want)); i++) await sleep(500);
+    return choice;
   }
 
   /**
@@ -300,7 +333,7 @@
       s.scrollBy({ top: (a.to === 'up' ? -0.8 : 0.8) * s.clientHeight, behavior: 'instant' });
       return { note: s.scrollTop === from ? `There is nothing further ${a.to}` : `Scrolled ${a.to}` };
     }
-    let el = a.id ? find(a.id) : document.activeElement ?? document.body;
+    let el = a.id ? find(a.id, a.name) : document.activeElement ?? document.body;
     // "Reply" and then the words, both with the button's number: the words go in the box that button opened. That is where
     // the cursor now is, or, when the site leaves it where it was, the only box that was not there before.
     if (a.do === 'type' && opener && !(el && el !== opener.el && typable(el))) {
@@ -312,36 +345,29 @@
     if (!el) return { note: `[${a.id}] is not on the page any more`, lost: true };
     const what = el.matches(CONTROL) || a.id ? `${kindOf(el)} "${nameOf(el)}"` : 'the page';
     if (el.disabled || el.getAttribute('aria-disabled') === 'true') return { note: `${what} is greyed out`, lost: true };
+    // Planned before the last move opened a box over it. A list that drops down from the box is drawn outside it.
+    const box = front();
+    if (a.id && box && !box.contains(el) && !el.closest(POPUP)) return { note: `Did not touch ${what}: a box is open in front of it. Finish that first`, lost: true };
 
-    if (a.do === 'choose') {
+    if (a.do === 'choose' || (a.do === 'type' && kindOf(el) === 'combobox')) {
       const want = a.text.trim().toLowerCase();
       const list = nameOf(el);
-      const among = (all, name) => all.find((o) => name(o).toLowerCase() === want) ?? all.find((o) => name(o).toLowerCase().includes(want));
       if (!el.options) {
-        // A drop-down the site drew itself: open it, then press the choice, which is marked as one or is in a box of its own.
-        const drawn = () => {
-          const kept = seen;
-          look();
-          const choices = seen.filter((s) => s && (/^(option|menuitemradio)$/.test(s.kind) || !(s.el.closest(POPUP)?.contains(el) ?? true)));
-          seen = kept;
-          return among(choices, (s) => s.name)?.el;
-        };
-        let choice = drawn();
+        let choice = drawn(el, want);
         if (!choice && el.getAttribute('aria-expanded') !== 'true') {
           const opened = await click(el, yes, a.final);
           if (opened.ask) return opened;
           await sleep(700);
-          choice = drawn();
+          choice = drawn(el, want);
         }
-        // A list that is fetched, such as a shop's goods, is empty until the words are in its own search field.
         const field = [document.activeElement, el].find((x) => x && typable(x) && (isSearch(x) || x.hasAttribute('aria-autocomplete')));
         if (!choice && field) {
           await write(field, a.text.trim());
-          for (let i = 0; i < 6 && !(choice = drawn()); i++) await sleep(500);
+          choice = await fetched(el, want);
         }
         return choice ? click(choice, yes, a.final, list) : { note: `The list of ${what} has no "${a.text}": look at what it has`, lost: true };
       }
-      const option = among([...el.options], (o) => o.text.trim());
+      const option = among([...el.options], want, (o) => o.text.trim());
       if (!option) return { note: `${what} has no "${a.text}"`, lost: true };
       await point(el);
       option.selected = true;
@@ -353,21 +379,40 @@
     if (a.do === 'type') {
       if (!typable(el)) return { note: `${what} is not something to type in`, lost: true };
       if (secret(el)) return { note: `Did not touch ${what}: the user types passwords, codes and cards themselves`, lost: true };
+      // The live model once put a customer's phone number there.
+      if (/e-?mail/i.test(nameOf(el)) && !/phone|mobile|number/i.test(nameOf(el)) && /^[\d\s+()-]{5,}$/.test(a.text)) return { note: `${what} is for an email address, not for a number`, lost: true };
       await point(el);
       // Instagram knows whose comment is answered by the name it put in the box.
       const [name] = written(el).match(/^@[\w.]+(?=\s*$)/) ?? [];
       if (name && !a.text.startsWith(name)) a.text = `${name} ${a.text}`;
       if (!(await write(el, a.text))) return { note: `${what} did not take the words`, lost: true };
+      // Words in such a field only look for something: what they find has to be picked, and Enter would send nothing.
+      if (el.tagName === 'INPUT' && el.getAttribute('aria-autocomplete') === 'list' && !isSearch(el)) {
+        const choice = await fetched(el, a.text.trim().toLowerCase());
+        if (choice) return click(choice, yes, a.final, '');
+      }
       if (!a.enter) return { note: `Wrote "${clean(a.text, 300)}" in ${what}` };
     }
 
     if (a.do === 'type' || a.do === 'key') {
       const key = a.key ?? 'Enter';
+      // Nothing goes out from there, whatever the model takes it for.
+      if (typable(el) && isSearch(el)) a.final = false;
       if (key === 'Enter' && !yes && needsYes({ by: 'enter', search: typable(el) && isSearch(el), final: a.final })) return { ask: sends('Enter'), words: waiting() };
+      const looks = typable(el) && isSearch(el);
+      const sent = key === 'Enter' && typable(el) && !looks && written(el);
       hit(el, key);
-      return { note: `Pressed ${key} in ${what}${a.text ? ` after writing "${clean(a.text, 300)}"` : ''}` };
+      const note = `Pressed ${key} in ${what}${a.text ? ` after writing "${clean(a.text, 300)}"` : ''}${looks && key === 'Enter' ? ', which only looks for something and sends nothing' : ''}`;
+      // What was sent leaves its box. The live model called a message sent that had never left.
+      for (let i = 0; sent && i < 15 && el.isConnected && written(el) === sent; i++) await sleep(100);
+      return { note: sent && el.isConnected && written(el) === sent ? `${note}, but the words still stand in it: say it was sent only if you see it on the page` : note };
     }
 
+    // "Send it", with the number of the box the words are in: the button for it came only when they were written.
+    if (a.final && typable(el) && written(el)) el = every('button,[role=button]', front() ?? document).find((b) => near(b) && /^send$/i.test(nameOf(b))) ?? el;
+    // The same of a link in the site's menu, "New" for "Create": it would leave the form and lose what stands in it. The card
+    // names the button, so it is still for them to say.
+    if (a.final && el.closest('a[href]') && !needsYes({ by: 'click', kind: kindOf(el), name: nameOf(el) }) && (waiting(true) || picked())) el = saver() ?? el;
     return click(el, yes, a.final);
   }
 
@@ -464,5 +509,18 @@
     return { at: seen, over: true, clip };
   }
 
-  globalThis.vexaPage = { look, act, rest, watch, watched };
+  /** The button that saves the form in front. "Add item" in the middle of one is no such button. */
+  const saver = () =>
+    every('button,input[type=submit],[role=button]', front() ?? document).find((b) => b.offsetWidth > 3 && !b.disabled && /^(create|save|update|publish|submit|place|add)\b|محفوظ|جمع کر/i.test(nameOf(b)) && (b.type === 'submit' || !b.form));
+
+  /** What she filled in here and nobody has saved, with the name of the button that does. It is brought onto the screen: a long form has it far from where she stopped. */
+  function unsaved() {
+    const left = [waiting(true), picked()].filter(Boolean).join('; ');
+    if (!left) return null;
+    const by = saver();
+    by?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    return { left, by: by ? nameOf(by) : '' };
+  }
+
+  globalThis.vexaPage = { look, act, rest, watch, watched, unsaved };
 })();

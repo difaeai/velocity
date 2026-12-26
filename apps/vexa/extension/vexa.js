@@ -10,7 +10,7 @@
 import { ApiError, SignedOut, browser, call, checkout, credits, follow, offer, plan, signIn, signedIn, sleep, warm } from './api.js';
 import { INTRO, LINES, freeTalk, tongueIn } from './lines.js';
 
-const { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, runsUntil, cleanUrl, pickVoice, pieces } = globalThis.vexa;
+const { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, takesForSaved, madeUp, leftOut, runsUntil, cleanUrl, pickVoice, pieces } = globalThis.vexa;
 
 /** A request that needs more looks at the page than this has lost its way. */
 const MAX_LOOKS = 20;
@@ -18,11 +18,11 @@ const MAX_LOOKS = 20;
 const QUIET_MS = 60_000;
 const TALK_MS = 10 * 60_000;
 /** Which wording of the card in view.html they agree to. Raise it when the words change: she then asks everybody again. */
-const WORDING = 3;
+const WORDING = 4;
 
 /** The request she is working on, or null. */
 let job = null;
-/** Work on the desk that finished after its request was over, to be told at the next quiet moment. */
+/** Work on the desk that finished after its request was over, to be told at the next quiet moment, and what they had asked for it. */
 const news = [];
 /** The request that did not fit into their five hours any more. It goes on where it stopped once they add credits. */
 let waiting = null;
@@ -39,7 +39,7 @@ let first = null;
 
 // ── What the user sees ──────────────────────────────────────────────────────
 
-const state = { agreed: null, signed: null, tongue: null, offer: null, free: false, limit: null, session: null, opening: false, ready: false, on: false, busy: false, talk: false, sound: false, talking: false, mood: 'idle', note: '', lines: [], ask: null };
+const state = { agreed: null, signed: null, tongue: null, offer: null, free: false, limit: null, session: null, opening: false, ready: false, on: false, busy: false, talk: false, sound: false, talking: false, mood: 'idle', note: '', lines: [], chat: null, chats: null, earlier: null, ask: null };
 const views = new Set();
 
 function show(change) {
@@ -53,7 +53,7 @@ function write(who, text, line) {
   if (line) line.text = text;
   else {
     line = { id: ++lines, who, text };
-    state.lines = [...state.lines.slice(-59), line];
+    state.lines = [...state.lines.slice(-399), line];
   }
   show();
   return line;
@@ -191,7 +191,7 @@ function attend() {
   if (job) return;
   if (cut) return void cutIn().then((theirs) => (theirs ? obey(theirs.got, theirs.line) : attend()));
   if (waiting) return rest('');
-  if (news.length && views.size) return void obey({ ur: '', en: '' }, null, news.splice(0));
+  if (news.length && views.size) return void obey({ ur: '', en: '' }, null, news.shift());
   if (!mic) return rest();
   show({ mood: 'listening', note: 'Listening…' });
   let line;
@@ -317,7 +317,7 @@ async function settle(tabId) {
 }
 
 /** Make one move. `lost` means the moves planned after it no longer fit the page. */
-async function move(mine, action, from, told) {
+async function move(mine, action, { url: from, text }, told) {
   if (action.do === 'desk') return desk(mine, action, told);
   if (action.do === 'wait') {
     await sleep(1500);
@@ -343,9 +343,21 @@ async function move(mine, action, from, told) {
     await settle(mine.tab);
     return { note: `Opened ${url}`, lost: true };
   }
-  const act = (yes) => browser.page(mine.tab, 'act', action, yes).catch((e) => ({ note: `The page changed or refused (${e.message})`, lost: true }));
+  const act = (yes) => {
+    // A shop's own "OK or Cancel?" holds its whole page until somebody presses it, and no extension can.
+    const held = setTimeout(() => show({ note: 'The page is asking you something. Press OK or Cancel there.' }), 8000);
+    return browser
+      .page(mine.tab, 'act', action, yes)
+      .catch((e) => ({ note: `The page changed or refused (${e.message})`, lost: true }))
+      .finally(() => clearTimeout(held));
+  };
   let done = await act(false);
   if (done.ask) {
+    const forgot = !mine.reminded && leftOut(mine.heard.en || mine.heard.ur, `${mine.steps.join(' ')} ${done.words} ${text}`);
+    if (forgot) {
+      mine.reminded = true;
+      return { note: `Did not press "${done.ask}" yet: they gave you the phone number ${forgot}, and it is not written here. Write in first what they told you about this person: name, phone, address, how it is paid. In WooCommerce "Edit" at Billing opens those boxes`, lost: true };
+    }
     const no = await refused(mine, { title: `Press “${done.ask}”`, kind: done.ask, words: done.words }, told);
     if (no) return no;
     done = await act(true);
@@ -416,6 +428,7 @@ async function cutOut(shot, frame, paper) {
  */
 async function desk(mine, { call: name, data, name: title, words, ask, watch }, told) {
   mine.desk = true;
+  const asked = { chat: mine.chat, turn: mine.turn };
   if (!name) return { note: title, lost: true };
   if (watch) {
     const { clip, why } = await film(mine, watch);
@@ -441,7 +454,7 @@ async function desk(mine, { call: name, data, name: title, words, ask, watch }, 
   });
   if (now) return now;
   done.catch(failed).then(({ note }) => {
-    news.push(note);
+    news.push({ note, ...asked });
     if (!saying) attend();
   });
   return { note: `Started: ${title}. It goes on by itself, and you will be told when it ends` };
@@ -457,6 +470,7 @@ async function refused(mine, { title, kind, words }, told) {
     return null;
   }
   // What they said instead is the next thing in the conversation.
+  keep(mine);
   Object.assign(mine, { heard: said, turn: crypto.randomUUID() });
   return { note: `They did not say yes to "${title}", so it was not done. What they said instead is in heard`, lost: true };
 }
@@ -504,27 +518,59 @@ function askFirst(mine, { starts, ...ask }, told) {
 /** The conversation she is in. The phone app keeps the same ones. */
 let chat = crypto.randomUUID();
 let spokeAt = 0;
+/** When they chose this chat themselves. She does not leave it by herself then. */
+let picked = 0;
 let resumed = Promise.resolve();
+const HOUR = 3_600_000;
 
-/** Carry on the newest conversation, wherever it was held: ten minutes ago on the phone is still the same one. */
+/** What was asked, done and answered in a chat, oldest first. Our servers give the newest first. */
+const linesOf = (rows) =>
+  rows.reverse().flatMap(({ question, did = [], answer: said }) =>
+    [['you', question], ...did.map((what) => ['step', what]), ['vexa', said]].map(([who, text]) => ({ id: ++lines, who, text, old: true })),
+  );
+
+/** Go into one of their chats: she remembers it, and what they say next belongs to it. */
+async function enter(id, updatedAtMs) {
+  const { rows, next } = await call('vexaChatHistory', { sessionId: id });
+  if (job) return;
+  chat = id;
+  spokeAt = updatedAtMs;
+  show({ chat, chats: null, earlier: next, lines: linesOf(rows) });
+}
+
+/** An empty page. The chat before it is in the list. */
+function anew() {
+  chat = crypto.randomUUID();
+  spokeAt = 0;
+  show({ chat, chats: null, earlier: null, lines: [] });
+}
+
+/** Carry on the newest conversation, wherever it was held: ten minutes ago on the phone is still the same one. After an hour's rest a new one begins. */
 async function resume() {
   const [last] = (await call('vexaChatHistory', {})).rows;
-  if (!last || job || (last.id === chat && last.updatedAtMs < spokeAt + 5000)) return;
-  if (last.updatedAtMs < Date.now() - 3_600_000) return;
-  const { rows } = await call('vexaChatHistory', { sessionId: last.id });
-  chat = last.id;
-  spokeAt = last.updatedAtMs;
-  state.lines = [];
-  for (const { question, answer: said } of rows.slice(0, 10).reverse()) {
-    state.lines.push({ id: ++lines, who: 'you', text: question, old: true }, { id: ++lines, who: 'vexa', text: said, old: true });
-  }
-  show();
+  if (job || waiting || picked > Date.now() - HOUR) return;
+  if (last?.updatedAtMs > Date.now() - HOUR) {
+    if (last.id !== chat || last.updatedAtMs >= spokeAt + 5000) await enter(last.id, last.updatedAtMs);
+  } else if (spokeAt && spokeAt < Date.now() - HOUR) anew();
 }
+
+/** Our servers write down what she did whenever they are asked for the next move. This is for what came after the last time: they stopped her, or want something else. */
+function keep(mine) {
+  if (!mine.goal || !(mine.steps.length > mine.sent || (mine.stop && mine.steps.length))) return;
+  mine.sent = mine.steps.length;
+  const steps = [...mine.steps.slice(-29), ...(mine.stop ? ['Stopped'] : [])].map(short);
+  const { chat: id, turn, heard } = mine;
+  const page = { url: '', title: '', text: '' };
+  void call('vexaAgentStep', { chat: id, turn, heard: { ur: short(heard.ur), en: short(heard.en) }, reads: urdu(), steps, desk: false, page, over: true }).catch(() => {});
+}
+/** As much of a line as our servers take. */
+const short = (s) => s.slice(0, 700);
 
 /** They cut in: she lets them finish, and that comes first now. What she was doing stays in her steps. */
 async function heed(mine) {
   const theirs = cut && (await cutIn());
   if (!theirs || mine.stop) return false;
+  keep(mine);
   mine.steps.push(`They cut in while you were at "${mine.goal}". What they said is in heard: answer it or change course, and go on with what is left`);
   mine.before = { heard: mine.heard, turn: mine.turn };
   Object.assign(mine, { heard: theirs.got, turn: crypto.randomUUID(), desk: true });
@@ -536,13 +582,17 @@ async function heed(mine) {
 async function work(mine, line) {
   show({ mood: 'thinking', note: 'Thinking…' });
   await Promise.race([resumed, sleep(3000)]);
+  mine.chat ??= chat;
   // After paying for credits the page in front is not the one she was working on.
   const tab = (mine.tab && (await browser.tab(mine.tab).catch(() => null))) || (await browser.active());
   if (!tab) throw new ApiError('Open a page in the browser and ask me again.');
   mine.tab = tab.id;
   const tried = new Map();
   let slips = 0;
+  let warned = false;
   let at;
+  /** Everything read for this job, and said before it. */
+  let read = state.lines.filter((l) => l.who !== 'step').map((l) => l.text).join('\n');
   for (let i = 0; i < MAX_LOOKS; i++) {
     await heed(mine);
     if (mine.stop) return;
@@ -551,10 +601,11 @@ async function work(mine, line) {
     // What her last move led to. Scrolling a feed of videos goes on to the next one, too, and she must not take its comments for the first one's.
     if (at && at !== page.url) mine.steps.push(`Now on the page "${page.title.slice(0, 150)}", ${page.url.split(/[?#]/)[0].slice(0, 150)}`);
     at = page.url;
+    read += page.text;
     // Her desk is read at the start and after work on it; in between only the page changes.
-    const cut = (s) => s.slice(0, 700);
-    const heard = { ur: cut(mine.heard.ur), en: cut(mine.heard.en) };
-    const asked = { chat, turn: mine.turn, heard, lang: mine.lang, reads: urdu(), steps: mine.steps.slice(-30).map(cut), desk: !i || mine.desk, page };
+    const heard = { ur: short(mine.heard.ur), en: short(mine.heard.en) };
+    const asked = { chat: mine.chat, turn: mine.turn, heard, lang: mine.lang, reads: urdu(), steps: mine.steps.slice(-30).map(short), desk: !i || mine.desk, page };
+    const sent = mine.steps.length;
     mine.desk = false;
     const reply = await call('vexaAgentStep', asked).catch(async (e) => {
       // The free model has its busy moments, and one of them should not end a job halfway.
@@ -562,12 +613,30 @@ async function work(mine, line) {
       await sleep(3000);
       return call('vexaAgentStep', asked);
     });
+    mine.sent = sent;
     if (mine.stop) return;
     if (reply.session) state.session = reply.session;
     if (reply.session?.creditsLeft >= 0) write('step', `Your five hours are used up, so one of your credits keeps me going. Left: ${reply.session.creditsLeft}`);
     if (reply.heard && line && !i) write('you', reply.heard, line);
     // Thought up before she heard the rest of it.
     if (await heed(mine)) continue;
+    // The team "has watched the video", and is still at it; the order "has been added", and stands in its form unsaved: that
+    // is said to her once. If she still does not press the button, they hear from the app how it stands.
+    if (!reply.actions.length && (takesForSaved(reply.say) || onlyTalk(reply.say, mine.steps))) {
+      const going = mine.steps.some((s) => /^Started: /.test(s)) && !/\b(will|when|minutes?|jab|abhi|rah[aei])\b/i.test(reply.say);
+      const form = !going && mine.steps.some((s) => /^(Wrote|Chose|Pressed)/.test(s)) ? await browser.page(mine.tab, 'unsaved').catch(() => null) : null;
+      if (form && warned) return tell(mine, [LINES.unsaved]);
+      if (!warned && (going || form)) {
+        warned = true;
+        mine.steps.push(
+          `You said "${reply.say.slice(0, 200)}", but ` +
+            (going
+              ? 'what you started is still going on, and nothing has come of it yet. Say that, and that you will tell them when it ends'
+              : `nothing is saved: this page still holds ${form.left.slice(0, 200)}. ${form.by ? `The button "${form.by}" saves it and is on the screen now: press it with "final":true` : 'Press the button that saves it'}. If they wanted to do that themselves, tell them that it is not saved yet`),
+        );
+        continue;
+      }
+    }
     // "Writing it now", or "written", with no move and no step that shows it: a small model's slip that would end the job
     // with nothing done. It is told so, twice at most.
     if (!reply.actions.length && slips < 2 && onlyTalk(reply.say, mine.steps)) {
@@ -610,9 +679,10 @@ async function work(mine, line) {
       if (await heed(mine)) break;
       if (mine.stop) return;
       show({ mood: 'working', note: 'Working…' });
-      const done = await move(mine, action, page.url, told);
-      if (mine.stop) return;
+      const mail = action.do === 'type' && madeUp(action.text, read, `${mine.heard.ur} ${mine.heard.en} ${state.lines.filter((l) => l.who === 'you').map((l) => l.text).join(' ')}`);
+      const done = mail ? { note: `Did not write ${mail}: nobody gave you that address. Leave it empty, or ask them for it`, lost: true } : await move(mine, action, page, told);
       mine.steps.push(done.note);
+      if (mine.stop) return;
       write('step', done.line ?? done.note);
       if (done.lost) break;
     }
@@ -642,15 +712,17 @@ function pause(mine, fitsAtMs) {
   return tell(mine, [LINES.limit]);
 }
 
-/** `steps` alone is news of something she left running: nobody asked, so it gets no place in the chat. */
-const request = (heard, steps = []) => ({
+/** `done` is news of something she left running. It has its place in the chat where they asked for it. */
+const request = (heard, done) => ({
   heard,
-  steps,
-  turn: steps.length ? undefined : crypto.randomUUID(),
+  steps: done ? [done.note] : [],
+  sent: 0,
+  chat: done?.chat,
+  turn: done?.turn ?? crypto.randomUUID(),
   lang: state.tongue ?? undefined,
   goal: (heard.en || heard.ur).slice(0, 300),
   // News of her own work needs no go, and a yes to what she had asked is one.
-  go: Boolean(steps.length || answer(heard)),
+  go: Boolean(done || answer(heard)),
   all: new Set(),
   tab: 0,
   desk: false,
@@ -667,15 +739,15 @@ async function whichTongue(mine) {
 }
 
 /** Do what was said, or, before they have a plan, answer it. */
-function obey(heard, line, steps) {
-  const lang = !steps && tongueIn(heard, state.tongue);
+function obey(heard, line, done) {
+  const lang = !done && tongueIn(heard, state.tongue);
   if (lang) return PRESSED.language({ lang });
-  if (!steps && !state.tongue) return run(request(NOTHING), whichTongue);
+  if (!done && !state.tongue) return run(request(NOTHING), whichTongue);
   if (!state.ready) return run(request(heard), talk);
   // "Yes", start with what they told her before they paid.
-  const theirs = !steps && first && answer(heard) ? first : heard;
-  if (!steps) first = null;
-  return run(request(theirs, steps), (mine) => work(mine, line));
+  const theirs = !done && first && answer(heard) ? first : heard;
+  if (!done) first = null;
+  return run(request(theirs, done), (mine) => work(mine, line));
 }
 
 /** From its start to its end, whatever ends it. Then she is ready for the next thing. */
@@ -684,10 +756,12 @@ async function run(mine, how) {
   mine.stop = false;
   overhear();
   letGo();
-  state.ask = null;
+  state.ask = state.chats = null;
   const halted = new Promise((r) => (mine.halted = r));
+  let going;
   try {
-    await Promise.race([how(mine), halted]);
+    going = how(mine);
+    await Promise.race([going, halted]);
   } catch (e) {
     if (mine.stop) return;
     if (e.details?.fitsAtMs) return void (await Promise.race([pause(mine, e.details.fitsAtMs), halted]));
@@ -700,6 +774,8 @@ async function run(mine, how) {
   } finally {
     if (job === mine) job = null;
     spokeAt = Date.now();
+    // A move she was in the middle of ends first. A question nobody answers any more never does.
+    void Promise.race([going, sleep(3000)]).catch(() => {}).then(() => keep(mine));
     await begin();
   }
 }
@@ -891,17 +967,43 @@ const PRESSED = {
     attend();
   },
   finish: () => untilPaid(state.offer.site),
+  /** Their chats, newest first, or back to the one they are in. */
+  async chats({ more }) {
+    if (state.chats && !more) return show({ chats: null });
+    const { rows, next } = await call('vexaChatHistory', more ? { after: state.chats.next } : {});
+    show({ chat, chats: { rows: [...(more ? (state.chats?.rows ?? []) : []), ...rows], next } });
+  },
+  /** One of them, to read and to go on in. */
+  async chat({ id }) {
+    if (job) return;
+    await enter(id, Date.now());
+    if (chat !== id) return;
+    picked = Date.now();
+    PRESSED.later(); // what waited for credits belongs to the chat before
+  },
+  fresh() {
+    if (job) return;
+    anew();
+    picked = Date.now();
+    PRESSED.later();
+  },
+  async earlier() {
+    const { rows, next } = await call('vexaChatHistory', { sessionId: chat, after: state.earlier });
+    show({ earlier: next, lines: [...linesOf(rows), ...state.lines] });
+  },
   async signOut() {
     halt();
     runs = 0;
     await browser.forget();
     await browser.chose(null);
     // The next person starts with an empty page.
-    chat = crypto.randomUUID();
+    anew();
+    picked = 0;
+    news.length = 0;
     met = told = false;
     first = null;
     letGo();
-    show({ lines: [], free: false, ask: null, session: null, tongue: null });
+    show({ free: false, ask: null, session: null, tongue: null });
     await begin();
   },
 };

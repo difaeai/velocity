@@ -50,6 +50,29 @@ describe('what the browser agent is told to do', () => {
     await expect(ask(input)).rejects.toMatchObject({ code: 'unavailable' });
   });
 
+  it('does not promise a customer what nobody said', async () => {
+    const chatPage = { url: 'https://web.whatsapp.com/', title: 'WhatsApp', text: 'Hina: Multan bhejte hain?\n[5] text box "Type a message" = ""' };
+    const write = { lang: 'en', heard: 'Answer her', say: 'I tell Hina yes.', actions: [{ do: 'type', id: 5, name: 'Type a message', text: 'Yes, in 3 days.' }] };
+    const she = { ...input, heard: { ur: '', en: 'Answer her' }, lang: 'en' as const, chat: 'chat-promise', page: chatPage };
+    answers(write);
+    answers({ made_up: ['delivers to Multan'], say: 'Hina asks about Multan. Do you deliver there?', voice: 'x' });
+    expect(await ask({ ...she, turn: 'turn-pro1' })).toMatchObject({ say: 'Hina asks about Multan. Do you deliver there?', voice: '', actions: [] });
+    expect(prompt().message).toBe('Yes, in 3 days.');
+    // They said it now, and it goes. Without a second look it goes as well: every message waits for their yes.
+    answers(write);
+    answers({ made_up: [], say: '', voice: '' });
+    expect(await ask({ ...she, turn: 'turn-pro2', heard: { ur: '', en: 'Yes, in 3 days' } })).toMatchObject({ actions: write.actions });
+    expect(prompt().owner).toEqual([{ user: 'Answer her', vexa: 'Hina asks about Multan. Do you deliver there?' }, { user: 'Yes, in 3 days' }]);
+    answers(write);
+    vi.mocked(generateJson).mockRejectedValueOnce(new Error('429: quota'));
+    expect(await ask({ ...she, turn: 'turn-pro3' })).toMatchObject({ actions: write.actions });
+    // Anywhere else words are only words.
+    vi.clearAllMocks();
+    answers(write);
+    await ask({ ...she, turn: 'turn-pro4', page });
+    expect(generateJson).toHaveBeenCalledTimes(1);
+  });
+
   it('lets talk that was not meant for her pass, and keeps none of it', async () => {
     answers({ lang: 'ur', heard: 'Khana lagao', say: '', actions: [] });
     expect(await ask({ ...input, chat: 'chat-room' })).toMatchObject({ say: '', actions: [] });
@@ -125,17 +148,46 @@ describe('one Vexa in the browser and on the phone', () => {
     const answer = async () => (await chats({ sessionId: 'chat-0001' })).rows[0].answer;
     answers({ lang: 'ur', heard: 'Power bank dhoondo', say: 'Neeche dekhti hun.', actions: [{ do: 'scroll', to: 'down' }] });
     await ask({ ...input, steps: ['Opened https://www.daraz.pk/'] });
-    expect(await answer()).toBe('Daraz khol rahi hun.'); // a move on the way is not kept
+    expect(await answer()).toBe('Daraz khol rahi hun.'); // what she says on the way is not kept, what she did is
+    expect((await chats({ sessionId: 'chat-0001' })).rows[0].did).toEqual(['Opened https://www.daraz.pk/']);
     answers({ lang: 'ur', heard: 'Power bank dhoondo', say: 'Teen mil gaye.', actions: [] });
     await ask({ ...input, steps: ['Opened https://www.daraz.pk/', 'Scrolled down'] });
     expect(prompt().talk).toEqual([]); // its own first half is in steps, not in the talk
     expect((await chats({})).rows).toMatchObject([{ id: 'chat-0001', title: 'Power bank dhoondo' }]);
-    expect((await chats({ sessionId: 'chat-0001' })).rows).toMatchObject([{ question: 'Power bank dhoondo', answer: 'Teen mil gaye.', sequence: 1 }]);
+    expect((await chats({ sessionId: 'chat-0001' })).rows).toMatchObject([{ question: 'Power bank dhoondo', answer: 'Teen mil gaye.', sequence: 1, did: ['Opened https://www.daraz.pk/'] }]);
 
     await db.doc('studioUsers/owner/desks/velocity/sessions/chat-0001/turns/phone-0001').set({ question: 'Sasta wala?', answer: 'Pehla.', sequence: 2 });
     answers({ lang: 'ur', heard: 'Usay kholo', say: 'Khol rahi hun.', actions: [{ do: 'click', id: 4 }] });
     await ask({ ...input, turn: 'turn-0002' });
     expect(prompt().talk).toEqual([{ user: 'Power bank dhoondo', vexa: 'Teen mil gaye.' }, { user: 'Sasta wala?', vexa: 'Pehla.' }]);
+  });
+
+  it('keeps in every chat what was done there, names it after that, and knows it in the next one', async () => {
+    const say = async (more: object, reply: object) => {
+      answers({ lang: 'en', say: 'Good.', actions: [], ...reply });
+      await ask({ ...input, lang: 'en', heard: { ur: '', en: '' }, ...more });
+    };
+    await say({ turn: 'turn-hello', heard: { ur: '', en: 'how are you??' } }, { heard: 'How are you?' });
+    expect((await chats({})).rows).toMatchObject([{ title: 'How are you?', jobs: [] }]);
+    const order = { turn: 'turn-order', heard: { ur: '', en: 'take an order for Hina' } };
+    await say(order, { heard: 'Take an order for Hina', say: 'I take it.', actions: [{ do: 'scroll', to: 'down' }] });
+    const steps = ['Pressed link "Add new order"', 'Scrolled down', 'You said "Done" but made no move', 'Started: Watch the video X. It goes on by itself, and you will be told when it ends'];
+    // They stopped her: no model is asked any more.
+    vi.mocked(generateJson).mockClear();
+    await ask({ ...input, ...order, steps: [...steps, 'Stopped'], over: true });
+    expect(generateJson).not.toHaveBeenCalled();
+    const kept = async () => (await chats({ sessionId: 'chat-0001' })).rows[0];
+    expect(await kept()).toMatchObject({ question: 'Take an order for Hina', answer: 'I take it.', did: ['Pressed link "Add new order"', 'Started: Watch the video X', 'Stopped'] });
+    expect((await chats({})).rows).toMatchObject([{ title: 'Take an order for Hina', jobs: ['Take an order for Hina'] }]);
+    // Later the work she left running is done. It belongs to what they had asked for.
+    await say({ turn: 'turn-order', steps: ['Done: Watch the video X. {"studied":1}'] }, { say: 'I learned from the video.' });
+    expect(prompt().talk.at(-1).user).toBe('Take an order for Hina');
+    expect(await kept()).toMatchObject({ sequence: 2, answer: 'I learned from the video.', did: expect.arrayContaining(['Stopped', 'Done: Watch the video X']) });
+    // What she did before they cut in stands with what they asked then.
+    await say({ turn: 'turn-price', heard: { ur: '', en: 'and the price?' }, steps: ['Pressed button "Create"', 'They cut in while you were at "take an order"', 'Opened https://shop.example/'] }, { heard: 'And the price?' });
+    expect(await kept()).toMatchObject({ question: 'And the price?', did: ['Opened https://shop.example/'] });
+    await say({ chat: 'chat-0002', turn: 'turn-asks', desk: true, heard: { ur: '', en: 'what did you do yesterday?' } }, { heard: 'What did you do yesterday?' });
+    expect(prompt().chats).toMatchObject([{ jobs: ['Take an order for Hina', 'And the price?'] }]);
   });
 
   it('sees the caller’s own desk, and turns a task into that desk’s own callable', async () => {

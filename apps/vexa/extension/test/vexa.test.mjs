@@ -19,6 +19,8 @@ const sent = [];
 /** What the model answers next, and what it was asked. */
 const replies = [];
 const asked = [];
+/** What she only had written down: nobody thinks about it. */
+const keeps = [];
 let looks = 0;
 /** What listens just now, and what she is saying aloud. */
 const ears = new Set();
@@ -82,6 +84,7 @@ globalThis.chrome = {
       if (!files?.includes('box.js')) did.push('read the page'); // box.js only puts her on it
       if (args?.[0] === 'watch') return [{ result: server.video && { seconds: 8, recorded: true } }];
       if (args?.[0] === 'watched') return [{ result: { at: 8, over: true, clip: server.video } }];
+      if (args?.[0] === 'unsaved') return [{ result: server.unsaved ?? null }];
       if (args?.[0] === 'act' && args[1][1]) return [{ result: { note: 'Pressed "Post"' } }];
       if (args?.[0] === 'act') return [{ result: args[1][0].do === 'type' ? { note: 'Wrote "Shukriya!" in text box "Reply"' } : { ask: 'Post', words: 'Shukriya!' } }];
       // The first look comes too early: nothing but a button is there.
@@ -122,8 +125,11 @@ Object.assign(globalThis, {
       return Response.json({ error: { message: 'That is more than Vexa has left for these five hours.', status: 'RESOURCE_EXHAUSTED', details: { fitsAtMs: FRESH } } }, { status: 429 });
     }
     const answer = ANSWERS[pathname.split(/[/:]/).at(-1)];
-    if (answer) return Response.json(answer(body));
-    const next = url.endsWith('vexaAgentStep') && asked.push(JSON.parse(body).data) && replies.shift();
+    if (answer) return Response.json(await answer(body));
+    if (pathname === '/vexaChatHistory') return Response.json({ result: { rows: [], next: null, ...structuredClone(server.chats) } });
+    const step = url.endsWith('vexaAgentStep') && JSON.parse(body).data;
+    if (step.over) return Response.json({ result: keeps.push(step) && {} });
+    const next = step && asked.push(step) && (await replies.shift());
     if (next?.busy) return Response.json({ error: { message: 'Vexa could not think just now. Say it again in a minute.', status: 'UNAVAILABLE' } }, { status: 503 });
     return Response.json({ result: { rows: [], lang: 'en', heard: '', say: 'Done.', voice: '', actions: [], ...next } });
   },
@@ -327,6 +333,90 @@ test('what they said must not go out stays, without a question, and what is only
   assert.match(steps[1], /^Wrote/);
   assert.match(steps[2], /^Did not do "Press “Post”"/);
   assert.equal(steps.length, 3);
+});
+
+test('an order that only stands in its form is not told as taken, and nobody gets an address that is made up', async () => {
+  const side = open('side');
+  server.unsaved = { left: 'First name: Hina', by: 'Create' };
+  replies.push(
+    { say: 'I will write down the order.', actions: [{ do: 'type', id: 1, text: 'Hina' }, { do: 'type', id: 1, text: 'hina@example.com' }] },
+    { say: 'The new order for Hina has been added.' },
+    { say: 'It is all filled in, but not saved yet. Press Create.' },
+  );
+  assert.match(await side.ask('Take an order for Hina'), /^It is all filled in, but not saved yet/);
+  const { steps } = asked.at(-1);
+  assert.match(steps[1], /^Did not write hina@example\.com: nobody gave you that address/);
+  assert.match(steps[2], /^You said "The new order for Hina has been added\.", but nothing is saved: this page still holds First name: Hina\. The button "Create" saves it/);
+  // Told once, and she says it again: they hear from the app how it stands.
+  replies.push(
+    { say: 'I will write down the order.', actions: [{ do: 'type', id: 1, text: 'Hina' }] },
+    { say: 'The new order for Hina has been added.' },
+    { say: 'Hina’s order has been added.' },
+  );
+  assert.equal(await side.ask('Take the order again'), LINES.unsaved.en);
+  server.unsaved = null;
+});
+
+test('an order is not saved while the buyer’s phone number stands nowhere', async () => {
+  const side = open('side');
+  const save = { say: 'Saving it.', actions: [{ do: 'click', id: 2, final: true }] };
+  replies.push(save, { say: 'I wrote no number, because the page has no box for it.' });
+  assert.match(await side.ask('Take an order: Hina, 0301 1111111, two lamps'), /no box for it/);
+  assert.match(asked.at(-1).steps.at(-1), /^Did not press "Post" yet: .* 0301 1111111, and it is not written here/);
+});
+
+test('every chat can be found again, with what was done in it, and gone on with', async () => {
+  const side = open('side');
+  await side.press('fresh');
+  const work = { do: 'desk', call: 'researchStudyViral', data: {}, name: 'Watch the video X' };
+  let learned;
+  ANSWERS.researchStudyViral = () => new Promise((done) => (learned = done)); // it takes longer than she waits
+  replies.push({ say: 'I will press it.', actions: [{ do: 'type', id: 1, text: 'Hi' }, work] }, { say: 'It is going on.' });
+  await side.ask('Learn from it');
+  const { chat, turn } = asked.at(-1);
+
+  await side.press('fresh');
+  assert.deepEqual([side.sees.lines, side.sees.chats], [[], null]);
+  // It is done while they are in another chat: it stands where they asked for it.
+  replies.push({ say: 'I learned from the video.' });
+  learned({ result: { studied: 1 } });
+  await later(() => side.sees.lines.at(-1)?.text === 'I learned from the video.');
+  assert.deepEqual([asked.at(-1).chat, asked.at(-1).turn], [chat, turn]);
+  assert.match(asked.at(-1).steps[0], /^Done: Watch the video X/);
+
+  server.chats = { rows: [{ id: 'chat-old', title: 'Take an order', updatedAtMs: Date.now() - 86_400_000, jobs: ['Take an order'] }], next: 'chat-old' };
+  await side.press('chats');
+  assert.deepEqual(side.sees.chats.rows.map(({ title }) => title), ['Take an order']);
+  await side.press('chats', { more: true });
+  assert.equal(side.sees.chats.rows.length, 2);
+  server.chats = { rows: [{ question: 'And two lamps', answer: 'Added.', sequence: 2 }, { question: 'Take an order', did: ['Pressed button "Create"'], answer: 'Saved.', sequence: 1 }], next: 'turn-1' };
+  await side.press('chat', { id: 'chat-old' });
+  const seen = () => side.sees.lines.map(({ who, text }) => `${who}: ${text}`);
+  assert.deepEqual(seen(), ['you: Take an order', 'step: Pressed button "Create"', 'vexa: Saved.', 'you: And two lamps', 'vexa: Added.']);
+  server.chats = { rows: [{ question: 'Hello', answer: 'Hi.', sequence: 0 }], next: null };
+  await side.press('earlier');
+  assert.deepEqual([seen()[0], seen().length, side.sees.earlier], ['you: Hello', 7, null]);
+  replies.push({ say: 'Marked as paid.' });
+  await side.ask('Mark it as paid');
+  assert.equal(asked.at(-1).chat, 'chat-old');
+  delete server.chats;
+  delete ANSWERS.researchStudyViral;
+});
+
+test('what she did before they stopped her is kept', async () => {
+  const side = open('side');
+  let go;
+  replies.push({ say: 'I press it.', actions: [{ do: 'type', id: 1, text: 'Hi' }] }, new Promise((done) => (go = done)));
+  keeps.length = 0;
+  side.press('say', { text: 'Write hi' });
+  await later(() => side.sees.ask);
+  await side.press('yes');
+  await later(() => asked.at(-1).steps.some((s) => /^Wrote/.test(s)));
+  await side.press('mic');
+  await later(() => keeps.length);
+  assert.equal(keeps[0].turn, asked.at(-1).turn);
+  assert.deepEqual(keeps[0].steps.map((s) => s.split(' ')[0]), ['Wrote', 'Stopped']);
+  go({ say: '' });
 });
 
 /** Somebody else signs in, about whom our servers know this. */
@@ -545,5 +635,5 @@ test('a yes to an older card is not a yes to this one', async () => {
 test('other words on the card come with another number', () => {
   const words = file('view.html').match(/<section id="consent"[^]*?<\/section>/)[0].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   const print = createHash('sha256').update(words).digest('hex').slice(0, 12);
-  assert.deepEqual([WORDING, print], [3, 'b5431e7794e8'], 'The card has changed: raise WORDING in vexa.js, then write both here.');
+  assert.deepEqual([WORDING, print], [4, '3b7004f92f8a'], 'The card has changed: raise WORDING in vexa.js, then write both here.');
 });

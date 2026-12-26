@@ -85,7 +85,7 @@ globalThis.vexa = (() => {
   // What she says of her own work, a few words at a time: that she is at it, or that it is done.
   const claims = (ur, en) => new RegExp(`\\b(${ur}) (di|diya|dia|diye|li|liya|liye|chuki) (hai|hain|hu?o*n)\\b|\\bi('ve| have)( already| now)? (${en})\\b`, 'i');
   const NOW =
-    /\b(khol|likh|da+l|bhar|bana|laga|bhej|kar|dekh|dho+nd|dhu+nd|ja) rahi hu?o*n\b|^\W*(now )?(i'm |i am )?(now )?(opening|writing|adding|filling|typing|searching|looking|finding|creating|making|preparing|posting|sending|replying|scrolling|checking|going|getting)\b|\bi('ll| will) (now )?(open|write|add|fill|type|search|look|find|create|make|prepare|post|send|reply|scroll|check|go|get)\b/i;
+    /\b(khol|likh|da+l|bhar|bana|laga|bhej|kar|dekh|dho+nd|dhu+nd|ja) rahi hu?o*n\b|^\W*(now )?(i'm |i am )?(now )?(opening|writing|adding|filling|typing|searching|looking|finding|creating|making|preparing|posting|sending|saving|replying|scrolling|checking|going|getting)\b|\bi('ll| will) (now )?(open|write|add|fill|type|search|look|find|create|make|prepare|post|send|save|reply|scroll|check|go|get)\b/i;
   const WROTE = claims('likh|da+l|bhar|bana|laga|tayy?ar kar', 'written|added|filled|typed|created|made|prepared');
   const SENT = claims('bhej|(post|send|save|publish|submit) kar', 'sent|posted|replied|saved|published|submitted');
   const OPENED = claims('khol', 'opened');
@@ -104,6 +104,23 @@ globalThis.vexa = (() => {
       return NOW.test(part) || (OPENED.test(part) && !shows(/^(Opened|Pressed)/));
     });
   }
+
+  const DONE =
+    /\b(added|created|placed|made|saved|taken|recorded|registered|updated|changed|set|done|completed?|submitted|booked|entered)\b|\b(kar|bana|likh|da+l|laga|bhar|badal|le|ho) (di|diya|diye|li|liya|ga(y|i)?a|gayi|chuk\w+)\b/i;
+  /** She tells them it is done, and does not say that it still has to be saved. For a page that holds what she filled in. */
+  const takesForSaved = (say) => DONE.test(say) && !/[?؟]\s*$|\bnot\b|n't\b|\bna(hi|hin|hee)\b|\b(press|check|review|yourself|khud|daba\w*|dekh l\w+)\b/i.test(say);
+
+  const mails = (text) => text.toLowerCase().match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) ?? [];
+  /**
+   * An email address in `text` that is not in what she `read` or they `said`: the live model made one up for a customer.
+   * One they spell out by voice looks different from how it is written, so then hers is taken.
+   */
+  const madeUp = (text, read, said) =>
+    /\b(g ?mail|yahoo|hotmail|outlook|dot)\b|جی ?میل|یاہو|ڈاٹ/i.test(said) ? undefined : mails(text).find((mail) => !mails(`${read} ${said}`).includes(mail));
+
+  const digits = (s) => s.replace(/\D/g, '');
+  /** A phone number they `said` that is nowhere in `written`: the live model saved an order in a real shop without its buyer. */
+  const leftOut = (said, written) => (said.match(/\+?\d[\d\s-]{8,}\d/g) ?? []).find((n) => !digits(written).includes(digits(n).slice(-9)));
 
   /** Cannot be taken back, or spends money. */
   const FINAL =
@@ -207,5 +224,5 @@ globalThis.vexa = (() => {
   /** Chrome's online voices go silent about fifteen seconds in, so long speech is read a piece at a time. */
   const pieces = (text) => text.match(/[^.!?।؟۔]{1,180}(?:[.!?।؟۔]+|\s|$)/g)?.map((s) => s.trim()).filter(Boolean) ?? [text];
 
-  return { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, needsYes, isPrivate, runsUntil, cleanUrl, pickVoice, pieces };
+  return { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, takesForSaved, madeUp, leftOut, needsYes, isPrivate, runsUntil, cleanUrl, pickVoice, pieces };
 })();

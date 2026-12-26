@@ -7,7 +7,7 @@ import { C } from '../theme';
 import { openVexa } from '../web';
 
 type Session = { id: string; title: string };
-type Turn = { id: string; question: string; answer: string; sequence: number; work?: string };
+type Turn = { id: string; question: string; answer: string; sequence: number; did?: string[]; work?: string };
 type History<T> = { rows: T[]; next: string | null };
 const newId = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
 
@@ -78,6 +78,7 @@ export default function AskVexa({ goal }: { goal?: string }) {
     {older && <Btn disabled={busy} label="Earlier messages" onPress={() => void work(() => show(selected, older))} />}
     {turns.map((t) => <View key={t.id} style={{ gap: 8, marginBottom: 16 }}>
       <Text selectable style={{ color: C.textDim }}>You · {t.question}</Text>
+      {t.did ? <Text selectable style={{ color: C.textDim }}>Done in Chrome{'\n'}{t.did.join('\n')}</Text> : null}
       <Text selectable style={{ color: C.text }}>Vexa · {t.answer}</Text>
       {t.work ? <Text style={{ color: C.textDim }}>Content calendar · {t.work}</Text>
         : canDraft && <Btn disabled={busy} small kind="ghost" label="Create a calendar draft for review" onPress={() => void work(async () => {

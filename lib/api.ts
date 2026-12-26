@@ -2737,7 +2737,8 @@ export interface SeoReport {
 }
 
 export type VexaSession = { id: string; title: string };
-export type VexaTurn = { id: string; question: string; answer: string; sequence: number; work?: string };
+/** `did`: what Vexa in Chrome did for it, press by press. */
+export type VexaTurn = { id: string; question: string; answer: string; sequence: number; did?: string[]; work?: string };
 export const vexaChat = {
   draft: callable<{ sessionId: string; turnId: string }, { id: string; status: string }>('vexaDraftFromChat', 915000),
   sessions: callable<{ after?: string }, { rows: VexaSession[]; next: string | null }>('vexaChatHistory'),

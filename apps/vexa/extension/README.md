@@ -51,6 +51,13 @@ After getting a newer version, press the round arrow on her card in `chrome://ex
 What to do next is decided by `vexaAgentStep` (`backend/functions/src/studio/agent.ts`). Work on the desk goes through
 the desk's own functions (`agentDesk.ts` beside it).
 
+## The history
+
+Every chat is kept on our servers, for each question what she did and what came of it (`keepTurn` in `chat.ts`): "Your chats" at
+the side lists them, named after what was done there, and any of them can be opened and gone on with. After an hour's rest a new
+one begins by itself. The phone app and the website show the same ones. Work that ends later is written into the chat where it was
+asked for, and a job that is stopped keeps what was done by then.
+
 ## A free talk, then the plans
 
 After the sign-in she looks up the account's plan. While none runs she asks about the person's work, says what she takes over
@@ -82,6 +89,10 @@ Credits bought earlier are used by themselves, and she says so each time.
   higher `WORDING` in `vexa.js`; she then asks everybody again.
 * She asks before anything that posts, sends, deletes, orders or spends, that moves a shop’s order on, or that saves what she changed. `core.js` and `agentDesk.ts` decide that.
 * Password, code and card fields are neither read nor filled in.
+* What stands in a form that nobody has saved is never told as done: she is sent back to the button that saves it, and if she
+  does not press it, the app itself says that it is not saved (`unsaved` in `page.js`).
+* An email address nobody gave her is not written. A message to a customer is read a second time on the server (`promises` in
+  `agent.ts`): a price, stock or delivery that nobody told her becomes a question to the user, not a promise to the customer.
 
 ## Good to know
 

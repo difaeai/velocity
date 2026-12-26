@@ -19,16 +19,44 @@ export async function lastTurns(uid: string, sessionId: string, but?: string) {
   return docs.filter((d) => d.id !== but).slice(0, 6).reverse().map((d) => ({ user: String(d.get('question')).slice(0, 700), vexa: String(d.get('answer')).slice(0, 700) }));
 }
 
-/** Keep what was said to the browser agent in the chats the phone app shows. The same turn again replaces its answer. */
-export async function keepTurn(uid: string, sessionId: string, turnId: string, question: string, answer: string) {
+/** What they had her do in their other chats, newest first: "what did you do for me yesterday?" */
+export async function otherChats(uid: string, but: string) {
+  const { docs } = await sessions(uid, currentWorkspace()).orderBy('updatedAtMs', 'desc').limit(9).get();
+  return docs.filter((d) => d.id !== but && d.get('jobs')).slice(0, 8).map((d) => ({ at: new Date(Number(d.get('updatedAtMs'))).toISOString().slice(0, 16), jobs: (d.get('jobs') as string[]).slice(-5) }));
+}
+
+/** Of her steps the ones that did something. What she was told in between, scrolling and waiting are nobody's history. */
+export function didOf(steps: string[]): string[] {
+  // What came before they cut in belongs to the turn before, and stands there.
+  const own = steps.slice(steps.reduce((from, s, i) => (/^They (cut in|did not say yes)|^You told them/.test(s) ? i + 1 : from), 0));
+  return own
+    .filter((s) => /^(Pressed|Wrote|Chose|Opened|Started:|Done:|Stopped)/.test(s))
+    // The answer of our own callables, and what only she needs to know.
+    .map((s) => s.replace(/^((?:Done|Started): .*?)\. (?:[[{"]|It goes on by itself).*$/s, '$1').slice(0, 300));
+}
+
+/**
+ * Keep what was said to the browser agent, and what she did for it, in the chats the phone app shows. The same turn again
+ * replaces its answer and adds to what was done.
+ * shortcut: the very same step twice in one turn is kept once; number the steps if somebody needs to count them.
+ */
+export async function keepTurn(uid: string, sessionId: string, turnId: string, { question, answer, steps }: { question: string; answer?: string; steps: string[] }) {
   const chat = sessions(uid, currentWorkspace()).doc(sessionId);
   const turn = chat.collection('turns').doc(turnId);
+  const did = didOf(steps);
+  const done = did.length ? { did: FieldValue.arrayUnion(...did) } : {};
   await db.runTransaction(async (tx) => {
     const [session, prior] = await tx.getAll(chat, turn);
-    if (prior.exists) return void tx.update(turn, { answer });
-    const count = Number(session.get('count') ?? 0) + 1;
-    tx.set(turn, { question, answer, sequence: count } satisfies Turn);
-    tx.set(chat, { count, updatedAtMs: Date.now(), ...(session.exists ? {} : { title: question.slice(0, 80) }) }, { merge: true });
+    if (!prior.exists && !(question && answer)) return;
+    const count = Number(session.get('count') ?? 0) + (prior.exists ? 0 : 1);
+    const job = String(prior.get('question') ?? question).slice(0, 80);
+    tx.set(turn, prior.exists ? { ...(answer && { answer }), ...done } : { question, answer, sequence: count, ...done }, { merge: true });
+    tx.set(chat, {
+      count, updatedAtMs: Date.now(),
+      // Named after the first thing she did in it. "How are you?" tells nobody what a chat was about.
+      ...(session.exists && (session.get('jobs') || !did.length) ? {} : { title: job }),
+      ...(did.length ? { jobs: FieldValue.arrayUnion(job) } : {}),
+    }, { merge: true });
   });
 }
 
@@ -53,8 +81,8 @@ export const vexaChatHistory = accountCall(async (req) => {
   const status = new Map(posts.map((d) => [d.id, d.get('status') ?? 'removed']));
   return {
     rows: page.map((d) => sessionId
-      ? { id: d.id, question: d.get('question'), answer: d.get('answer'), sequence: d.get('sequence'), ...(d.get('postId') ? { work: status.get(d.get('postId')) } : {}) }
-      : { id: d.id, title: d.get('title'), updatedAtMs: d.get('updatedAtMs') }),
+      ? { id: d.id, question: d.get('question'), answer: d.get('answer'), sequence: d.get('sequence'), ...(d.get('did') ? { did: d.get('did') } : {}), ...(d.get('postId') ? { work: status.get(d.get('postId')) } : {}) }
+      : { id: d.id, title: d.get('title'), updatedAtMs: d.get('updatedAtMs'), jobs: d.get('jobs') ?? [] }),
     next: rows.length > 30 ? rows[29].id : null,
   };
 });

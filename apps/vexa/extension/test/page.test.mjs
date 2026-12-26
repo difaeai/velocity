@@ -20,11 +20,11 @@ const PAGE = `<!doctype html><title>Gul Shoes</title><p>Winter shoes, Rs 2,499</
 <style>[hidden]{display:none}</style><script>part.attachShadow({ mode: 'open' }).innerHTML = '<textarea placeholder="Note to customer"></textarea><button>Save note</button>'; list.onclick = (e) => { kind.querySelector('b').textContent = e.target.textContent; list.hidden = true; }</script>`;
 
 /** WhatsApp's own marks, as its page has them: rows drawn in any order, chats without buttons, and "Send" only once something is written. */
-const row = (at, name, more) => `<div role="listitem" style="position:absolute;height:60px;transform:translateY(${at * 60}px)"><div style="cursor:pointer" onclick="document.querySelector('#main header span').textContent='${name}'"><span title="${name}">${name}</span> ${more}</div></div>`;
-const WHATSAPP = `<!doctype html><meta charset="utf-8"><title>(2) WhatsApp</title><div id="pane-side" style="position:relative;height:200px">
+const row = (at, name, more) => `<div role="listitem" style="position:absolute;height:60px;transform:translateY(${at * 60}px)"><div style="cursor:pointer" onclick="document.querySelector('#main header span[dir]').textContent='${name}'"><span title="${name}">${name}</span> ${more}</div></div>`;
+const WHATSAPP = `<!doctype html><meta charset="utf-8"><title>(2) WhatsApp</title><input role="textbox" type="text" aria-label="Search or start a new chat" oninput="this.ariaLabel = this.value ? '' : 'Search or start a new chat'"><div id="pane-side" style="position:relative;height:200px">
 ${row(1, 'Ali Raza', 'ok thanks')}${row(2, 'Family', 'photo')}${row(0, 'Sana Khan', 'Size 38? <span aria-label="2 unread messages">2</span>')}</div>
-<div id="main"><header><div role="button"><span>Sana Khan</span></div></header><div class="copyable-text" data-pre-plain-text="[10:42, 26/12/2026] Sana Khan: "><span>Size 38 hai? 2 chahiye</span></div>
-<footer><div contenteditable="true" role="textbox" aria-label="Type a message" style="min-height:20px" oninput="send.hidden=!this.textContent"></div><button id="send" aria-label="Send" hidden onclick="log.textContent='SENT'">➤</button></footer></div><p id="log"></p>`;
+<div id="main"><header><div role="button"><div>S</div><span dir="auto">Sana Khan</span></div></header><div class="copyable-text" data-pre-plain-text="[10:42, 26/12/2026] Sana Khan: "><span>Size 38 hai? 2 chahiye</span></div>
+<footer><div contenteditable="true" role="textbox" aria-label="Type a message to Find My Shop" style="min-height:20px" oninput="send.hidden=!this.textContent"></div><button id="send" aria-label="Send" hidden onclick="log.textContent='SENT'">➤</button></footer></div><p id="log"></p>`;
 
 /** Three seconds, made with ffmpeg: testsrc=size=32x32:rate=3 */
 const FILM = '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';
@@ -139,6 +139,36 @@ test('picks from a drop-down drawn outside its form, and still asks before a fin
   assert.equal(await js('kind.innerText'), 'Category Shoes');
 });
 
+test('a number that is one off is put right by the name beside it', async () => {
+  await act({ do: 'click', id: id(await look(), 'Sell') });
+  const text = await look();
+  const title = id(text, 'Title');
+  assert.match((await act({ do: 'type', id: title + 1, name: 'Title', text: 'Blue shoes' })).note, /in text box "Title"/);
+  // A name that is not there, or there twice, changes nothing.
+  assert.match((await act({ do: 'type', id: title, name: 'Headline', text: 'Red shoes' })).note, /in text box "Title"/);
+});
+
+test('nothing behind an open box is touched, and what nobody saved is named with its button', async () => {
+  const before = await look();
+  await act({ do: 'click', id: id(before, 'Sell') });
+  // Planned together with the click that opened the form.
+  assert.match((await act({ do: 'click', id: id(before, 'Reply') })).note, /a box is open in front of it/);
+  assert.equal(await js('vexaPage.unsaved()'), null);
+  await js(`sale.insertAdjacentHTML('beforeend', '<button id="far" style="position:absolute;top:4000px">Create</button>'); sale.style.overflow = 'auto'; 0`);
+  await act({ do: 'type', id: id(await look(), 'Title'), text: 'Green shoes' });
+  const { left, by } = await js('vexaPage.unsaved()');
+  assert.match(left, /Green shoes/);
+  assert.equal(by, 'Create');
+  assert.match(await look(), /button "Create"/);
+  // "New" in the shop's menu, pressed to save it, would have lost it all.
+  await js(`sale.insertAdjacentHTML('beforeend', '<a href="#new" role="menuitem" style="position:fixed;top:0;right:0">New</a>'); 0`);
+  const menu = id(await look(), 'menuitem "New"');
+  const { ask, words } = await act({ do: 'click', id: menu, final: true });
+  assert.equal(ask, 'Create');
+  assert.match(words, /Green shoes/); // far above the button
+  assert.match((await act({ do: 'click', id: menu })).note, /Pressed menuitem "New"/);
+});
+
 test('a list that is fetched gets the words in its own search field first', async () => {
   await js(`document.body.insertAdjacentHTML('beforeend', '<div id="goods" role="combobox" tabindex="0" onclick="found.hidden=false;q.focus()">Search for a product</div><div id="found" role="dialog" style="position:fixed;top:0;background:#fff" hidden><input id="q" aria-autocomplete="list"><ul id="hits"></ul></div>');
     q.oninput = () => setTimeout(() => (hits.innerHTML = /boots/i.test(q.value) ? '<li role="option">Winter boots (#88)</li>' : ''), 300);
@@ -146,6 +176,14 @@ test('a list that is fetched gets the words in its own search field first', asyn
   const text = await look();
   assert.match((await act({ do: 'choose', id: id(text, 'Search for a product'), text: 'Winter boots' })).note, /Winter boots \(#88\)/);
   assert.equal(await js('goods.textContent'), 'Winter boots (#88)');
+  // The live model does it by hand: it presses the list, then types and presses Enter. That is no question to anybody.
+  for (const press of [true, false]) {
+    await js(`goods.textContent = 'Search for a product'; hits.innerHTML = q.value = ''; 0`);
+    const goods = id(await look(), 'Search for a product');
+    if (press) await act({ do: 'click', id: goods });
+    assert.match((await act({ do: 'type', id: goods, text: 'winter boots', enter: true })).note, /Winter boots \(#88\)/);
+    assert.equal(await js('goods.textContent'), 'Winter boots (#88)');
+  }
 });
 
 test('a video is watched from its start without a sound, copied, and given back as it was', async () => {
@@ -215,6 +253,9 @@ test('on WhatsApp she reads the chats in their order, writes the answer, and sen
     assert.match(text, /\[10:42, 26\/12\/2026\] Sana Khan: Size 38 hai\? 2 chahiye/);
     await act({ do: 'click', id: id(text, 'Sana Khan') });
     assert.match((await act({ do: 'type', id: id(text, 'Type a message'), text: 'Ji, 38 hai.' })).note, /^Wrote "Ji, 38 hai\."/);
+    // Its search box has no name while words stand in it. The live model once took it for the box to write to somebody in.
+    assert.match((await act({ do: 'type', id: id(text, 'Search or start'), text: 'Ji', enter: true, final: true })).note, /in search box "Search or start.*sends nothing$/);
+    assert.match(await look(), /search box "Search or start a new chat" = "Ji"/);
     text = await look();
     const asks = { ask: 'Send to Sana Khan on WhatsApp', words: 'Ji, 38 hai.' };
     for (const move of [{ do: 'click', id: id(text, '"Send"') }, { do: 'key', key: 'Enter', id: id(text, 'Type a message') }]) {
@@ -222,6 +263,8 @@ test('on WhatsApp she reads the chats in their order, writes the answer, and sen
       assert.deepEqual({ ask, words }, asks);
     }
     assert.equal(await js('log.textContent'), '');
+    // This page does nothing on Enter, and what still stands in its box was not sent.
+    assert.match((await act({ do: 'key', key: 'Enter', id: id(text, 'Type a message') }, true)).note, /^Pressed Enter .*, but the words still stand in it/);
     await act({ do: 'click', id: id(text, '"Send"') }, true);
     assert.equal(await js('log.textContent'), 'SENT');
   } finally {

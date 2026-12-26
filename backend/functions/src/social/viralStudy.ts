@@ -258,6 +258,7 @@ export async function studyViral(params: { settings: SocialSettings; query?: str
   }
 
   let watched = 0;
+  let why = '';
   for (const reel of fresh) {
     try {
       const read = await watchReference({ settings, date, ...(clip ? { file: { bytes: clip, name: reel.url } } : { youtube: reel.url }) });
@@ -277,7 +278,10 @@ export async function studyViral(params: { settings: SocialSettings; query?: str
       await studyRef().doc(reel.videoId).set(study);
       watched += 1;
     } catch (e) {
-      logger.warn('research: a viral reel could not be watched', { url: reel.url, error: (e as Error).message });
+      const { message } = e as Error;
+      logger.warn('research: a viral reel could not be watched', { url: reel.url, error: message });
+      // Google's own words would send a customer to look at their plan, which has nothing to do with it.
+      why = /^429:/.test(message) ? 'The AI that watches videos is over its limit just now. Try again later today or tomorrow.' : message.slice(0, 200);
     }
   }
 
@@ -291,7 +295,9 @@ export async function studyViral(params: { settings: SocialSettings; query?: str
     looked: candidates.length,
     note: watched
       ? `Watched ${watched} ${watched === 1 ? 'reel' : 'reels'} and took ${watched === 1 ? 'it' : 'them'} apart.`
-      : 'It found reels but could not watch any of them this time. Try again in a few minutes.',
+      : handed.length
+        ? `The team could not watch that video, and nothing was learned from it. ${why}`
+        : 'It found reels but could not watch any of them this time. Try again in a few minutes.',
   };
 }
 
