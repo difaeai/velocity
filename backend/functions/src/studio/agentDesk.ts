@@ -8,12 +8,18 @@
  */
 import { z } from 'zod';
 
-import { adsConfig, type AdDraftDoc, type AdsConfig } from '../social/ads';
+import { getSales, mailboxPassword, SALES_LEADS, type LeadDoc } from '../sales';
+import { adsConfig, type AdDraftDoc, type AdsConfig, type DummyCampaign } from '../social/ads';
 import { AD_OBJECTIVES, peopleOf } from '../social/adsExpert';
+import type { BoosterHit } from '../social/booster';
+import type { CampaignIdeasDoc } from '../social/campaignIdeas';
 import { isAhead } from '../social/pipeline';
 import type { ProductHuntDoc } from '../social/productHunt';
+import { youtubeLink } from '../social/reference';
+import { getSocialSettings } from '../social/settings';
 import type { StoreDoc } from '../social/store';
-import { FORMATS, PLATFORMS, WORKING_STATUSES, type SocialAccount, type SocialComment, type SocialPost } from '../social/types';
+import { FORMATS, PLATFORMS, WORKING_STATUSES, type SocialAccount, type SocialComment, type SocialPost, type SocialSettings } from '../social/types';
+import type { ViralStudy } from '../social/viralStudy';
 import { sdb } from '../social/workspace';
 
 /** `socialAds/{id}`, the fields a sentence about a campaign needs. */
@@ -36,14 +42,29 @@ export interface Desk {
   /** Where the ads are paid from, and the most they may spend. */
   adAccount: Pick<AdsConfig, 'adAccountId' | 'currency' | 'dailyCap' | 'maxDays' | 'goals'>;
   store: StoreDoc | null;
-  /** This week's newest product hunt. */
+  /** What they taught the team ("Make me Learn" in the phone app), and how far it works by itself. */
+  team: Pick<SocialSettings, 'crewInstructions' | 'enabled' | 'autoPublish' | 'dailyStory'>;
+  /** Emails to buyers that wait for their yes: a first one, or the answer to somebody who wrote back. */
+  leads: (LeadDoc & { id: string })[];
+  /** `ready`: there is a mailbox to send them from. `direct`: they chose once that emails go out without a yes. */
+  mail: { ready: boolean; direct: boolean };
+  /** This week's newest of each. */
   hunt: ProductHuntDoc | null;
+  learned: ViralStudy | null;
+  test: DummyCampaign | null;
+  ideas: CampaignIdeasDoc | null;
+  people: { ask: string; hits: BoosterHit[]; atMs: number } | null;
 }
 
 export async function readDesk(): Promise<Desk> {
   const newest = async <T>(path: string, by: string, n: number) =>
     (await sdb.collection(path).orderBy(by, 'desc').limit(n).get()).docs.map((d) => ({ ...d.data(), id: d.id }) as T);
-  const [accounts, posts, comments, ads, drafts, adAccount, store, [hunt]] = await Promise.all([
+  // An older one is read on its own page: every request would pay for carrying it along.
+  const thisWeek = async <T extends { atMs: number }>(path: string) => {
+    const [doc] = await newest<T>(path, 'atMs', 1);
+    return doc && doc.atMs > Date.now() - 7 * 86_400_000 ? doc : null;
+  };
+  const [accounts, posts, comments, ads, drafts, adAccount, store, team, leads, sales, password, hunt, learned, test, ideas, people] = await Promise.all([
     sdb.collection('socialAccounts').get(),
     newest<SocialPost>('socialPosts', 'date', 25),
     newest<SocialComment>('socialComments', 'createdAtMs', 15),
@@ -51,7 +72,15 @@ export async function readDesk(): Promise<Desk> {
     newest<AdDraftDoc>('adDrafts', 'atMs', 4),
     adsConfig(),
     sdb.doc('system/store').get(),
-    newest<ProductHuntDoc>('productHunts', 'atMs', 1),
+    getSocialSettings(),
+    sdb.collection(SALES_LEADS).where('status', 'in', ['drafted', 'replied']).limit(30).get(),
+    getSales(),
+    mailboxPassword().catch(() => null),
+    thisWeek<ProductHuntDoc>('productHunts'),
+    thisWeek<ViralStudy>('viralReels'),
+    thisWeek<DummyCampaign>('researchTests'),
+    thisWeek<CampaignIdeasDoc>('adCampaignIdeas'),
+    thisWeek<NonNullable<Desk['people']>>('boosterSearches'),
   ]);
   // What waits for the person first, as the phone app lists it.
   const rank = (p: SocialPost) => (p.status === 'awaiting_approval' ? 0 : p.status === 'published' ? 2 : 1);
@@ -63,11 +92,29 @@ export async function readDesk(): Promise<Desk> {
     drafts,
     adAccount,
     store: (store.data() as StoreDoc | undefined) ?? null,
-    // An older one is read on its own page: every request would pay for carrying it along.
-    hunt: hunt && hunt.atMs > Date.now() - 7 * 86_400_000 ? hunt : null,
+    team,
+    // Who wrote back comes first.
+    leads: leads.docs
+      .map((d) => ({ ...(d.data() as LeadDoc), id: d.id }))
+      .filter((l) => l.email && emailOf(l) && !l.answeredAtMs)
+      .sort((a, b) => Number(b.status === 'replied') - Number(a.status === 'replied'))
+      .slice(0, 5),
+    mail: { ready: sales.mode === 'mailbox' && Boolean(sales.smtp && password), direct: sales.sendMode === 'direct' },
+    hunt,
+    learned,
+    test,
+    ideas,
+    people,
   };
 }
 
+/** The email that waits: the answer to who wrote back, or the first one. */
+const emailOf = (l: LeadDoc) => (l.status === 'replied' ? l.replyDraft : l.draft);
+/** Their rules, one a line. */
+const rulesOf = (d: Desk) => d.team.crewInstructions.split('\n').map((r) => r.trim()).filter(Boolean);
+const RULES_MAX = 4000;
+
+const list = (title: string, rows: string[]) => `${title}: ${rows.length ? `\n${rows.map((r, i) => `${i + 1}. ${r}`).join('\n')}` : 'none'}`;
 const short = (s: unknown, max = 120) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const titleOf = (p: SocialPost) => short(p.script?.hook || p.caption || p.angle, 90) || p.format;
 /** Booked for later: approving it now does not send it now. */
@@ -92,6 +139,22 @@ function huntText(h: ProductHuntDoc): string {
   return `PRODUCT HUNT of ${new Date(h.atMs + 5 * 3_600_000).toISOString().slice(0, 10)}, ${short(h.ask || h.category, 100)}, in ${h.country}:\n${rows.join('\n')}`;
 }
 
+/** What came of work she started, a paragraph each and nothing for what was not done this week. */
+function found({ learned, test, ideas, people }: Desk): string[] {
+  const r = learned?.read;
+  const f = test?.forecast;
+  return [
+    r ? `LEARNED from the video ${learned.url}: ${short(r.summary, 160)}. It opens with: ${short(r.hook, 200)}. It holds them because: ${short(r.whyItWorks[0], 160)}. Your team's own version: ${short(r.ourVersion, 300)}` : '',
+    test
+      ? `AD TEST of "${short(test.brief, 100)}", on made-up people, with nothing spent: ${test.pretest ? `${Math.round(test.pretest.score * 100)}% would act on it, verdict ${test.pretest.verdict}${test.pretest.objections.length ? `, what holds them back: ${short(test.pretest.objections.join('; '), 240)}` : ''}` : 'nobody could be asked this time'}${f ? `; ${f.spend} ${test.currency} would buy about ${f.results.join(' to ')} ${f.label}` : ''}`
+      : '',
+    ideas ? list(`AD IDEAS for "${short(ideas.campaignName, 60)}"`, ideas.ideas.slice(0, 5).map((i) => `${short(i.title, 60)}: "${short(i.hook, 100)}", ${i.format}, for ${short(i.audience, 60)}`)) : '',
+    people
+      ? list(`PEOPLE for "${short(people.ask, 100)}"`, people.hits.slice(0, 4).map(({ person: p, warmth, opener }) => `${short(p.name, 50)}${p.title ? `, ${short(p.title, 50)}` : ''}${p.company ? ` at ${short(p.company, 50)}` : ''}, ${warmth === 'yours' ? 'they know them' : 'a stranger'}: ${p.url}${opener ? `; first message: "${short(opener, 200)}"` : ''}`))
+      : '',
+  ].filter(Boolean);
+}
+
 /** The desk in a few lines, with or without its comments. The numbers are what a task points at. Pure. */
 export function deskText(d: Desk, comments = true): string {
   const status = (p: SocialPost) =>
@@ -99,7 +162,6 @@ export function deskText(d: Desk, comments = true): string {
     : p.status === 'ready' ? (later(p) ? 'approved, goes out on its day' : 'approved, going out')
     : p.status === 'failed' ? `failed: ${short(p.error, 80)}`
     : WORKING_STATUSES.includes(p.status) ? 'being made' : p.status.replace('_', ' ');
-  const list = (title: string, rows: string[]) => `${title}: ${rows.length ? `\n${rows.map((r, i) => `${i + 1}. ${r}`).join('\n')}` : 'none'}`;
   const sales = d.store?.sales;
   const { adAccountId, currency, dailyCap, maxDays, goals } = d.adAccount;
   const lacking = Object.entries(goals ?? {}).flatMap(([goal, missing]) => (missing ? [`\n- ${goal}: ${missing}`] : []));
@@ -113,28 +175,49 @@ export function deskText(d: Desk, comments = true): string {
     d.store
       ? `STORE: ${d.store.url}${sales ? `, this week ${sales.week.orders} orders worth ${Math.round(sales.week.revenue)} ${sales.currency}, 30 days ${sales.month.orders} orders worth ${Math.round(sales.month.revenue)} ${sales.currency}` : ''}`
       : 'STORE: none connected',
+    list('RULES for the team', rulesOf(d).slice(0, 15).map((r) => short(r, 160))),
+    `THE TEAM ${d.team.enabled ? `makes new posts every day${d.team.dailyStory ? ', with a story every day' : ''}` : 'makes posts only when asked'}; what it made ${d.team.autoPublish ? 'goes out without asking them' : 'waits for their yes'}`,
+    list(
+      `EMAILS TO BUYERS that wait for their yes${d.mail.ready ? '' : ' (no mailbox is connected: none can be sent before they do that at https://velocityrides.app/dashboard/social/sales)'}`,
+      d.leads.map((l) => `${short(l.name, 60)}${l.status === 'replied' ? ` wrote back "${short(l.reply?.text, 160)}"; the answer` : ''}: "${short(emailOf(l)?.subject, 80)}", ${short(emailOf(l)?.body, 160)}`),
+    ),
     d.hunt ? huntText(d.hunt) : 'PRODUCT HUNT: none this week',
+    ...found(d),
   ].join('\n');
 }
 
 const n = z.coerce.number().int().min(1).max(99);
 const perDay = z.coerce.number().positive().max(10_000_000);
+const days = z.coerce.number().int().min(1).max(30);
+/** The address of a video, or "page" for the one they have open. */
+const video = z.string().trim().max(2000).optional();
 const on = z.array(z.enum(PLATFORMS)).min(1).optional();
 const desk = z.literal('desk');
 /** A task as the model writes it: `n` is a number from `deskText`. */
 export const deskTask = z.discriminatedUnion('task', [
-  z.object({ do: desk, task: z.literal('make'), kind: z.enum(FORMATS), text: z.string().trim().min(3).max(1500), on }),
+  z.object({ do: desk, task: z.literal('make'), kind: z.enum(FORMATS), text: z.string().trim().min(3).max(1500), like: video, on }),
   z.object({ do: desk, task: z.literal('change'), n, text: z.string().trim().min(3).max(2000) }),
   z.object({ do: desk, task: z.literal('publish'), n, on }),
   z.object({ do: desk, task: z.literal('turn_down'), n }),
+  z.object({ do: desk, task: z.literal('delete'), n }),
   z.object({ do: desk, task: z.literal('reply'), n, text: z.string().trim().min(1).max(500) }),
-  z.object({ do: desk, task: z.literal('ad'), text: z.string().trim().min(5).max(2000), goal: z.enum(AD_OBJECTIVES).optional().catch(undefined), perDay: perDay.optional(), days: z.coerce.number().int().min(1).max(30).optional() }),
-  z.object({ do: desk, task: z.literal('change_ad'), n, text: z.string().trim().min(3).max(600), perDay: perDay.optional(), days: z.coerce.number().int().min(1).max(30).optional() }),
+  z.object({ do: desk, task: z.literal('ad'), text: z.string().trim().min(5).max(2000), goal: z.enum(AD_OBJECTIVES).optional().catch(undefined), perDay: perDay.optional(), days: days.optional() }),
+  z.object({ do: desk, task: z.literal('change_ad'), n, text: z.string().trim().min(3).max(600), perDay: perDay.optional(), days: days.optional() }),
   z.object({ do: desk, task: z.literal('start_ad'), n }),
   z.object({ do: desk, task: z.literal('pause_ad'), n }),
   z.object({ do: desk, task: z.literal('resume_ad'), n }),
   z.object({ do: desk, task: z.literal('end_ad'), n }),
   z.object({ do: desk, task: z.literal('budget'), n, perDay }),
+  z.object({ do: desk, task: z.literal('test_ad'), text: z.string().trim().min(10).max(2000), perDay: perDay.optional(), days: days.optional() }),
+  z.object({ do: desk, task: z.literal('ad_ideas'), n }),
+  z.object({ do: desk, task: z.literal('learn'), url: video }),
+  z.object({ do: desk, task: z.literal('rule'), text: z.string().trim().min(3).max(500) }),
+  z.object({ do: desk, task: z.literal('drop_rule'), n }),
+  z.object({ do: desk, task: z.literal('switch'), what: z.enum(['daily_work', 'post_without_asking', 'daily_story']), on: z.boolean() }),
+  z.object({ do: desk, task: z.literal('leads'), kind: z.string().trim().min(2).max(80), city: z.string().trim().min(2).max(80) }),
+  z.object({ do: desk, task: z.literal('send_lead'), n }),
+  z.object({ do: desk, task: z.literal('skip_lead'), n }),
+  z.object({ do: desk, task: z.literal('people'), text: z.string().trim().min(8).max(600) }),
   z.object({ do: desk, task: z.literal('refresh'), what: z.enum(['comments', 'ads', 'store']) }),
   z.object({ do: desk, task: z.literal('connect_store'), url: z.string().trim().min(4).max(300) }),
   z.object({ do: desk, task: z.literal('hunt'), text: z.string().trim().min(3).max(400), country: z.string().trim().min(2).max(60).optional() }),
@@ -153,24 +236,32 @@ export interface DeskCall {
   ask: boolean;
 }
 
-/** Turn a task into the callable that does it. Pure. */
-export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk): DeskCall {
+/** Turn a task into the callable that does it. `here` is the address of the page they have open. Pure. */
+export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk, here = ''): DeskCall {
   const go = (call: string, data: DeskCall['data'], name: string, ask = false, words = ''): DeskCall => ({ do: 'desk', call, data, name, words, ask });
   const no = (why: string) => go('', {}, why);
+  const watch = (url: string) => youtubeLink(url === 'page' ? here : url);
+  const NOT_YOUTUBE = 'Only a video on YouTube can be watched from its address. Read what the page says instead, and keep what is worth keeping as a rule';
   switch (t.task) {
-    case 'make':
+    case 'make': {
+      const like = t.like && watch(t.like);
+      if (t.like && !like) return no(NOT_YOUTUBE);
       return go(
         'adminGenerateSocialPost',
         // Held for their yes even on a desk that publishes by itself. `replace` only ever writes over a failed piece.
-        { format: t.kind, brief: t.text, replace: true, publishWhenDone: false, ...(t.on ? { targets: t.on } : {}) },
-        `Make a ${t.kind}: "${short(t.text, 200)}"`,
+        { format: t.kind, brief: t.text, replace: true, publishWhenDone: false, ...(like ? { reference: { youtube: like } } : {}), ...(t.on ? { targets: t.on } : {}) },
+        `Make a ${t.kind}${like ? ` like the video ${like}` : ''}: "${short(t.text, 200)}"`,
       );
+    }
     case 'change':
     case 'publish':
+    case 'delete':
     case 'turn_down': {
       const p = d.posts[t.n - 1];
       if (!p) return no(`There is no post ${t.n} on the desk`);
       if (WORKING_STATUSES.includes(p.status)) return no(`"${titleOf(p)}" is still being made`);
+      // Only its place on the desk goes: what is out on a network stays there.
+      if (t.task === 'delete') return go('adminDeleteSocialPost', { postId: p.id }, `Delete the ${p.format} "${titleOf(p)}" from the desk${p.status === 'published' ? ' (it stays up where it was posted)' : ''}`, true);
       if (p.status === 'published') return no(`"${titleOf(p)}" is already posted`);
       if (t.task === 'publish' && !t.on && p.status === 'ready' && later(p)) return no(`"${titleOf(p)}" is approved already and goes out on ${p.date}`);
       if (t.task === 'change') {
@@ -225,6 +316,55 @@ export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk): DeskCall {
       if (t.task === 'end_ad') return act('end', `End ${ad} for good`, true);
       return act('budget', `Give ${ad} ${t.perDay} ${d.adAccount.currency} a day`, true, { dailyBudget: t.perDay });
     }
+    case 'test_ad':
+      return go('researchDummyCampaign', { brief: t.text, dailyBudget: t.perDay, days: t.days }, `Try out the ad "${short(t.text, 200)}", with nothing spent`);
+    case 'ad_ideas': {
+      const c = d.ads[t.n - 1];
+      if (!c) return no(`There is no ad ${t.n} on the desk`);
+      return go('adsCampaignIdeas', { campaignId: c.id }, `Think up new ideas for the ad "${short(c.name, 60)}"`);
+    }
+    case 'learn': {
+      if (!t.url) return go('researchStudyViral', {}, 'Watch the most-seen short videos of this market and learn from them');
+      const url = watch(t.url);
+      return url ? go('researchStudyViral', { links: [url] }, `Watch the video ${url} and learn from it`) : no(NOT_YOUTUBE);
+    }
+    // Every piece from now on is made by it, and a page could talk her into one: they see its words first.
+    case 'rule': {
+      const rule = t.text.replace(/\s+/g, ' ');
+      const crewInstructions = `${d.team.crewInstructions.trim()}\n${rule}`.trim();
+      if (crewInstructions.length > RULES_MAX) return no('There is no room for another rule: one has to go first');
+      return go('adminUpdateSocialSettings', { crewInstructions }, 'Keep this rule for the team', true, rule);
+    }
+    case 'drop_rule': {
+      const gone = rulesOf(d)[t.n - 1];
+      if (!gone) return no(`There is no rule ${t.n} on the desk`);
+      let i = 0;
+      const crewInstructions = d.team.crewInstructions.split('\n').filter((r) => !r.trim() || ++i !== t.n).join('\n');
+      return go('adminUpdateSocialSettings', { crewInstructions }, 'Delete this rule of the team', true, gone);
+    }
+    case 'switch': {
+      const [field, on, off] = {
+        daily_work: ['enabled', 'Let the team make new posts every day', 'Make posts only when asked'],
+        post_without_asking: ['autoPublish', 'Let the team post everything without asking first', 'Ask before every post again'],
+        daily_story: ['dailyStory', 'Make a story every day', 'Make no daily story'],
+      }[t.what];
+      return go('adminUpdateSocialSettings', { [field]: t.on }, t.on ? on : off, t.on);
+    }
+    case 'leads':
+      return d.mail.ready && d.mail.direct
+        ? go('salesFindLeads', { kind: t.kind, city: t.city }, `Find ${t.kind} in ${t.city} that could buy, and send an email to each`, true)
+        : go('salesFindLeads', { kind: t.kind, city: t.city }, `Find ${t.kind} in ${t.city} that could buy, and prepare an email to each`);
+    case 'send_lead':
+    case 'skip_lead': {
+      const l = d.leads[t.n - 1];
+      if (!l) return no(`There is no email ${t.n} on the desk`);
+      if (t.task === 'skip_lead') return go('salesLeadAction', { leadId: l.id, action: 'skip' }, `Do not write to ${short(l.name, 60)}`);
+      if (!d.mail.ready) return no('No mailbox is connected, so nothing can be sent. They connect it at https://velocityrides.app/dashboard/social/sales');
+      const { subject = '', body = '' } = emailOf(l) ?? {};
+      return go('salesLeadAction', { leadId: l.id, action: l.status === 'replied' ? 'sendReply' : 'send' }, `Send this email to ${short(l.name, 60)}, ${l.email}`, true, `${subject}\n\n${body}`);
+    }
+    case 'people':
+      return go('boosterSearch', { ask: t.text }, `Find the people who can help with "${short(t.text, 200)}"`);
     case 'refresh':
       return go({ comments: 'adminSyncSocialComments', ads: 'adminSyncAds', store: 'storeSyncNow' }[t.what], {}, `Fetch the newest ${t.what === 'store' ? 'orders' : t.what}`);
     case 'connect_store':

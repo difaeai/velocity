@@ -5,7 +5,13 @@ the person's Vexa desk: posts, reels, ads, comments, their store. It signs in to
 the same functions and keeps the same chats, so either one can carry on from the other. The account needs a paid plan.
 
 * **Voice**: press Vexa beside the address bar. She sits on the page and stays there from tab to tab.
-* **Text**: "Type instead" on her box opens her at the side of the window.
+* **Text**: "Type instead" on her box opens her at the side of the window. "What I can do" there begins a sentence for her.
+
+She learns as the phone app does: her team watches a YouTube video from its address (or the one that is open) and makes the next
+posts the way it is built, or makes one like it; a rule ("always say that delivery is free") is kept for every piece. A video on
+another site she cannot watch, only read what is written with it. She also tests an ad before money is spent, thinks up ideas for
+a running one, finds buyers and writes to them, and finds the people who can help. Go Viral campaigns, My media (own pictures and
+voice) and meetings with the team are in the phone app only.
 
 ## Install it from this folder
 

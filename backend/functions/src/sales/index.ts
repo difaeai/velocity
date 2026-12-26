@@ -896,7 +896,12 @@ export const salesLeadAction = deskCall('sales', { timeoutSeconds: 120 }, async 
     if (!lead.draft) throw new HttpsError('failed-precondition', 'Write the email first.');
     await ref.update({ status: 'approved' as LeadStatus });
     // "Send now" goes out in this call, inside the same daily cap the sweep keeps.
-    if (action === 'send') return { ok: true, sent: await sendApproved() };
+    if (action === 'send') {
+      const sent = await sendApproved();
+      // It sends whatever was approved, and this one may not have been among them.
+      const now = (await ref.get()).data() as { status: LeadStatus; error?: string | null };
+      return { ok: true, sent, ...(now.status === 'sent' ? {} : { note: now.error || 'Not sent yet: it goes out by itself when there is room under today’s limit.' }) };
+    }
     return { ok: true };
   }
   const next: Record<string, LeadStatus> = { sent: 'sent', skip: 'skipped', replied: 'replied', won: 'won', lost: 'lost' };

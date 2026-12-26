@@ -33,8 +33,8 @@ globalThis.vexa = (() => {
     return both.some((w) => some(w, ALL)) ? 'all' : 'yes';
   }
 
-  /** "Yes to all" never covers money or deleting: those are asked every single time. */
-  const oneByOne = (name) => /\b(delete|remove|erase|trash|buy|order|pay|paid|payment|check ?out|purchase|refund|cancel|reject|decline|void|transfer|withdraw|donate|boost|ad|campaign)\b|حذف|خرید|آرڈر|ادائیگی/i.test(name);
+  /** "Yes to all" never covers money, deleting or posting unasked: those are asked every single time. */
+  const oneByOne = (name) => /\b(delete|remove|erase|trash|buy|order|pay|paid|payment|check ?out|purchase|refund|cancel|reject|decline|void|transfer|withdraw|donate|boost|ad|campaign|without asking)\b|حذف|خرید|آرڈر|ادائیگی/i.test(name);
 
   /** Said while she works. A long sentence with "wait" in it is not a stop. */
   const stops = (heard) => [heard.ur, heard.en].map(words).some((w) => w.length <= 4 && some(w, STOP));
@@ -48,11 +48,12 @@ globalThis.vexa = (() => {
   /**
    * "Likho, bhejna nahi": nothing they ask for in that sentence goes out, whatever the model plans.
    * "Save it, don't post it", "schedule it, don't post it now", "don't post it, delete it": those are asked about as ever.
+   * So is a rule for her team: "never post about politics" is what it says.
    * shortcut: "send the first, not the second" holds both back; split the sentence if people talk like that.
    */
   function holdsBack(heard, title) {
     const held = [heard.ur, heard.en].flatMap((h) => HOLD.flatMap((r) => h.match(r) ?? []));
-    if (/\b(delete|remove|discard|erase|schedule|approve)\b|حذف/i.test(title)) return false;
+    if (/\b(delete|remove|discard|erase|schedule|approve|rule)\b|حذف/i.test(title)) return false;
     if (/\b(save|draft)\b|محفوظ/i.test(title)) return held.some((h) => /sav|سیو|محفوظ/i.test(h));
     return held.length > 0;
   }
