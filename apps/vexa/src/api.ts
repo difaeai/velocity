@@ -33,7 +33,14 @@ export type Account = {
 };
 
 /** A refusal with the words to put on the screen. */
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  /**
+   * The request never reached Google, so nothing at all is known about the
+   * account. A caller that would otherwise treat a refusal as "this token is
+   * dead" has to tell the two apart — `session.ts` does.
+   */
+  offline = false;
+}
 
 const TIMEOUT_MS = 25_000;
 
@@ -44,7 +51,9 @@ async function send(url: string, init: RequestInit, timeout = TIMEOUT_MS): Promi
   try {
     res = await fetch(url, { ...init, signal: stop.signal });
   } catch {
-    throw new ApiError('No answer from the network. Check your connection and try again.');
+    const dead = new ApiError('No answer from the network. Check your connection and try again.');
+    dead.offline = true;
+    throw dead;
   } finally {
     clearTimeout(timer);
   }
@@ -203,12 +212,18 @@ export async function refresh(a: Account): Promise<Account> {
   });
   const idToken = typeof json.id_token === 'string' ? json.id_token : '';
   if (!idToken) throw new ApiError('Sign in again to carry on.');
+  const read = await claims(idToken);
   return {
     ...a,
     idToken,
     refreshToken: typeof json.refresh_token === 'string' ? json.refresh_token : a.refreshToken,
     atMs: Date.now(),
-    ...(await claims(idToken)),
+    wid: read.wid,
+    emailVerified: read.emailVerified,
+    // The lookup answers with blanks when it is the one call that failed, and a
+    // session with no uid reads nothing. Who this is was already known.
+    uid: read.uid || a.uid,
+    email: read.email || a.email,
   };
 }
 

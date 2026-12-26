@@ -43,6 +43,7 @@ import {
   type VoiceModels,
   type VoiceProfile,
 } from '../myVoice';
+import { useKept } from '../kept';
 import { useDb } from '../store';
 import { C, R } from '../theme';
 
@@ -65,7 +66,7 @@ export default function MyMediaScreen() {
   const can = Boolean(account && (account.wid || me.houseAdmin));
   const at = (folder: string, name: string) => `${base ? `${base}/` : ''}${folder}/${name}`;
 
-  const [media, setMedia] = useState<MyMedia | null>(null);
+  const [media, setMedia] = useKept<MyMedia | null>('media.read', null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [toast, say] = useToast();

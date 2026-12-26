@@ -34,6 +34,8 @@ import {
   Tag,
   useToast,
 } from '../components/kit';
+import Tip from '../components/Tip';
+import { useKept } from '../kept';
 import { useDb } from '../store';
 import { C, R } from '../theme';
 
@@ -80,8 +82,8 @@ export default function ContentDesk() {
   const base = account?.wid ? `workspaces/${account.wid}` : '';
   const can = Boolean(account && (account.wid || me.houseAdmin));
 
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [first, setFirst] = useState(true);
+  const [posts, setPosts, hadPosts] = useKept<Post[]>('content.posts', []);
+  const [first, setFirst] = useState(!hadPosts);
   const [error, setError] = useState('');
   const [open, setOpen] = useState<Post | null>(null);
   const [toast, say] = useToast();
@@ -126,6 +128,11 @@ export default function ContentDesk() {
 
   return (
     <Page>
+      <Tip
+        id="content.waiting"
+        point="down"
+        text="Tap any card to read it. Nothing goes out until you approve it — or ask for a change in a sentence."
+      />
       <Lede text="Everything your team has written. What is waiting for you is at the top — read it, then approve it, ask for a change, or post it right now." />
 
       {first ? (

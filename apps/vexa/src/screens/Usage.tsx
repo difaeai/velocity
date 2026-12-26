@@ -38,6 +38,7 @@ import {
 import { refresh } from '../money';
 import { useWork } from '../net';
 import { CREDIT_DAY_USD, CREDIT_PACKS, PLANS, pkr, usd } from '../plans';
+import { useKept } from '../kept';
 import { useDb } from '../store';
 import { C, R } from '../theme';
 
@@ -53,7 +54,7 @@ export default function UsageScreen({ onOpen }: { onOpen?: (title: string) => vo
   const data = useDb();
   const work = useWork();
   const [toast, say] = useToast();
-  const [usage, setUsage] = useState<Usage | null>(null);
+  const [usage, setUsage] = useKept<Usage | null>('usage.read', null);
   const [top, setTop] = useState(false);
   const [buy, setBuy] = useState<number | null>(null);
 

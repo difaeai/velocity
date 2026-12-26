@@ -33,6 +33,7 @@ import {
   Tag,
   useToast,
 } from '../components/kit';
+import { useKept } from '../kept';
 import { useDb } from '../store';
 import { C, R } from '../theme';
 
@@ -83,9 +84,9 @@ export default function SalesDesk() {
   const base = account?.wid ? `workspaces/${account.wid}` : '';
   const can = Boolean(account && (account.wid || me.houseAdmin));
 
-  const [leads, setLeads] = useState<Lead[]>([]);
+  const [leads, setLeads, hadLeads] = useKept<Lead[]>('sales.leads', []);
   const [lens, setLens] = useState<Lens>('waiting');
-  const [first, setFirst] = useState(true);
+  const [first, setFirst] = useState(!hadLeads);
   const [error, setError] = useState('');
   const [open, setOpen] = useState<Lead | null>(null);
   const [toast, say] = useToast();

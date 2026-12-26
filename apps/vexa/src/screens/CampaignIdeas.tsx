@@ -18,6 +18,7 @@ import { call, getDoc, queryDocs, type Account } from '../api';
 import Glass from '../components/Glass';
 import { BulbIcon, MegaphoneIcon, TargetIcon } from '../components/Icons';
 import { Btn, Chips, Empty, Lede, Page, SectionTitle, SkeletonList, Stagger, Tag } from '../components/kit';
+import { useKept } from '../kept';
 import { useDb } from '../store';
 import { C, R } from '../theme';
 
@@ -79,10 +80,10 @@ export default function CampaignIdeas() {
   const base = account?.wid ? `workspaces/${account.wid}` : '';
   const can = Boolean(account && (account.wid || me.houseAdmin));
 
-  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [campaigns, setCampaigns, hadCampaigns] = useKept<Campaign[]>('ideas.campaigns', []);
   const [picked, setPicked] = useState('');
-  const [doc, setDoc] = useState<IdeasDoc | null>(null);
-  const [first, setFirst] = useState(true);
+  const [doc, setDoc] = useKept<IdeasDoc | null>('ideas.doc', null);
+  const [first, setFirst] = useState(!hadCampaigns);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 

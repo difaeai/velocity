@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Avatar from './Avatar';
 import { GoogleMark, InstagramMark, LinkedinMark, MetaMark, TiktokMark, XMark, YoutubeMark } from './BrandMarks';
 import Glass from './Glass';
+import Tip from './Tip';
 import {
   ActivityIcon,
   ArrowUpIcon,
@@ -14,14 +15,15 @@ import {
   CheckCircleIcon,
   ChevronRight,
   ChevronsLeft,
-  BulbIcon,
   CrownIcon,
   DocIcon,
   ImageIcon,
   GlobeWireIcon,
   HuntIcon,
   LogoutIcon,
+  CalendarIcon,
   MegaphoneIcon,
+  NoteIcon,
   SearchIcon,
   SparkleIcon,
 } from './Icons';
@@ -177,14 +179,41 @@ export default function Drawer({
 
           <View style={st.divider} />
 
+          <Row
+            index={next()}
+            open={open}
+            icon={<NoteIcon size={21} />}
+            label="How to use Vexa"
+            sub="Eight steps, in the order they happen"
+            onPress={() => go('How to use Vexa')}
+          />
           <Row index={next()} open={open} icon={<ActivityIcon size={21} />} label="Chat history" onPress={() => go('Ask Vexa')} />
 
-          <Text style={st.section}>MAIN FEATURES</Text>
+          <View style={st.sectionWrap}>
+            <Text style={st.section}>MAIN FEATURES</Text>
+            <View style={st.sectionRule} />
+          </View>
+          {/* First, and deliberately: every team below it works on the accounts
+              connected here, so it is the thing a new customer must do first. */}
+          <Tip
+            id="drawer.accounts"
+            point="down-left"
+            text="Start here! Nothing below works until your Instagram, Facebook or TikTok is connected."
+          />
+          <Row
+            index={next()}
+            open={open}
+            icon={<AccountsMark />}
+            label="Connected Accounts"
+            sub="Instagram, Facebook, TikTok & more"
+            highlight={!data.workspace}
+            onPress={() => go('Connected Accounts')}
+          />
           <Row
             index={next()}
             open={open}
             icon={<SearchIcon size={21} />}
-            label={'Research\nTeam'}
+            label="Research Team"
             sub="Your market & what is going viral"
             onPress={() => go('Research Team')}
           />
@@ -192,32 +221,32 @@ export default function Drawer({
             index={next()}
             open={open}
             icon={<DocIcon size={21} />}
-            label={'Content\nTeam'}
+            label="Content Team"
             sub="Read it, then approve or change it"
             onPress={() => go('Content Team')}
           />
           <Row
             index={next()}
             open={open}
+            icon={<CalendarIcon size={21} />}
+            label="Content Scheduler"
+            sub="The calendar, and one button that posts"
+            badge="New"
+            onPress={() => go('Content Scheduler')}
+          />
+          <Row
+            index={next()}
+            open={open}
             icon={<MegaphoneIcon size={21} />}
             label="Ads Expert"
-            sub="What is running & what it cost"
+            sub="What is running, and ten ideas it is not"
             onPress={() => go('Ads Expert')}
           />
           <Row
             index={next()}
             open={open}
-            icon={<BulbIcon size={21} />}
-            label={'Campaign\nideas'}
-            sub="Ten ads you are not running"
-            badge="New"
-            onPress={() => go('Campaign ideas')}
-          />
-          <Row
-            index={next()}
-            open={open}
             icon={<ImageIcon size={21} />}
-            label={'My media'}
+            label="My media"
             sub="Your pictures, videos & voice"
             badge="New"
             onPress={() => go('My media')}
@@ -226,7 +255,7 @@ export default function Drawer({
             index={next()}
             open={open}
             icon={<ChartUpIcon size={21} />}
-            label={'Sales\nTeam'}
+            label="Sales Team"
             sub="Approve every email before it goes"
             onPress={() => go('Sales Team')}
           />
@@ -234,7 +263,7 @@ export default function Drawer({
             index={next()}
             open={open}
             icon={<BoosterIcon size={21} />}
-            label={'Vexa\nBooster'}
+            label="Vexa Booster"
             sub="Reach the person you need"
             badge="New"
             onPress={() => go('Vexa Booster')}
@@ -243,12 +272,11 @@ export default function Drawer({
             index={next()}
             open={open}
             icon={<HuntIcon size={21} />}
-            label={'Product\nHunt'}
+            label="Product Hunt"
             sub="What to sell & where to buy it"
             badge="New"
             onPress={() => go('Product Hunt')}
           />
-          <Row index={next()} open={open} icon={<AccountsMark />} label={'Connected\nAccounts'} onPress={() => go('Connected Accounts')} />
           <Row
             index={next()}
             open={open}
@@ -272,7 +300,10 @@ export default function Drawer({
             onPress={() => go('Usage & Billing')}
           />
 
-          <Text style={st.section}>ACCOUNT</Text>
+          <View style={st.sectionWrap}>
+            <Text style={st.section}>ACCOUNT</Text>
+            <View style={st.sectionRule} />
+          </View>
           {data.me.access === 'paid' ? (
             <Row
               index={next()}
@@ -375,24 +406,26 @@ const st = StyleSheet.create({
   proInner: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 14, paddingVertical: 7 },
   proText: { color: C.lime, fontSize: 14, fontWeight: '800' },
 
-  divider: { height: 1, alignSelf: 'stretch', backgroundColor: C.borderSoft, marginTop: 10 },
+  divider: { height: 1, alignSelf: 'stretch', backgroundColor: C.borderSoft, marginTop: 14 },
 
-  section: {
-    color: C.textFaint,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1.4,
-    marginTop: 11,
-    marginBottom: 6,
-  },
+  sectionWrap: { flexDirection: 'row', alignItems: 'center', gap: 9, alignSelf: 'stretch', marginTop: 20, marginBottom: 10 },
+  section: { color: C.textFaint, fontSize: 11, fontWeight: '800', letterSpacing: 1.4 },
+  sectionRule: { flex: 1, height: 1, backgroundColor: C.borderSoft },
 
-  rowWrap: { alignSelf: 'stretch', marginBottom: 5 },
+  rowWrap: { alignSelf: 'stretch', marginBottom: 9 },
   row: { alignSelf: 'stretch' },
-  rowInner: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingHorizontal: 12 },
-  rowIcon: { width: 32, alignItems: 'center', justifyContent: 'center' },
+  rowInner: { flexDirection: 'row', alignItems: 'center', gap: 13, paddingVertical: 13, paddingHorizontal: 14 },
+  rowIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(195,255,55,0.08)',
+  },
   rowLabelLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  rowLabel: { color: C.text, fontSize: 14, fontWeight: '600', lineHeight: 18 },
-  rowSub: { color: C.textDim, fontSize: 11.5, marginTop: 2 },
+  rowLabel: { color: C.text, fontSize: 14.5, fontWeight: '700', lineHeight: 19 },
+  rowSub: { color: C.textDim, fontSize: 11.5, lineHeight: 16, marginTop: 3 },
 
   badge: { backgroundColor: C.lime, borderRadius: R.pill, paddingHorizontal: 8, paddingVertical: 2 },
   badgeText: { color: '#0A1206', fontSize: 10, fontWeight: '800' },

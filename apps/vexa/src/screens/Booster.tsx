@@ -18,6 +18,7 @@ import { Alert, Linking, Text, View } from 'react-native';
 import { call, getDoc, queryDocs } from '../api';
 import { BoosterIcon, LinkIcon, UsersIcon } from '../components/Icons';
 import { Btn, Chips, Empty, Field, Lede, Page, SectionTitle, SkeletonList, Stagger, Tag } from '../components/kit';
+import { useKept } from '../kept';
 import { useDb } from '../store';
 import { C } from '../theme';
 import { openVexa } from '../web';
@@ -60,10 +61,10 @@ export default function Booster() {
   const path = (rest: string) => (base ? `${base}/${rest}` : rest);
 
   const [ask, setAsk] = useState('');
-  const [past, setPast] = useState<Array<Search & { docId: string }>>([]);
+  const [past, setPast, hadPast] = useKept<Array<Search & { docId: string }>>('booster.past', []);
   const [shown, setShown] = useState<Search | null>(null);
-  const [network, setNetwork] = useState<Network | null>(null);
-  const [first, setFirst] = useState(true);
+  const [network, setNetwork] = useKept<Network | null>('booster.network', null);
+  const [first, setFirst] = useState(!hadPast);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 

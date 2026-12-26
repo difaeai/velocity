@@ -19,7 +19,7 @@
  * APNs key, which is the same work the rides app did for its own sign-in.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Image, KeyboardAvoidingView, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { appSigninClaim, appSigninStart, appSigninUrl, signIn, signUp } from '../api';
 import { useEnter } from '../anim';
@@ -35,7 +35,11 @@ const FIGURE = require('../../assets/vexa.png');
 
 export default function AuthScreen({ onDone }: { onDone: () => void }) {
   const insets = useSafeAreaInsets();
-  const work = useWork();
+  // One per button. They used to share a single `busy`, so pressing Sign in
+  // put a spinner on Continue with Google as well.
+  const google = useWork();
+  const form = useWork();
+  const busy = google.busy || form.busy;
 
   const [joining, setJoining] = useState(false);
   const [email, setEmail] = useState('');
@@ -61,7 +65,9 @@ export default function AuthScreen({ onDone }: { onDone: () => void }) {
       if (!url || !pending || !url.startsWith('vexa://auth')) return;
       if (!url.includes(encodeURIComponent(pending.id)) && !url.includes(pending.id)) return;
       waiting.current = null;
-      void work.run(async () => {
+      // The trip home belongs to the Google button, so its spinner is the one
+      // that keeps turning while the session is claimed.
+      void google.run(async () => {
         setFault('');
         try {
           await hydrate(await appSigninClaim(pending.id, pending.claimKey));
@@ -79,7 +85,7 @@ export default function AuthScreen({ onDone }: { onDone: () => void }) {
   }, []);
 
   const withGoogle = () =>
-    work.run(async () => {
+    google.run(async () => {
       setFault('');
       try {
         const pair = await appSigninStart();
@@ -92,7 +98,7 @@ export default function AuthScreen({ onDone }: { onDone: () => void }) {
     });
 
   const go = () =>
-    work.run(async () => {
+    form.run(async () => {
       setFault('');
       try {
         await hydrate(joining ? await signUp(email, password) : await signIn(email, password));
@@ -108,74 +114,83 @@ export default function AuthScreen({ onDone }: { onDone: () => void }) {
 
       <Image source={FIGURE} style={st.figure} resizeMode="contain" />
 
-      <Animated.View style={[st.head, head, { marginTop: insets.top + 40 }]}>
-        <Avatar size={84} online={false} />
-        <Text style={st.title}>
-          Welcome to VE<Text style={{ color: C.lime }}>X</Text>A
-        </Text>
-        <Text style={st.sub}>{joining ? 'Make an account and your team starts tonight.' : 'Sign in and your team picks up where it left off.'}</Text>
-      </Animated.View>
-
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
-        keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
-        showsVerticalScrollIndicator={false}
-      >
-        <Animated.View style={[st.body, body]}>
-          <Btn label="Continue with Google" busy={work.busy} onPress={withGoogle} full />
-          <Text style={st.or}>or with the email and password you already had</Text>
-
-          <Field
-            label="EMAIL"
-            value={email}
-            onChangeText={(v) => {
-              setEmail(v);
-              setFault('');
-            }}
-            keyboard="email-address"
-            placeholder="you@yourbusiness.com"
-          />
-          <Field
-            label="PASSWORD"
-            value={password}
-            onChangeText={(v) => {
-              setPassword(v);
-              setFault('');
-            }}
-            placeholder={joining ? 'At least 6 characters' : '••••••••'}
-            secure
-          />
-
-          {fault ? <Text style={st.err}>{fault}</Text> : null}
-          {work.slow ? <Text style={st.slow}>Slow connection — still going.</Text> : null}
-
-          <Btn
-            label={work.busy ? 'One moment…' : joining ? 'Create my account' : 'Sign in'}
-            busy={work.busy}
-            disabled={!ready}
-            onPress={go}
-            full
-          />
-
-          <Pressable onPress={() => setJoining(!joining)} hitSlop={8} style={st.swap}>
-            <Text style={st.swapText}>
-              {joining ? 'I already have an account — ' : 'New to Vexa — '}
-              <Text style={{ color: C.lime, fontWeight: '800' }}>{joining ? 'sign in' : 'create an account'}</Text>
+      {/* Edge-to-edge Android ignores adjustResize, so the keyboard would sit
+          straight over the password box. The avoider lifts the form instead,
+          and the heading scrolls away with it rather than pinning it down. */}
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+        >
+          <Animated.View style={[st.head, head, { marginTop: insets.top + 28 }]}>
+            <Avatar size={84} online={false} />
+            <Text style={st.title}>
+              Welcome to VE<Text style={{ color: C.lime }}>X</Text>A
             </Text>
-          </Pressable>
+            <Text style={st.sub}>{joining ? 'Make an account and your team starts tonight.' : 'Sign in and your team picks up where it left off.'}</Text>
+          </Animated.View>
 
-          <Glass style={{ alignSelf: 'stretch', marginTop: 18 }} radius={R.md}>
-            <Text style={st.note}>
-              This is the same account as the Vexa web console. Your first day is free — you pick a plan after you are
-              in.
-            </Text>
-          </Glass>
+          <Animated.View style={[st.body, body]}>
+            <Btn label="Continue with Google" busy={google.busy} disabled={busy} onPress={withGoogle} full />
+            <Text style={st.or}>or with the email and password you already had</Text>
 
-          <Text style={st.terms}>By continuing you agree to the Terms and the Privacy Policy.</Text>
-        </Animated.View>
-      </ScrollView>
+            <Field
+              label="EMAIL"
+              value={email}
+              onChangeText={(v) => {
+                setEmail(v);
+                setFault('');
+              }}
+              keyboard="email-address"
+              placeholder="you@yourbusiness.com"
+            />
+            <Field
+              label="PASSWORD"
+              value={password}
+              onChangeText={(v) => {
+                setPassword(v);
+                setFault('');
+              }}
+              placeholder={joining ? 'At least 6 characters' : '••••••••'}
+              secure
+            />
+
+            {fault ? <Text style={st.err}>{fault}</Text> : null}
+            {google.slow || form.slow ? <Text style={st.slow}>Slow connection — still going.</Text> : null}
+
+            <Btn
+              label={form.busy ? 'One moment…' : joining ? 'Create my account' : 'Sign in'}
+              busy={form.busy}
+              disabled={!ready || busy}
+              onPress={go}
+              full
+            />
+
+            <Pressable onPress={() => setJoining(!joining)} hitSlop={8} style={st.swap}>
+              <Text style={st.swapText}>
+                {joining ? 'I already have an account — ' : 'New to Vexa — '}
+                <Text style={{ color: C.lime, fontWeight: '800' }}>{joining ? 'sign in' : 'create an account'}</Text>
+              </Text>
+            </Pressable>
+
+            {/* Somebody who already has an account is not being sold a free day;
+                they are being let back in. The box only belongs to signing up. */}
+            {joining ? (
+              <Glass style={{ alignSelf: 'stretch', marginTop: 18 }} radius={R.md}>
+                <Text style={st.note}>
+                  This is the same account as the Vexa web console. Your first day is free — you pick a plan after you
+                  are in.
+                </Text>
+              </Glass>
+            ) : null}
+
+            <Text style={st.terms}>By continuing you agree to the Terms and the Privacy Policy.</Text>
+          </Animated.View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }
