@@ -7,7 +7,7 @@
  * none left. Before she begins she says how she understood the job, and waits for their go. She hears Urdu and English at the
  * same time and answers in the language they chose. They may cut in while she talks or works: she stops and listens.
  */
-import { ApiError, SignedOut, browser, call, checkout, credits, follow, offer, plan, signIn, signedIn, sleep, warm } from './api.js';
+import { ApiError, SignedOut, browser, call, checkout, credits, follow, leaveCopy, offer, plan, signIn, signedIn, sleep, warm } from './api.js';
 import { INTRO, LINES, freeTalk, tongueIn } from './lines.js';
 
 const { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, takesForSaved, madeUp, leftOut, runsUntil, cleanUrl, pickVoice, pieces } = globalThis.vexa;
@@ -353,10 +353,10 @@ async function move(mine, action, { url: from, text }, told) {
   };
   let done = await act(false);
   if (done.ask) {
-    const forgot = !mine.reminded && leftOut(mine.heard.en || mine.heard.ur, `${mine.steps.join(' ')} ${done.words} ${text}`);
+    const forgot = !mine.reminded && leftOut(mine.heard.en || mine.heard.ur, `${mine.steps.join(' ')} ${done.words} ${text}`, done.offered);
     if (forgot) {
       mine.reminded = true;
-      return { note: `Did not press "${done.ask}" yet: they gave you the phone number ${forgot}, and it is not written here. Write in first what they told you about this person: name, phone, address, how it is paid. In WooCommerce "Edit" at Billing opens those boxes`, lost: true };
+      return { note: `Did not press "${done.ask}" yet: they gave you ${forgot}, and it is not written here. Enter first what they told you about this person: name, phone, address, how it is paid. In WooCommerce "Edit" at Billing opens those boxes, and the list "_payment_method" for the payment`, lost: true };
     }
     const no = await refused(mine, { title: `Press “${done.ask}”`, kind: done.ask, words: done.words }, told);
     if (no) return no;
@@ -430,14 +430,21 @@ async function desk(mine, { call: name, data, name: title, words, ask, watch }, 
   mine.desk = true;
   const asked = { chat: mine.chat, turn: mine.turn };
   if (!name) return { note: title, lost: true };
-  if (watch) {
-    const { clip, why } = await film(mine, watch);
-    if (!clip) return { note: `Did not work: ${title}. ${why ?? 'Stopped'}`, lost: true };
-    Object.assign(data.reference ?? data, { clip });
-  }
+  const failed = (e) => ({ note: `Did not work: ${title}. ${e.message}`, lost: true });
+  const { clip, why } = watch ? await film(mine, watch) : {};
+  if (watch && !clip) return failed(new Error(why ?? 'Stopped'));
   if (ask) {
     const no = await refused(mine, { title, kind: name, words }, told);
     if (no) return no;
+  }
+  if (clip) {
+    show({ mood: 'working', note: 'Sending the copy to my team…' });
+    try {
+      Object.assign(data.reference ?? data, { clip: await leaveCopy(Uint8Array.from(atob(clip), (c) => c.charCodeAt(0))) });
+    } catch (e) {
+      return failed(e);
+    }
+    if (mine.stop) return failed(new Error('Stopped'));
   }
   const done = call(name, data, 15 * 60_000).then(
     async (result) => {
@@ -446,7 +453,6 @@ async function desk(mine, { call: name, data, name: title, words, ask, watch }, 
       return { note: `${title}: their store asks them to approve it on the page that opened. They press Approve themselves.` };
     },
   );
-  const failed = (e) => ({ note: `Did not work: ${title}. ${e.message}`, lost: true });
   // After a yes they are waiting to hear that it went out.
   const now = await Promise.race([done, sleep(ask ? 25_000 : 8000)]).catch((e) => {
     if (e.details?.fitsAtMs) throw e; // it waits for credits

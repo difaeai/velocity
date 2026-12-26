@@ -43,6 +43,26 @@ const FRESH = Date.now() + 3_600_000;
 const server = { ...PAID, ...USUAL };
 const opened = [];
 const closed = [];
+/** The store for uploads: what lies there, and which piece breaks off on its way or loses only its answer. */
+const uploads = { files: {}, break: 0, mute: 0 };
+let coming;
+function takeIn(url, { headers: h, body }) {
+  const command = h['X-Goog-Upload-Command'];
+  const say = (more) => new Response('', { headers: { 'X-Goog-Upload-Size-Received': `${coming.bytes.length}`, ...more } });
+  if (command === 'start') {
+    coming = { name: JSON.parse(body).name, bytes: Buffer.alloc(0), size: Number(h['X-Goog-Upload-Header-Content-Length']), pieces: 0 };
+    assert.equal(url.searchParams.get('name'), coming.name);
+    return say({ 'X-Goog-Upload-URL': `${url}&upload_id=1` });
+  }
+  if (command === 'query') return say({ 'X-Goog-Upload-Status': uploads.files[coming.name] ? 'final' : 'active' });
+  assert.equal(Number(h['X-Goog-Upload-Offset']), coming.bytes.length, 'a piece in its own place');
+  const nth = ++coming.pieces;
+  if (nth === uploads.break) throw new TypeError('Failed to fetch');
+  coming.bytes = Buffer.concat([coming.bytes, body]);
+  if (command.endsWith('finalize')) uploads.files[coming.name] = coming.bytes;
+  if (nth === uploads.mute) throw new TypeError('Failed to fetch');
+  return say({});
+}
 after(() => (server.tab = null)); // or a failed test would leave her waiting on a page for ever
 const token = () => `x.${Buffer.from(JSON.stringify({ user_id: 'u1', name: 'ثنا', email: 'sana@shop.example', email_verified: server.proved, role: server.role, ws: server.ws })).toString('base64url')}.x`;
 const typed = (row) => ({ fields: Object.fromEntries(Object.entries(row).map(([key, v]) => [key, v === null ? { nullValue: v } : typeof v === 'number' ? { integerValue: String(v) } : { [`${typeof v}Value`]: v }])) });
@@ -86,7 +106,7 @@ globalThis.chrome = {
       if (args?.[0] === 'watched') return [{ result: { at: 8, over: true, clip: server.video } }];
       if (args?.[0] === 'unsaved') return [{ result: server.unsaved ?? null }];
       if (args?.[0] === 'act' && args[1][1]) return [{ result: { note: 'Pressed "Post"' } }];
-      if (args?.[0] === 'act') return [{ result: args[1][0].do === 'type' ? { note: 'Wrote "Shukriya!" in text box "Reply"' } : { ask: 'Post', words: 'Shukriya!' } }];
+      if (args?.[0] === 'act') return [{ result: args[1][0].do === 'type' ? { note: 'Wrote "Shukriya!" in text box "Reply"' } : { ask: 'Post', words: 'Shukriya!', offered: server.offered } }];
       // The first look comes too early: nothing but a button is there.
       return [{ result: { url: tab.url, title: tab.title, text: `${looks++ ? 'Lamps\n' : ''}[1] button "Buy"` } }];
     },
@@ -116,8 +136,9 @@ Object.assign(globalThis, {
     }
   },
   speechSynthesis: { getVoices: () => [], speak: (part) => aloud.push(part), cancel: () => aloud.splice(0).forEach((part) => part.onerror()) },
-  async fetch(url, { method, body }) {
-    const { pathname } = new URL(url);
+  async fetch(url, { method, headers, body }) {
+    const { pathname, hostname } = new URL(url);
+    if (hostname === 'firebasestorage.googleapis.com') return takeIn(new URL(url), { headers, body });
     did.push(`${method} ${pathname}`);
     sent.push(body);
     // This function no longer fits into their five hours, until there are credits.
@@ -363,6 +384,12 @@ test('an order is not saved while the buyer’s phone number stands nowhere', as
   replies.push(save, { say: 'I wrote no number, because the page has no box for it.' });
   assert.match(await side.ask('Take an order: Hina, 0301 1111111, two lamps'), /no box for it/);
   assert.match(asked.at(-1).steps.at(-1), /^Did not press "Post" yet: .* 0301 1111111, and it is not written here/);
+  // She said that all was in, and the form still had the payment to choose.
+  server.offered = ['Cash on delivery', 'Other'];
+  replies.push(save, { say: 'This form has no payment.' });
+  await side.ask('Take an order: Hina, two lamps, cash on delivery');
+  delete server.offered;
+  assert.match(asked.at(-1).steps.at(-1), /^Did not press "Post" yet: they gave you the payment "Cash on delivery"/);
 });
 
 test('every chat can be found again, with what was done in it, and gone on with', async () => {
@@ -580,21 +607,26 @@ test('work on the desk that does not fit waits as well, with the steps before it
   assert.deepEqual([last(side), side.sees.session.usedPct], ['I found two.', 12]);
 });
 
-test('a video on any site goes with the job as a copy, and without one nothing goes', async () => {
-  const film = 'R0xJ'.repeat(600);
+test('a video on any site goes to her team as a copy, piece by piece, and without one nothing goes', async () => {
+  const film = Buffer.from(Array.from({ length: 700_000 }, (_, i) => i % 251));
   const side = await somebody({ video: film });
   const url = 'https://www.instagram.com/reel/abc/';
   const jobs = {
-    researchStudyViral: { data: { links: [url] }, want: { links: [url], clip: film } },
-    adminGenerateSocialPost: { data: { format: 'reel', reference: { url } }, want: { format: 'reel', reference: { url, clip: film } } },
+    researchStudyViral: { data: { links: [url] }, want: (clip) => ({ links: [url], clip }), break: 2 },
+    adminGenerateSocialPost: { data: { format: 'reel', reference: { url } }, want: (clip) => ({ format: 'reel', reference: { url, clip } }), mute: 3 },
   };
-  for (const [call, { data, want }] of Object.entries(jobs)) {
-    for (const video of [film, null]) {
+  for (const [call, { data, want, ...trouble }] of Object.entries(jobs)) {
+    for (const video of [film.toString('base64'), null]) {
       server.video = video;
       sent.length = 0;
+      Object.assign(uploads, { files: {}, break: 0, mute: 0, ...trouble });
       replies.push({ say: 'I am watching it.', actions: [{ do: 'desk', call, data, name: 'Watch the video', watch: 'page' }] }, { say: 'There.' });
       assert.equal(await side.ask('Learn from this video'), 'There.');
-      assert.equal(sent.some((body) => body === JSON.stringify({ data: want })), Boolean(video), call);
+      const [[name, bytes] = []] = Object.entries(uploads.files);
+      const id = name?.match(/^workspaces\/w1\/socialUploads\/vexa-in-chrome-([\w-]{8,64})$/)[1];
+      assert.equal(Boolean(id), Boolean(video), call);
+      if (video) assert.ok(film.equals(bytes), 'every piece of it, in its order');
+      assert.equal(sent.some((body) => body === JSON.stringify({ data: want(id) })), Boolean(video), call);
       assert.match(asked.at(-1).steps[0], video ? /^Done: Watch the video/ : /^Did not work: Watch the video\. No video plays/);
     }
   }

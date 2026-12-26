@@ -65,7 +65,7 @@ import { IMAGE_MODEL, geminiReady } from './gemini';
 import { pictureFor } from './picture';
 import { nextShape } from './playbook';
 import { captionLook, planReel, renderReel } from './reel';
-import { CLIP, referenceBrief, watchReference, youtubeLink } from './reference';
+import { COPY, referenceBrief, takeCopy, watchReference, youtubeLink } from './reference';
 import { runResearch } from './research';
 import { accentFor, planStill, renderStill, stillCards } from './still';
 import { currentWorkspace, isHouse } from './scope';
@@ -1756,7 +1756,7 @@ export const ownUpload = (storagePath: string): boolean =>
 
 /** Watch the video a piece is to be made like, answering in words the console can show. */
 async function readReference(
-  ref: { youtube?: string; storagePath?: string; clip?: Buffer; url?: string },
+  ref: { youtube?: string; storagePath?: string; clip?: string; url?: string },
   settings: SocialSettings,
   date: string,
 ): Promise<ReferenceRead> {
@@ -1771,7 +1771,7 @@ async function readReference(
       );
     }
   } else if (ref.clip) {
-    file = { bytes: ref.clip, name: ref.url ?? 'a video in Chrome' };
+    file = { bytes: await takeCopy(ref.clip), name: ref.url ?? 'a video in Chrome' };
   } else {
     if (!ownUpload(ref.storagePath as string)) throw new HttpsError('permission-denied', 'That file is not yours.');
     const source = storage.bucket().file(ref.storagePath as string);
@@ -1910,7 +1910,7 @@ export const adminGenerateSocialPost = deskCall('content',
           .object({
             youtube: z.string().trim().max(300).optional(),
             storagePath: UPLOAD_PATH.optional(),
-            clip: CLIP.optional(),
+            clip: COPY.optional(),
             url: z.string().trim().max(500).optional(),
           })
           .refine((r) => [r.youtube, r.storagePath, r.clip].filter(Boolean).length === 1)

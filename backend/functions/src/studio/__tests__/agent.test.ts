@@ -186,8 +186,11 @@ describe('one Vexa in the browser and on the phone', () => {
     // What she did before they cut in stands with what they asked then.
     await say({ turn: 'turn-price', heard: { ur: '', en: 'and the price?' }, steps: ['Pressed button "Create"', 'They cut in while you were at "take an order"', 'Opened https://shop.example/'] }, { heard: 'And the price?' });
     expect(await kept()).toMatchObject({ question: 'And the price?', did: ['Opened https://shop.example/'] });
+    // What they wanted when they cut in, and stopped before she had an answer to it.
+    await ask({ ...input, turn: 'turn-stops', heard: { ur: '', en: 'open the last order' }, steps: ['They cut in while you were at "the price"', 'Pressed link "#1043"', 'Stopped'], over: true });
+    expect(await kept()).toMatchObject({ question: 'open the last order', answer: 'Stopped.', did: ['Pressed link "#1043"', 'Stopped'] });
     await say({ chat: 'chat-0002', turn: 'turn-asks', desk: true, heard: { ur: '', en: 'what did you do yesterday?' } }, { heard: 'What did you do yesterday?' });
-    expect(prompt().chats).toMatchObject([{ jobs: ['Take an order for Hina', 'And the price?'] }]);
+    expect(prompt().chats).toMatchObject([{ jobs: ['Take an order for Hina', 'And the price?', 'open the last order'] }]);
   });
 
   it('sees the caller’s own desk, and turns a task into that desk’s own callable', async () => {

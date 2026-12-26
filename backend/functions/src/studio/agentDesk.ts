@@ -234,7 +234,7 @@ export interface DeskCall {
   words: string;
   /** Goes out in public or spends money: the extension makes the call only on the person's yes. */
   ask: boolean;
-  /** The video that belongs to it is not on YouTube: the extension plays it there and adds a copy (`CLIP`). 'page' is the one open now. */
+  /** The video that belongs to it is not on YouTube: the extension plays it there and adds a copy (`takeCopy`). 'page' is the one open now. */
   watch?: string;
 }
 

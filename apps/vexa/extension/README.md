@@ -15,8 +15,8 @@ them finish, and takes that up first. A yes to begin is never a yes to send, pos
 She learns as the phone app does: her team watches a video, the one that is open or one from an address, and makes the next posts
 the way it is built, or makes one like it; a rule ("always say that delivery is free") is kept for every piece. YouTube is watched
 from its address. On any other site (Instagram, TikTok, Facebook, X) she plays the video where it is, for 90 seconds at most, and
-sends a small copy; where the site forbids recording, one picture a second without the sound. She cannot watch what does not play
-in the page itself: a video in a frame of another site, or a film with copy protection. She also tests an ad before money is spent,
+uploads a small copy in pieces, which our server reads once and deletes; where the site forbids recording, one picture a second
+without the sound. She cannot watch what does not play in the page itself: a video in a frame of another site, or a film with copy protection. She also tests an ad before money is spent,
 thinks up ideas for a running one, finds buyers and writes to them, and finds the people who can help. Go Viral campaigns, My media
 (own pictures and voice) and meetings with the team are in the phone app only.
 

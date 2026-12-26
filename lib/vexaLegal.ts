@@ -133,7 +133,7 @@ export const VEXA_PRIVACY: Clause[] = [
   },
   {
     t: 'Vexa in Chrome: a video you want her to learn from',
-    d: 'When you ask her to learn from a video, or to make a post like one, she plays it from the start, without a sound, where it is, for 90 seconds at most. While it plays, the extension makes a small copy of the video and its sound. Where a site does not allow that, it takes one picture a second of the part of the page the video is in, so something lying over the video is on the picture. The copy goes to our servers and from there to Google Gemini, which describes how the video is built. The description and the video’s address are kept in your workspace. The copy is not. She does this only when you ask, and never watches by herself. For a video on YouTube only its address is sent.',
+    d: 'When you ask her to learn from a video, or to make a post like one, she plays it from the start, without a sound, where it is, for 90 seconds at most. While it plays, the extension makes a small copy of the video and its sound. Where a site does not allow that, it takes one picture a second of the part of the page the video is in, so something lying over the video is on the picture. The copy goes to our servers and from there to Google Gemini, which describes how the video is built. The description and the video’s address are kept in your workspace. The copy is not: it is deleted as soon as our server has read it, and one that was sent for nothing, because you stopped her or the connection broke, within about a day. She does this only when you ask, and never watches by herself. For a video on YouTube only its address is sent.',
   },
   {
     t: 'Vexa in Chrome: where it goes',

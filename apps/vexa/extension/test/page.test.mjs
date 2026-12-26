@@ -154,7 +154,7 @@ test('nothing behind an open box is touched, and what nobody saved is named with
   // Planned together with the click that opened the form.
   assert.match((await act({ do: 'click', id: id(before, 'Reply') })).note, /a box is open in front of it/);
   assert.equal(await js('vexaPage.unsaved()'), null);
-  await js(`sale.insertAdjacentHTML('beforeend', '<button id="far" style="position:absolute;top:4000px">Create</button>'); sale.style.overflow = 'auto'; 0`);
+  await js(`sale.insertAdjacentHTML('beforeend', '<select name="_payment_method" style="position:absolute;top:3000px"><option>All methods available</option><option>Cash on delivery</option></select><button id="far" style="position:absolute;top:4000px">Create</button>'); sale.style.overflow = 'auto'; 0`);
   await act({ do: 'type', id: id(await look(), 'Title'), text: 'Green shoes' });
   const { left, by } = await js('vexaPage.unsaved()');
   assert.match(left, /Green shoes/);
@@ -163,7 +163,8 @@ test('nothing behind an open box is touched, and what nobody saved is named with
   // "New" in the shop's menu, pressed to save it, would have lost it all.
   await js(`sale.insertAdjacentHTML('beforeend', '<a href="#new" role="menuitem" style="position:fixed;top:0;right:0">New</a>'); 0`);
   const menu = id(await look(), 'menuitem "New"');
-  const { ask, words } = await act({ do: 'click', id: menu, final: true });
+  const { ask, words, offered } = await act({ do: 'click', id: menu, final: true });
+  assert.deepEqual(offered, ['Cash on delivery']); // what nobody has chosen in this form
   assert.equal(ask, 'Create');
   assert.match(words, /Green shoes/); // far above the button
   assert.match((await act({ do: 'click', id: menu })).note, /Pressed menuitem "New"/);
@@ -214,7 +215,7 @@ test('an order’s new status is picked freely, and kept only on a yes', async (
   const text = await look();
   const update = id(text, 'button "Update"');
   assert.match((await act({ do: 'choose', id: id(text, 'Order status'), text: 'Completed' })).note, /^Chose "Completed"/);
-  assert.deepEqual(await act({ do: 'click', id: update }), { ask: 'Update', words: 'Order status: Completed' });
+  assert.deepEqual(await act({ do: 'click', id: update }), { ask: 'Update', words: 'Order status: Completed', offered: ['Processing'] });
   assert.equal(await js('log.textContent'), '');
   await act({ do: 'click', id: update }, true);
   assert.equal(await js('log.textContent'), 'SAVED Completed');
@@ -235,7 +236,7 @@ test('a switch works at once, a tick waits for its “Update”, and words in a 
   assert.deepEqual(await click('switch "Eid sale ad"'), { ask: 'Eid sale ad', words: '' });
   assert.equal(await js('log.textContent'), '');
   assert.match((await click('checkbox "Manage stock"')).note, /^Pressed/);
-  assert.deepEqual(await click('button "Update"'), { ask: 'Update', words: 'Manage stock' });
+  assert.deepEqual(await click('button "Update"'), { ask: 'Update', words: 'Manage stock', offered: ['Completed'] });
   await click('button "Update"', true);
   assert.match((await act({ do: 'type', id: id(text, 'Note to customer'), text: 'Sent today' })).note, /^Wrote/);
   assert.deepEqual(await click('button "Save note"'), { ask: 'Save note', words: 'Sent today' });

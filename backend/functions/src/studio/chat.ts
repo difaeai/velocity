@@ -40,17 +40,17 @@ export function didOf(steps: string[]): string[] {
  * replaces its answer and adds to what was done.
  * shortcut: the very same step twice in one turn is kept once; number the steps if somebody needs to count them.
  */
-export async function keepTurn(uid: string, sessionId: string, turnId: string, { question, answer, steps }: { question: string; answer?: string; steps: string[] }) {
+export async function keepTurn(uid: string, sessionId: string, turnId: string, { question, answer, over, steps }: { question: string; answer?: string; over?: boolean; steps: string[] }) {
   const chat = sessions(uid, currentWorkspace()).doc(sessionId);
   const turn = chat.collection('turns').doc(turnId);
   const did = didOf(steps);
   const done = did.length ? { did: FieldValue.arrayUnion(...did) } : {};
   await db.runTransaction(async (tx) => {
     const [session, prior] = await tx.getAll(chat, turn);
-    if (!prior.exists && !(question && answer)) return;
+    if (!prior.exists && !(question && (answer || over))) return;
     const count = Number(session.get('count') ?? 0) + (prior.exists ? 0 : 1);
     const job = String(prior.get('question') ?? question).slice(0, 80);
-    tx.set(turn, prior.exists ? { ...(answer && { answer }), ...done } : { question, answer, sequence: count, ...done }, { merge: true });
+    tx.set(turn, prior.exists ? { ...(answer && { answer }), ...done } : { question, answer: answer ?? 'Stopped.', sequence: count, ...done }, { merge: true });
     tx.set(chat, {
       count, updatedAtMs: Date.now(),
       // Named after the first thing she did in it. "How are you?" tells nobody what a chat was about.
