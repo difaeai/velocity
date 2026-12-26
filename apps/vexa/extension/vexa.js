@@ -14,8 +14,9 @@ const { answer, oneByOne, stops, holdsBack, onlyTalk, runsUntil, cleanUrl, pickV
 
 /** A request that needs more looks at the page than this has lost its way. */
 const MAX_LOOKS = 20;
-/** Nobody talking for this long: let go of the microphone. */
+/** Nobody talking for this long: let go of the microphone. In talking mode they said that she should stay with them. */
 const QUIET_MS = 60_000;
+const TALK_MS = 10 * 60_000;
 /** Which wording of the card in view.html they agree to. Raise it when the words change: she then asks everybody again. */
 const WORDING = 3;
 
@@ -42,7 +43,7 @@ let first = null;
 
 // ── What the user sees ──────────────────────────────────────────────────────
 
-const state = { agreed: null, signed: null, offer: null, free: false, limit: null, session: null, opening: false, ready: false, on: false, busy: false, talking: false, mood: 'idle', note: '', lines: [], ask: null };
+const state = { agreed: null, signed: null, offer: null, free: false, limit: null, session: null, opening: false, ready: false, on: false, busy: false, talk: false, sound: false, talking: false, mood: 'idle', note: '', lines: [], ask: null };
 const views = new Set();
 
 function show(change) {
@@ -73,9 +74,12 @@ let quiet;
 let watch;
 /** They are in the middle of a sentence. */
 let saying = false;
+/** When this microphone was opened, and whether any sound has come from it: one that is switched off looks like any other. */
+let openedAt = 0;
+let sounded = false;
 
 function deaf() {
-  saying = false;
+  saying = state.sound = false;
   clearTimeout(quiet);
   clearInterval(watch);
   const old = ears;
@@ -98,7 +102,13 @@ function hear(onPart = () => {}) {
   return new Promise((resolve) => {
     watch = setInterval(() => {
       const now = Date.now();
-      if (loud()) soundAt = now;
+      if (loud()) {
+        soundAt = now;
+        sounded = true;
+      }
+      const sees = { sound: now - soundAt < 400 };
+      if (state.mood === 'listening') sees.note = sounded || now - openedAt < 8000 ? 'Listening…' : `I hear no sound yet from “${mic.label}”.`;
+      if (Object.keys(sees).some((key) => sees[key] !== state[key])) show(sees);
       // Long enough to breathe between two halves of a sentence. On a slow line the words come late: sound since the
       // last one means more are on the way, or is only the room.
       if (!wordAt || now - wordAt < (soundAt > wordAt + 500 ? 4000 : 1400)) return;
@@ -133,13 +143,21 @@ function hear(onPart = () => {}) {
   });
 }
 
+/** From now on nobody speaks. She does not listen for ever. */
+function nobody() {
+  clearTimeout(quiet);
+  quiet = setTimeout(rest, state.talk ? TALK_MS : QUIET_MS);
+}
+
 /** Let go of the microphone. */
 function rest(why) {
+  // While it is only being opened the talk they pressed for still comes.
+  if (mic || why !== undefined) state.talk = false;
   deaf();
   mic?.stop();
   sound?.context.close();
   mic = sound = null;
-  if (!job) show({ mood: 'idle', note: why ?? (state.on ? 'Press the microphone and talk to me.' : 'What should I do?') });
+  if (!job) show({ mood: 'idle', note: why ?? (state.on ? 'Press Talking mode and talk to me.' : 'What should I do?') });
   else if (why) write('step', why);
 }
 
@@ -159,6 +177,8 @@ async function listen() {
   // Closed while the microphone was opening, or opened twice: it must not stay on with nobody seeing it.
   if (!state.on || mic) return track.stop();
   mic = track;
+  openedAt = Date.now();
+  sounded = false;
   sound = new AudioContext().createAnalyser();
   sound.fftSize = 8192;
   sound.context.createMediaStreamSource(new MediaStream([mic])).connect(sound);
@@ -178,7 +198,7 @@ function attend() {
     clearTimeout(quiet);
     line = write('you', got.en || got.ur, line);
   }).then((got) => obey(got, line));
-  quiet = setTimeout(rest, QUIET_MS);
+  nobody();
 }
 
 /** While she works, the only thing worth hearing is "stop". */
@@ -433,7 +453,7 @@ function askFirst(mine, ask, told) {
       if (!mine.asked) await speak(spoken(LINES.ask, mine.lang));
       if (!mic || !mine.reply) return;
       hear(() => clearTimeout(quiet)).then((got) => mine.reply?.(got));
-      quiet = setTimeout(rest, QUIET_MS); // the buttons go on waiting
+      nobody(); // the buttons go on waiting
     })();
   });
 }
@@ -658,6 +678,7 @@ async function cardPage(choice) {
 async function voice(on) {
   show({ on });
   if (!on) {
+    state.talk = false;
     hush();
     rest();
   }
@@ -678,7 +699,10 @@ async function open() {
 const PRESSED = {
   mic() {
     if (job) return halt();
-    if (mic) return rest();
+    if (mic && state.talk) return rest();
+    show({ talk: true });
+    // She may be listening already: from here on she stays with them.
+    if (mic) return void (saying || nobody());
     PRESSED.later(); // they would rather say something else
     return voice(true);
   },

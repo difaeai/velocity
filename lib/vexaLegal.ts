@@ -129,7 +129,7 @@ export const VEXA_PRIVACY: Clause[] = [
   },
   {
     t: 'Vexa in Chrome: your voice',
-    d: 'The microphone is used only after you press Vexa’s button and allow it in Chrome. Chrome’s own speech recognition turns what it hears into words, and for that the sound goes to Google. It hears anybody near the microphone, not only you. Our servers get the words, never the sound. While she works she goes on listening, so that you can say stop. While she waits for you she closes the microphone after a minute in which nobody speaks, and you can close it yourself with Stop listening or Close. Her answers are read aloud by Chrome’s voices. Some of those are made on Google’s computers, so the words of an answer can go to Google too.',
+    d: 'The microphone is used only after you press Vexa’s button and allow it in Chrome. Chrome’s own speech recognition turns what it hears into words, and for that the sound goes to Google. It hears anybody near the microphone, not only you. Our servers get the words, never the sound. While she works she goes on listening, so that you can say stop. While she waits for you she closes the microphone after a minute in which nobody speaks. In Talking mode, which starts only when you press that button, it stays open between your sentences and closes after ten such minutes. You can close it yourself at any time: end Talking mode, or press Close. Her answers are read aloud by Chrome’s voices. Some of those are made on Google’s computers, so the words of an answer can go to Google too.',
   },
   {
     t: 'Vexa in Chrome: a video you want her to learn from',

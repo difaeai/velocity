@@ -116,9 +116,11 @@ function draw(s) {
   const button = s.agreed === false ? $('agree') : s.ask ? $('yes') : null;
   if (onPage && button !== watched) watch(button);
 
-  const hears = s.mood === 'listening' || (s.on && s.mood === 'asking');
-  $('mic').ariaPressed = String(hears);
-  $('mic').ariaLabel = $('mic').title = s.busy ? 'Stop' : hears ? 'Stop listening' : 'Talk to Vexa';
+  // One press, and she stays in the talk until the next one. While she works the same button stops the work, not the talk.
+  $('mic').ariaPressed = String(s.talk && !s.busy);
+  $('mic').toggleAttribute('data-sound', s.sound);
+  $('mic').title = s.busy ? 'Stop this job' : s.talk ? 'End the talk' : 'Press once and talk with Vexa';
+  $('talks').textContent = s.busy ? 'Stop' : s.talk ? 'Talking mode is on' : 'Talking mode';
 
   // shortcut: her mouth opens at random, because Chrome does not give out the sound of its own voices.
   clearInterval(mouth);

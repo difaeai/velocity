@@ -88,7 +88,7 @@ globalThis.chrome = {
 const mediaDevices = {
   async getUserMedia() {
     did.push('opened the microphone');
-    return { getAudioTracks: () => [{ stop() {} }] };
+    return { getAudioTracks: () => [{ label: 'Headset', stop() {} }] };
   },
 };
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true, mediaDevices, permissions: { query: async () => ({ state: 'granted' }) } } });
@@ -169,6 +169,35 @@ test('after the yes she works, and remembers it', async () => {
   await side.press('mic');
   assert.ok(did.includes('opened the microphone') && did.includes('listened'));
   await side.press('close');
+});
+
+test('talking mode is one press: she goes on listening until the next one', async (t) => {
+  const page = open('page');
+  await page.press('close');
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
+  const later = async (ms) => {
+    t.mock.timers.tick(ms);
+    await new Promise((r) => setImmediate(r));
+  };
+  const press = async (what) => {
+    page.onMessage.fire({ do: what });
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  };
+  await press('mic');
+  assert.equal(page.sees.mood, 'listening');
+  assert.equal(page.sees.talk, true);
+  assert.equal(page.sees.note, 'Listening…');
+  await later(9000);
+  assert.equal(page.sees.note, 'I hear no sound yet from “Headset”.', 'a microphone that is switched off is named');
+  await later(5 * 60_000);
+  assert.equal(page.sees.mood, 'listening', 'five quiet minutes do not end the talk');
+  await later(5 * 60_000 + 1000);
+  assert.equal(page.sees.mood, 'idle', 'ten of them do');
+  assert.equal(page.sees.talk, false);
+  await press('mic');
+  await press('mic');
+  assert.deepEqual([page.sees.mood, page.sees.talk], ['idle', false], 'and so does the second press');
+  await press('close');
 });
 
 test('a busy moment does not end the job, and two of them do', async () => {

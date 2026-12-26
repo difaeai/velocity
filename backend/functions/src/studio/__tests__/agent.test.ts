@@ -210,6 +210,22 @@ describe('one Vexa in the browser and on the phone', () => {
     expect(prompt().desk).toContain('1. "Vegetable chopper", sells for 1800 PKR, costs a seller 950 PKR, 4.6 stars from 1200 ratings, score 78 on 4 of 4 checks, buy from Boulton Market Traders in Karachi: https://supply.example/2, risk: Blades break');
     expect(prompt().desk).toContain('2. "Oil sprayer", sells for 900 PKR, wholesale price not found, score 40 on 1 of 4 checks');
 
+    // "Delete it" never posts it, whatever the model writes.
+    const posted = { lang: 'ur', heard: '', say: 'Pehli post delete kar rahi hun.', actions: [{ do: 'desk', task: 'publish', n: 1 }] };
+    for (const [ur, en, call] of [
+      ['پہلی پوسٹ ڈیلیٹ کر دو', 'pehli post delete kar do', ''],
+      ['پہلی پوسٹ ہٹا دو', 'pehli post hata do', ''],
+      ['', 'pehli post mein qeemat bhi likh do', ''],
+      ['', 'delete the first post', ''],
+      ['پہلی پوسٹ لگا دو', 'pehli post laga do', 'adminReviewSocialPost'],
+      ['', 'pehli post kar do', 'adminReviewSocialPost'],
+      ['', 'jo caption likha hai us ke saath post kar do', 'adminReviewSocialPost'],
+      ['ہاں', 'haan', 'adminReviewSocialPost'],
+    ]) {
+      answers(posted);
+      expect(await ask({ ...input, desk: true, heard: { ur, en } }, shop)).toMatchObject({ actions: [{ call }] });
+    }
+
     answers({ lang: 'en', heard: 'Post the new year one', say: 'Posting it.', actions: [{ do: 'desk', task: 'publish', n: 2 }] });
     expect(await ask({ ...input, desk: true }, shop)).toMatchObject({ actions: [{ call: '', name: '"New year" is approved already and goes out on 2099-01-01' }] });
   });

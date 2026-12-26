@@ -345,11 +345,12 @@ svg {
 
 #mic {
   flex: none;
-  width: 56px;
-  height: 56px;
-  padding: 0;
-  display: grid;
-  place-items: center;
+  min-height: 48px;
+  padding: 0 18px 0 14px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
 }
 
 #mic .stop {
@@ -361,7 +362,11 @@ svg {
   border-color: var(--lime);
   background: var(--lime);
   color: #0b1310;
-  animation: hear 1.6s ease-out infinite;
+}
+
+/* It moves when she really hears a sound. */
+#mic[data-sound] {
+  animation: hear 0.9s ease-out infinite;
 }
 
 [data-busy] #mic .talk {
@@ -559,6 +564,15 @@ svg {
 
 [data-place='page'] #bar {
   justify-content: center;
+}
+
+[data-place='side'] #bar {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+[data-place='side'] #box {
+  flex: none;
 }
 
 /* ── The page that asks for the microphone (mic.html) ── */

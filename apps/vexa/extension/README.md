@@ -4,7 +4,7 @@ Vexa as a browser extension. She hears Urdu and English, answers aloud, and does
 the person's Vexa desk: posts, reels, ads, comments, their store. It signs in to the same account as the phone app, calls
 the same functions and keeps the same chats, so either one can carry on from the other. The account needs a paid plan.
 
-* **Voice**: press Vexa beside the address bar. She sits on the page and stays there from tab to tab.
+* **Voice**: press Vexa beside the address bar. She sits on the page and stays there from tab to tab. **Talking mode** is one press: from then on you talk by turns, without another press, until you press it again or nobody has spoken for ten minutes.
 * **Text**: "Type instead" on her box opens her at the side of the window. "What I can do" there begins a sentence for her.
 
 She learns as the phone app does: her team watches a video, the one that is open or one from an address, and makes the next posts

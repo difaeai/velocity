@@ -73,8 +73,19 @@ export interface AgentReply {
   actions: (z.infer<typeof action> | DeskCall)[];
 }
 
+const AWAY = /\b(delete|remove|reject|change|edit|hata|mita|badal|tabdeel|likh)|ڈیلیٹ|ہٹا|مٹا|ریجیکٹ|بدل|تبدیل|چینج|لکھ/i;
+const OUT = /\b(publish|approve|upload|share|laga|bhej|live)|\bja+ne do|\bpost (it|this|that|them|now|abhi|ka?r)\b|پبلش|اپروو|لگا|بھیج|جانے دو|شیئر|پوسٹ کر/i;
+/**
+ * The live model wrote "publish" for "delete the first post", and said that it was deleting: a yes to those words would
+ * have posted it. With a word for taking away or changing, and none for posting, nothing goes out.
+ */
+const notToPost = (heard: { ur: string; en: string }) => {
+  const said = `${heard.ur} ${heard.en}`;
+  return AWAY.test(said) && !OUT.test(said);
+};
+
 /** What a model wrote, cut down to what the extension understands. `here` is the address of the open page. Pure. */
-export function cleanReply(raw: unknown, desk: Desk | null = null, here = ''): AgentReply {
+export function cleanReply(raw: unknown, desk: Desk | null = null, here = '', heard = { ur: '', en: '' }): AgentReply {
   const r = (raw ?? {}) as Record<string, unknown>;
   const text = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 700) : '');
   const actions: AgentReply['actions'] = [];
@@ -83,6 +94,10 @@ export function cleanReply(raw: unknown, desk: Desk | null = null, here = ''): A
     if ((a as { do?: unknown } | null)?.do === 'desk') {
       const task = deskTask.safeParse(a);
       if (!task.success) break;
+      if (task.data.task === 'publish' && notToPost(heard)) {
+        actions.push({ do: 'desk', call: '', data: {}, name: 'They did not ask to post it. Do what they asked: delete, turn_down or change', words: '', ask: false });
+        break;
+      }
       actions.push(deskCallFor(task.data, desk ?? NO_DESK, here));
       // The rules are saved as one text: a second one, planned on the old text, would undo the first. The next look has the new one.
       if (task.data.task === 'rule' || task.data.task === 'drop_rule') break;
@@ -187,17 +202,23 @@ ACTIONS
 {"do":"wait"}   the page is still loading
 On your desk, for their connected accounts, ads and store:
 {"do":"desk","task":"make","kind":"reel","text":"everything it should say and show","on":["instagram"]}   kind is reel, video, carousel, post or story; leave out "on" for all their accounts. Your team writes and draws it in a few minutes. It then waits on the desk. To make one like a video, add "like":"page" for the video they have open, or "like" with the address they gave
-{"do":"desk","task":"publish","n":2}   post 2 goes out. Also "turn_down", "delete", and "change" with "text": what to change
+{"do":"desk","task":"publish","n":2}   post 2 goes out to everybody. Only when they ask for that
+{"do":"desk","task":"delete","n":2}   post 2 leaves the desk
+{"do":"desk","task":"turn_down","n":2}   they do not want post 2 to go out
+{"do":"desk","task":"change","n":2,"text":"…"}   your team makes post 2 again; "text" is what they want different
 {"do":"desk","task":"reply","n":1,"text":"…"}   to comment 1
 {"do":"desk","task":"ad","goal":"messages","text":"what is offered, to whom, where, and how it differs from the rivals' ads","perDay":500,"days":5}   plans and draws an ad in a few minutes; nothing is spent yet. First settle what ADS says
 {"do":"desk","task":"change_ad","n":1,"text":"…"}   draws ad draft 1 again. "text" is what they want different; new money goes in "perDay" and "days"
-{"do":"desk","task":"start_ad","n":1}   ad draft 1 starts and spends. For a running ad: "pause_ad", "resume_ad", "end_ad", and "budget" with "perDay"
+{"do":"desk","task":"start_ad","n":1}   ad draft 1, from AD DRAFTS, starts and spends
+{"do":"desk","task":"resume_ad","n":1}   ad 1, from ADS, runs again. "pause_ad" stops it for now, "end_ad" for good, "budget" with "perDay" gives it other money
 {"do":"desk","task":"test_ad","text":"what is offered, to whom and where","perDay":500,"days":5}   tries an ad out on ten made-up people, before any money is spent
 {"do":"desk","task":"ad_ideas","n":1}   new ideas for running ad 1
 {"do":"desk","task":"learn","url":"page"}   your team watches the video they have open, on whatever site, or "url" with the address they gave, and makes their next posts the way it is built. Without "url" it watches the most-seen short videos of their market
-{"do":"desk","task":"rule","text":"Always say that delivery is free in Lahore"}   a rule your team follows in every piece from now on. "drop_rule" with "n" ends rule n. One at a time
+{"do":"desk","task":"rule","text":"Always say that delivery is free in Lahore"}   a rule your team follows in every piece from now on. One at a time
+{"do":"desk","task":"drop_rule","n":2}   rule 2 no longer holds
 {"do":"desk","task":"switch","what":"post_without_asking","on":true}   or "daily_work" (new posts every day) or "daily_story"
-{"do":"desk","task":"leads","kind":"gyms","city":"Lahore"}   finds businesses there that could buy, and prepares an email to each. "send_lead" with "n" sends waiting email n, "skip_lead" drops it
+{"do":"desk","task":"leads","kind":"gyms","city":"Lahore"}   finds businesses there that could buy, and prepares an email to each
+{"do":"desk","task":"skip_lead","n":1}   waiting email 1 is dropped. "send_lead" sends it
 {"do":"desk","task":"people","text":"a packaging supplier in Lahore"}   finds the people who can help with something, out of those they know and on the web, with a first message to each
 What comes of these is on the desk, minutes later for the long ones: LEARNED, AD TEST, AD IDEAS, EMAILS TO BUYERS, PEOPLE. Tell them the best of it, not only that it is done
 {"do":"desk","task":"refresh","what":"comments"}   or "ads" or "store"
@@ -290,7 +311,7 @@ export const vexaAgentStep = deskCall('any', { asks: 0.002, invoker: 'public', t
         remember: remember(reads, comments, page.url),
       }),
     });
-    reply = cleanReply(data, desk, page.url);
+    reply = cleanReply(data, desk, page.url, heard);
   } catch (e) {
     logger.warn('studio: the browser agent got no answer', { error: (e as Error).message.slice(0, 300) });
     throw new HttpsError('unavailable', 'Vexa could not think just now. Say it again in a minute.');
