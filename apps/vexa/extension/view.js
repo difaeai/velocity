@@ -105,6 +105,7 @@ function draw(s) {
   $('bar').hidden = $('sign-out').hidden = !s.ready && !s.free;
   $('box').placeholder = $('box').ariaLabel = s.free ? 'Tell Vexa about your business' : 'Tell Vexa what to do';
   $('plans-now').hidden = !s.free;
+  $('can').hidden = !s.ready || Boolean(s.ask);
   sell(s.free ? null : s.offer);
   hours(s);
   document.querySelectorAll('#buy, #day, #packs button').forEach((button) => (button.disabled = s.opening));
@@ -163,6 +164,14 @@ $('bar').onsubmit = (e) => {
   const text = $('box').value.trim();
   if (text) press('say', { text });
   $('box').value = '';
+};
+
+const words = Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Karachi' ? 'ur' : 'en';
+$('can').onclick = ({ target }) => {
+  if (!target.dataset[words]) return;
+  $('can').open = false;
+  $('box').value = target.dataset[words];
+  $('box').focus();
 };
 
 $('yes').onclick = () => plain && press('yes');

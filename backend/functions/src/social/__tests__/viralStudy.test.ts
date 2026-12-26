@@ -10,7 +10,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { isoSeconds } from '../platforms';
-import { EMPTY_STYLE, learn, median, studyQuery, type ViralStudy } from '../viralStudy';
+import { clearFirestore } from '../../travelMate/__tests__/helpers';
+import { EMPTY_STYLE, learn, median, researchStudyViral, studyQuery, studyRef, studyViral, viralBlock, type ViralStudy } from '../viralStudy';
 import { EMPTY_BRIEF, type SocialSettings } from '../types';
 
 const beats = (n: number, onScreen: boolean) =>
@@ -125,6 +126,27 @@ describe('learn', () => {
   it('pools what must never be reused, without repeating it', () => {
     const style = learn([study({ seconds: 20 }), study({ seconds: 20, videoId: 'b' })]);
     expect(style.dontCopy).toEqual(['their footage']);
+  });
+});
+
+describe('a video the owner hands over', () => {
+  it('is never swapped for others when it cannot be watched', async () => {
+    const run = (researchStudyViral as unknown as { run: (r: object) => Promise<unknown> }).run;
+    const links = ['https://www.instagram.com/reel/abc/'];
+    await expect(run({ data: { links }, auth: { uid: 'owner', token: { role: 'admin' } } })).rejects.toMatchObject({ code: 'invalid-argument' });
+  });
+
+  it('is the newest lesson again when it was studied before', async () => {
+    await clearFirestore();
+    await studyRef().doc('abc12345678').set(study({ seconds: 20 }));
+    const before = Date.now();
+    expect(await studyViral({ settings: settings('shoes'), links: ['https://youtu.be/abc12345678'] })).toMatchObject({ watched: 0 });
+    expect((await studyRef().doc('abc12345678').get()).get('atMs')).toBeGreaterThanOrEqual(before);
+  });
+
+  it('is told without views nobody counted', () => {
+    expect(viralBlock(learn([study({ seconds: 20, views: 0 })]))).not.toContain('views)');
+    expect(viralBlock(learn([study({ seconds: 20 })]))).toContain('(100,000 views)');
   });
 });
 

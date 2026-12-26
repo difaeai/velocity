@@ -39,6 +39,7 @@ test('anything that is not plainly a yes is not one', () => {
 test('one yes may cover many replies, never money or deleting', () => {
   for (const name of ['Press “Delete”', 'Press “Place order”', 'Start this ad for 500 PKR a day, 5 days', 'Give the ad "Eid" 900 PKR a day', 'Press “حذف کریں”', 'Press “Cancel items”', 'Press “Mark as paid”', 'Press “Reject”'])
     assert.ok(oneByOne(name), name);
+  assert.ok(oneByOne('Let the team post everything without asking first') && oneByOne('Delete this rule of the team'));
   for (const name of ['Press “Reply”', 'Press “Send”', 'Reply to Sana on instagram', 'Post this reel now on instagram', 'Press “Mark as fulfilled”', 'Press “Ready to Ship”']) assert.ok(!oneByOne(name), name);
 });
 
@@ -75,6 +76,8 @@ test('what they said must not go out does not', () => {
   for (const [en, title, held] of [
     ['description bhi likh do, save mat karna', 'Press “Save”', true],
     ['description bhi likh do, save mat karna', 'Press “Publish”', true],
+    ['yaad rakhna, siyasat par kabhi post mat karna', 'Keep this rule for the team', false],
+    ['never post about politics', 'Let the team post everything without asking first', true],
     ['post mat karna aur save bhi mat karna', 'Press “Save draft”', true],
     ["Save it as a draft, don't publish it", 'Press “Save”', false],
     ['draft save kar do, post mat karna', 'Press “Save draft”', false],

@@ -31,6 +31,7 @@
  * lesson, somebody's footage is their property.
  */
 import { logger } from 'firebase-functions';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { z } from 'zod';
 
@@ -170,7 +171,8 @@ export function viralBlock(style: ViralStyle): string {
       : '',
     style.hooks.length
       ? `How they open (the first 3 seconds of each, and the views it earned):\n${style.hooks
-          .map((h) => `- ${h.hook} (${h.views.toLocaleString('en-US')} views)`)
+          // One the owner handed over was never counted.
+          .map((h) => `- ${h.hook}${h.views ? ` (${h.views.toLocaleString('en-US')} views)` : ''}`)
           .join('\n')}`
       : '',
     style.pacing.length ? `How they cut: ${style.pacing.join(' | ')}` : '',
@@ -247,6 +249,8 @@ export async function studyViral(params: { settings: SocialSettings; query?: str
     if (!seen.exists) fresh.push(c);
   }
   if (!fresh.length) {
+    // Handed over once more: it is the newest lesson again.
+    if (handed.length) await Promise.all(candidates.map((c) => studyRef().doc(c.videoId).update({ atMs: Date.now() })));
     return { watched: 0, looked: candidates.length, note: 'Every reel it found had already been studied.' };
   }
 
@@ -299,18 +303,23 @@ const AskSchema = z.object({
 export const researchStudyViral = deskCall('research', { asks: 0.02, timeoutSeconds: 540, memory: '1GiB' }, async (req) => {
   const ctx = requireAuth(req);
   const ask = AskSchema.parse(req.data ?? {});
+  // Without this it would go and watch three others instead.
+  if (ask.links?.length && !ask.links.some(youtubeLink)) {
+    throw new HttpsError('invalid-argument', 'That is not a YouTube video link. Only a video on YouTube can be watched from its address.');
+  }
   if (!geminiReady()) {
     return {
+      note: 'Watching a video needs Gemini, and GEMINI_KEY_RESEARCH is not set. What was learned before is below.',
       ...(await learnedStyle()),
       studies: await recentStudies(),
-      note: 'Watching a video needs Gemini, and GEMINI_KEY_RESEARCH is not set. What was learned before is below.',
     };
   }
   await rateLimit(ctx.uid, 'studyViral', 10, 3600);
 
   const settings = await getSocialSettings();
   const run = await studyViral({ settings, query: ask.query, links: ask.links });
-  return { ...(await learnedStyle()), studies: await recentStudies(), note: run.note };
+  // The note first: Vexa in the browser reads the beginning of an answer.
+  return { note: run.note, ...(await learnedStyle()), studies: await recentStudies() };
 });
 
 /** Everything studied, for the screen: the numbers and the breakdown, newest first. */

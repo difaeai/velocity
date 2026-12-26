@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearFirestore } from '../../travelMate/__tests__/helpers';
 import { generateJson } from '../../social/engine';
+import { seal } from '../../social/secrets';
 import { db } from '../../lib/firebase';
 import { cleanReply, commentsHere, emptyLibrary, spokenIn, vexaAgentStep } from '../agent';
 import { vexaChatHistory } from '../chat';
@@ -211,5 +212,93 @@ describe('one Vexa in the browser and on the phone', () => {
 
     answers({ lang: 'en', heard: 'Post the new year one', say: 'Posting it.', actions: [{ do: 'desk', task: 'publish', n: 2 }] });
     expect(await ask({ ...input, desk: true }, shop)).toMatchObject({ actions: [{ call: '', name: '"New year" is approved already and goes out on 2099-01-01' }] });
+  });
+
+  it('does in the browser what the phone app’s other screens do', async () => {
+    const shop = { uid: 'teacher', token: { ws: 'shop2' } };
+    const ends = Date.now() + 86_400_000;
+    await db.doc('workspaces/shop2').set({ ownerUid: 'teacher', plan: 'all', brand: { name: 'Gul Shoes' }, paidUntilMs: ends, accessUntilMs: ends });
+    const desk = (path: string, data: object) => db.doc(`workspaces/shop2/${path}`).set(data);
+    const video = { ...page, url: 'https://www.youtube.com/watch?v=abc12345678&t=9s' };
+    const answer = async (actions: object[], on: object = video) => {
+      answers({ lang: 'en', heard: 'Do it', say: 'Doing it.', actions: actions.map((a) => ({ do: 'desk', ...a })) });
+      return ((await ask({ ...input, desk: true, page: on }, shop)) as { actions: { call: string; data: object; ask: boolean; name: string; words: string }[] }).actions;
+    };
+
+    // Nothing there yet: it says so, and what cannot be done is not tried.
+    expect((await answer([{ task: 'send_lead', n: 1 }, { task: 'ad_ideas', n: 1 }, { task: 'delete', n: 1 }, { task: 'drop_rule', n: 1 }])).map((a) => a.call)).toEqual(['', '', '', '']);
+    expect(prompt().desk).toContain('RULES for the team: none');
+    expect(prompt().desk).toContain('makes posts only when asked; what it made waits for their yes');
+    expect(prompt().desk).toContain('no mailbox is connected');
+    expect(prompt().desk).not.toMatch(/LEARNED|AD TEST|AD IDEAS|PEOPLE for/);
+
+    const lead = { website: null, title: '', description: '', signals: [], sentAtMs: null };
+    await Promise.all([
+      desk('system/socialAutomation', { crewInstructions: 'Be warm\n\nNever say cheap', enabled: true, autoPublish: false, dailyStory: true }),
+      desk('socialPosts/p1', { date: '2026-12-20', format: 'reel', status: 'published', caption: 'Eid shoes', targets: ['instagram'] }),
+      desk('socialAds/120001', { name: 'Eid', status: 'ACTIVE', dailyBudget: 500 }),
+      desk(`salesLeads/${'a'.repeat(20)}`, { ...lead, name: 'Iron Gym', email: 'iron@gym.example', status: 'drafted', draft: { subject: 'Shoes for your trainers', body: 'We make them in Lahore.' } }),
+      desk(`salesLeads/${'b'.repeat(20)}`, { ...lead, name: 'Run Club', email: 'run@club.example', status: 'replied', draft: { subject: 'Old', body: 'Old' }, reply: { atMs: 1, text: 'What is the price?', messageId: 'm', intent: 'question' }, replyDraft: { subject: 'Re: Shoes', body: 'Rs 2,499 a pair.' } }),
+      desk(`salesLeads/${'c'.repeat(20)}`, { ...lead, name: 'Answered', email: 'a@b.example', status: 'replied', draft: null, replyDraft: { subject: 'x', body: 'y' }, answeredAtMs: 5 }),
+      desk('viralReels/abc12345678', { atMs: Date.now(), url: 'https://www.youtube.com/watch?v=abc12345678', read: { summary: 'A cobbler at work', hook: 'A hammer hits the sole', whyItWorks: ['You want to see it finished'], ourVersion: 'Our own workshop in 20 seconds' } }),
+      desk('researchTests/t1', { atMs: Date.now(), brief: 'Winter shoes in Lahore', currency: 'PKR', pretest: { score: 0.45, verdict: 'adjust', objections: ['No price in it'] }, forecast: { spend: 2500, results: [20, 45], label: 'conversations' } }),
+      desk('adCampaignIdeas/120001', { atMs: Date.now(), campaignName: 'Eid', ideas: [{ title: 'Two pairs', hook: 'Buy one for your brother', format: 'video', audience: 'men in Lahore' }] }),
+      desk('boosterSearches/s1', { atMs: Date.now(), ask: 'a packaging supplier in Lahore', hits: [{ person: { name: 'Bilal', title: 'Owner', company: 'Box House', url: 'https://box.example' }, warmth: 'web', opener: 'Do you make shoe boxes?' }] }),
+    ]);
+
+    // Learning: from the video that is open, from an address they gave, and from the market.
+    expect(
+      await answer([{ task: 'learn', url: 'page' }, { task: 'learn', url: 'https://youtu.be/xyz12345678' }, { task: 'learn' }, { task: 'make', kind: 'reel', text: 'Our workshop', like: 'page' }, { task: 'rule', text: 'Delivery is\nfree in Lahore' }, { task: 'rule', text: 'This would undo the one before' }]),
+    ).toMatchObject([
+      { call: 'researchStudyViral', data: { links: ['https://www.youtube.com/watch?v=abc12345678'] }, ask: false },
+      { call: 'researchStudyViral', data: { links: ['https://www.youtube.com/watch?v=xyz12345678'] }, ask: false },
+      { call: 'researchStudyViral', data: {}, ask: false },
+      { call: 'adminGenerateSocialPost', data: { reference: { youtube: 'https://www.youtube.com/watch?v=abc12345678' }, publishWhenDone: false }, ask: false },
+      { call: 'adminUpdateSocialSettings', data: { crewInstructions: 'Be warm\n\nNever say cheap\nDelivery is free in Lahore' }, ask: true, words: 'Delivery is free in Lahore', name: 'Keep this rule for the team' },
+    ]);
+    expect(await answer([{ task: 'drop_rule', n: 1 }])).toMatchObject([{ call: 'adminUpdateSocialSettings', data: { crewInstructions: '\nNever say cheap' }, ask: true, words: 'Be warm', name: 'Delete this rule of the team' }]);
+    const told = prompt().desk as string;
+    expect(told).toContain('RULES for the team: \n1. Be warm\n2. Never say cheap');
+    expect(told).toContain('makes new posts every day, with a story every day; what it made waits for their yes');
+    expect(told).toContain('1. Run Club wrote back "What is the price?"; the answer: "Re: Shoes", Rs 2,499 a pair.');
+    expect(told).toContain('2. Iron Gym: "Shoes for your trainers", We make them in Lahore.');
+    expect(told).not.toContain('Answered');
+    expect(told).toContain('LEARNED from the video https://www.youtube.com/watch?v=abc12345678: A cobbler at work. It opens with: A hammer hits the sole.');
+    expect(told).toContain('45% would act on it, verdict adjust, what holds them back: No price in it; 2500 PKR would buy about 20 to 45 conversations');
+    expect(told).toContain('AD IDEAS for "Eid": \n1. Two pairs: "Buy one for your brother", video, for men in Lahore');
+    expect(told).toContain('1. Bilal, Owner at Box House, a stranger: https://box.example; first message: "Do you make shoe boxes?"');
+
+    // A video elsewhere cannot be watched, and nothing else is watched in its place.
+    const reel = { ...page, url: 'https://www.instagram.com/reel/abc/' };
+    expect(await answer([{ task: 'learn', url: 'page' }, { task: 'make', kind: 'reel', text: 'Our workshop', like: 'page' }], reel)).toMatchObject([
+      { call: '', name: expect.stringContaining('as a rule') },
+      { call: '', name: expect.stringContaining('Only a video on YouTube') },
+    ]);
+
+    // What goes out, spends, or starts going out by itself waits for a yes. The extension's core.js knows some of these by their names.
+    expect(
+      await answer([{ task: 'switch', what: 'post_without_asking', on: true }, { task: 'switch', what: 'daily_work', on: false }, { task: 'test_ad', text: 'Winter shoes in Lahore', perDay: 500, days: 5 }, { task: 'ad_ideas', n: 1 }, { task: 'delete', n: 1 }, { task: 'send_lead', n: 1 }]),
+    ).toMatchObject([
+      { call: 'adminUpdateSocialSettings', data: { autoPublish: true }, ask: true, name: 'Let the team post everything without asking first' },
+      { call: 'adminUpdateSocialSettings', data: { enabled: false }, ask: false },
+      { call: 'researchDummyCampaign', data: { brief: 'Winter shoes in Lahore', dailyBudget: 500, days: 5 }, ask: false },
+      { call: 'adsCampaignIdeas', data: { campaignId: '120001' }, ask: false },
+      { call: 'adminDeleteSocialPost', data: { postId: 'p1' }, ask: true, name: expect.stringContaining('stays up where it was posted') },
+      { call: '', name: expect.stringContaining('No mailbox is connected') },
+    ]);
+    vi.stubEnv('SOCIAL_TOKEN_KEY', Buffer.alloc(32, 7).toString('base64'));
+    await desk('system/sales', { mode: 'mailbox', sendMode: 'approve', smtp: { host: 'smtp.example', port: 465, user: 'u', from: 'hello@gul.example' } });
+    await desk('system/sales/secret/credentials', { pass: seal('made up') });
+    const find = { task: 'leads', kind: 'gyms', city: 'Lahore' };
+    expect(await answer([{ task: 'send_lead', n: 1 }, { task: 'send_lead', n: 2 }, { task: 'skip_lead', n: 2 }, find, { task: 'people', text: 'a packaging supplier in Lahore' }])).toMatchObject([
+      { call: 'salesLeadAction', data: { leadId: 'b'.repeat(20), action: 'sendReply' }, ask: true, words: 'Re: Shoes\n\nRs 2,499 a pair.' },
+      { call: 'salesLeadAction', data: { leadId: 'a'.repeat(20), action: 'send' }, ask: true, name: 'Send this email to Iron Gym, iron@gym.example' },
+      { call: 'salesLeadAction', data: { leadId: 'a'.repeat(20), action: 'skip' }, ask: false },
+      { call: 'salesFindLeads', data: { kind: 'gyms', city: 'Lahore' }, ask: false },
+      { call: 'boosterSearch', data: { ask: 'a packaging supplier in Lahore' }, ask: false },
+    ]);
+    // They chose once that emails go out by themselves: then finding buyers is sending.
+    await desk('system/sales', { mode: 'mailbox', sendMode: 'direct', smtp: { host: 'smtp.example', port: 465, user: 'u', from: 'hello@gul.example' } });
+    expect(await answer([find])).toMatchObject([{ call: 'salesFindLeads', ask: true, name: expect.stringContaining('send an email to each') }]);
   });
 });

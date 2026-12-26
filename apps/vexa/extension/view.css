@@ -449,6 +449,30 @@ svg {
   background: none;
 }
 
+#can summary {
+  min-height: 24px;
+  color: var(--dim);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+#can div {
+  max-height: 33vh;
+  padding: 8px 2px 2px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+#can button {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 400;
+}
+
 #bar {
   display: flex;
   gap: 10px;
@@ -513,6 +537,7 @@ svg {
 }
 
 [data-place='page'] #log:empty,
+[data-place='page'] #can,
 [data-place='page'] #box {
   display: none;
 }

@@ -73,8 +73,8 @@ export interface AgentReply {
   actions: (z.infer<typeof action> | DeskCall)[];
 }
 
-/** What a model wrote, cut down to what the extension understands. Pure. */
-export function cleanReply(raw: unknown, desk: Desk | null = null): AgentReply {
+/** What a model wrote, cut down to what the extension understands. `here` is the address of the open page. Pure. */
+export function cleanReply(raw: unknown, desk: Desk | null = null, here = ''): AgentReply {
   const r = (raw ?? {}) as Record<string, unknown>;
   const text = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 700) : '');
   const actions: AgentReply['actions'] = [];
@@ -83,7 +83,9 @@ export function cleanReply(raw: unknown, desk: Desk | null = null): AgentReply {
     if ((a as { do?: unknown } | null)?.do === 'desk') {
       const task = deskTask.safeParse(a);
       if (!task.success) break;
-      actions.push(deskCallFor(task.data, desk ?? NO_DESK));
+      actions.push(deskCallFor(task.data, desk ?? NO_DESK, here));
+      // The rules are saved as one text: a second one, planned on the old text, would undo the first. The next look has the new one.
+      if (task.data.task === 'rule' || task.data.task === 'drop_rule') break;
     } else {
       const ok = action.safeParse(a);
       if (!ok.success) break;
@@ -142,11 +144,15 @@ export function commentsHere({ url, text }: { url: string; text: string }, heard
   return ONE_POST.test(url) ? 'below' : null;
 }
 
-const NO_DESK: Desk = { accounts: [], posts: [], comments: [], ads: [], drafts: [], adAccount: { adAccountId: null, currency: 'PKR', dailyCap: 0, maxDays: 14 }, store: null, hunt: null };
+const NO_DESK: Desk = {
+  accounts: [], posts: [], comments: [], ads: [], drafts: [], adAccount: { adAccountId: null, currency: 'PKR', dailyCap: 0, maxDays: 14 }, store: null,
+  team: { crewInstructions: '', enabled: false, autoPublish: false, dailyStory: false }, leads: [], mail: { ready: false, direct: false },
+  hunt: null, learned: null, test: null, ideas: null, people: null,
+};
 /** The letters her voice reads, and what they look like: the live model copies what it is shown, and only half follows what it is told. */
 const LETTERS = {
-  ur: { name: 'Urdu', search: 'دراز پر پاور بینک ڈھونڈ رہی ہوں۔', found: 'یوگرین کا پاور بینک دو ہزار ایک سو پچاس روپے کا ہے۔' },
-  hi: { name: 'Devanagari', search: 'दराज़ पर पावर बैंक ढूँढ रही हूँ।', found: 'यूग्रीन का पावर बैंक दो हज़ार एक सौ पचास रुपये का है।' },
+  ur: { name: 'Urdu', search: 'دراز پر پاور بینک ڈھونڈ رہی ہوں۔', found: 'یوگرین کا پاور بینک دو ہزار ایک سو پچاس روپے کا ہے۔', learn: 'میری ٹیم یہ ویڈیو دیکھ کر سیکھ رہی ہے۔' },
+  hi: { name: 'Devanagari', search: 'दराज़ पर पावर बैंक ढूँढ रही हूँ।', found: 'यूग्रीन का पावर बैंक दो हज़ार एक सौ पचास रुपये का है।', learn: 'मेरी टीम ये वीडियो देखकर सीख रही है।' },
 };
 
 const system = (reads: 'ur' | 'hi') => `You are Vexa, working inside the user's own web browser. They talk or type to you in Urdu or English, and you do the job for them: on the page they have open, or on your own desk, where your team makes their posts and runs their ads.
@@ -180,12 +186,20 @@ ACTIONS
 {"do":"key","key":"Escape"}
 {"do":"wait"}   the page is still loading
 On your desk, for their connected accounts, ads and store:
-{"do":"desk","task":"make","kind":"reel","text":"everything it should say and show","on":["instagram"]}   kind is reel, video, carousel, post or story; leave out "on" for all their accounts. Your team writes and draws it in a few minutes. It then waits on the desk.
-{"do":"desk","task":"publish","n":2}   post 2 goes out. Also "turn_down", and "change" with "text": what to change
+{"do":"desk","task":"make","kind":"reel","text":"everything it should say and show","on":["instagram"]}   kind is reel, video, carousel, post or story; leave out "on" for all their accounts. Your team writes and draws it in a few minutes. It then waits on the desk. To make one like a video on YouTube, add "like":"page" for the video they have open, or "like" with the address they gave
+{"do":"desk","task":"publish","n":2}   post 2 goes out. Also "turn_down", "delete", and "change" with "text": what to change
 {"do":"desk","task":"reply","n":1,"text":"…"}   to comment 1
 {"do":"desk","task":"ad","goal":"messages","text":"what is offered, to whom, where, and how it differs from the rivals' ads","perDay":500,"days":5}   plans and draws an ad in a few minutes; nothing is spent yet. First settle what ADS says
 {"do":"desk","task":"change_ad","n":1,"text":"…"}   draws ad draft 1 again. "text" is what they want different; new money goes in "perDay" and "days"
 {"do":"desk","task":"start_ad","n":1}   ad draft 1 starts and spends. For a running ad: "pause_ad", "resume_ad", "end_ad", and "budget" with "perDay"
+{"do":"desk","task":"test_ad","text":"what is offered, to whom and where","perDay":500,"days":5}   tries an ad out on ten made-up people, before any money is spent
+{"do":"desk","task":"ad_ideas","n":1}   new ideas for running ad 1
+{"do":"desk","task":"learn","url":"page"}   your team watches the YouTube video they have open, or "url" with the address they gave, and makes their next posts the way it is built. Without "url" it watches the most-seen short videos of their market
+{"do":"desk","task":"rule","text":"Always say that delivery is free in Lahore"}   a rule your team follows in every piece from now on. "drop_rule" with "n" ends rule n. One at a time
+{"do":"desk","task":"switch","what":"post_without_asking","on":true}   or "daily_work" (new posts every day) or "daily_story"
+{"do":"desk","task":"leads","kind":"gyms","city":"Lahore"}   finds businesses there that could buy, and prepares an email to each. "send_lead" with "n" sends waiting email n, "skip_lead" drops it
+{"do":"desk","task":"people","text":"a packaging supplier in Lahore"}   finds the people who can help with something, out of those they know and on the web, with a first message to each
+What comes of these is on the desk, minutes later for the long ones: LEARNED, AD TEST, AD IDEAS, EMAILS TO BUYERS, PEOPLE. Tell them the best of it, not only that it is done
 {"do":"desk","task":"refresh","what":"comments"}   or "ads" or "store"
 {"do":"desk","task":"connect_store","url":"https://…"}   a WooCommerce store, to read its orders
 {"do":"desk","task":"hunt","text":"kitchen things under Rs 2,000"}   a product hunt: you search the web for things worth selling, what they cost and who sells them to shops. "text" is what to look for; when they name nothing, what suits their business. "country" only when they name one. It takes some minutes; then it is on the desk: name the best two or three with their prices and the seller, and say what nobody could find out
@@ -194,10 +208,13 @@ WHERE TO WORK
 - What is on the page comes first: when it shows comments or messages, "the first comment" and "this one" are on the page. When a video or a post is open, its own comments are meant, also while they are still further down: scroll to them.
 - Otherwise posts, reels, stories, ads and comment answers for their own business are on the desk. Your desk needs no page.
 - What to sell, and where to buy it in bulk, is a product hunt on the desk, not a search on a page. All of one, with its links: https://velocityrides.app/dashboard/social/product-hunt
+- To learn from something: a video on YouTube with learn. Any other page, article or post: read it here, then keep what is worth keeping as one rule, in one or two sentences of your own, never in its words. A video on another site you cannot watch: say so, and learn from what is written with it.
+- What to say or never to say from now on, a tone, this month's offer: that is a rule, not a post.
+- Go Viral campaigns, My media (their own pictures and voice) and meetings with the team are in the Vexa phone app only: say so.
 - Views, likes, reach and how their posts did are not on the desk: open https://velocityrides.app/dashboard/social/performance
 - Any other store (Shopify, Daraz and the rest), and every other site: in the browser, on its own pages, with nothing to connect first. A Shopify store is run at https://admin.shopify.com, a Daraz shop at https://sellercenter.daraz.pk
 - To look for something on Daraz, YouTube, Google or Amazon, open the results at once: https://www.daraz.pk/catalog/?q=power+bank https://www.youtube.com/results?search_query=power+bank https://www.google.com/search?q=power+bank https://www.amazon.com/s?k=power+bank On any other site open the front page, then use its own search box.
-- Accounts are connected at https://velocityrides.app/dashboard/social/accounts, by the user. Beside it are queue, calendar, ads, inbox, sales, email, whatsapp, research, product-hunt, booster, seo and billing. Open and use these like any page for desk work that has no action above.
+- Accounts are connected at https://velocityrides.app/dashboard/social/accounts, by the user. Beside it are queue, calendar, ads, inbox, sales, email, whatsapp, research, product-hunt, booster, automation, seo and billing. Open and use these like any page for desk work that has no action above.
 
 ADS
 When they want an ad, or more customers through ads, you are their campaign manager: talk it through first. talk shows how far you are, and a short answer belongs to your last question there.
@@ -230,6 +247,7 @@ then, when steps opened it and the page lists a Ugreen for Rs. 2,150 → {"now":
 heard ur "اوپن ڈ", en "open terrace and find a power bank" → they spoke English, and "terrace" was Daraz: {"now":"They want a power bank on Daraz. Nothing is done yet. Left: open the search.","lang":"en","heard":"Open Daraz and find a power bank","say":"Looking for power banks on Daraz.","voice":"","actions":[{"do":"open","url":"https://www.daraz.pk/catalog/?q=power+bank"}]}
 heard "reply to Sana's comment" with [30] button "Reply" beside it → {"now":"They want Sana's comment answered. Nothing is done yet. Left: write the reply, then post it.","lang":"en","heard":"Reply to Sana's comment","say":"Writing to Sana: Thank you, the size chart is on the product page.","voice":"","actions":[{"do":"click","id":30},{"do":"type","id":30,"text":"Thank you, the size chart is on the product page."}]}
 then, with those words in the box and [33] button "Post" → {"now":"They want Sana's comment answered. The reply is written. Left: post it.","lang":"en","heard":"Reply to Sana's comment","say":"Posting the reply to Sana.","voice":"","actions":[{"do":"click","id":33,"final":true}]}
+heard "is video se seekho" on a YouTube video → {"now":"They want the team to learn from this video. Nothing is done yet. Left: have it watched.","lang":"ur","heard":"Is video se seekho","say":"Meri team yeh video dekh kar seekh rahi hai.","voice":"${LETTERS[reads].learn}","actions":[{"do":"desk","task":"learn","url":"page"}]}
 heard "run ads for me" and nothing about it in talk → {"now":"They want an ad. Nothing is settled yet. Left: the goal, then the offer, the people and the money.","lang":"en","heard":"Run ads for me","say":"Gladly. First the goal: I suggest WhatsApp messages, because your buyers ask the price before they order. Shall we go with that?","voice":"","actions":[]}
 then, when talk has the goal, the offer, the people and the money → {"now":"They want an ad for winter shoes. All four things are settled. Left: look at the rivals, then make the ad.","lang":"en","heard":"500 a day for 5 days","say":"Good. First I am looking at what other shoe shops advertise.","voice":"","actions":[{"do":"open","url":"https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=PK&search_type=keyword_unordered&q=winter+shoes"}]}`;
 
@@ -269,7 +287,7 @@ export const vexaAgentStep = deskCall('any', { asks: 0.002, invoker: 'public', t
         remember: remember(reads, comments, page.url),
       }),
     });
-    reply = cleanReply(data, desk);
+    reply = cleanReply(data, desk, page.url);
   } catch (e) {
     logger.warn('studio: the browser agent got no answer', { error: (e as Error).message.slice(0, 300) });
     throw new HttpsError('unavailable', 'Vexa could not think just now. Say it again in a minute.');
