@@ -3,7 +3,7 @@ import { clearFirestore } from '../../travelMate/__tests__/helpers';
 import { generateJson } from '../../social/engine';
 import { seal } from '../../social/secrets';
 import { db } from '../../lib/firebase';
-import { cleanReply, commentsHere, emptyLibrary, spokenIn, vexaAgentStep } from '../agent';
+import { cleanReply, commentsHere, emptyLibrary, spokenIn, strays, vexaAgentStep } from '../agent';
 import { vexaChatHistory } from '../chat';
 
 vi.mock('../../social/engine', async (original) => ({
@@ -87,6 +87,16 @@ describe('what the browser agent is told to do', () => {
     expect(await ask({ ...how, lang: 'ur' })).toMatchObject({ lang: 'ur', voice: 'میں ٹھیک ہوں۔' });
     expect(prompt().spoken).toBe('Urdu');
     expect(prompt().remember).toMatch(/^They chose Urdu.*how you understood the whole job/);
+    // Answered in the other one all the same: she says it again, and an answer is better than none.
+    answers({ lang: 'en', heard: 'How are you?', say: 'I am doing very well today.', actions: [] });
+    answers({ lang: 'ur', heard: 'How are you?', say: 'Main bilkul theek hun aur aap?', voice: 'ٹھیک', actions: [] });
+    expect(await ask({ ...how, lang: 'ur' })).toMatchObject({ say: 'Main bilkul theek hun aur aap?' });
+    expect(prompt().remember).toMatch(/^You have just answered in English/);
+    answers({ lang: 'en', heard: 'How are you?', say: 'I am doing very well today.', actions: [] });
+    vi.mocked(generateJson).mockRejectedValueOnce(new Error('429: quota'));
+    expect(await ask({ ...how, lang: 'ur' })).toMatchObject({ say: 'I am doing very well today.' });
+    expect(strays({ say: 'Writing to Sana: Ji haan, size 38 hai.', actions: [{ do: 'type', id: 5, text: 'Ji haan, size 38 hai.' }] }, 'en')).toBe(false);
+    expect(strays({ say: 'Aap ke do order hain.' }, 'en')).toBe(true);
     answers({ lang: 'ur', heard: 'How are you?', say: 'I am well.', voice: 'x', actions: [] });
     expect(await ask({ ...how, lang: 'en', steps: ['Waited'] })).toMatchObject({ lang: 'en', voice: '' });
     expect(prompt().remember).not.toMatch(/how you understood/);

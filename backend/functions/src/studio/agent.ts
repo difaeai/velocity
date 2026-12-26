@@ -161,6 +161,13 @@ export function commentsHere({ url, text }: { url: string; text: string }, heard
   return ONE_POST.test(url) ? 'below' : null;
 }
 
+/** Did she answer in the other language than they chose? What she writes for somebody else may be in any. Pure. */
+export function strays(data: unknown, lang: 'ur' | 'en'): boolean {
+  const { say, actions } = (data ?? {}) as { say?: unknown; actions?: { text?: unknown }[] };
+  if (Array.isArray(actions) && actions.some((a) => a?.text)) return false;
+  return spokenIn({ ur: '', en: String(say ?? '') }) === (lang === 'ur' ? 'English' : 'Urdu');
+}
+
 const NO_DESK: Desk = {
   accounts: [], posts: [], comments: [], ads: [], drafts: [], adAccount: { adAccountId: null, currency: 'PKR', dailyCap: 0, maxDays: 14 }, store: null,
   team: { crewInstructions: '', enabled: false, autoPublish: false, dailyStory: false }, leads: [], mail: { ready: false, direct: false },
@@ -303,7 +310,7 @@ export const vexaAgentStep = deskCall('any', { asks: 0.002, invoker: 'public', t
   ]);
   let reply: AgentReply;
   try {
-    const { data } = await generateJson<unknown>({
+    const think = (first = '') => generateJson<unknown>({
       model: AGENT_MODEL,
       what: 'Browser agent',
       live: true,
@@ -316,9 +323,12 @@ export const vexaAgentStep = deskCall('any', { asks: 0.002, invoker: 'public', t
         steps,
         heard,
         spoken: lang ? (lang === 'ur' ? 'Urdu' : 'English') : spokenIn(heard),
-        remember: remember(reads, comments, page.url, lang, steps.length > 0),
+        remember: first + remember(reads, comments, page.url, lang, steps.length > 0),
       }),
     });
+    let { data } = await think();
+    // The live model now and then goes on in the language of the talk so far.
+    if (lang && strays(data, lang)) data = (await think(`You have just answered in ${lang === 'ur' ? 'English' : 'Urdu'}, which they did not choose. Say it again. `).catch(() => ({ data }))).data;
     reply = cleanReply(data, desk, page.url, heard);
     if (lang) reply = { ...reply, lang, voice: lang === 'ur' ? reply.voice : '' };
   } catch (e) {
