@@ -86,7 +86,7 @@ globalThis.chrome = {
       if (args?.[0] === 'watched') return [{ result: { at: 8, over: true, clip: server.video } }];
       if (args?.[0] === 'unsaved') return [{ result: server.unsaved ?? null }];
       if (args?.[0] === 'act' && args[1][1]) return [{ result: { note: 'Pressed "Post"' } }];
-      if (args?.[0] === 'act') return [{ result: args[1][0].do === 'type' ? { note: 'Wrote "Shukriya!" in text box "Reply"' } : { ask: 'Post', words: 'Shukriya!' } }];
+      if (args?.[0] === 'act') return [{ result: args[1][0].do === 'type' ? { note: 'Wrote "Shukriya!" in text box "Reply"' } : { ask: 'Post', words: 'Shukriya!', offered: server.offered } }];
       // The first look comes too early: nothing but a button is there.
       return [{ result: { url: tab.url, title: tab.title, text: `${looks++ ? 'Lamps\n' : ''}[1] button "Buy"` } }];
     },
@@ -363,6 +363,12 @@ test('an order is not saved while the buyer’s phone number stands nowhere', as
   replies.push(save, { say: 'I wrote no number, because the page has no box for it.' });
   assert.match(await side.ask('Take an order: Hina, 0301 1111111, two lamps'), /no box for it/);
   assert.match(asked.at(-1).steps.at(-1), /^Did not press "Post" yet: .* 0301 1111111, and it is not written here/);
+  // She said that all was in, and the form still had the payment to choose.
+  server.offered = ['Cash on delivery', 'Other'];
+  replies.push(save, { say: 'This form has no payment.' });
+  await side.ask('Take an order: Hina, two lamps, cash on delivery');
+  delete server.offered;
+  assert.match(asked.at(-1).steps.at(-1), /^Did not press "Post" yet: they gave you the payment "Cash on delivery"/);
 });
 
 test('every chat can be found again, with what was done in it, and gone on with', async () => {

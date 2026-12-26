@@ -353,10 +353,10 @@ async function move(mine, action, { url: from, text }, told) {
   };
   let done = await act(false);
   if (done.ask) {
-    const forgot = !mine.reminded && leftOut(mine.heard.en || mine.heard.ur, `${mine.steps.join(' ')} ${done.words} ${text}`);
+    const forgot = !mine.reminded && leftOut(mine.heard.en || mine.heard.ur, `${mine.steps.join(' ')} ${done.words} ${text}`, done.offered);
     if (forgot) {
       mine.reminded = true;
-      return { note: `Did not press "${done.ask}" yet: they gave you the phone number ${forgot}, and it is not written here. Write in first what they told you about this person: name, phone, address, how it is paid. In WooCommerce "Edit" at Billing opens those boxes`, lost: true };
+      return { note: `Did not press "${done.ask}" yet: they gave you ${forgot}, and it is not written here. Enter first what they told you about this person: name, phone, address, how it is paid. In WooCommerce "Edit" at Billing opens those boxes, and the list "_payment_method" for the payment`, lost: true };
     }
     const no = await refused(mine, { title: `Press “${done.ask}”`, kind: done.ask, words: done.words }, told);
     if (no) return no;

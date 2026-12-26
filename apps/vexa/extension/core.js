@@ -119,8 +119,17 @@ globalThis.vexa = (() => {
     /\b(g ?mail|yahoo|hotmail|outlook|dot)\b|جی ?میل|یاہو|ڈاٹ/i.test(said) ? undefined : mails(text).find((mail) => !mails(`${read} ${said}`).includes(mail));
 
   const digits = (s) => s.replace(/\D/g, '');
-  /** A phone number they `said` that is nowhere in `written`: the live model saved an order in a real shop without its buyer. */
-  const leftOut = (said, written) => (said.match(/\+?\d[\d\s-]{8,}\d/g) ?? []).find((n) => !digits(written).includes(digits(n).slice(-9)));
+  const CASH = /\bcash on delivery\b|\bcod\b|کیش آن ڈی?لیوری/i;
+  /**
+   * What they `said` of an order and she did not enter: a phone number that is nowhere in `written`, or cash on delivery
+   * while the form still has it among the `offered`. The live model saved orders in a real shop without either, and told
+   * them that all was in.
+   */
+  const leftOut = (said, written, offered = []) => {
+    const phone = (said.match(/\+?\d[\d\s-]{8,}\d/g) ?? []).find((n) => !digits(written).includes(digits(n).slice(-9)));
+    const cash = CASH.test(said) && offered.find((o) => CASH.test(o));
+    return [phone && `the phone number ${phone}`, cash && `the payment "${cash}"`].filter(Boolean).join(' and ');
+  };
 
   /** Cannot be taken back, or spends money. */
   const FINAL =

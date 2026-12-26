@@ -160,9 +160,12 @@ test('what still stands in the form is not done, and an address nobody gave is m
   assert.equal(madeUp('hina@gmail.com', '', 'hina at gmail dot com'), undefined);
   assert.equal(madeUp('Two lamps @ 2,450', '', said), undefined);
   // Their number stands nowhere yet: whose order would that be?
-  assert.equal(leftOut(said, 'Pressed option "Dew lamp (#10)" Wrote "2" in text box "1"'), '0301 1111111');
-  assert.equal(leftOut(said, 'Wrote "+92 301 1111111" in text box "Phone"'), undefined);
-  assert.equal(leftOut('Two Dew lamps for Rs 4,900, order 1041', ''), undefined);
+  assert.equal(leftOut(said, 'Pressed option "Dew lamp (#10)" Wrote "2" in text box "1"'), 'the phone number 0301 1111111');
+  assert.equal(leftOut(said, 'Wrote "+92 301 1111111" in text box "Phone"'), '');
+  // The form offers it, and something else is chosen.
+  assert.equal(leftOut('Two Dew lamps, cash on delivery', '', ['Cash on delivery', 'Other']), 'the payment "Cash on delivery"');
+  assert.equal(leftOut('Two Dew lamps, cash on delivery', '', ['Bank transfer', 'Other']), '');
+  assert.equal(leftOut('Two Dew lamps for Rs 4,900, order 1041', '', ['Cash on delivery']), '');
 });
 
 test('nothing leaves, spends or disappears without a yes', () => {

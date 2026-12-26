@@ -289,7 +289,8 @@
     if (!yes && needsYes({ by: 'click', kind, name, words: waiting(), chosen: picked(), submit, final })) {
       const row = rowOf(el);
       // The button at the foot of a long form saves all of it, the buyer's name at the top too.
-      return { ask: sends(name || 'this button'), words: [row && clean(row.innerText), waiting(el === saver()), picked(row)].filter(Boolean).join('\n') };
+      const offered = el === saver() ? every('select', front() ?? document).flatMap((s) => [...s.options].filter((o) => !o.selected).map((o) => clean(o.text))) : [];
+      return { ...(offered.length && { offered }), ask: sends(name || 'this button'), words: [row && clean(row.innerText), waiting(el === saver()), picked(row)].filter(Boolean).join('\n') };
     }
     const what = `${kind} "${name}"`;
     await point(el);

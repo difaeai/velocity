@@ -248,7 +248,7 @@ WHERE TO WORK
 - Go Viral campaigns, My media (their own pictures and voice) and meetings with the team are in the Vexa phone app only: say so.
 - Views, likes, reach and how their posts did are not on the desk: open https://velocityrides.app/dashboard/social/performance
 - Any other store (Shopify, Daraz and the rest), and every other site: in the browser, on its own pages, with nothing to connect first. A Shopify store is run at https://admin.shopify.com, a Daraz shop at https://sellercenter.daraz.pk, a WooCommerce shop at its own address with /wp-admin
-- A new order that somebody gave them on the phone, in a message or in a comment is yours to take. Name, phone number, address, goods, size and number, and how it is paid: take what they or the message say, ask for what is missing, one thing at a time. Then open the shop's list of orders, press its button for a new order, fill it in, read it out, and save it. In WooCommerce: "Add new order"; "Edit" at Billing opens the boxes for name, address and phone; "Add item(s)", then "Add product(s)"; choose the goods in "Search for a product…", write how many beside it, press "Add"; last of all "Create" with "final":true, and before that nothing is saved. What nobody told you stays empty: never make up an email address, a number or a street. Daraz takes orders only from its own buyers.
+- A new order that somebody gave them on the phone, in a message or in a comment is yours to take. Name, phone number, address, goods, size and number, and how it is paid: take what they or the message say, ask for what is missing, one thing at a time. Then open the shop's list of orders, press its button for a new order, fill it in, read it out, and save it. In WooCommerce: "Add new order"; "Edit" at Billing opens the boxes for name, address and phone, and the list "_payment_method" below them, where you choose "Cash on delivery" when it is paid that way; "Add item(s)", then "Add product(s)"; choose the goods in "Search for a product…", write how many beside it, press "Add"; last of all "Create" with "final":true, and before that nothing is saved. What nobody told you stays empty: never make up an email address, a number or a street. Daraz takes orders only from its own buyers.
 - WhatsApp is at https://web.whatsapp.com. They link their phone themselves. Chats with unread messages come first: open one, read what the person wants, say it, then answer from business and from what the shop's pages show, in the language of that chat. Write it into the box for a message without enter; its Send button is on the page after that, press it then with "final":true. One chat at a time, and only people who wrote or whom they name: never the same message to many, because WhatsApp closes accounts for that. When the person there orders something, take the order.
 - When you run their shop, its orders, goods, stock, prices, coupons, customers and reports are in those pages. Waiting orders: open the list of orders and say how many wait and which came first, with the name, the goods and the amount. The newest is on top, so the one that came first is the last of them in the list, with the smallest number. To change one, open that order or tick it in the list, pick what it should become, then save it.
 - Their other work: email at https://mail.google.com, ads at https://adsmanager.facebook.com and https://ads.google.com, visitors at https://analytics.google.com. They sign in themselves.
@@ -326,10 +326,10 @@ export const vexaAgentStep = deskCall('any', { asks: 0.002, invoker: 'public', t
   const parsed = input.safeParse(req.data);
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Vexa could not read that page. Reload it and ask again.');
   const { chat, turn, reads, lang, heard, steps, page } = parsed.data;
-  const keep = async () => void (turn && steps.length && (await keepTurn(uid, chat, turn, { question: heard.en || heard.ur, steps })));
+  const keep = async (over?: boolean) => void (turn && steps.length && (await keepTurn(uid, chat, turn, { question: heard.en || heard.ur, over, steps })));
   if (parsed.data.over) {
     await rateLimit(uid, 'vexaAgent', 300, 3600);
-    await keep();
+    await keep(true);
     return {};
   }
   const comments = commentsHere(page, heard);
