@@ -47,6 +47,7 @@ import { requireAuth } from '../lib/guards';
 import { connectVerifiedAccount } from './accounts';
 import { assertLive } from './approvals';
 import { metaApp, subscribeAsset } from './meta';
+import { clearCopies } from './reference';
 import { tokenVaultReady } from './secrets';
 import { HOUSE, currentWorkspace, deskCall } from './workspace';
 
@@ -314,10 +315,12 @@ export const adminFinishInstagramLogin = deskCall('any', async (req) => {
  * a customer who closes the popup leaves it there. Nothing reads an expired one
  * — both callables check the clock — so this is housekeeping, not a guard, and
  * it covers the other flow's states as well since they share the collection.
+ * The copies of videos that Vexa in Chrome uploaded for nothing go on the same round.
  */
 export const socialOAuthStateSweep = onSchedule(
   { schedule: '40 3 * * *', timeZone: 'Asia/Karachi', region: 'asia-south1' },
   async () => {
+    await clearCopies().catch((e: Error) => logger.warn('social: could not clear old copies', { error: e.message }));
     const stale = await db
       .collection('socialOAuthStates')
       .where('expiresAt', '<', Timestamp.fromMillis(Date.now() - 86_400_000))

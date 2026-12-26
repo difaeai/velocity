@@ -43,7 +43,7 @@ import { loadCredentials } from './accounts';
 import type { CaptionStyleId } from './captions';
 import { marketName } from './crew';
 import { geminiReady } from './gemini';
-import { CLIP, youtubeLink, watchReference } from './reference';
+import { COPY, takeCopy, youtubeLink, watchReference } from './reference';
 import { youtubeViralShorts, type ViralShort } from './platforms';
 import { getSocialSettings } from './settings';
 import type { ReferenceRead, SocialSettings } from './types';
@@ -307,7 +307,7 @@ const AskSchema = z.object({
   /** Reels to study instead of searching — YouTube links the owner pasted. */
   links: z.array(z.string().trim().max(500)).max(STUDY_PER_RUN).optional(),
   /** A video on another site, copied by Vexa in Chrome. `links` then has the one page it was on. */
-  clip: CLIP.optional(),
+  clip: COPY.optional(),
 });
 
 /** Watch viral reels now, and read back everything learned so far. */
@@ -330,7 +330,8 @@ export const researchStudyViral = deskCall('research', { asks: 0.02, timeoutSeco
   await rateLimit(ctx.uid, 'studyViral', 10, 3600);
 
   const settings = await getSocialSettings();
-  const run = await studyViral({ settings, query: ask.query, links: ask.links, clip: ask.clip });
+  const clip = ask.clip ? await takeCopy(ask.clip) : undefined;
+  const run = await studyViral({ settings, query: ask.query, links: ask.links, clip });
   // The note first: Vexa in the browser reads the beginning of an answer.
   return { note: run.note, ...(await learnedStyle()), studies: await recentStudies() };
 });

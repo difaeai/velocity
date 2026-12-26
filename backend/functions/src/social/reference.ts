@@ -27,15 +27,18 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { logger } from 'firebase-functions';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { z } from 'zod';
 
 import { overBudget } from '../ai/config';
+import { storage } from '../lib/firebase';
 import { brandBlock, marketName } from './crew';
 import { extractJson } from './engine';
 import { GeminiError, geminiReady, geminiText } from './gemini';
 import { ffmpegPath, runFfmpeg } from './reel';
 import type { ReferenceRead, SocialSettings } from './types';
-import { isHouse } from './workspace';
+import { isHouse, wsPath } from './workspace';
 
 /** Three minutes is past any reel; the rest of a long video costs tokens and teaches nothing. */
 const MAX_SECONDS = 180;
@@ -90,18 +93,41 @@ export function youtubeLink(raw: string): string | null {
 
 /**
  * A video that has no address we can watch it at (Instagram, TikTok, Facebook and the rest): the copy Vexa in Chrome makes
- * while it plays there, in base64. It is WebM, or, from a site that lets nobody record, one JPEG a second put end to end.
- * It is read once and never stored.
+ * while it plays there. It is WebM, or, from a site that lets nobody record, one JPEG a second put end to end. The
+ * extension uploads it (`leaveCopy` in its api.js) and hands over this name: inside a call, Google broke off every second
+ * request of a megabyte or more.
  */
-export const CLIP = z
-  .string()
-  .max(14_000_000)
-  .regex(/^[A-Za-z0-9+/]+=*$/)
-  .transform((s) => Buffer.from(s, 'base64'))
-  // Nothing else may reach ffmpeg: it also opens lists that name other files and addresses.
-  .refine((b) => isPictures(b) || b.subarray(0, 4).toString('hex') === '1a45dfa3');
+export const COPY = z.string().regex(/^[\w-]{8,64}$/);
+const COPIES = 'socialUploads/vexa-in-chrome-';
+/** Twice what 90 seconds come to. */
+const MAX_COPY_BYTES = 12 * 1024 * 1024;
 
 const isPictures = (b: Buffer): boolean => b.subarray(0, 3).toString('hex') === 'ffd8ff';
+
+/** Read a copy, once: whatever comes of it, the file is deleted. */
+export async function takeCopy(name: string): Promise<Buffer> {
+  const file = storage.bucket().file(wsPath(COPIES + name));
+  try {
+    const [meta] = await file.getMetadata();
+    if (Number(meta.size) <= MAX_COPY_BYTES) {
+      const [bytes] = await file.download();
+      // Nothing else may reach ffmpeg: it also opens lists that name other files and addresses.
+      if (isPictures(bytes) || bytes.subarray(0, 4).toString('hex') === '1a45dfa3') return bytes;
+    }
+  } catch (e) {
+    logger.warn('social: a copy from Chrome could not be read', { error: (e as Error).message });
+  } finally {
+    await file.delete({ ignoreNotFound: true }).catch((e: Error) => logger.warn('social: a copy from Chrome stays until the sweep', { error: e.message }));
+  }
+  throw new HttpsError('not-found', 'The copy of that video did not arrive. Try again.');
+}
+
+/** Copies nobody came for, because the person stopped her or the call after it failed. */
+export async function clearCopies(): Promise<void> {
+  const [files] = await storage.bucket().getFiles({ matchGlob: `**${COPIES}*` });
+  const left = files.filter((f) => Date.parse(String(f.metadata.timeCreated)) < Date.now() - 3_600_000);
+  await Promise.all(left.map((f) => f.delete({ ignoreNotFound: true })));
+}
 
 /** The longer side 640px, 15 fps, about half a megabit: three minutes is ~11 MB. */
 export async function shrinkVideo(bytes: Buffer): Promise<Buffer> {

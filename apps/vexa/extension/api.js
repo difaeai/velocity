@@ -9,6 +9,7 @@ const API_KEY = 'AIzaSyCymN-ML5eHNVrI7fGbLD9QSAzeWyJZyII';
 const FUNCTIONS = 'https://asia-south1-velocity-fe379.cloudfunctions.net/';
 const TOKENS = 'https://securetoken.googleapis.com/v1/token';
 const SIGN_IN = 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken';
+const FILES = 'https://firebasestorage.googleapis.com/v0/b/velocity-fe379.firebasestorage.app/o';
 const WEB = 'https://velocityrides.app';
 const DATABASE = 'projects/velocity-fe379/databases/(default)/documents';
 /** Google's tokens last an hour. */
@@ -100,6 +101,54 @@ export const warm = () => void fetch(`${FUNCTIONS}vexaAgentStep`, { method: 'OPT
 async function me(renewed) {
   const [, claims] = (await idToken(renewed)).split('.');
   return JSON.parse(atob(claims.replace(/-/g, '+').replace(/_/g, '/')));
+}
+
+/** Google takes pieces of this size and its multiples. */
+const PIECE = 256 * 1024;
+
+/**
+ * Upload a copy of a video for her team, which reads it once and deletes it. Its name, for the call that needs it. It goes in
+ * small pieces, each confirmed: Google broke off every second request that carried a whole one.
+ */
+export async function leaveCopy(bytes) {
+  const { ws } = await me();
+  const token = await idToken();
+  const id = crypto.randomUUID();
+  const name = `${ws ? `workspaces/${ws}/` : ''}socialUploads/vexa-in-chrome-${id}`;
+  // Also when it is a row of pictures: her team looks at the file itself.
+  const contentType = 'video/webm';
+  const put = async (url, command, headers, body) => {
+    const res = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'X-Goog-Upload-Command': command, ...headers }, body, signal: AbortSignal.timeout(60_000) });
+    if (!res.ok) throw new Error(`${res.status}`);
+    return res.headers;
+  };
+  let broke = 0;
+  try {
+    const begun = await put(`${FILES}?name=${encodeURIComponent(name)}`, 'start', {
+      'Content-Type': 'application/json',
+      'X-Goog-Upload-Protocol': 'resumable',
+      'X-Goog-Upload-Header-Content-Length': `${bytes.length}`,
+      'X-Goog-Upload-Header-Content-Type': contentType,
+    }, JSON.stringify({ name, contentType }));
+    const url = begun.get('X-Goog-Upload-URL');
+    for (let at = 0; at < bytes.length; ) {
+      const end = Math.min(at + PIECE, bytes.length);
+      try {
+        await put(url, end < bytes.length ? 'upload' : 'upload, finalize', { 'X-Goog-Upload-Offset': `${at}` }, bytes.subarray(at, end));
+        at = end;
+      } catch (e) {
+        if (++broke > 5) throw e;
+        await sleep(1000);
+        const there = await put(url, 'query');
+        // The last piece came through, and only its answer was lost.
+        if (there.get('X-Goog-Upload-Status') === 'final') break;
+        at = Number(there.get('X-Goog-Upload-Size-Received'));
+      }
+    }
+  } catch {
+    throw new ApiError('The copy of the video did not get through. Check your connection and try again.');
+  }
+  return id;
 }
 
 /** Look something up as the signed-in person. The database shows everybody their own documents only. */

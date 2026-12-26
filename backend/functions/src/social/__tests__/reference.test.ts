@@ -14,9 +14,28 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { GeminiError, geminiText } from '../gemini';
 import { ffmpegPath } from '../reel';
-import { CLIP, referenceBrief, shrinkVideo, watchReference, youtubeLink } from '../reference';
+import { COPY, clearCopies, referenceBrief, shrinkVideo, takeCopy, watchReference, youtubeLink } from '../reference';
+import { scope } from '../scope';
 import type { ReferenceRead, SocialSettings } from '../types';
 
+/** What lies in the bucket: bytes, and how many hours ago they came. */
+const files = new Map<string, { bytes: Buffer; hours: number }>();
+const file = (name: string) => ({
+  name,
+  metadata: { timeCreated: new Date(Date.now() - (files.get(name)?.hours ?? 0) * 3_600_000).toISOString() },
+  getMetadata: async () => [{ size: files.get(name)!.bytes.length }],
+  download: async () => [files.get(name)!.bytes],
+  delete: async () => files.delete(name),
+});
+vi.mock('../../lib/firebase', async (original) => ({
+  ...(await original<typeof import('../../lib/firebase')>()),
+  storage: {
+    bucket: () => ({
+      file,
+      getFiles: async ({ matchGlob }: { matchGlob: string }) => [[...files.keys()].filter((name) => path.matchesGlob(name.replaceAll('/', '|'), matchGlob.replaceAll('/', '|'))).map(file)],
+    }),
+  },
+}));
 vi.mock('../gemini', async (original) => ({ ...(await original<typeof import('../gemini')>()), geminiReady: () => true, geminiText: vi.fn() }));
 
 describe('watchReference', () => {
@@ -95,14 +114,41 @@ describe('referenceBrief', () => {
 });
 
 describe('a copy made in Chrome', () => {
-  it('is a WebM or a row of JPEGs and nothing else, least of all a list that names other files', () => {
-    const sent = (b: Buffer) => CLIP.safeParse(b.toString('base64')).success;
-    expect(sent(Buffer.from('1a45dfa3a3428681', 'hex'))).toBe(true);
-    expect(sent(Buffer.from('ffd8ffe000104a46', 'hex'))).toBe(true);
-    expect(sent(Buffer.from('#EXTM3U\nfile:///etc/passwd'))).toBe(false);
-    expect(sent(Buffer.from('ffconcat version 1.0\nfile /etc/passwd'))).toBe(false);
-    expect(CLIP.safeParse('').success).toBe(false);
-    expect(CLIP.safeParse('not base64!').success).toBe(false);
+  const webm = Buffer.from('1a45dfa3a3428681', 'hex');
+
+  it('is a WebM or a row of JPEGs and nothing else, least of all a list that names other files, and is gone once it was read', async () => {
+    const read = async (bytes: Buffer) => {
+      files.set('socialUploads/vexa-in-chrome-one', { bytes, hours: 0 });
+      const got = await takeCopy('one').catch((e: Error) => e.message);
+      expect(files.size).toBe(0);
+      return got;
+    };
+    const jpeg = Buffer.from('ffd8ffe000104a46', 'hex');
+    expect(await read(webm)).toBe(webm);
+    expect(await read(jpeg)).toBe(jpeg);
+    for (const bytes of [Buffer.from('#EXTM3U\nfile:///etc/passwd'), Buffer.from('ffconcat version 1.0\nfile /etc/passwd'), Buffer.concat([webm, Buffer.alloc(12 * 1024 * 1024)])]) {
+      expect(await read(bytes)).toMatch(/did not arrive/);
+    }
+    await expect(takeCopy('never-sent')).rejects.toMatchObject({ code: 'not-found' });
+  });
+
+  it('is asked for by a name and never by a path, and only in the folder of the one who asks', async () => {
+    expect(COPY.safeParse('0b5a4c1e-7d0f-4a51-9d0c-2f6f0f3a9f11').success).toBe(true);
+    for (const name of ['../../w2/socialUploads/a', 'a/b-c-d-e-f', 'short', '']) expect(COPY.safeParse(name).success, name).toBe(false);
+    files.set('socialUploads/vexa-in-chrome-one', { bytes: webm, hours: 0 }).set('workspaces/w1/socialUploads/vexa-in-chrome-one', { bytes: webm, hours: 0 });
+    await scope.run({ wid: 'w1', brand: null }, () => takeCopy('one'));
+    expect([...files.keys()]).toEqual(['socialUploads/vexa-in-chrome-one']);
+    files.clear();
+  });
+
+  it('that nobody came for goes on the daily round, and nothing else does', async () => {
+    const stay = ['workspaces/w2/socialUploads/vexa-in-chrome-new', 'socialUploads/my-reel.mp4', 'workspaces/w1/socialClips/vexa-in-chrome-old'];
+    for (const name of ['socialUploads/vexa-in-chrome-old', 'workspaces/w1/socialUploads/vexa-in-chrome-old', ...stay]) {
+      files.set(name, { bytes: webm, hours: name.endsWith('new') ? 0 : 5 });
+    }
+    await clearCopies();
+    expect([...files.keys()]).toEqual(stay);
+    files.clear();
   });
 
   it('of pictures, one a second, becomes a video that is as long', async () => {
