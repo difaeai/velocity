@@ -129,7 +129,8 @@ function Start() {
   // It stays as a gate because an account made with a password, before email
   // sign-up was removed, still reads false — and is sent to Google instead.
   const verified = Boolean(user?.emailVerified);
-  const [payments, setPayments] = useState<StudioPaymentDoc[]>([]);
+  /** Null until the first answer, so that somebody who has paid is never shown the pay step meanwhile. */
+  const [payments, setPayments] = useState<StudioPaymentDoc[] | null>(null);
   /** Their workspace once the money has cleared; `setupAtMs === null` while sign-up is unfinished. */
   const [ws, setWs] = useState<StudioWorkspace | null>(null);
   /** The page they connected, and what Vexa read off it. */
@@ -174,8 +175,10 @@ function Start() {
     );
   }, [workspaceId]);
 
-  const prepay = payments.filter((p) => p.wid === null).sort((x, y) => y.createdAtMs - x.createdAtMs)[0] ?? null;
+  const prepay = (payments ?? []).filter((p) => p.wid === null).sort((x, y) => y.createdAtMs - x.createdAtMs)[0] ?? null;
   const paid = prepay?.status === 'approved' ? prepay : null;
+  /** A customer already: a payment of theirs has its workspace. No $1 day and no pay step for them, even while this device's token does not know it yet. */
+  const customer = (payments ?? []).some((p) => p.wid !== null && p.status === 'approved');
 
   /**
    * Paid for, so the workspace is opened now rather than at the end of sign-up
@@ -186,19 +189,21 @@ function Start() {
    */
   const making = useRef(false);
   useEffect(() => {
-    if (!paid || workspaceId || isAdmin || making.current) return;
+    if (!(paid || customer) || workspaceId || isAdmin || making.current) return;
     making.current = true;
     void (async () => {
       try {
-        await studioApi.createWorkspace({});
+        // Paid on another device, it is there already.
+        if (!customer) await studioApi.createWorkspace({});
         // The workspace claim only reaches this page in a fresh token.
-        await auth.currentUser?.getIdToken(true);
+        const token = await auth.currentUser?.getIdTokenResult(true);
+        if (!token?.claims.ws) throw new Error('Your workspace could not be opened. Email business@velocityrides.app and we will open it.');
       } catch (e) {
         making.current = false;
         setOpening(e instanceof Error ? e.message : 'Your workspace could not be opened.');
       }
     })();
-  }, [paid, workspaceId, isAdmin]);
+  }, [paid, customer, workspaceId, isAdmin]);
 
   /**
    * The plan that was paid for. `prepay` only finds the payment while it has no
@@ -212,7 +217,7 @@ function Start() {
   // past the pay step is an approved payment, a month of a plan or a dollar for a day.
   const stage = !verified ? 2 : !bought ? 3 : !connected ? 4 : !saved ? 5 : 6;
   // The pay step is two columns, so it needs the room; every other step is one.
-  const paying = stage === 3 && !isAdmin && prepay?.status !== 'pending' && !(params.get('paid') === 'card' && !prepay);
+  const paying = stage === 3 && !isAdmin && !customer && prepay?.status !== 'pending' && !(params.get('paid') === 'card' && !prepay);
 
   return (
     <main className={`${s.page} ${s.single}`}>
@@ -230,7 +235,7 @@ function Start() {
         </header>
 
         <div className={s.center}>
-          {initializing || !user || (workspaceId && ws?.setupAtMs !== null) ? null : (
+          {initializing || !user || (workspaceId ? ws?.setupAtMs !== null : !payments) ? null : (
             <div className={`${s.inner} ${s.wide} ${paying ? s.payWide : ''}`}>
               <ol className={s.steps} aria-label="Getting started">
                 {STAGES.map((label, i) => {
@@ -258,7 +263,9 @@ function Start() {
               ) : stage === 2 ? (
                 <EmailAccountCard email={user.email} onSignOut={signOut} />
               ) : stage === 3 ? (
-                prepay?.status === 'pending' ? (
+                customer ? (
+                  <OpeningCard error={opening} />
+                ) : prepay?.status === 'pending' ? (
                   <WaitingCard payment={prepay} />
                 ) : params.get('paid') === 'card' && !prepay ? (
                   // Back from Stripe a moment before its webhook lands; the listener above moves on by itself.
@@ -505,7 +512,7 @@ function PayCard({
   onPlan: (p: StudioPlanId) => void;
   billing: StudioBilling;
   onBilling: (b: StudioBilling) => void;
-  /** They pressed "Try a day for $1", so it opens on the day and the plan is a link away. */
+  /** They pressed "Try a day for $1", so it opens on the day. */
   day: boolean;
   rejected: StudioPaymentDoc | null;
 }) {
@@ -518,7 +525,7 @@ function PayCard({
   /** What the customer picked, or null while they have picked nothing. */
   const [picked, setPicked] = useState<'transfer' | 'card' | null>(null);
   /** A month (or a year) of the plan, or one day of it for a dollar. */
-  const [buying, setBuying] = useState<'plan' | 'trial'>(day ? 'trial' : 'plan');
+  const [buying, setBuying] = useState<'plan' | 'trial'>(day || rejected?.kind === 'trial' ? 'trial' : 'plan');
   const [copied, setCopied] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [txnId, setTxnId] = useState('');
@@ -604,8 +611,8 @@ function PayCard({
 
       {rejected ? (
         <p className={s.error} role="alert">
-          Your last payment was not received{rejected.note ? `: ${rejected.note}` : ''}. Send it again, or take a single
-          day for {studioUsd(STUDIO_TRIAL_USD)} instead.
+          Your last payment was not received{rejected.note ? `: ${rejected.note}` : ''}. Send it again
+          {trial ? '' : `, or take a single day for ${studioUsd(STUDIO_TRIAL_USD)} instead`}.
         </p>
       ) : null}
 
@@ -621,6 +628,29 @@ function PayCard({
               <small>Tap one to see what it does for you.</small>
             </span>
           </h2>
+
+          {/* First, so nobody who came to try a day pays for a month by mistake (owner, 2026-12-26). One track, the chosen part filled. */}
+          <div className={s.billSeg} role="radiogroup" aria-label="How long">
+            <button type="button" role="radio" aria-checked={trial} className={s.billHalf} onClick={() => setBuying('trial')}>
+              1&nbsp;day <i className={s.billSave}>{studioUsd(STUDIO_TRIAL_USD)}</i>
+            </button>
+            {(['month', 'year'] as const).map((b) => (
+              <button
+                key={b}
+                type="button"
+                role="radio"
+                aria-checked={!trial && billing === b}
+                className={s.billHalf}
+                onClick={() => {
+                  setBuying('plan');
+                  onBilling(b);
+                }}
+              >
+                {b === 'month' ? 'Monthly' : 'Yearly'}
+                {b === 'year' ? <i className={s.billSave}>save ${STUDIO_YEAR_SAVING_USD}/mo</i> : null}
+              </button>
+            ))}
+          </div>
 
           <PlanBoxes plan={plan} onPlan={onPlan} billing={billing} raised={raised} still={still} />
 
@@ -638,46 +668,12 @@ function PayCard({
             </ul>
           </div>
 
-          {trial ? null : (
-            <div className={s.field} role="radiogroup" aria-label="Billing">
-              Billing
-              {/* One track, two halves, the chosen one filled: a switch rather than two loose chips. */}
-              <div className={s.billSeg}>
-                {(['month', 'year'] as const).map((b) => (
-                  <button
-                    key={b}
-                    type="button"
-                    role="radio"
-                    aria-checked={billing === b}
-                    className={s.billHalf}
-                    onClick={() => onBilling(b)}
-                  >
-                    {b === 'month' ? 'Monthly' : 'Yearly'}
-                    {b === 'year' ? <i className={s.billSave}>save ${STUDIO_YEAR_SAVING_USD}/mo</i> : null}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           {trial ? (
             <p className={s.fine}>
               You are buying <b>one day</b> of {STUDIO_PLANS[plan].name} for {studioUsd(STUDIO_TRIAL_USD)} — the same
-              team, for {STUDIO_TRIAL_HOURS} hours.{' '}
-              <button type="button" className={s.link} onClick={() => setBuying('plan')}>
-                Pay for the whole {billing === 'year' ? 'year' : 'month'} instead
-              </button>
+              team, for {STUDIO_TRIAL_HOURS} hours.
             </p>
-          ) : (
-            <p className={s.fine}>
-              Want to see Vexa work first?{' '}
-              <button type="button" className={s.link} onClick={() => setBuying('trial')}>
-                Take one day for {studioUsd(STUDIO_TRIAL_USD)} instead
-              </button>{' '}
-              — {STUDIO_TRIAL_HOURS} hours of the same team. We check that dollar the same way, which is how we know you
-              are real.
-            </p>
-          )}
+          ) : null}
         </div>
 
         {/* Sticky: the total, the two ways to pay and the button that finishes it stay on screen while the plans scroll. */}
