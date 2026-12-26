@@ -38,8 +38,10 @@
     if (typable(el) || el.tagName === 'SELECT') return labelOf(el);
     if (el.tagName === 'INPUT') return /button|submit|reset/.test(el.type) ? clean(el.value || el.type) : labelOf(el);
     const picture = el.querySelector('img[alt]:not([alt=""]),svg[aria-label],svg title');
+    // A bare "2" in a list of chats says nothing without its hidden "2 unread messages".
+    const count = [...el.querySelectorAll('[aria-label]')].find((x) => /^\d+$/.test(x.innerText?.trim()))?.getAttribute('aria-label');
     return clean(
-      el.getAttribute('aria-label') || el.innerText || el.title || picture?.alt || picture?.getAttribute?.('aria-label') || picture?.textContent ||
+      el.getAttribute('aria-label') || (count && `${el.innerText} (${count})`) || el.innerText || el.title || picture?.alt || picture?.getAttribute?.('aria-label') || picture?.textContent ||
         (el.pathname ? el.pathname.split('/').filter(Boolean).pop() : ''),
     );
   }
@@ -129,7 +131,15 @@
       } else if (node.tagName === 'IMG' && node.alt && near(node)) {
         text += ` (picture: ${clean(node.alt, 120)}) `;
       }
-      for (const child of node.tagName === 'SLOT' && node.assignedNodes().length ? node.assignedNodes() : (node.shadowRoot ?? node).childNodes) walk(child, hand);
+      // WhatsApp keeps who wrote a message, and when, in marks that nobody sees.
+      if (node.dataset.prePlainText) text += `${node.dataset.prePlainText} `;
+      const inside = [...(node.tagName === 'SLOT' && node.assignedNodes().length ? node.assignedNodes() : (node.shadowRoot ?? node).childNodes)];
+      // A long list that is drawn piece by piece has its rows in any order; on the screen the first one is the first.
+      if (inside.length > 2 && inside.some((row) => /translateY/.test(row.style?.transform))) {
+        const top = (row) => row.getBoundingClientRect?.().top ?? 0;
+        inside.sort((a, b) => top(a) - top(b));
+      }
+      for (const child of inside) walk(child, hand);
       if (block) flush();
     }
 
@@ -184,6 +194,10 @@
     const row = el.closest('tr,[role=row]');
     return row && row.innerText.length < 400 ? row : null;
   };
+
+  /** Whom the words would reach: on WhatsApp nothing else on the card tells it. */
+  const chatWith = () => (location.host === 'web.whatsapp.com' && clean(document.querySelector('#main header')?.innerText.split('\n').find((s) => s.trim()), 60)) || '';
+  const sends = (name) => (chatWith() && waiting() ? `Send to ${chatWith()} on WhatsApp` : name);
 
   let ring;
   /** Show the user where she is about to act. */
@@ -259,7 +273,7 @@
     const submit = el.type === 'submit' && Boolean(el.form) && !el.form.matches('[role=search]');
     if (!yes && needsYes({ by: 'click', kind, name, words: waiting(), chosen: picked(), submit, final })) {
       const row = rowOf(el);
-      return { ask: name || 'this button', words: [row && clean(row.innerText), waiting(), picked(row)].filter(Boolean).join('\n') };
+      return { ask: sends(name || 'this button'), words: [row && clean(row.innerText), waiting(), picked(row)].filter(Boolean).join('\n') };
     }
     const what = `${kind} "${name}"`;
     await point(el);
@@ -319,6 +333,12 @@
           await sleep(700);
           choice = drawn();
         }
+        // A list that is fetched, such as a shop's goods, is empty until the words are in its own search field.
+        const field = [document.activeElement, el].find((x) => x && typable(x) && (isSearch(x) || x.hasAttribute('aria-autocomplete')));
+        if (!choice && field) {
+          await write(field, a.text.trim());
+          for (let i = 0; i < 6 && !(choice = drawn()); i++) await sleep(500);
+        }
         return choice ? click(choice, yes, a.final, list) : { note: `The list of ${what} has no "${a.text}": look at what it has`, lost: true };
       }
       const option = among([...el.options], (o) => o.text.trim());
@@ -343,7 +363,7 @@
 
     if (a.do === 'type' || a.do === 'key') {
       const key = a.key ?? 'Enter';
-      if (key === 'Enter' && !yes && needsYes({ by: 'enter', search: typable(el) && isSearch(el), final: a.final })) return { ask: 'Enter', words: waiting() };
+      if (key === 'Enter' && !yes && needsYes({ by: 'enter', search: typable(el) && isSearch(el), final: a.final })) return { ask: sends('Enter'), words: waiting() };
       hit(el, key);
       return { note: `Pressed ${key} in ${what}${a.text ? ` after writing "${clean(a.text, 300)}"` : ''}` };
     }

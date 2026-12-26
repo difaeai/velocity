@@ -81,6 +81,26 @@ describe('what the browser agent is told to do', () => {
       expect(spokenIn({ ur, en }), en).toBe(is);
   });
 
+  it('answers in the language they chose, whatever they say it in', async () => {
+    const how = { ...input, heard: { ur: 'ہاؤ آر یو', en: 'how are you doing today' } };
+    answers({ lang: 'en', heard: 'How are you?', say: 'Main theek hun.', voice: 'میں ٹھیک ہوں۔', actions: [] });
+    expect(await ask({ ...how, lang: 'ur' })).toMatchObject({ lang: 'ur', voice: 'میں ٹھیک ہوں۔' });
+    expect(prompt().spoken).toBe('Urdu');
+    expect(prompt().remember).toMatch(/^They chose Urdu.*how you understood the whole job/);
+    answers({ lang: 'ur', heard: 'How are you?', say: 'I am well.', voice: 'x', actions: [] });
+    expect(await ask({ ...how, lang: 'en', steps: ['Waited'] })).toMatchObject({ lang: 'en', voice: '' });
+    expect(prompt().remember).not.toMatch(/how you understood/);
+    // On WhatsApp the live model promised goods that nobody had said were there.
+    expect(prompt().remember).not.toMatch(/in stock/);
+    answers({ lang: 'en', heard: 'Answer them', say: 'Is size 38 in stock?', actions: [] });
+    await ask({ ...how, page: { ...input.page, url: 'https://web.whatsapp.com/' } });
+    expect(prompt().remember).toMatch(/in stock.*ask them first/);
+    // An older extension sends none.
+    answers({ lang: 'en', heard: 'How are you?', say: 'I am well.', actions: [] });
+    expect(await ask(how)).toMatchObject({ lang: 'en' });
+    expect([prompt().spoken, prompt().remember.startsWith('Begin')]).toEqual(['English', true]);
+  });
+
   it('never puts Hindi letters on the screen', () => {
     expect(cleanReply({ lang: 'ur', say: 'हो गया' })).toMatchObject({ say: '', voice: 'हो गया' });
   });

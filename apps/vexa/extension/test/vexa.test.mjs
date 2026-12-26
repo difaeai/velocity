@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { after, test } from 'node:test';
 
-process.env.TZ = 'Asia/Karachi'; // she says hello in Urdu there
+import { INTRO, LINES } from '../lines.js';
 
 const SELF = 'chrome-extension://vexa/';
 const file = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
@@ -20,6 +20,9 @@ const sent = [];
 const replies = [];
 const asked = [];
 let looks = 0;
+/** What listens just now, and what she is saying aloud. */
+const ears = new Set();
+const aloud = [];
 const event = () => {
   const all = [];
   return { addListener: (f) => all.push(f), fire: (...given) => all.forEach((f) => f(...given)) };
@@ -79,6 +82,7 @@ globalThis.chrome = {
       if (!files?.includes('box.js')) did.push('read the page'); // box.js only puts her on it
       if (args?.[0] === 'watch') return [{ result: server.video && { seconds: 8, recorded: true } }];
       if (args?.[0] === 'watched') return [{ result: { at: 8, over: true, clip: server.video } }];
+      if (args?.[0] === 'act' && args[1][1]) return [{ result: { note: 'Pressed "Post"' } }];
       if (args?.[0] === 'act') return [{ result: args[1][0].do === 'type' ? { note: 'Wrote "Shukriya!" in text box "Reply"' } : { ask: 'Post', words: 'Shukriya!' } }];
       // The first look comes too early: nothing but a button is there.
       return [{ result: { url: tab.url, title: tab.title, text: `${looks++ ? 'Lamps\n' : ''}[1] button "Buy"` } }];
@@ -88,7 +92,7 @@ globalThis.chrome = {
 const mediaDevices = {
   async getUserMedia() {
     did.push('opened the microphone');
-    return { getAudioTracks: () => [{ label: 'Headset', stop() {} }] };
+    return { getAudioTracks: () => [{ label: 'Headset', stop() {}, getSettings: () => ({ echoCancellation: 'all' }) }] };
   },
 };
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true, mediaDevices, permissions: { query: async () => ({ state: 'granted' }) } } });
@@ -100,10 +104,15 @@ Object.assign(globalThis, {
     close() {}
   },
   webkitSpeechRecognition: class {
-    start = () => did.push('listened');
-    abort() {}
+    start = () => did.push('listened') && ears.add(this);
+    abort = () => ears.delete(this);
   },
-  speechSynthesis: { getVoices: () => [], cancel() {} },
+  SpeechSynthesisUtterance: class {
+    constructor(text) {
+      this.text = text;
+    }
+  },
+  speechSynthesis: { getVoices: () => [], speak: (part) => aloud.push(part), cancel: () => aloud.splice(0).forEach((part) => part.onerror()) },
   async fetch(url, { method, body }) {
     const { pathname } = new URL(url);
     did.push(`${method} ${pathname}`);
@@ -123,6 +132,7 @@ await import('../core.js');
 await import('../background.js');
 await import('../vexa.js');
 
+const STARTS = /^(Shuru karun|Shall I start)\?$/;
 /** The box on the page or the window at the side: `sees` is what she told it last. */
 function open(name) {
   const view = { name, sender: { url: `${SELF}view.html` }, onMessage: event(), onDisconnect: event(), postMessage: (state) => (view.sees = { ...state }) };
@@ -134,7 +144,7 @@ function open(name) {
   view.ask = async (text) => {
     asked.length = 0;
     await view.press('say', { text });
-    while (view.sees.busy) await settled();
+    while (view.sees.busy) await (STARTS.test(view.sees.ask?.title) ? view.press('yes') : settled());
     return view.sees.lines.filter((l) => l.who === 'vexa').at(-1).text;
   };
   chrome.runtime.onConnect.fire(view);
@@ -163,7 +173,13 @@ test('after the yes she works, and remembers it', async () => {
   const side = open('side');
   await side.press('agree');
   assert.equal(chrome.storage.local.kept.agreed, WORDING);
-  assert.ok(did.includes('POST /vexaChatHistory'));
+  // First of all their language, and then who she is.
+  await side.press('language', { lang: 'xx' });
+  assert.deepEqual([side.sees.tongue, side.sees.lines], [null, []]);
+  await side.press('language', { lang: 'ur' });
+  assert.equal(chrome.storage.local.kept.tongue, 'ur');
+  assert.deepEqual(side.sees.lines.map(({ text }) => text), [...INTRO, LINES.first].map(({ roman }) => roman));
+  assert.ok(!did.some((what) => /read the page|POST .vexaAgentStep|microphone/.test(what)), did.join());
   await side.press('say');
   assert.ok(did.includes('read the page') && did.includes('POST /vexaAgentStep'));
   await side.press('mic');
@@ -200,6 +216,92 @@ test('talking mode is one press: she goes on listening until the next one', asyn
   await press('close');
 });
 
+test('she answers in the language they chose, and changes it when they say so', async () => {
+  const side = open('side');
+  await side.ask('How are you today my dear friend?');
+  assert.equal(asked[0].lang, 'ur');
+  assert.equal(await side.ask('English mein baat karo'), LINES.now.en);
+  assert.deepEqual([asked.length, side.sees.tongue], [0, 'en']);
+  await side.ask('Kya haal hai?');
+  assert.equal(asked[0].lang, 'en');
+  await side.press('language', { lang: 'ur' });
+  assert.equal(last(side), LINES.now.roman);
+});
+
+test('she says how she understood the job and begins on their yes; what they say instead comes first', async () => {
+  const side = open('side');
+  await settled();
+  const writes = { say: 'Samajh gayi: Sana ko jawab likhti hun.', actions: [{ do: 'type', id: 1, text: 'Shukriya!' }] };
+  replies.push(writes, writes, { say: 'Likh rahi hun.', actions: [{ do: 'type', id: 1, text: 'Shukriya!' }] }, { say: 'Ho gaya.' });
+  asked.length = 0;
+  await side.press('say', { text: 'Sana ke comment ka jawab likh do' });
+  await later(() => side.sees.ask);
+  assert.deepEqual([side.sees.ask, last(side)], [{ title: 'Shuru karun?', words: '' }, writes.say]);
+  await side.press('say', { text: 'Ali ko, Sana ko nahi' });
+  await later(() => side.sees.ask);
+  assert.deepEqual([asked[1].heard.en, asked[1].steps.length], ['Ali ko, Sana ko nahi', 1]);
+  assert.match(asked[1].steps[0], /They did not say yes, and nothing is done yet/);
+  await side.press('yes');
+  await later(() => !side.sees.busy);
+  // Asked once, not before every step.
+  assert.deepEqual([last(side), asked.at(-1).steps.filter((step) => /^Wrote/.test(step)).length], ['Ho gaya.', 2]);
+});
+
+test('they cut in while she talks or works: she falls silent, listens, and takes that up', async () => {
+  const page = await somebody({}, 'en', 'page');
+  const says = (en) => ears.forEach((ear) => ear.onresult({ results: [[{ transcript: ear.lang === 'en-US' ? en : '' }]] }));
+  const hears = async (text) => later(() => aloud.some((part) => part.text === text));
+  const ends = () => aloud.splice(0).at(-1).onend();
+  const posts = { do: 'click', id: 1, final: true };
+  replies.push(
+    { say: 'I look at your orders and answer all.', actions: [{ do: 'wait' }] },
+    { say: 'Only the new ones, then.', actions: [{ do: 'wait' }] },
+    { say: 'Two are new.', actions: [{ do: 'wait' }, { do: 'wait' }] },
+    { say: '', voice: '', actions: [] },
+    { say: 'I post it now.', actions: [posts] },
+    { say: 'All done.' },
+  );
+  await page.press('mic');
+  asked.length = 0;
+  says('Please check all my orders and answer them');
+  await hears('I look at your orders and answer all.');
+  // Her own voice out of the loudspeaker, and a word that only means "I am listening".
+  says('look at your orders and');
+  says('achha');
+  await settled();
+  assert.equal(aloud.length, 1);
+  says('no wait only the new ones');
+  assert.deepEqual([aloud.length, page.sees.note], [0, 'Listening…']);
+  await hears('Only the new ones, then.');
+  assert.deepEqual([asked[1].heard.en, asked[1].steps.length], ['no wait only the new ones', 1]);
+  ends();
+  await hears('Shall I start?');
+  ends();
+  says('yes start');
+  await hears('Two are new.');
+  says('and what about the blue shoes');
+  // The model finds that this was said to somebody else, so the job goes on as it was.
+  await hears('I post it now.');
+  assert.match(asked[3].steps.at(-1), /^They cut in while you were at "Please check all my orders and answer them"/);
+  assert.deepEqual(asked.slice(3).map(({ heard }) => heard.en), ['and what about the blue shoes', 'no wait only the new ones']);
+  // A yes from before her question posts nothing.
+  await later(() => page.sees.ask);
+  says('yes');
+  await new Promise((r) => setTimeout(r, 1700));
+  assert.equal(page.sees.ask.title, 'Press “Post”?');
+  ends();
+  await hears('Shall I go ahead?');
+  ends();
+  await settled();
+  says('yes');
+  await hears('All done.');
+  assert.match(asked.at(-1).steps.at(-1), /Pressed "Post"/);
+  // The end of a job is no wall either: their words are the next thing she hears.
+  says('thank you now show me the stock');
+  await later(() => asked.at(-1).heard.en === 'thank you now show me the stock');
+  await page.press('close');
+});
+
 test('a busy moment does not end the job, and two of them do', async () => {
   const side = open('side');
   replies.push({ busy: true });
@@ -228,13 +330,15 @@ test('what they said must not go out stays, without a question, and what is only
 });
 
 /** Somebody else signs in, about whom our servers know this. */
-async function somebody(known) {
+async function somebody(known, tongue = 'ur', name = 'side') {
   const side = open('side');
   await side.press('signOut');
+  assert.equal(side.sees.tongue, null);
+  chrome.storage.local.kept.tongue = tongue;
   Object.assign(server, PAID, USUAL, known);
   chrome.storage.local.kept.account = { idToken: token(), refreshToken: 'made up', atMs: Date.now() };
   did.length = sent.length = opened.length = closed.length = 0;
-  const view = open('side');
+  const view = open(name);
   await settled();
   return view;
 }
@@ -250,12 +354,11 @@ test('somebody new talks with her for free: ready answers, no model, and their w
   assert.deepEqual([side.sees.ready, side.sees.free, side.sees.busy], [false, true, false]);
   assert.match(last(side), /main Vexa hun/);
   await side.press('say', { text: 'mera kapron ka karobar hai, ads chalane hain' });
-  const [, , plan, ads] = side.sees.lines.map(({ text }) => text);
-  assert.match(plan, /sambhaal lungi/);
+  const [, , ads] = side.sees.lines.map(({ text }) => text);
   assert.match(ads, /^Ads aur campaigns/);
   assert.match(last(side), /ek plan le lein/);
   await side.press('say', { text: 'How much does it cost me?' });
-  assert.match(side.sees.lines.at(-2).text, /start at \$26 for 30 days, and the whole team is \$32/);
+  assert.match(side.sees.lines.at(-2).text, /30 din ke liye 26 dollar se shuru hote hain, aur poori team 32 dollar ki hai/);
   assert.ok(!did.some((what) => /read the page|vexaAgentStep|vexaChat/.test(what)), did.join());
   assert.ok(!sent.some((body) => /kapron|How much/.test(body)));
   // The plans are one press away, and so is the way back. She says hello once.
@@ -264,6 +367,15 @@ test('somebody new talks with her for free: ready answers, no model, and their w
   await side.press('talk');
   assert.equal(side.sees.free, true);
   assert.equal(side.sees.lines.filter(({ text }) => /main Vexa hun/.test(text)).length, 1);
+});
+
+test('somebody new chooses the language first, and hears who she is before anything else', async () => {
+  const side = await somebody({ ws: undefined }, null);
+  assert.deepEqual([side.sees.free, side.sees.tongue, side.sees.lines], [true, null, []]);
+  await side.press('language', { lang: 'en' });
+  assert.deepEqual(side.sees.lines.map(({ text }) => text), [...INTRO, LINES.first].map(({ en }) => en));
+  await side.press('say', { text: 'I sell clothes and want ads' });
+  assert.match(last(side), /choose a plan/);
 });
 
 test('once they have paid she begins with what they had told her', async () => {

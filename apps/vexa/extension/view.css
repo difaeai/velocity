@@ -96,6 +96,7 @@ h1 {
 }
 
 #confirm,
+#tongues,
 #limit {
   padding: 12px;
   border: 1px solid var(--lime);
@@ -104,6 +105,7 @@ h1 {
 }
 
 #confirm h2,
+#tongues h2,
 #limit h2,
 #consent h2,
 #pay h2 {
@@ -304,7 +306,24 @@ button {
   cursor: pointer;
 }
 
+#tongues p {
+  margin: 4px 0 0;
+}
+
+/* The language is one of the small things beside what she is doing. */
+#tongue {
+  height: 32px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--dim);
+  font: inherit;
+  font-size: 13px;
+}
+
 #confirm button,
+#tongues button,
 #consent button {
   margin: 12px 8px 0 0;
 }
@@ -535,7 +554,7 @@ svg {
 
 [data-place='page'] header {
   display: grid;
-  grid-template-columns: 1fr auto auto;
+  grid-template-columns: 1fr auto auto auto;
   align-items: center;
 }
 

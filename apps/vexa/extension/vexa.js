@@ -4,13 +4,13 @@
  * they type.
  *
  * One request is a loop: look at the page, ask the backend for the next few moves, make them, look again, until there are
- * none left. She hears Urdu and English at the same time, so nobody picks a language. She does not listen while she talks,
- * or she would answer herself.
+ * none left. Before she begins she says how she understood the job, and waits for their go. She hears Urdu and English at the
+ * same time and answers in the language they chose. They may cut in while she talks or works: she stops and listens.
  */
 import { ApiError, SignedOut, browser, call, checkout, credits, follow, offer, plan, signIn, signedIn, sleep, warm } from './api.js';
-import { LINES, freeTalk, spokenIn } from './lines.js';
+import { INTRO, LINES, freeTalk, tongueIn } from './lines.js';
 
-const { answer, oneByOne, stops, holdsBack, onlyTalk, runsUntil, cleanUrl, pickVoice, pieces } = globalThis.vexa;
+const { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, runsUntil, cleanUrl, pickVoice, pieces } = globalThis.vexa;
 
 /** A request that needs more looks at the page than this has lost its way. */
 const MAX_LOOKS = 20;
@@ -32,18 +32,14 @@ function letGo() {
   clearTimeout(fits);
   waiting = state.limit = null;
 }
-/** The language spoken last. Before the first word, that of where they are. */
-const home = Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Karachi' ? 'ur' : 'en';
-let tongue = home;
-
-/** The free talk before anything is paid for: she has said hello, she has laid out her plan, and what they want done first. */
+/** She has said hello. In the free talk before anything is paid for: they have told her what they want, and what is to be done first. */
 let met = false;
-let laidOut = false;
+let told = false;
 let first = null;
 
 // ── What the user sees ──────────────────────────────────────────────────────
 
-const state = { agreed: null, signed: null, offer: null, free: false, limit: null, session: null, opening: false, ready: false, on: false, busy: false, talk: false, sound: false, talking: false, mood: 'idle', note: '', lines: [], ask: null };
+const state = { agreed: null, signed: null, tongue: null, offer: null, free: false, limit: null, session: null, opening: false, ready: false, on: false, busy: false, talk: false, sound: false, talking: false, mood: 'idle', note: '', lines: [], ask: null };
 const views = new Set();
 
 function show(change) {
@@ -77,6 +73,8 @@ let saying = false;
 /** When this microphone was opened, and whether any sound has come from it: one that is switched off looks like any other. */
 let openedAt = 0;
 let sounded = false;
+/** Their words while she talked or worked, until she takes them up. `got` comes when they have finished. */
+let cut = null;
 
 function deaf() {
   saying = state.sound = false;
@@ -149,15 +147,18 @@ function nobody() {
   quiet = setTimeout(rest, state.talk ? TALK_MS : QUIET_MS);
 }
 
+const noTongue = () => ((state.ready || state.free) && !state.tongue ? 'Choose a language first.' : undefined);
+
 /** Let go of the microphone. */
 function rest(why) {
   // While it is only being opened the talk they pressed for still comes.
   if (mic || why !== undefined) state.talk = false;
+  cut = null;
   deaf();
   mic?.stop();
   sound?.context.close();
   mic = sound = null;
-  if (!job) show({ mood: 'idle', note: why ?? (state.on ? 'Press Talking mode and talk to me.' : 'What should I do?') });
+  if (!job) show({ mood: 'idle', note: why ?? noTongue() ?? (state.on ? 'Press Talking mode and talk to me.' : 'What should I do?') });
   else if (why) write('step', why);
 }
 
@@ -170,7 +171,7 @@ async function listen() {
   }
   let track;
   try {
-    [track] = (await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })).getAudioTracks();
+    [track] = (await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: 'all', noiseSuppression: true, autoGainControl: true } })).getAudioTracks();
   } catch {
     return rest('I cannot find a microphone. Connect one, or type to me.');
   }
@@ -188,6 +189,7 @@ async function listen() {
 /** Between requests: tell the news, wait for the next thing said, or rest. */
 function attend() {
   if (job) return;
+  if (cut) return void cutIn().then((theirs) => (theirs ? obey(theirs.got, theirs.line) : attend()));
   if (waiting) return rest('');
   if (news.length && views.size) return void obey({ ur: '', en: '' }, null, news.splice(0));
   if (!mic) return rest();
@@ -201,10 +203,36 @@ function attend() {
   nobody();
 }
 
-/** While she works, the only thing worth hearing is "stop". */
-function hearStop(mine) {
-  if (!mic || speaking || !mine || job !== mine || mine.reply) return;
-  hear().then((got) => (stops(got) ? halt() : hearStop(mine)));
+/** She goes on listening while she talks and works. When they cut in she falls silent, and what they say is in `cut`. */
+function overhear() {
+  if (!mic || !job || cut) return;
+  const mine = job;
+  const own = speaking?.text ?? '';
+  let theirs;
+  const wants = (got, whole) => cutsIn(got, own, whole) || (mine.starts && answer(got));
+  const takes = (got) => {
+    if (!theirs) {
+      theirs = cut = { got: null, line: null };
+      show({ mood: 'listening', note: 'Listening…' });
+      hush();
+    }
+    theirs.line = write('you', got.en || got.ur, theirs.line);
+  };
+  hear((got) => (theirs || wants(got)) && takes(got)).then((got) => {
+    if (!theirs && (job !== mine || !wants(got, true))) return overhear();
+    takes(got);
+    if (!stops(got) || mine.reply) return void (theirs.got = got);
+    halt();
+    attend();
+  });
+}
+
+/** What they cut in with, as soon as they have finished. Null when there is nothing, or no longer. */
+async function cutIn() {
+  while (cut && !cut.got) await sleep(100);
+  const theirs = cut;
+  cut = null;
+  return theirs;
 }
 
 // ── Her voice ───────────────────────────────────────────────────────────────
@@ -219,10 +247,12 @@ let speaking = null;
 function speak({ lang, say, voice: letters }) {
   const text = (lang === 'ur' && letters) || say;
   hush();
-  if (!text || !state.on) return Promise.resolve();
-  deaf();
+  if (!text || !state.on || cut) return Promise.resolve();
   const { voice } = pickVoice(speechSynthesis.getVoices(), lang);
-  const me = (speaking = {});
+  const me = (speaking = { text: say });
+  // Where Chrome does not take her voice out of the microphone she would answer herself.
+  if (mic?.getSettings().echoCancellation) overhear();
+  else deaf();
   show({ talking: true });
   return new Promise((done) => {
     const end = () => {
@@ -232,7 +262,7 @@ function speak({ lang, say, voice: letters }) {
       speaking = null;
       show({ talking: false });
       // A tick later: after her last words the request is over, and there is nothing to stop.
-      setTimeout(() => hearStop(job));
+      setTimeout(() => !job?.reply && overhear());
     };
     // A voice that never reports back must not leave her deaf.
     const late = setTimeout(end, 5000 + text.length * 130);
@@ -247,7 +277,7 @@ const spoken = (line, lang) => (lang === 'ur' ? { lang, say: line.roman, voice: 
 /** Say some lines of her own, one after the other. */
 async function tell(mine, own) {
   for (const line of own) {
-    if (mine.stop) return;
+    if (mine.stop || cut) return;
     const words = spoken(line, mine.lang);
     show({ mood: 'talking', note: state.on ? 'Talking…' : '' });
     write('vexa', words.say);
@@ -431,26 +461,37 @@ async function refused(mine, { title, kind, words }, told) {
   return { note: `They did not say yes to "${title}", so it was not done. What they said instead is in heard`, lost: true };
 }
 
-/** 'yes', 'all', or what they said instead. By voice, by typing or by button, whichever comes first. */
-function askFirst(mine, ask, told) {
+/**
+ * 'yes', 'all', or what they said instead. By voice, by typing or by button, whichever comes first. `starts`: she only wants
+ * to begin, and a yes counts while she is still talking. Any other yes has to come after her question.
+ */
+function askFirst(mine, { starts, ...ask }, told) {
+  mine.starts = starts;
   show({ ask, mood: 'asking', note: state.on ? 'Say yes or no.' : 'Yes or no?' });
   return new Promise((resolve) => {
     const settleOn = (said) => {
-      mine.reply = null;
+      mine.reply = mine.starts = null;
       deaf();
       hush();
       show({ ask: null, mood: 'working', note: 'Working…' });
+      overhear();
       resolve(said);
     };
-    mine.reply = (got) => {
+    mine.reply = (got, line) => {
       const said = answer(got);
-      write('you', got.en || got.ur);
+      write('you', got.en || got.ur, line);
       settleOn(said ?? got);
+    };
+    const early = async () => {
+      const theirs = cut && (await cutIn());
+      if (theirs && (starts || !answer(theirs.got))) mine.reply?.(theirs.got, theirs.line);
     };
     void (async () => {
       await told;
+      await early();
       if (!mine.reply) return;
-      if (!mine.asked) await speak(spoken(LINES.ask, mine.lang));
+      if (!mine.asked) await speak(spoken(starts ? LINES.start : LINES.ask, mine.lang));
+      await early();
       if (!mic || !mine.reply) return;
       hear(() => clearTimeout(quiet)).then((got) => mine.reply?.(got));
       nobody(); // the buttons go on waiting
@@ -480,6 +521,18 @@ async function resume() {
   show();
 }
 
+/** They cut in: she lets them finish, and that comes first now. What she was doing stays in her steps. */
+async function heed(mine) {
+  const theirs = cut && (await cutIn());
+  if (!theirs || mine.stop) return false;
+  mine.steps.push(`They cut in while you were at "${mine.goal}". What they said is in heard: answer it or change course, and go on with what is left`);
+  mine.before = { heard: mine.heard, turn: mine.turn };
+  Object.assign(mine, { heard: theirs.got, turn: crypto.randomUUID(), desk: true });
+  mine.all.clear();
+  overhear();
+  return true;
+}
+
 async function work(mine, line) {
   show({ mood: 'thinking', note: 'Thinking…' });
   await Promise.race([resumed, sleep(3000)]);
@@ -491,6 +544,8 @@ async function work(mine, line) {
   let slips = 0;
   let at;
   for (let i = 0; i < MAX_LOOKS; i++) {
+    await heed(mine);
+    if (mine.stop) return;
     if (i) show({ mood: 'thinking', note: 'Thinking…' });
     const page = await look(mine.tab);
     // What her last move led to. Scrolling a feed of videos goes on to the next one, too, and she must not take its comments for the first one's.
@@ -499,7 +554,7 @@ async function work(mine, line) {
     // Her desk is read at the start and after work on it; in between only the page changes.
     const cut = (s) => s.slice(0, 700);
     const heard = { ur: cut(mine.heard.ur), en: cut(mine.heard.en) };
-    const asked = { chat, turn: mine.turn, heard, reads: urdu(), steps: mine.steps.slice(-30).map(cut), desk: !i || mine.desk, page };
+    const asked = { chat, turn: mine.turn, heard, lang: mine.lang, reads: urdu(), steps: mine.steps.slice(-30).map(cut), desk: !i || mine.desk, page };
     mine.desk = false;
     const reply = await call('vexaAgentStep', asked).catch(async (e) => {
       // The free model has its busy moments, and one of them should not end a job halfway.
@@ -508,10 +563,11 @@ async function work(mine, line) {
       return call('vexaAgentStep', asked);
     });
     if (mine.stop) return;
-    mine.lang = tongue = reply.lang;
     if (reply.session) state.session = reply.session;
     if (reply.session?.creditsLeft >= 0) write('step', `Your five hours are used up, so one of your credits keeps me going. Left: ${reply.session.creditsLeft}`);
     if (reply.heard && line && !i) write('you', reply.heard, line);
+    // Thought up before she heard the rest of it.
+    if (await heed(mine)) continue;
     // "Writing it now", or "written", with no move and no step that shows it: a small model's slip that would end the job
     // with nothing done. It is told so, twice at most.
     if (!reply.actions.length && slips < 2 && onlyTalk(reply.say, mine.steps)) {
@@ -521,7 +577,12 @@ async function work(mine, line) {
       continue;
     }
     // Not said to her: somebody else in the room, or a television. She must not go on listening to that.
-    if (!reply.say && !reply.voice && !reply.actions.length) return rest();
+    if (!reply.say && !reply.voice && !reply.actions.length) {
+      if (!mine.before) return rest();
+      mine.steps.push('What you heard then was not said to you. Go on with the job');
+      Object.assign(mine, mine.before, { before: null });
+      continue;
+    }
     if (reply.say) write('vexa', reply.say);
     mine.asked = /[?؟]\s*$/.test(reply.say);
     // She talks while she works, and only waits for herself at the end.
@@ -530,11 +591,24 @@ async function work(mine, line) {
       show({ mood: 'talking', note: state.on ? 'Talking…' : '' });
       return told;
     }
+    // They hear first how she understood it, and it begins with their yes. What they say instead is the next thing in the talk.
+    if (!mine.go && asksToStart(mine.heard, reply.actions)) {
+      const said = await askFirst(mine, { title: spoken(LINES.start, mine.lang).say, words: '', starts: true }, told);
+      if (mine.stop) return;
+      if (typeof said !== 'string') {
+        mine.steps.push(`You told them "${reply.say.slice(0, 300)}" and asked if you may start. They did not say yes, and nothing is done yet. What they said instead is in heard`);
+        Object.assign(mine, { heard: said, turn: crypto.randomUUID(), desk: true });
+        continue;
+      }
+    }
+    mine.go = true;
     // The same moves on the same page a third time, in a row or by way of another page: she is going round in circles.
     const now = JSON.stringify([page.url, page.text, reply.actions]);
     tried.set(now, (tried.get(now) ?? 0) + 1);
     if (tried.get(now) > 2) break;
     for (const action of reply.actions) {
+      if (await heed(mine)) break;
+      if (mine.stop) return;
       show({ mood: 'working', note: 'Working…' });
       const done = await move(mine, action, page.url, told);
       if (mine.stop) return;
@@ -551,12 +625,11 @@ async function work(mine, line) {
  * goes to none of our servers. What they want done she remembers until they have paid.
  */
 function talk(mine) {
-  const { lines: own, sells, keep, ...now } = freeTalk(mine.heard, { lang: tongue, told: laidOut, ...state.offer });
-  mine.lang = tongue = now.lang;
-  laidOut = now.told;
+  const { lines: own, sells, keep, ...now } = freeTalk(mine.heard, { told, ...state.offer });
+  told = now.told;
   if (keep) first = { ur: `${first?.ur ?? ''} ${mine.heard.ur}`.trim(), en: `${first?.en ?? ''} ${mine.heard.en}`.trim() };
   // Who reads her at the side opens the plans when they have read it.
-  return tell(mine, own).then(() => sells && state.on && !mine.stop && show({ free: false }));
+  return tell(mine, own).then(() => sells && state.on && !mine.stop && !cut && show({ free: false }));
 }
 
 /** What she was asked no longer fits into their five hours: it waits beside a card that sells credits. */
@@ -570,11 +643,34 @@ function pause(mine, fitsAtMs) {
 }
 
 /** `steps` alone is news of something she left running: nobody asked, so it gets no place in the chat. */
-const request = (heard, steps = []) => ({ heard, steps, turn: steps.length ? undefined : crypto.randomUUID(), lang: spokenIn(heard) ?? tongue, all: new Set(), tab: 0, desk: false, asked: false, stop: false, reply: null });
+const request = (heard, steps = []) => ({
+  heard,
+  steps,
+  turn: steps.length ? undefined : crypto.randomUUID(),
+  lang: state.tongue ?? undefined,
+  goal: (heard.en || heard.ur).slice(0, 300),
+  // News of her own work needs no go, and a yes to what she had asked is one.
+  go: Boolean(steps.length || answer(heard)),
+  all: new Set(),
+  tab: 0,
+  desk: false,
+  asked: false,
+  stop: false,
+  reply: null,
+});
 const NOTHING = { ur: '', en: '' };
+
+/** First of all, in both her languages: which one do they want? The card with the two buttons says the same. */
+async function whichTongue(mine) {
+  show({ note: noTongue() });
+  for (const lang of ['en', 'ur']) if (!mine.stop) await speak(spoken(LINES.tongue, lang));
+}
 
 /** Do what was said, or, before they have a plan, answer it. */
 function obey(heard, line, steps) {
+  const lang = !steps && tongueIn(heard, state.tongue);
+  if (lang) return PRESSED.language({ lang });
+  if (!steps && !state.tongue) return run(request(NOTHING), whichTongue);
   if (!state.ready) return run(request(heard), talk);
   // "Yes", start with what they told her before they paid.
   const theirs = !steps && first && answer(heard) ? first : heard;
@@ -586,6 +682,7 @@ function obey(heard, line, steps) {
 async function run(mine, how) {
   job = mine;
   mine.stop = false;
+  overhear();
   letGo();
   state.ask = null;
   const halted = new Promise((r) => (mine.halted = r));
@@ -607,13 +704,17 @@ async function run(mine, how) {
   }
 }
 
-function halt() {
+function drop() {
+  cut = null;
   if (!job) return;
   job.stop = true;
   hush();
-  write('step', 'Stopped');
   show({ ask: null });
   job.halted();
+}
+function halt() {
+  if (job) write('step', 'Stopped');
+  drop();
 }
 
 // ── What the user presses ───────────────────────────────────────────────────
@@ -644,10 +745,12 @@ async function begin() {
     if (mine !== begun) return; // signed out in the meantime, or opened again
   }
   const ready = signed && !sells;
-  show({ agreed, signed, ready, offer: sells, free });
-  if (free && !met) {
+  const tongue = state.tongue ?? (await browser.tongue()) ?? null;
+  if (mine !== begun) return;
+  show({ agreed, signed, ready, offer: sells, free, tongue });
+  if (!met && (free || (ready && !tongue))) {
     met = true;
-    void run(request(NOTHING), talk);
+    void run(request(NOTHING), tongue ? talk : whichTongue);
   } else if (ready || free) attend();
   else if (!agreed) rest('Please read this first.');
   else if (!signed) rest('Sign in to talk to me. Signing in is free.');
@@ -659,7 +762,8 @@ async function untilPaid(page) {
   show({ note: 'Finish on the page I opened, and I start.' });
   if (!(await follow(page, async () => runsUntil(await plan(), Date.now()) > 0))) return;
   await voice(state.on);
-  if (!state.ready) return;
+  // Who has not chosen a language yet is asked that now, and she tells the rest after it.
+  if (!state.ready || !state.tongue) return;
   await run(request(NOTHING), (mine) => tell(mine, [LINES.paid, first ? LINES.begin : LINES.first]));
   if (first) show({ ask: { title: 'Start with what you told me?', words: first.en || first.ur } });
 }
@@ -693,7 +797,8 @@ async function open() {
   await begin();
   if (!state.ready) return;
   warm();
-  resumed = resume().catch(() => {});
+  // Who is only now choosing a language starts afresh.
+  if (state.tongue) resumed = resume().catch(() => {});
 }
 
 const PRESSED = {
@@ -710,6 +815,19 @@ const PRESSED = {
     halt();
     return voice(false);
   },
+  /** The language they want her to speak. The first time she then says who she is, and all she does. */
+  async language({ lang }) {
+    if (lang !== 'en' && lang !== 'ur') return;
+    const before = state.tongue;
+    await browser.chose(lang);
+    show({ tongue: lang });
+    // A job goes on in the new one, and what waits for credits goes on waiting.
+    if (job) job.lang = lang;
+    if (before && (job || waiting)) return;
+    drop();
+    deaf();
+    await run(request(NOTHING), (mine) => tell(mine, before ? [LINES.now] : [...INTRO, LINES.first]));
+  },
   say({ text }) {
     const got = { ur: '', en: text };
     if (job?.reply) return job.reply(got);
@@ -718,13 +836,12 @@ const PRESSED = {
     write('you', text);
     return obey(got, null);
   },
-  // In the language they are talking, or she would change hers.
   yes() {
-    const got = { ur: '', en: tongue === 'ur' ? 'Haan.' : 'Yes.' };
+    const got = { ur: '', en: state.tongue === 'ur' ? 'Haan.' : 'Yes.' };
     return job?.reply ? job.reply(got) : first && obey(got, null);
   },
   no() {
-    if (job?.reply) return job.reply({ ur: '', en: tongue === 'ur' ? 'Nahi.' : 'No.' });
+    if (job?.reply) return job.reply({ ur: '', en: state.tongue === 'ur' ? 'Nahi.' : 'No.' });
     first = null;
     show({ ask: null });
     attend();
@@ -778,13 +895,13 @@ const PRESSED = {
     halt();
     runs = 0;
     await browser.forget();
+    await browser.chose(null);
     // The next person starts with an empty page.
     chat = crypto.randomUUID();
-    tongue = home;
-    met = laidOut = false;
+    met = told = false;
     first = null;
     letGo();
-    show({ lines: [], free: false, ask: null, session: null });
+    show({ lines: [], free: false, ask: null, session: null, tongue: null });
     await begin();
   },
 };

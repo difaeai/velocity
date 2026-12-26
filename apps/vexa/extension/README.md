@@ -4,6 +4,11 @@ Vexa as a browser extension. She hears Urdu and English, answers aloud, and does
 the person's Vexa desk: posts, reels, ads, comments, their store. It signs in to the same account as the phone app, calls
 the same functions and keeps the same chats, so either one can carry on from the other. The account needs a paid plan.
 
+She first asks which language to speak, English or Urdu, and then says who she is and all she does (`INTRO` in `lines.js`). The
+language can be changed at the top of her box, or by saying so. From then on it is a conversation: before she begins a job she
+says how she understood it and waits for a yes, and whoever cuts in while she talks or works is heard. She falls silent, lets
+them finish, and takes that up first. A yes to begin is never a yes to send, post or pay: those are asked by themselves.
+
 * **Voice**: press Vexa beside the address bar. She sits on the page and stays there from tab to tab. **Talking mode** is one press: from then on you talk by turns, without another press, until you press it again or nobody has spoken for ten minutes.
 * **Text**: "Type instead" on her box opens her at the side of the window. "What I can do" there begins a sentence for her.
 
@@ -14,6 +19,10 @@ sends a small copy; where the site forbids recording, one picture a second witho
 in the page itself: a video in a frame of another site, or a film with copy protection. She also tests an ad before money is spent,
 thinks up ideas for a running one, finds buyers and writes to them, and finds the people who can help. Go Viral campaigns, My media
 (own pictures and voice) and meetings with the team are in the phone app only.
+
+In a shop she goes through the orders and takes new ones, also those that come by phone or in a message. On WhatsApp Web, when the
+person has it open and linked, she reads the chats and answers. Every message is shown with the name of who gets it and waits for
+a yes of its own, one chat at a time. WhatsApp allows no automatic or bulk messages, and may close an account that sends them.
 
 Chrome's own pages (settings, downloads, history, bookmarks, extensions) she can open. Chrome lets no extension read or press
 anything there, so she says what to press.
@@ -76,6 +85,8 @@ Credits bought earlier are used by themselves, and she says so each time.
 
 ## Good to know
 
+* She hears herself out of the loudspeaker only where Chrome cannot take her voice out of the microphone (`echoCancellation`).
+  Measured on a laptop with its own speakers: with it nothing was left of her, without it every word.
 * Google Chrome only. The listening and the voices are Chrome's own, and what is said goes to Google to be written down.
 * What is on the screen goes to our back end and on to the AI model. On a free Gemini key Google may use it to improve its
   products. We do not store or log it; we keep only what was said, as the phone app does.

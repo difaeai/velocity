@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import '../core.js';
 
-const { answer, oneByOne, stops, holdsBack, onlyTalk, needsYes, isPrivate, runsUntil, cleanUrl, pickVoice, pieces } = globalThis.vexa;
+const { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, needsYes, isPrivate, runsUntil, cleanUrl, pickVoice, pieces } = globalThis.vexa;
 
 test('a yes, as both recognisers write it down', () => {
   // The first two are what Chrome really wrote for these clips.
@@ -37,10 +37,34 @@ test('anything that is not plainly a yes is not one', () => {
 });
 
 test('one yes may cover many replies, never money or deleting', () => {
+  assert.ok(oneByOne('Send to Sana Khan on WhatsApp'));
   for (const name of ['Press “Delete”', 'Press “Place order”', 'Start this ad for 500 PKR a day, 5 days', 'Give the ad "Eid" 900 PKR a day', 'Press “حذف کریں”', 'Press “Cancel items”', 'Press “Mark as paid”', 'Press “Reject”'])
     assert.ok(oneByOne(name), name);
   assert.ok(oneByOne('Let the team post everything without asking first') && oneByOne('Delete this rule of the team'));
   for (const name of ['Press “Reply”', 'Press “Send”', 'Reply to Sana on instagram', 'Post this reel now on instagram', 'Press “Mark as fulfilled”', 'Press “Ready to Ship”']) assert.ok(!oneByOne(name), name);
+});
+
+test('she may be cut in on, but not by a nod, nor by her own voice', () => {
+  const own = 'Samajh gayi. Main aap ki dukaan ke naye order dekhti hun.';
+  const cut = (en, ur = '', whole = false) => cutsIn({ ur, en }, own, whole);
+  for (const said of ['nahi pehle wala dikhao', 'ruko', 'stop', 'aur stock bhi dekho']) assert.ok(cut(said), said);
+  for (const said of ['haan', 'achha theek hai', 'okay great', 'main aapki dukan ke naye', 'price']) assert.ok(!cut(said), said);
+  assert.ok(cut('price', '', true));
+  assert.ok(cut('', 'پہلے والا دکھاؤ'));
+  assert.ok(!cut('Han G', 'ہاں جی'));
+});
+
+test('a job begins on their yes; a look around, and a move that asks for itself, need none', () => {
+  const asks = (en, ...actions) => asksToStart({ ur: '', en }, actions);
+  const click = { do: 'click', id: 1 };
+  assert.ok(asks('mere naye order dekho aur jawab do', { do: 'open', url: 'https://a.example' }));
+  assert.ok(asks('reel banao', { do: 'desk', call: 'make' }));
+  assert.ok(asks('order complete karo', click));
+  assert.ok(!asks('Daraz kholo', { do: 'open', url: 'https://a.example' }));
+  assert.ok(!asks('post number 2 publish kar do', { do: 'desk', call: 'publish', ask: true }));
+  assert.ok(!asks('kuch bhi karo jaldi se abhi', { do: 'desk', call: '' }));
+  for (const go of ['haan shuru karo', 'start', 'shuru karein', 'karo', 'ji shuru kar do']) assert.equal(answer({ ur: '', en: go }), 'yes', go);
+  assert.equal(answer({ ur: 'شروع کرو', en: '' }), 'yes');
 });
 
 test('stop is heard, and only when it is the whole point', () => {

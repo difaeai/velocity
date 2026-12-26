@@ -18,6 +18,10 @@
       <header>
         <h1>Vexa</h1>
         <p id="note" role="status"></p>
+        <select id="tongue" aria-label="Language she speaks" title="Language she speaks" hidden>
+          <option value="en">English</option>
+          <option value="ur">Urdu</option>
+        </select>
         <button type="button" id="sign-out">Sign out</button>
         <button type="button" id="type" class="small" aria-label="Type instead" title="Type instead">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-4 3.5V16H4z" /></svg>
@@ -48,6 +52,12 @@
         <a href="https://velocityrides.app/vexa/privacy" target="_blank">Privacy policy</a>
         <button type="button" id="agree" class="yes">I agree</button>
         <button type="button" id="not-now">Not now</button>
+      </section>
+      <section id="tongues" aria-labelledby="which" hidden>
+        <h2 id="which">Which language should I speak with you?</h2>
+        <p lang="ur-Latn">Main aap se kis zuban mein baat karun?</p>
+        <button type="button" class="yes" value="en">English</button>
+        <button type="button" class="yes" value="ur">Urdu <span lang="ur">اردو</span></button>
       </section>
       <ol id="log" aria-live="polite"></ol>
       <!-- For somebody new: she talks first (lines.js), and the plans are one press away all the time. -->

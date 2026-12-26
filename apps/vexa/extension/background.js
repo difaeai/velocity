@@ -65,6 +65,9 @@ const DO = {
   /** The number of the card they agreed to (WORDING in vexa.js). */
   agreed: async () => (await chrome.storage.local.get('agreed')).agreed,
   agree: (agreed) => chrome.storage.local.set({ agreed }),
+  /** The language they chose for her: 'ur' or 'en'. */
+  tongue: async () => (await chrome.storage.local.get('tongue')).tongue,
+  chose: (tongue) => chrome.storage.local.set({ tongue }),
 };
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {

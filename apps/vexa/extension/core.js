@@ -14,8 +14,9 @@ globalThis.vexa = (() => {
   /** Words that go with a yes without changing it: "haan, post kar do", "yes, send it now". */
   const FILLER = set(`please now it that this go ahead do post send reply comment publish delete buy order save submit vexa the all them to
     kar kr karo do den dein dain dijiye bhej bhejo laga lagao hai ye yeh isko ko abhi acha achha sab saare sare zaroor khareed lo mita hi
-    کر کرو کردو دو دیں دے دیجیے بھیج بھیجو لگا لگاؤ ہے یہ اس کو ابھی اچھا سب سارے پوسٹ سینڈ ریپلائی ضرور خرید لو پلیز ویکسا ڈو اٹ گو اہیڈ`);
-  const DO_IT = /\b(ka?r ?(do|d[ae]i?n)|(bhej|laga|mita) do|(do|send|post) it|go ahead)\b|(کر|بھیج|لگا) ?(دو|دیں)|ڈو اٹ|گو اہیڈ/;
+    start shuru begin karein kren ho jao jaao jayein chalo
+    کر کرو کردو دو دیں دے دیجیے بھیج بھیجو لگا لگاؤ ہے یہ اس کو ابھی اچھا سب سارے پوسٹ سینڈ ریپلائی ضرور خرید لو پلیز ویکسا ڈو اٹ گو اہیڈ شروع اسٹارٹ سٹارٹ کریں ہو جاؤ جائیں چلو`);
+  const DO_IT = /\b(ka?r ?(do|d[ae]i?n)|(bhej|laga|mita) do|(do|send|post) it|go ahead|start|shuru|begin)\b|^ka?ro$|شروع|اسٹارٹ|سٹارٹ|^کرو$|(کر|بھیج|لگا) ?(دو|دیں)|ڈو اٹ|گو اہیڈ/;
   const ALL = set('all everything sab sabhi saare sare سب سبھی سارے');
   const STOP = set('stop cancel wait ruko ruk bas band رکو رک بس بند کینسل اسٹاپ سٹاپ ویٹ');
 
@@ -34,10 +35,33 @@ globalThis.vexa = (() => {
   }
 
   /** "Yes to all" never covers money, deleting or posting unasked: those are asked every single time. */
-  const oneByOne = (name) => /\b(delete|remove|erase|trash|buy|order|pay|paid|payment|check ?out|purchase|refund|cancel|reject|decline|void|transfer|withdraw|donate|boost|ad|campaign|without asking)\b|حذف|خرید|آرڈر|ادائیگی/i.test(name);
+  const oneByOne = (name) => /\b(delete|remove|erase|trash|buy|order|pay|paid|payment|check ?out|purchase|refund|cancel|reject|decline|void|transfer|withdraw|donate|boost|ad|campaign|without asking|whatsapp)\b|حذف|خرید|آرڈر|ادائیگی/i.test(name);
 
   /** Said while she works. A long sentence with "wait" in it is not a stop. */
   const stops = (heard) => [heard.ur, heard.en].map(words).some((w) => w.length <= 4 && some(w, STOP));
+
+  /** "Haan", "achha", "theek hai" while somebody else talks: go on, I am listening. */
+  const NOD = new Set([...YES, ...set('hai he acha achha accha hmm hm right great good nice thanks shukriya ہے اچھا ہمم شکریہ')]);
+  const nods = (heard) => [heard.ur, heard.en].map(words).some((w) => w.length && w.every((x) => NOD.has(x)));
+
+  /** Her own voice out of the loudspeaker. Chrome takes it out of the microphone, but perhaps not on every machine. */
+  const sounds = (s) => s.toLowerCase().replace(/[^a-z]|[aeiouhwy]/g, '');
+  const echoes = (heard, own) => {
+    const begins = sounds(heard.en).slice(0, 8);
+    return words(heard.en).length > 1 && begins.length > 3 && sounds(own).includes(begins);
+  };
+
+  /** While she talks or works: do these words want her to stop and listen? `own` is what she is saying, `whole` that their sentence is over. */
+  const cutsIn = (heard, own, whole) =>
+    stops(heard) || (Math.max(words(heard.ur).length, words(heard.en).length) > (whole ? 0 : 1) && !nods(heard) && !echoes(heard, own));
+
+  /**
+   * Before she begins she says what she understood and waits for their go. Not for a look around that they asked for in a
+   * few words ("Daraz kholo"), nor for a single move that asks for itself, or that cannot be made.
+   */
+  const asksToStart = (heard, actions) =>
+    !(Math.max(words(heard.ur).length, words(heard.en).length) <= 4 && actions.every((a) => /^(scroll|back|wait|open|key)$/.test(a.do))) &&
+    !(actions[0].do === 'desk' && (!actions[0].call || (actions[0].ask && actions.length === 1)));
 
   const HOLD = [
     /\b(don'?t|do not|never|not to|without)( yet| actually| just)? (post|send|publish|sav|submit|shar|upload|order|buy)/gi,
@@ -90,9 +114,9 @@ globalThis.vexa = (() => {
    */
   const SHOP =
     /\bfulfill?\b|\bmark (\w+ ){0,2}as (?!(un)?read\b|seen\b|done\b|important\b)|\b(cancel|reject|decline|complete|void) (\w+ )?(orders?|items?|sale|booking|returns?|requests?|shipments?|fulfill?ments?|subscription|plan|membership)\b|^(complete|reject|decline|void)$|\bclose (\w+ )?(store|shop|account)$|\bready to ship\b|\bship (orders?|items?|now)\b|\b(arrange|create) shipment\b|\b(dispatch|resend|unpublish)\b|\bpack (&|and) print\b|\bbuy (\w+ )?(labels?|postage|shipping)\b|\b(move to|empty) (the )?(trash|bin)\b|\bset as (active|draft)\b|\b(launch|start|resume|enable|turn on) (\w+ )?(campaigns?|ads?|ad sets?)\b|آرڈر منسوخ|رقم واپس/i;
-  /** Opens a box while nothing is written; sends it once something is. */
+  /** Opens a box while nothing is written; sends it once something is. WooCommerce's "Add item(s)" only opens a list. */
   const SENDS =
-    /\b(post|reply|comment|share|tweet|repost|done|save|update|create|finish|apply|add (product|item|listing))\b|پوسٹ|تبصرہ|جواب|محفوظ/i;
+    /\b(post|reply|comment|share|tweet|repost|done|save|update|create|finish|apply|add (product|item|listing)(?!\(s\)))\b|پوسٹ|تبصرہ|جواب|محفوظ/i;
   /**
    * Carries out what was picked from a list. In WooCommerce "Change status to completed" and "Send order details to
    * customer" both go with "Apply". It costs one question too many where "Apply" only filters.
@@ -183,5 +207,5 @@ globalThis.vexa = (() => {
   /** Chrome's online voices go silent about fifteen seconds in, so long speech is read a piece at a time. */
   const pieces = (text) => text.match(/[^.!?।؟۔]{1,180}(?:[.!?।؟۔]+|\s|$)/g)?.map((s) => s.trim()).filter(Boolean) ?? [text];
 
-  return { answer, oneByOne, stops, holdsBack, onlyTalk, needsYes, isPrivate, runsUntil, cleanUrl, pickVoice, pieces };
+  return { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, needsYes, isPrivate, runsUntil, cleanUrl, pickVoice, pieces };
 })();
