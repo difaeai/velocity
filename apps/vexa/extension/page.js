@@ -275,7 +275,8 @@
     const submit = el.type === 'submit' && Boolean(el.form) && !el.form.matches('[role=search]');
     if (!yes && needsYes({ by: 'click', kind, name, words: waiting(), chosen: picked(), submit, final })) {
       const row = rowOf(el);
-      return { ask: sends(name || 'this button'), words: [row && clean(row.innerText), waiting(), picked(row)].filter(Boolean).join('\n') };
+      // The button at the foot of a long form saves all of it, the buyer's name at the top too.
+      return { ask: sends(name || 'this button'), words: [row && clean(row.innerText), waiting(el === saver()), picked(row)].filter(Boolean).join('\n') };
     }
     const what = `${kind} "${name}"`;
     await point(el);

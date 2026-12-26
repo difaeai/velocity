@@ -163,7 +163,9 @@ test('nothing behind an open box is touched, and what nobody saved is named with
   // "New" in the shop's menu, pressed to save it, would have lost it all.
   await js(`sale.insertAdjacentHTML('beforeend', '<a href="#new" role="menuitem" style="position:fixed;top:0;right:0">New</a>'); 0`);
   const menu = id(await look(), 'menuitem "New"');
-  assert.equal((await act({ do: 'click', id: menu, final: true })).ask, 'Create');
+  const { ask, words } = await act({ do: 'click', id: menu, final: true });
+  assert.equal(ask, 'Create');
+  assert.match(words, /Green shoes/); // far above the button
   assert.match((await act({ do: 'click', id: menu })).note, /Pressed menuitem "New"/);
 });
 
