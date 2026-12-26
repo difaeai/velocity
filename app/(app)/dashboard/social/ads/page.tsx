@@ -344,6 +344,7 @@ function Limits({
   const [days, setDays] = useState(String(cfg.maxDays || 14));
   const [link, setLink] = useState(cfg.link ?? '');
   const [worth, setWorth] = useState(cfg.valuePerConversion ? String(cfg.valuePerConversion) : '');
+  const [privacy, setPrivacy] = useState(cfg.privacyUrl ?? '');
   const [busy, setBusy] = useState(false);
 
   async function save(mode: 'ask' | 'direct' | undefined) {
@@ -356,6 +357,7 @@ function Limits({
         maxDays: Math.min(30, Math.max(1, Math.round(Number(days) || 14))),
         valuePerConversion: Math.max(0, Number(worth) || 0),
         ...(link.trim() && link.trim() !== cfg.link ? { link: link.trim() } : {}),
+        ...(privacy.trim() !== (cfg.privacyUrl ?? '') ? { privacyUrl: privacy.trim() } : {}),
         ...(mode ? { mode } : {}),
       });
       onSaved(
@@ -382,7 +384,7 @@ function Limits({
         </p>
       ) : null}
 
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start', marginBottom: 14 }}>
         <label style={label}>
           Daily limit ({cfg.currency})
           <input
@@ -405,9 +407,20 @@ function Limits({
           {storeLink(link) ? (
             <span style={{ fontSize: 12, fontWeight: 600, color: '#8a5300', lineHeight: 1.5 }}>
               This is an app store listing. Meta will not send ad traffic to one — it takes the campaign and then delivers
-              nothing. Use a page on your own website with a download button instead.
+              nothing. Use a page on your own website with a download button instead, or make app installs the goal: those
+              ads do open Google Play.
             </span>
           ) : null}
+        </label>
+        <label style={{ ...label, flex: 1, minWidth: 240 }} title="Only ads for leads need it: Meta wants every form that collects names and numbers to link to one.">
+          Privacy policy page, for lead forms
+          <input
+            type="url"
+            value={privacy}
+            onChange={(e) => setPrivacy(e.target.value)}
+            placeholder="Empty: looked for on your website"
+            style={{ ...input, width: '100%' }}
+          />
         </label>
         <label style={label} title="Lets the expert work out ROAS for leads and chats, which Meta counts but cannot price.">
           One sale or lead is worth ({cfg.currency})
@@ -668,7 +681,7 @@ function CampaignRow({
             {c.managed ? <Pill text={`by ${c.plannedBy ?? 'the desk'}`} colour={colors.secondary} /> : null}
           </div>
           <div style={{ fontSize: 12.5, color: colors.muted }}>
-            {c.objectiveKind} ·{' '}
+            {c.objectiveKind === 'installs' ? 'app installs' : c.objectiveKind} ·{' '}
             {c.dailyBudget ? `${adMoney(c.dailyBudget, cur)} a day` : 'budget set in the ad set'}
             {c.endMs ? ` · ends ${new Date(c.endMs).toLocaleDateString('en-PK')}` : ''}
           </div>
@@ -766,6 +779,17 @@ function CampaignRow({
         ) : null}
 
         <span style={{ flex: 1 }} />
+        {/^\d+$/.test(c.leadFormId ?? '') ? (
+          <a
+            href={`https://www.facebook.com/ads/lead_gen/export_csv/?id=${c.leadFormId}&type=form`}
+            target="_blank"
+            rel="noreferrer"
+            title="A file with everyone who sent the form. Facebook gives it to whoever is signed in there and runs the Page."
+            style={linkButton}
+          >
+            Get the leads
+          </a>
+        ) : null}
         {c.plan ? (
           <button type="button" onClick={() => setOpen(!open)} style={linkButton}>
             {open ? 'Hide the plan' : 'The plan'}

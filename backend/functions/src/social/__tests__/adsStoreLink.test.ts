@@ -15,7 +15,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { appStoreLink } from '../ads';
+import { appStoreLink } from '../adsGoals';
 
 describe('spotting an app store destination', () => {
   it('catches a Play listing however it was pasted', () => {

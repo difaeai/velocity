@@ -34,7 +34,7 @@ export interface Desk {
   ads: Campaign[];
   drafts: AdDraftDoc[];
   /** Where the ads are paid from, and the most they may spend. */
-  adAccount: Pick<AdsConfig, 'adAccountId' | 'currency' | 'dailyCap' | 'maxDays'>;
+  adAccount: Pick<AdsConfig, 'adAccountId' | 'currency' | 'dailyCap' | 'maxDays' | 'goals'>;
   store: StoreDoc | null;
   /** This week's newest product hunt. */
   hunt: ProductHuntDoc | null;
@@ -101,14 +101,15 @@ export function deskText(d: Desk, comments = true): string {
     : WORKING_STATUSES.includes(p.status) ? 'being made' : p.status.replace('_', ' ');
   const list = (title: string, rows: string[]) => `${title}: ${rows.length ? `\n${rows.map((r, i) => `${i + 1}. ${r}`).join('\n')}` : 'none'}`;
   const sales = d.store?.sales;
-  const { adAccountId, currency, dailyCap, maxDays } = d.adAccount;
+  const { adAccountId, currency, dailyCap, maxDays, goals } = d.adAccount;
+  const lacking = Object.entries(goals ?? {}).flatMap(([goal, missing]) => (missing ? [`\n- ${goal}: ${missing}`] : []));
   return [
     `ACCOUNTS: ${d.accounts.map((a) => `${a.platform} (${short(a.displayName, 40)}${a.status === 'error' ? ', needs connecting again' : ''})`).join(', ') || 'none connected'}`,
     list(d.posts.some((p) => p.status === 'awaiting_approval') ? 'POSTS' : 'POSTS (none waits for their yes)', d.posts.map((p) => `${p.format}, ${p.date}, ${status(p)}: "${titleOf(p)}" for ${p.targets?.join(', ')}`)),
     ...(comments ? [list('COMMENTS', d.comments.map((c) => `${short(c.authorName, 40)} on ${c.platform}: "${short(c.text, 200)}"${c.draftReply ? `; the team suggests "${short(c.draftReply, 160)}"` : ''}`))] : []),
-    `AD ACCOUNT: ${adAccountId && dailyCap ? `connected; all ads together may spend ${dailyCap} ${currency} a day, one ad runs ${maxDays} days at most` : 'not ready: no ad can be made until they connect it and set the most it may spend a day at https://velocityrides.app/dashboard/social/ads'}`,
+    `AD ACCOUNT: ${adAccountId && dailyCap ? `connected; all ads together may spend ${dailyCap} ${currency} a day, one ad runs ${maxDays} days at most${lacking.length ? `. Goals that cannot run yet, and what they have to do first:${lacking.join('')}` : ''}` : 'not ready: no ad can be made until they connect it and set the most it may spend a day at https://velocityrides.app/dashboard/social/ads'}`,
     list('ADS', d.ads.map((c) => `"${short(c.name, 60)}", ${live(c) ? 'running' : 'paused'}, ${c.dailyBudget ?? 'no'} ${currency} a day, this week ${Math.round(c.week?.spend ?? 0)} ${currency} spent, ${c.week?.results ?? 0} results${c.verdict?.headline ? `; ${short(c.verdict.headline, 100)}` : ''}`)),
-    list('AD DRAFTS', d.drafts.map((a) => `"${short(a.plan.headline, 80)}", for ${a.plan.objective}, shown to ${peopleOf(a.plan.audience)}, ${a.budget} ${a.currency} a day for ${a.plan.days} days; it says: "${short(a.plan.primaryText, 200)}"`)),
+    list('AD DRAFTS', d.drafts.map((a) => `"${short(a.plan.headline, 80)}", for ${a.plan.objective}, shown to ${peopleOf(a.plan.audience)}, ${a.budget} ${a.currency} a day for ${a.plan.days} days; it says: "${short(a.plan.primaryText, 200)}"${a.plan.objective === 'leads' ? `; its form asks for the name, the phone number${(a.plan.ask ?? []).map((q) => `, "${q}"`).join('')}` : ''}${a.budgetNote ? `; ${short(a.budgetNote, 240)}` : ''}`)),
     d.store
       ? `STORE: ${d.store.url}${sales ? `, this week ${sales.week.orders} orders worth ${Math.round(sales.week.revenue)} ${sales.currency}, 30 days ${sales.month.orders} orders worth ${Math.round(sales.month.revenue)} ${sales.currency}` : ''}`
       : 'STORE: none connected',

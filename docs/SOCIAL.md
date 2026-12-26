@@ -704,13 +704,25 @@ still for Google Ads, by hand. The paid desk is Meta only.
 - **Numbers that spend money are code, never the model.** The model proposes a
   plan (objective, cities, ages, copy, a budget); `normalisePlan` clamps every
   field and `clampBudget` decides the budget against the cap.
-- **The goal is settled first.** Four can be run (`AD_GOALS`): WhatsApp chats, visits,
-  reach and engagement. Sales counted by a pixel, lead forms and app installs cannot,
-  and Vexa says so and offers the nearest one. In the browser she asks for the goal, the
+- **The goal is settled first.** Seven can be run (`AD_GOALS`): WhatsApp chats, leads,
+  website sales, app installs, visits, reach and engagement. In the browser she asks for the goal, the
   offer, the people and the money, reads the rivals' ads in Meta's public Ad Library, and
   only then draws the ad. A plan designed in conversation is drawn as agreed, not planned again.
 - **A chat ad** (`messages`) opens WhatsApp with the number linked to the Facebook Page and
   needs no website. With no number linked it is refused before anything is drawn.
+- **What a goal needs at Meta** is read before anything is drawn ([`adsGoals.ts`](../backend/functions/src/social/adsGoals.ts)),
+  and the owner is told the step that is missing. The answers are kept on `system/socialAds` as `goals`,
+  so the planner and Vexa in the browser offer only what can run (`goalsNow`, on every plan and every reading).
+  - `leads`: Facebook's lead form terms accepted for the Page
+    (https://www.facebook.com/legal/leadgen/tos, by the owner, never by Vexa) and a privacy policy, found on the
+    website or written on the Ads page. The form asks for the name, the phone number and up to three questions of
+    the owner's (`ask`). Meta keeps what people write: **Get the leads** on the campaign opens its file. Showing
+    leads inside Vexa needs the `leads_retrieval` permission, which Meta grants after App Review; it is not asked for.
+  - `sales`: a pixel on the ad account that reported at least one `Purchase` in the last seven days.
+    Meta looks for buyers by learning from purchases; with none it only spends.
+  - `installs`: the Android app registered with Meta under its Google Play listing. An app without the Facebook SDK
+    reports no installs, so its ad is bought and judged by taps (`counted: false`), and the draft says so.
+    iPhone apps are refused: they need Apple's SKAdNetwork on the campaign.
 - **Benchmarks.** What a click, a thousand views and an engagement typically
   cost on Meta in Pakistan (rupees; a dollar account divides by a fixed rate
   that only moves the yardstick). Once the account has two campaigns with a
@@ -847,9 +859,9 @@ music and a voice like the organic reels.
    ad account and the Page.
 3. Answer the two questions: the daily limit, and ask-first or direct.
 
-A traffic campaign has run on a live account (20 November 2026). A WhatsApp one has not:
-its calls follow Meta's click-to-WhatsApp guide, so the first is the real test. Start it in
-`ask` mode with a small limit.
+A traffic campaign has run on a live account (20 November 2026). WhatsApp chats, leads, sales and
+installs have not: their calls follow Meta's guides, so the first of each is the real test. Start it
+in `ask` mode with a small limit.
 
 ## 6a. A Studio workspace's launch, and the calendar made ahead
 
