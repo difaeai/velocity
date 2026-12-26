@@ -38,8 +38,10 @@
     if (typable(el) || el.tagName === 'SELECT') return labelOf(el);
     if (el.tagName === 'INPUT') return /button|submit|reset/.test(el.type) ? clean(el.value || el.type) : labelOf(el);
     const picture = el.querySelector('img[alt]:not([alt=""]),svg[aria-label],svg title');
+    // A bare "2" in a list of chats says nothing without its hidden "2 unread messages".
+    const count = [...el.querySelectorAll('[aria-label]')].find((x) => /^\d+$/.test(x.innerText?.trim()))?.getAttribute('aria-label');
     return clean(
-      el.getAttribute('aria-label') || el.innerText || el.title || picture?.alt || picture?.getAttribute?.('aria-label') || picture?.textContent ||
+      el.getAttribute('aria-label') || (count && `${el.innerText} (${count})`) || el.innerText || el.title || picture?.alt || picture?.getAttribute?.('aria-label') || picture?.textContent ||
         (el.pathname ? el.pathname.split('/').filter(Boolean).pop() : ''),
     );
   }
@@ -129,7 +131,15 @@
       } else if (node.tagName === 'IMG' && node.alt && near(node)) {
         text += ` (picture: ${clean(node.alt, 120)}) `;
       }
-      for (const child of node.tagName === 'SLOT' && node.assignedNodes().length ? node.assignedNodes() : (node.shadowRoot ?? node).childNodes) walk(child, hand);
+      // WhatsApp keeps who wrote a message, and when, in marks that nobody sees.
+      if (node.dataset.prePlainText) text += `${node.dataset.prePlainText} `;
+      const inside = [...(node.tagName === 'SLOT' && node.assignedNodes().length ? node.assignedNodes() : (node.shadowRoot ?? node).childNodes)];
+      // A long list that is drawn piece by piece has its rows in any order; on the screen the first one is the first.
+      if (inside.length > 2 && inside.some((row) => /translateY/.test(row.style?.transform))) {
+        const top = (row) => row.getBoundingClientRect?.().top ?? 0;
+        inside.sort((a, b) => top(a) - top(b));
+      }
+      for (const child of inside) walk(child, hand);
       if (block) flush();
     }
 
@@ -163,9 +173,9 @@
   }
 
   /** `querySelectorAll` stops at the parts a site builds as components of its own; this goes into them. */
-  const fields = (root) => [...root.querySelectorAll(FIELD), ...[root, ...root.querySelectorAll('*')].flatMap((el) => (el.shadowRoot ? fields(el.shadowRoot) : []))];
+  const every = (what, root) => [...root.querySelectorAll(what), ...[root, ...root.querySelectorAll('*')].flatMap((el) => (el.shadowRoot ? every(what, el.shadowRoot) : []))];
   /** Everything on the screen that words can go into. */
-  const boxes = () => fields(front() ?? document).filter((el) => typable(el) && near(el));
+  const boxes = () => every(FIELD, front() ?? document).filter((el) => typable(el) && near(el));
 
   /** Words written on the page and not sent yet: what a "Post" beside them would post. */
   const waiting = () =>
@@ -177,8 +187,17 @@
 
   /** What she picked or ticked at this address, and nobody has saved yet. */
   const chosen = new Map();
-  const pick = (el, list, name) => chosen.set(list || el, [location.href, [list, name].filter(Boolean).join(': ')]);
-  const picked = () => [...chosen.values()].filter(([at]) => at === location.href).map(([, what]) => what).join('\n');
+  const pick = (el, list, name) => chosen.set(list || el, [location.href, [list, name].filter(Boolean).join(': '), el]);
+  const picked = (row) => [...chosen.values()].filter(([at, , el]) => at === location.href && (!row || row.contains(el))).map(([, what]) => what).join('\n');
+  /** The line of a list that a button stands in. "Complete" says nothing about which order; a page laid out as a table is no list. */
+  const rowOf = (el) => {
+    const row = el.closest('tr,[role=row]');
+    return row && row.innerText.length < 400 ? row : null;
+  };
+
+  /** Whom the words would reach: on WhatsApp nothing else on the card tells it. */
+  const chatWith = () => (location.host === 'web.whatsapp.com' && clean(document.querySelector('#main header')?.innerText.split('\n').find((s) => s.trim()), 60)) || '';
+  const sends = (name) => (chatWith() && waiting() ? `Send to ${chatWith()} on WhatsApp` : name);
 
   let ring;
   /** Show the user where she is about to act. */
@@ -252,8 +271,10 @@
   async function click(el, yes, final, list) {
     const [kind, name] = [kindOf(el), nameOf(el)];
     const submit = el.type === 'submit' && Boolean(el.form) && !el.form.matches('[role=search]');
-    if (!yes && needsYes({ by: 'click', kind, name, words: waiting(), chosen: picked(), submit, final }))
-      return { ask: name || 'this button', words: [waiting(), picked()].filter(Boolean).join('\n') };
+    if (!yes && needsYes({ by: 'click', kind, name, words: waiting(), chosen: picked(), submit, final })) {
+      const row = rowOf(el);
+      return { ask: sends(name || 'this button'), words: [row && clean(row.innerText), waiting(), picked(row)].filter(Boolean).join('\n') };
+    }
     const what = `${kind} "${name}"`;
     await point(el);
     const link = el.closest('a[href]');
@@ -312,6 +333,12 @@
           await sleep(700);
           choice = drawn();
         }
+        // A list that is fetched, such as a shop's goods, is empty until the words are in its own search field.
+        const field = [document.activeElement, el].find((x) => x && typable(x) && (isSearch(x) || x.hasAttribute('aria-autocomplete')));
+        if (!choice && field) {
+          await write(field, a.text.trim());
+          for (let i = 0; i < 6 && !(choice = drawn()); i++) await sleep(500);
+        }
         return choice ? click(choice, yes, a.final, list) : { note: `The list of ${what} has no "${a.text}": look at what it has`, lost: true };
       }
       const option = among([...el.options], (o) => o.text.trim());
@@ -336,7 +363,7 @@
 
     if (a.do === 'type' || a.do === 'key') {
       const key = a.key ?? 'Enter';
-      if (key === 'Enter' && !yes && needsYes({ by: 'enter', search: typable(el) && isSearch(el), final: a.final })) return { ask: 'Enter', words: waiting() };
+      if (key === 'Enter' && !yes && needsYes({ by: 'enter', search: typable(el) && isSearch(el), final: a.final })) return { ask: sends('Enter'), words: waiting() };
       hit(el, key);
       return { note: `Pressed ${key} in ${what}${a.text ? ` after writing "${clean(a.text, 300)}"` : ''}` };
     }
@@ -361,5 +388,81 @@
       setTimeout(end, max);
     });
 
-  globalThis.vexaPage = { look, act, rest };
+  /** The video being copied, and how it was before. */
+  let film = null;
+
+  /** Where a video is on the screen, `size` being how much of it can be seen. */
+  function frameOf(el) {
+    const r = el.getBoundingClientRect();
+    const [x, y] = [Math.max(r.left, 0), Math.max(r.top, 0)];
+    const [w, h] = [Math.min(r.right, innerWidth) - x, Math.min(r.bottom, innerHeight) - y];
+    return { x, y, w, h, size: w > 0 && h > 0 ? w * h : 0, across: innerWidth };
+  }
+
+  /**
+   * Play the video that takes up most of the screen from its start, for `max` seconds at most, and copy it as it plays. It
+   * plays without a sound, which the copy has all the same: her microphone would take it for somebody talking. Without
+   * `recorded` the site lets nobody copy it, and pictures of the screen have to do. Comes back empty when there is none.
+   */
+  async function watch(max) {
+    let v;
+    for (let i = 0; i < 16 && !v; i++) {
+      if (i) await sleep(500);
+      v = every('video', document).filter((el) => el.readyState && frameOf(el).size > 10_000).sort((a, b) => frameOf(b).size - frameOf(a).size)[0];
+    }
+    if (!v) return null;
+    film = { v, was: { muted: v.muted, loop: v.loop, currentTime: v.currentTime }, paused: v.paused, parts: [], last: 0, still: 0 };
+    v.scrollIntoView({ block: 'center', behavior: 'instant' });
+    Object.assign(v, { muted: true, loop: false, currentTime: 0 });
+    try {
+      await Promise.race([v.play(), sleep(10_000)]);
+    } catch {
+      await watched(true);
+      return null;
+    }
+    film.seconds = Math.min(Number.isFinite(v.duration) ? v.duration : max, max);
+    try {
+      film.recorder = new MediaRecorder(v.captureStream(), { mimeType: 'video/webm', videoBitsPerSecond: 500_000, audioBitsPerSecond: 48_000 });
+      const { parts } = film;
+      film.recorder.ondataavailable = (e) => parts.push(e.data);
+      film.recorder.start();
+    } catch {
+      film.recorder = null; // it comes from another address, which did not allow it
+    }
+    return { seconds: Math.round(film.seconds), recorded: Boolean(film.recorder) };
+  }
+
+  /** How far it is. At its end, or with `stop`, the page gets its video back as it was, and `clip` is the copy. */
+  async function watched(stop) {
+    const { v, was, recorder, parts } = film;
+    const at = v.currentTime;
+    // Eight looks without a move: it is stuck. A smaller time than before: the site began it again.
+    film.still = at === film.last ? film.still + 1 : 0;
+    const over = stop || v.ended || !v.isConnected || at >= film.seconds - 0.2 || at < film.last - 1 || film.still > 8;
+    const seen = Math.max(at, film.last);
+    film.last = at;
+    if (!over) return { at, frame: frameOf(v) };
+    let clip = '';
+    // It stops by itself where the video ends.
+    if (recorder?.state === 'recording') {
+      await new Promise((done) => {
+        recorder.onstop = done;
+        recorder.stop();
+      });
+    }
+    if (recorder && !stop) {
+      clip = await new Promise((done) => {
+        const reader = new FileReader();
+        reader.onload = () => done(reader.result.split(',')[1] ?? '');
+        reader.readAsDataURL(new Blob(parts));
+      });
+    }
+    Object.assign(v, was);
+    if (film.paused) v.pause();
+    else void v.play().catch(() => {});
+    film = null;
+    return { at: seen, over: true, clip };
+  }
+
+  globalThis.vexaPage = { look, act, rest, watch, watched };
 })();

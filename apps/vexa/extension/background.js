@@ -48,6 +48,11 @@ const DO = {
     const [{ result }] = await chrome.scripting.executeScript({ target, args: [name, args], func: (fn, given) => globalThis.vexaPage[fn](...given) });
     return result;
   },
+  /** What the tab in front looks like now. Chrome gives two of these a second. */
+  async shot(id) {
+    const { active: seen, windowId } = await chrome.tabs.get(id);
+    return seen ? chrome.tabs.captureVisibleTab(windowId, { format: 'jpeg', quality: 80 }) : null;
+  },
   /** Voice on or off. The badge says so on the pages she cannot be put on. Tells whether she is on the page now. */
   async voice(on) {
     await chrome.storage.session.set({ on });
@@ -60,6 +65,9 @@ const DO = {
   /** The number of the card they agreed to (WORDING in vexa.js). */
   agreed: async () => (await chrome.storage.local.get('agreed')).agreed,
   agree: (agreed) => chrome.storage.local.set({ agreed }),
+  /** The language they chose for her: 'ur' or 'en'. */
+  tongue: async () => (await chrome.storage.local.get('tongue')).tongue,
+  chose: (tongue) => chrome.storage.local.set({ tongue }),
 };
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {

@@ -2,15 +2,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { LINES, freeTalk, spokenIn } from '../lines.js';
+import { INTRO, LINES, freeTalk, tongueIn } from '../lines.js';
 
-const SHOP = { lang: 'ur', plans: [{ id: 'research', month: 20 }, { id: 'all', month: 32 }], day: 1 };
+const SHOP = { plans: [{ id: 'research', month: 20 }, { id: 'all', month: 32 }], day: 1 };
 const talk = (en, more) => freeTalk({ ur: '', en }, { ...SHOP, ...more });
 /** The beginning of each line, as the screen shows it. */
-const says = ({ lang, lines }) => lines.map((line) => (lang === 'ur' ? line.roman : line.en).split(/[:,.]/)[0]);
+const says = ({ lines }) => lines.map((line) => line.roman.split(/[:,.]/)[0]);
 
 test('every line is there for the screen and for each voice, in its own letters', () => {
-  const all = [...Object.values(LINES), ...talk('batao sab kuch kitne ka hai aur ads bhi').lines, ...talk('research, emails and my online store').lines];
+  const all = [...Object.values(LINES), ...INTRO, ...talk('batao sab kuch kitne ka hai aur ads bhi').lines, ...talk('research, emails and my online store').lines];
   for (const { en, roman, hi, ur } of all) {
     for (const latin of [en, roman]) assert.match(latin, /^[\x20-\x7e]+$/, latin);
     assert.match(hi, /^[\u0900-\u097f\d ,:.?]+$/, hi);
@@ -18,28 +18,43 @@ test('every line is there for the screen and for each voice, in its own letters'
   }
 });
 
-test('she says hello, asks again after a greeting, and answers in their language', () => {
+test('she knows when they choose a language, and does not take work for it', () => {
+  for (const [en, is] of [['English', 'en'], ['Urdu', 'ur'], ['ab Urdu mein baat karo', 'ur'], ['Please speak English with me', 'en'], ['main english main comfortable hun', 'en'], ['Urdu mein post banao', null], ['find an English teacher', null], ['', null]]) {
+    assert.equal(tongueIn({ ur: '', en }), is, en);
+  }
+  assert.equal(tongueIn({ ur: 'اردو میں بات کرو', en: 'or do my bad karo' }), 'ur');
+  assert.equal(tongueIn({ ur: 'انگلش', en: '' }), 'en');
+  for (const [en, is] of [['English', null], ['Urdu mein', null], ['speak English', 'en'], ['ab Urdu mein baat karo', 'ur']]) assert.equal(tongueIn({ ur: '', en }, 'ur'), is, en);
+});
+
+test('who she is names all of her work', () => {
+  const all = INTRO.map(({ en }) => en).join(' ');
+  for (const work of ['orders', 'new ones', 'stock', 'prices', 'refunds', 'comments', 'emails', 'WhatsApp', 'buyers', 'reels', 'stories', 'posts', 'rivals', 'campaigns', 'browser', 'forms', 'video', 'your yes']) assert.ok(all.includes(work), work);
+  assert.doesNotMatch(all, /gemini|groq/i);
+  // Asked for it, she tells it again. That is no work to begin with.
+  for (const about of ['what can you do for me', 'tum kya kar sakti ho']) {
+    const { lines, told, keep } = talk(about);
+    assert.deepEqual([lines.slice(0, -1), told, keep], [INTRO.slice(1), false, false], about);
+  }
+});
+
+test('she says hello, and asks again after a greeting', () => {
   assert.deepEqual(says(talk('')), ['Assalam o alaikum']);
   for (const hello of ['Hello Vexa', 'Assalam o alaikum Vexa', 'ji haan', 'السلام علیکم']) {
-    const { lang, lines, sells } = talk(hello);
-    assert.deepEqual([lang, lines[0], sells], ['ur', LINES.more, false], hello);
+    const { lines, sells } = talk(hello);
+    assert.deepEqual([lines[0], sells], [LINES.more, false], hello);
   }
-  assert.equal(talk('I have a small bakery in Lahore').lang, 'en');
-  assert.equal(talk('meri bakery hai Lahore mein', { lang: 'en' }).lang, 'ur');
-  assert.equal(freeTalk({ ur: 'میری بیکری ہے', en: '' }, SHOP).lang, 'ur');
-  assert.equal(spokenIn({ ur: '', en: 'ok' }), undefined);
 });
 
-test('her plan begins with what they named, and what they want done is kept for after they have paid', () => {
+test('what they want done is noted, with what they named, and kept for after they have paid', () => {
   const plain = talk('meri bakery hai Lahore mein');
-  assert.deepEqual(says(plain), ['Theek hai', 'Aap ka poora social media', 'Product hunt', 'Ads aur campaigns', 'Aap ki posts par aane wale comments', 'Aap ka online store', 'Aage barhne ke liye ek plan le lein']);
+  assert.deepEqual(plain.lines, [LINES.noted, LINES.choose]);
   assert.deepEqual([plain.told, plain.sells, plain.keep], [true, true, true]);
-  assert.deepEqual(says(talk('daraz ki dukan ke liye product hunt karo')).slice(1, 3), ['Product hunt', 'Aap ka online store']);
-  // Asked what she can do, she tells it; that is no work to begin with.
-  for (const about of ['what can you do for me', 'tum kya kar sakti ho']) assert.deepEqual([talk(about).told, talk(about).keep], [true, false], about);
+  assert.deepEqual(says(talk('daraz ki dukan ke liye product hunt karo')).slice(0, 2), ['Product hunt', 'Aap ka online store']);
+  assert.match(talk('mere WhatsApp ka jawab do').lines[0].en, /WhatsApp/);
 });
 
-test('once she has told it all she answers what is asked, and no more', () => {
+test('once they have told her she answers what is asked, and no more', () => {
   const again = { told: true };
   assert.deepEqual(says(talk('mere comments ka jawab bhi dogi', again)), ['Aap ki posts par aane wale comments', 'Aage barhne ke liye ek plan le lein']);
   const other = talk('aaj mausam kaisa hai', again);

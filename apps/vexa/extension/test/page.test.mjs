@@ -12,11 +12,22 @@ const PAGE = `<!doctype html><title>Gul Shoes</title><p>Winter shoes, Rs 2,499</
 <label>Password <input type="password" value="hunter2"></label><button onclick="sale.hidden=false">Sell</button><p id="log"></p>
 <label>Order status <select id="state"><option>Processing</option><option>Completed</option></select></label><button onclick="log.textContent='SAVED '+state.value">Update</button>
 <label><input type="checkbox"> Manage stock</label><button role="switch" aria-checked="false" aria-label="Eid sale ad" onclick="log.textContent='SPENDING'"></button><div id="part"></div>
+<table><tr><td>#1041 Ali Raza</td><td>Rs 990</td><td><button onclick="log.textContent='COMPLETED 1041'">Complete</button></td></tr></table>
 <button onclick="more.hidden=false">Ask</button><textarea id="more" placeholder="Your question" hidden></textarea>
 <div id="sale" role="dialog" aria-label="Item for sale" style="position:fixed;inset:0;background:#fff" hidden><label>Title <input id="title"></label>
 <div id="kind" role="combobox" tabindex="0" onclick="list.hidden=!list.hidden">Category <b></b></div></div>
 <div id="list" role="dialog" style="position:fixed;top:120px" hidden><button>Bags</button><button>Shoes</button><button>Delete listing</button></div>
 <style>[hidden]{display:none}</style><script>part.attachShadow({ mode: 'open' }).innerHTML = '<textarea placeholder="Note to customer"></textarea><button>Save note</button>'; list.onclick = (e) => { kind.querySelector('b').textContent = e.target.textContent; list.hidden = true; }</script>`;
+
+/** WhatsApp's own marks, as its page has them: rows drawn in any order, chats without buttons, and "Send" only once something is written. */
+const row = (at, name, more) => `<div role="listitem" style="position:absolute;height:60px;transform:translateY(${at * 60}px)"><div style="cursor:pointer" onclick="document.querySelector('#main header span').textContent='${name}'"><span title="${name}">${name}</span> ${more}</div></div>`;
+const WHATSAPP = `<!doctype html><meta charset="utf-8"><title>(2) WhatsApp</title><div id="pane-side" style="position:relative;height:200px">
+${row(1, 'Ali Raza', 'ok thanks')}${row(2, 'Family', 'photo')}${row(0, 'Sana Khan', 'Size 38? <span aria-label="2 unread messages">2</span>')}</div>
+<div id="main"><header><div role="button"><span>Sana Khan</span></div></header><div class="copyable-text" data-pre-plain-text="[10:42, 26/12/2026] Sana Khan: "><span>Size 38 hai? 2 chahiye</span></div>
+<footer><div contenteditable="true" role="textbox" aria-label="Type a message" style="min-height:20px" oninput="send.hidden=!this.textContent"></div><button id="send" aria-label="Send" hidden onclick="log.textContent='SENT'">➤</button></footer></div><p id="log"></p>`;
+
+/** Three seconds, made with ffmpeg: testsrc=size=32x32:rate=3 */
+const FILM = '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';
 
 const file = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
 const exe = process.env.CHROME ?? (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : 'google-chrome');
@@ -49,7 +60,11 @@ before(async () => {
   chrome.stdio[4].setEncoding('utf8').on('data', (chunk) => {
     const parts = (rest + chunk).split('\0');
     rest = parts.pop();
-    for (const answer of parts.map((p) => JSON.parse(p))) answers.get(answer.id)?.(answer);
+    for (const answer of parts.map((p) => JSON.parse(p))) {
+      answers.get(answer.id)?.(answer);
+      // WhatsApp's address with the page below behind it: nothing is asked of the real one.
+      if (answer.method === 'Fetch.requestPaused') void send('Fetch.fulfillRequest', { requestId: answer.params.requestId, responseCode: 200, body: Buffer.from(WHATSAPP).toString('base64') });
+    }
   });
   const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
   session = (await send('Target.attachToTarget', { targetId, flatten: true })).sessionId;
@@ -124,6 +139,39 @@ test('picks from a drop-down drawn outside its form, and still asks before a fin
   assert.equal(await js('kind.innerText'), 'Category Shoes');
 });
 
+test('a list that is fetched gets the words in its own search field first', async () => {
+  await js(`document.body.insertAdjacentHTML('beforeend', '<div id="goods" role="combobox" tabindex="0" onclick="found.hidden=false;q.focus()">Search for a product</div><div id="found" role="dialog" style="position:fixed;top:0;background:#fff" hidden><input id="q" aria-autocomplete="list"><ul id="hits"></ul></div>');
+    q.oninput = () => setTimeout(() => (hits.innerHTML = /boots/i.test(q.value) ? '<li role="option">Winter boots (#88)</li>' : ''), 300);
+    hits.onclick = (e) => { goods.textContent = e.target.textContent; found.hidden = true; }; 0`);
+  const text = await look();
+  assert.match((await act({ do: 'choose', id: id(text, 'Search for a product'), text: 'Winter boots' })).note, /Winter boots \(#88\)/);
+  assert.equal(await js('goods.textContent'), 'Winter boots (#88)');
+});
+
+test('a video is watched from its start without a sound, copied, and given back as it was', async () => {
+  await js(`(async () => {
+    const film = Object.assign(document.createElement('video'), { id: 'film', loop: true, src: 'data:video/webm;base64,${FILM}' });
+    film.style.cssText = 'position:fixed;top:0;left:0;width:200px;height:200px';
+    document.body.append(film);
+    await new Promise((r) => (film.onloadeddata = r));
+  })()`);
+  const begun = await js('vexaPage.watch(90)');
+  assert.equal(begun.recorded, true);
+  assert.deepEqual(await js('[film.muted, film.loop]'), [true, false]);
+  let now;
+  for (let i = 0; i < 40 && !now?.over; i++) {
+    now = await js('new Promise((r) => setTimeout(r, 250)).then(() => vexaPage.watched(false))');
+  }
+  assert.ok(now.over && now.at > 1, JSON.stringify(now).slice(0, 200));
+  assert.equal(Buffer.from(now.clip, 'base64').subarray(0, 4).toString('hex'), '1a45dfa3');
+  assert.deepEqual(await js('[film.muted, film.loop, film.paused]'), [false, true, true]);
+
+  // A stop: the page has it back at once, and there is no copy.
+  await js('vexaPage.watch(90)');
+  assert.deepEqual((await js('vexaPage.watched(true)')).clip, '');
+  assert.deepEqual(await js('[film.muted, film.paused]'), [false, true]);
+});
+
 test('an order’s new status is picked freely, and kept only on a yes', async () => {
   const text = await look();
   const update = id(text, 'button "Update"');
@@ -136,6 +184,13 @@ test('an order’s new status is picked freely, and kept only on a yes', async (
   assert.match((await act({ do: 'click', id: update })).note, /^Pressed/);
 });
 
+test('a button in a list of orders is asked about with its own order, not with what was picked elsewhere', async () => {
+  const text = await look();
+  await act({ do: 'choose', id: id(text, 'Order status'), text: 'Completed' });
+  assert.deepEqual(await act({ do: 'click', id: id(text, 'button "Complete"') }), { ask: 'Complete', words: '#1041 Ali Raza Rs 990 Complete' });
+  assert.equal(await js('log.textContent'), '');
+});
+
 test('a switch works at once, a tick waits for its “Update”, and words in a component of the site’s own count too', async () => {
   const text = await look();
   const click = (line, yes) => act({ do: 'click', id: id(text, line) }, yes);
@@ -146,4 +201,32 @@ test('a switch works at once, a tick waits for its “Update”, and words in a 
   await click('button "Update"', true);
   assert.match((await act({ do: 'type', id: id(text, 'Note to customer'), text: 'Sent today' })).note, /^Wrote/);
   assert.deepEqual(await click('button "Save note"'), { ask: 'Save note', words: 'Sent today' });
+});
+
+test('on WhatsApp she reads the chats in their order, writes the answer, and sends it only on a yes that names the person', async () => {
+  await send('Fetch.enable', { patterns: [{ urlPattern: 'https://web.whatsapp.com/*' }] });
+  try {
+    await send('Page.navigate', { url: 'https://web.whatsapp.com/' });
+    for (let i = 0; i < 50 && !(await js('Boolean(document.getElementById("send"))')); i++) await new Promise((r) => setTimeout(r, 100));
+    await js(`${file('core.js')};${file('page.js')};0`);
+    let text = await look();
+    const chats = text.split('\n').filter((l) => /Sana Khan.*unread|Ali Raza|Family/.test(l));
+    assert.deepEqual(chats.map((l) => l.match(/Sana|Ali|Family/)[0]), ['Sana', 'Ali', 'Family'], text);
+    assert.match(text, /\[10:42, 26\/12\/2026\] Sana Khan: Size 38 hai\? 2 chahiye/);
+    await act({ do: 'click', id: id(text, 'Sana Khan') });
+    assert.match((await act({ do: 'type', id: id(text, 'Type a message'), text: 'Ji, 38 hai.' })).note, /^Wrote "Ji, 38 hai\."/);
+    text = await look();
+    const asks = { ask: 'Send to Sana Khan on WhatsApp', words: 'Ji, 38 hai.' };
+    for (const move of [{ do: 'click', id: id(text, '"Send"') }, { do: 'key', key: 'Enter', id: id(text, 'Type a message') }]) {
+      const { ask, words } = await act(move);
+      assert.deepEqual({ ask, words }, asks);
+    }
+    assert.equal(await js('log.textContent'), '');
+    await act({ do: 'click', id: id(text, '"Send"') }, true);
+    assert.equal(await js('log.textContent'), 'SENT');
+  } finally {
+    await send('Fetch.disable');
+    await send('Page.navigate', { url: 'about:blank' });
+    await new Promise((r) => setTimeout(r, 300));
+  }
 });

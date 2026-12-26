@@ -7,12 +7,15 @@
  * roll-up says nothing at all when nothing has been watched, and the search
  * words come from our own subject rather than from the brand's name.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { isoSeconds } from '../platforms';
 import { clearFirestore } from '../../travelMate/__tests__/helpers';
+import { watchReference } from '../reference';
 import { EMPTY_STYLE, learn, median, researchStudyViral, studyQuery, studyRef, studyViral, viralBlock, type ViralStudy } from '../viralStudy';
 import { EMPTY_BRIEF, type SocialSettings } from '../types';
+
+vi.mock('../reference', async (original) => ({ ...(await original<typeof import('../reference')>()), watchReference: vi.fn() }));
 
 const beats = (n: number, onScreen: boolean) =>
   Array.from({ length: n }, (_, i) => ({ at: `${i}s`, what: `beat ${i}`, onScreen: onScreen ? `LINE ${i}` : '' }));
@@ -134,6 +137,21 @@ describe('a video the owner hands over', () => {
     const run = (researchStudyViral as unknown as { run: (r: object) => Promise<unknown> }).run;
     const links = ['https://www.instagram.com/reel/abc/'];
     await expect(run({ data: { links }, auth: { uid: 'owner', token: { role: 'admin' } } })).rejects.toMatchObject({ code: 'invalid-argument' });
+  });
+
+  it('is watched from the copy Chrome made of it, on any site, and the copy is not kept', async () => {
+    await clearFirestore();
+    const url = 'https://www.instagram.com/reel/abc/';
+    const clip = Buffer.from('1a45dfa3', 'hex');
+    // A feed shows the next video at the same address: the second copy is watched as well.
+    for (const summary of ['A cobbler', 'A tailor']) {
+      vi.mocked(watchReference).mockResolvedValueOnce({ ...study({ seconds: 20 }).read, source: url, summary });
+      expect(await studyViral({ settings: settings('shoes'), links: [url], clip })).toMatchObject({ watched: 1 });
+      expect(vi.mocked(watchReference).mock.lastCall![0]).toMatchObject({ file: { bytes: clip, name: url } });
+    }
+    const kept = await studyRef().get();
+    expect(kept.docs.map((d) => [d.get('url'), d.get('read.summary')])).toEqual([[url, 'A tailor']]);
+    expect(JSON.stringify(kept.docs[0].data())).not.toContain('Buffer');
   });
 
   it('is the newest lesson again when it was studied before', async () => {

@@ -65,7 +65,7 @@ import { IMAGE_MODEL, geminiReady } from './gemini';
 import { pictureFor } from './picture';
 import { nextShape } from './playbook';
 import { captionLook, planReel, renderReel } from './reel';
-import { referenceBrief, watchReference, youtubeLink } from './reference';
+import { CLIP, referenceBrief, watchReference, youtubeLink } from './reference';
 import { runResearch } from './research';
 import { accentFor, planStill, renderStill, stillCards } from './still';
 import { currentWorkspace, isHouse } from './scope';
@@ -1756,7 +1756,7 @@ export const ownUpload = (storagePath: string): boolean =>
 
 /** Watch the video a piece is to be made like, answering in words the console can show. */
 async function readReference(
-  ref: { youtube?: string; storagePath?: string },
+  ref: { youtube?: string; storagePath?: string; clip?: Buffer; url?: string },
   settings: SocialSettings,
   date: string,
 ): Promise<ReferenceRead> {
@@ -1770,6 +1770,8 @@ async function readReference(
         'That is not a YouTube video link. For Instagram or TikTok, download the video and upload the file.',
       );
     }
+  } else if (ref.clip) {
+    file = { bytes: ref.clip, name: ref.url ?? 'a video in Chrome' };
   } else {
     if (!ownUpload(ref.storagePath as string)) throw new HttpsError('permission-denied', 'That file is not yours.');
     const source = storage.bucket().file(ref.storagePath as string);
@@ -1903,13 +1905,15 @@ export const adminGenerateSocialPost = deskCall('content',
         brief: z.string().trim().min(3).max(1500).optional(),
         /** Post it the moment it is finished, or wait in the queue. */
         publishWhenDone: z.boolean().optional(),
-        /** "Make it like this": a public YouTube link, or a video uploaded by the console. */
+        /** "Make it like this": a public YouTube link, a video uploaded by the console, or one Vexa in Chrome saw at `url`. */
         reference: z
           .object({
             youtube: z.string().trim().max(300).optional(),
             storagePath: UPLOAD_PATH.optional(),
+            clip: CLIP.optional(),
+            url: z.string().trim().max(500).optional(),
           })
-          .refine((r) => Boolean(r.youtube) !== Boolean(r.storagePath))
+          .refine((r) => [r.youtube, r.storagePath, r.clip].filter(Boolean).length === 1)
           .optional(),
         /** The person's own video or pictures, uploaded by the console. */
         own: z.array(UPLOAD_PATH).min(1).max(10).optional(),

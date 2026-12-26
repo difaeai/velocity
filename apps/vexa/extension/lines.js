@@ -6,6 +6,14 @@
 
 /** `roman` is Urdu as the screen shows it; `hi` and `ur` are the same words for the voice that reads those letters. */
 export const LINES = {
+  tongue: {
+    en: 'Which language should I speak with you? Press one, or say it.',
+    roman: 'Main aap se kis zuban mein baat karun? Button dabayein, ya bol dein.',
+    hi: 'मैं आपसे किस ज़ुबान में बात करूँ? बटन दबाएँ, या बोल दें।',
+    ur: 'میں آپ سے کس زبان میں بات کروں؟ بٹن دبائیں، یا بول دیں۔',
+  },
+  now: { en: 'All right, English from now on.', roman: 'Theek hai, ab se Urdu.', hi: 'ठीक है, अब से उर्दू।', ur: 'ٹھیک ہے، اب سے اردو۔' },
+  start: { en: 'Shall I start?', roman: 'Shuru karun?', hi: 'शुरू करूँ?', ur: 'شروع کروں؟' },
   ask: { en: 'Shall I go ahead?', roman: 'Kar doon?', hi: 'कर दूँ?', ur: 'کر دوں؟' },
   stuck: {
     en: 'I am stuck on this page. Tell me another way to do it.',
@@ -31,11 +39,11 @@ export const LINES = {
     hi: 'जी, मैं सुन रही हूँ। आपका कारोबार क्या है, और कौन सा काम मैं सँभाल लूँ?',
     ur: 'جی، میں سن رہی ہوں۔ آپ کا کاروبار کیا ہے، اور کون سا کام میں سنبھال لوں؟',
   },
-  plan: {
-    en: 'Good. This is what I take over for you.',
-    roman: 'Theek hai. Yeh sab main aap ke liye sambhaal lungi.',
-    hi: 'ठीक है। ये सब मैं आपके लिए सँभाल लूँगी।',
-    ur: 'ٹھیک ہے۔ یہ سب میں آپ کے لیے سنبھال لوں گی۔',
+  noted: {
+    en: 'Good, I have noted that. With your plan it is the first thing I start on.',
+    roman: 'Theek hai, yeh maine likh liya. Plan chalte hi sab se pehle isi par kaam shuru karti hun.',
+    hi: 'ठीक है, ये मैंने लिख लिया। प्लान चलते ही सबसे पहले इसी पर काम शुरू करती हूँ।',
+    ur: 'ٹھیک ہے، یہ میں نے لکھ لیا۔ پلان چلتے ہی سب سے پہلے اسی پر کام شروع کرتی ہوں۔',
   },
   later: {
     en: 'I can look into that once your plan runs.',
@@ -64,6 +72,46 @@ export const LINES = {
   first: { en: 'What should I do first?', roman: 'Sab se pehle kya karun?', hi: 'सबसे पहले क्या करूँ?', ur: 'سب سے پہلے کیا کروں؟' },
 };
 
+/** Who she is and all she does: told once, right after they chose her language. A question comes after it. */
+export const INTRO = [
+  {
+    en: 'Hello, I am Vexa, your assistant. You tell me what you need, and I do it, here in your browser. Cut in whenever you like.',
+    roman: 'Assalam o alaikum, main Vexa hun, aap ki assistant. Kaam aap batayein, aap ke browser mein karungi main. Beech mein jab chahein tok dein.',
+    hi: 'अस्सलाम अलैकुम, मैं वेक्सा हूँ, आपकी असिस्टेंट। काम आप बताएँ, आपके ब्राउज़र में करूँगी मैं। बीच में जब चाहें टोक दें।',
+    ur: 'السلام علیکم، میں ویکسا ہوں، آپ کی اسسٹنٹ۔ کام آپ بتائیں، آپ کے براؤزر میں کروں گی میں۔ بیچ میں جب چاہیں ٹوک دیں۔',
+  },
+  {
+    en: 'Your shop: I go through the orders, take new ones, and see to stock, prices and refunds.',
+    roman: 'Aap ki dukaan: orders dekhti hun, naye orders leti hun, aur stock, qeemat aur refund sambhaalti hun.',
+    hi: 'आपकी दुकान: ऑर्डर देखती हूँ, नए ऑर्डर लेती हूँ, और स्टॉक, क़ीमत और रिफ़ंड सँभालती हूँ।',
+    ur: 'آپ کی دکان: آرڈر دیکھتی ہوں، نئے آرڈر لیتی ہوں، اور اسٹاک، قیمت اور ریفنڈ سنبھالتی ہوں۔',
+  },
+  {
+    en: 'Your customers: I answer their comments and emails, and their WhatsApp when you have it open. I find new buyers, too.',
+    roman: 'Aap ke customers: un ke comments aur emails ka jawab deti hun, aur WhatsApp khula ho to wahan bhi. Naye khareedar bhi dhoondti hun.',
+    hi: 'आपके कस्टमर: उनके कमेंट और ईमेल का जवाब देती हूँ, और वॉट्सऐप खुला हो तो वहाँ भी। नए ख़रीदार भी ढूँढती हूँ।',
+    ur: 'آپ کے کسٹمر: ان کے کمنٹ اور ای میل کا جواب دیتی ہوں، اور واٹس ایپ کھلا ہو تو وہاں بھی۔ نئے خریدار بھی ڈھونڈتی ہوں۔',
+  },
+  {
+    en: 'Your social media and ads: I make and post the reels, stories and posts, look at your rivals, and run your campaigns inside your daily limit.',
+    roman: 'Aap ka social media aur ads: reels, stories aur posts banati aur lagati hun, muqable walon ko dekhti hun, aur rozana ki hadd ke andar campaigns chalati hun.',
+    hi: 'आपका सोशल मीडिया और ऐड्स: रील, स्टोरी और पोस्ट बनाती और लगाती हूँ, मुक़ाबले वालों को देखती हूँ, और रोज़ की हद के अंदर कैंपेन चलाती हूँ।',
+    ur: 'آپ کا سوشل میڈیا اور ایڈز: ریل، اسٹوری اور پوسٹ بناتی اور لگاتی ہوں، مقابلے والوں کو دیکھتی ہوں، اور روزانہ کی حد کے اندر کیمپین چلاتی ہوں۔',
+  },
+  {
+    en: 'And any other work in the browser: I open websites, search, fill in forms, and learn from a video you show me.',
+    roman: 'Aur browser ka koi bhi kaam: websites kholti hun, cheezein dhoondti hun, form bharti hun, aur aap ki dikhayi hui video se seekhti hun.',
+    hi: 'और ब्राउज़र का कोई भी काम: वेबसाइट खोलती हूँ, चीज़ें ढूँढती हूँ, फ़ॉर्म भरती हूँ, और आपकी दिखाई हुई वीडियो से सीखती हूँ।',
+    ur: 'اور براؤزر کا کوئی بھی کام: ویب سائٹ کھولتی ہوں، چیزیں ڈھونڈتی ہوں، فارم بھرتی ہوں، اور آپ کی دکھائی ہوئی ویڈیو سے سیکھتی ہوں۔',
+  },
+  {
+    en: 'Before I start I tell you what I understood, and nothing goes out or costs money without your yes.',
+    roman: 'Shuru karne se pehle batati hun ke main kya samjhi, aur aap ki haan ke baghair na kuch bhejti hun na paisa lagta hai.',
+    hi: 'शुरू करने से पहले बताती हूँ कि मैं क्या समझी, और आपकी हाँ के बग़ैर न कुछ भेजती हूँ न पैसा लगता है।',
+    ur: 'شروع کرنے سے پہلے بتاتی ہوں کہ میں کیا سمجھی، اور آپ کی ہاں کے بغیر نہ کچھ بھیجتی ہوں نہ پیسہ لگتا ہے۔',
+  },
+];
+
 /** What the whole team does, in the order she tells it, and the words that name it. Her promises are the ones of the plan (`STUDIO_PLANS`). */
 const WORK = [
   {
@@ -88,18 +136,18 @@ const WORK = [
     ur: 'ایڈز اور کیمپین: میں انہیں پلان اور ڈیزائن کرتی ہوں، اور آپ کی مقرر کی ہوئی روزانہ کی حد کے اندر چلاتی ہوں۔',
   },
   {
-    is: /\b(comments?|repl(y|ies)|inbox|messages?|jawa+b|jwab)\b|کمنٹ|تبصر|جواب|میسج|پیغام/,
-    en: 'The comments on your posts: I answer them.',
-    roman: 'Aap ki posts par aane wale comments: un ke jawab main deti hun.',
-    hi: 'आपकी पोस्ट पर आने वाले कमेंट: उनके जवाब मैं देती हूँ।',
-    ur: 'آپ کی پوسٹ پر آنے والے کمنٹ: ان کے جواب میں دیتی ہوں۔',
+    is: /\b(comments?|repl(y|ies)|inbox|messages?|whats ?app|jawa+b|jwab)\b|کمنٹ|تبصر|جواب|میسج|پیغام|واٹس ?ایپ/,
+    en: 'The comments on your posts, and your WhatsApp when you have it open: I answer them.',
+    roman: 'Aap ki posts par aane wale comments, aur WhatsApp khula ho to wahan ke messages: un ke jawab main deti hun.',
+    hi: 'आपकी पोस्ट पर आने वाले कमेंट, और वॉट्सऐप खुला हो तो वहाँ के मैसेज: उनके जवाब मैं देती हूँ।',
+    ur: 'آپ کی پوسٹ پر آنے والے کمنٹ، اور واٹس ایپ کھلا ہو تو وہاں کے میسج: ان کے جواب میں دیتی ہوں۔',
   },
   {
     is: /\b(stores?|shops?|shopify|daraz|orders?|woo\w*|web ?sites?|duka+n|inventory|stock)\b|اسٹور|سٹور|دکان|دراز|آرڈر|شاپی|ویب ?سائٹ/,
-    en: 'Your online store: I open it in your browser, see to orders and products, and tell you where something is wrong.',
-    roman: 'Aap ka online store: aap ke browser mein khol kar orders aur products dekhti hun, aur batati hun ke masla kahan hai.',
-    hi: 'आपका ऑनलाइन स्टोर: आपके ब्राउज़र में खोलकर ऑर्डर और प्रोडक्ट देखती हूँ, और बताती हूँ कि मसला कहाँ है।',
-    ur: 'آپ کا آن لائن اسٹور: آپ کے براؤزر میں کھول کر آرڈر اور پروڈکٹ دیکھتی ہوں، اور بتاتی ہوں کہ مسئلہ کہاں ہے۔',
+    en: 'Your online store: I open it in your browser, see to orders and products, take new orders, and tell you where something is wrong.',
+    roman: 'Aap ka online store: aap ke browser mein khol kar orders aur products dekhti hun, naye orders leti hun, aur batati hun ke masla kahan hai.',
+    hi: 'आपका ऑनलाइन स्टोर: आपके ब्राउज़र में खोलकर ऑर्डर और प्रोडक्ट देखती हूँ, नए ऑर्डर लेती हूँ, और बताती हूँ कि मसला कहाँ है।',
+    ur: 'آپ کا آن لائن اسٹور: آپ کے براؤزر میں کھول کر آرڈر اور پروڈکٹ دیکھتی ہوں، نئے آرڈر لیتی ہوں، اور بتاتی ہوں کہ مسئلہ کہاں ہے۔',
   },
   {
     is: /\b(e-?mails?|newsletters?|leads?|sales)\b|ای ?میل|لیڈ|سیلز/,
@@ -129,21 +177,25 @@ const SMALL = new Set(
   سلام السلام و علیکم وعلیکم ہیلو ہائے ویکسا جی ہاں یس اوکے ٹھیک ہے کیسی ہو سنو`.split(/\s+/),
 );
 
-/** Everyday Urdu words that no English sentence has. The same as in `spokenIn` on the server (backend/functions/src/studio/agent.ts). */
-const ROMAN = new Set(
-  `ka ki ke ko hai hain hay hy aur kar kr karo kro kardo krdo karna krna karein karen kren mein mai mujhe mjhe mera meri mere apna apni apne
-  hamara hamari banao bnao banana likho likhna kholo dikhao batao btao bolo kaho kya kyun kaise kahan nahi nahin wala wali wale liye liay chahiye
-  sirf abhi phir yeh ye woh wo haan han theek thik shukriya dhoondo dhundo dhundho dhoondho karwao lagao bhejo dalo daalo sath jo tw
-  bhi mat likh likha likhi likhdo naya nayi naye acha achi accha acchi sab sasta sasti zyada kuch koi kitna kitni kitne kaun kis kisi raha rahi rahe
-  hun hoon hoga hogi pehla pehle pehli doosra dusra agla agli pichla pichli neeche upar wapas chalao roko dekho suno sunao aap tum uska iska aaj kal`.split(/\s+/),
+/** All that may stand beside the name of a language when it is chosen: "ab Urdu mein baat karo" is a choice, "Urdu mein post banao" is work. */
+const BESIDE = new Set(
+  `speak talk to me in please can you could we let's lets switch use language my is i i'm am like prefer want would the now ok okay yes ab aap ap tum mujh mujhe mujhse mjse se mein me main mai baat bat
+  karo kro kar kr do karein kren karna krna karni bolo bolna bolein zuban zaban theek hai ji haan han meri pasand hun comfortable with only sirf vexa rakho rakhein chahiye
+  میں مجھ مجھے سے بات کرو کریں کرنا کرنی کر دو بولو بولیں زبان اب آپ تم ٹھیک ہے جی ہاں میری پسند صرف ویکسا رکھو چاہیے`.split(/\s+/),
 );
-
-/** Urdu or English, when their words leave no doubt. */
-export function spokenIn(heard) {
-  const words = heard.en.toLowerCase().match(/[a-z']+/g) ?? [];
-  const urdu = words.filter((w) => ROMAN.has(w)).length;
-  if (urdu > 1 || (urdu && words.length < 4) || (/[\u0600-\u06FF]/.test(heard.en) && !urdu)) return 'ur';
-  return !urdu && words.length > 3 ? 'en' : undefined;
+/**
+ * The language they choose for her in so many words, or null. Once they have `chosen` one, "English" alone may as well be
+ * their answer to "Which language should the post be in?", so then they have to say that they mean the talk.
+ */
+export function tongueIn(heard, chosen) {
+  for (const said of [heard.en, heard.ur]) {
+    if (chosen && !/speak|talk|baa?t|bol|language|zuban|zaban|comfortable|بات|بول|زبان/i.test(said)) continue;
+    const left = (said.toLowerCase().match(/[\p{L}\p{M}\p{N}']+/gu) ?? []).filter((w) => !BESIDE.has(w));
+    if (left.length !== 1) continue;
+    if (/^(english|inglish|angre?zi|انگلش|انگریزی)$/.test(left[0])) return 'en';
+    if (/^(urdu|اردو)$/.test(left[0])) return 'ur';
+  }
+  return null;
 }
 
 /** The plans come from our website, so a new price needs no new version of this extension. */
@@ -159,32 +211,26 @@ function prices(plans, day) {
 }
 
 /**
- * Her side of the free talk: what she says to this. `told`: she has laid out her plan before. `sells`: now they should
- * choose a plan. `keep`: it says what they want done, and she starts with it once they have paid.
+ * Her side of the free talk, after she has told who she is: what she says to this. `told`: they have said what they want.
+ * `sells`: now they should choose a plan. `keep`: it says what they want done, and she starts with it once they have paid.
  */
-export function freeTalk(heard, { lang, told = false, plans = [], day = 0 }) {
+export function freeTalk(heard, { told = false, plans = [], day = 0 }) {
   const said = `${heard.en} ${heard.ur}`.toLowerCase();
   const count = (s) => (s.toLowerCase().match(/[\p{L}\p{M}\p{N}']+/gu) ?? []).filter((w) => !SMALL.has(w)).length;
   const words = Math.max(count(heard.en), count(heard.ur));
-  // "Assalam o alaikum" is said in every language.
-  const now = (words && spokenIn(heard)) || lang;
-  if (!said.trim()) return { lang: now, lines: [LINES.greet], told, sells: false, keep: false };
+  if (!said.trim()) return { lines: [LINES.greet], told, sells: false, keep: false };
 
   const named = WORK.filter(({ is }) => is.test(said));
   const price = plans.length > 0 && PRICE.test(said);
   const about = ABOUT_HER.test(said);
-  if (words < 3 && !named.length && !price && !about) return { lang: now, lines: [LINES.more], told, sells: false, keep: false };
+  if (words < 3 && !named.length && !price && !about) return { lines: [LINES.more], told, sells: false, keep: false };
 
   const onlyPrice = price && !named.length;
-  const answer = onlyPrice
-    ? []
-    : told
-      ? named.length ? named.slice(0, AT_ONCE) : [LINES.later]
-      : [LINES.plan, ...new Set([...named, ...WORK])].slice(0, 1 + AT_ONCE);
+  // Asked who she is she tells it again, all but the hello.
+  const answer = onlyPrice ? [] : named.length ? named.slice(0, AT_ONCE) : about ? INTRO.slice(1) : [told ? LINES.later : LINES.noted];
   return {
-    lang: now,
     lines: [...answer, ...(price ? [prices(plans, day)] : []), LINES.choose],
-    told: told || !onlyPrice,
+    told: told || !(onlyPrice || about),
     sells: true,
     keep: words > 2 && !onlyPrice && !about && (!told || named.length > 0),
   };

@@ -102,10 +102,15 @@ function draw(s) {
   $('note').textContent = s.note;
   $('consent').hidden = s.agreed !== false; // null: not known yet
   $('sign-in').hidden = !s.agreed || s.signed !== false;
-  $('bar').hidden = $('sign-out').hidden = !s.ready && !s.free;
+  const open = s.ready || s.free;
+  $('sign-out').hidden = !open;
+  // First of all the language. The buttons for everything else come after it.
+  $('tongues').hidden = !open || Boolean(s.tongue);
+  $('bar').hidden = $('tongue').hidden = !open || !s.tongue;
+  if (s.tongue) $('tongue').value = s.tongue;
   $('box').placeholder = $('box').ariaLabel = s.free ? 'Tell Vexa about your business' : 'Tell Vexa what to do';
   $('plans-now').hidden = !s.free;
-  $('can').hidden = !s.ready || Boolean(s.ask);
+  $('can').hidden = !s.ready || !s.tongue || Boolean(s.ask);
   sell(s.free ? null : s.offer);
   hours(s);
   document.querySelectorAll('#buy, #day, #packs button').forEach((button) => (button.disabled = s.opening));
@@ -116,9 +121,11 @@ function draw(s) {
   const button = s.agreed === false ? $('agree') : s.ask ? $('yes') : null;
   if (onPage && button !== watched) watch(button);
 
-  const hears = s.mood === 'listening' || (s.on && s.mood === 'asking');
-  $('mic').ariaPressed = String(hears);
-  $('mic').ariaLabel = $('mic').title = s.busy ? 'Stop' : hears ? 'Stop listening' : 'Talk to Vexa';
+  // One press, and she stays in the talk until the next one. While she works the same button stops the work, not the talk.
+  $('mic').ariaPressed = String(s.talk && !s.busy);
+  $('mic').toggleAttribute('data-sound', s.sound);
+  $('mic').title = s.busy ? 'Stop this job' : s.talk ? 'End the talk' : 'Press once and talk with Vexa';
+  $('talks').textContent = s.busy ? 'Stop' : s.talk ? 'Talking mode is on' : 'Talking mode';
 
   // shortcut: her mouth opens at random, because Chrome does not give out the sound of its own voices.
   clearInterval(mouth);
@@ -166,8 +173,13 @@ $('bar').onsubmit = (e) => {
   $('box').value = '';
 };
 
-const words = Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Karachi' ? 'ur' : 'en';
+$('tongues').onclick = ({ target }) => {
+  const lang = target.closest('button')?.value;
+  if (lang) press('language', { lang });
+};
+$('tongue').onchange = ({ target }) => press('language', { lang: target.value });
 $('can').onclick = ({ target }) => {
+  const words = $('tongue').value;
   if (!target.dataset[words]) return;
   $('can').open = false;
   $('box').value = target.dataset[words];

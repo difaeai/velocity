@@ -234,24 +234,35 @@ export interface DeskCall {
   words: string;
   /** Goes out in public or spends money: the extension makes the call only on the person's yes. */
   ask: boolean;
+  /** The video that belongs to it is not on YouTube: the extension plays it there and adds a copy (`CLIP`). 'page' is the one open now. */
+  watch?: string;
 }
 
 /** Turn a task into the callable that does it. `here` is the address of the page they have open. Pure. */
 export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk, here = ''): DeskCall {
   const go = (call: string, data: DeskCall['data'], name: string, ask = false, words = ''): DeskCall => ({ do: 'desk', call, data, name, words, ask });
   const no = (why: string) => go('', {}, why);
-  const watch = (url: string) => youtubeLink(url === 'page' ? here : url);
-  const NOT_YOUTUBE = 'Only a video on YouTube can be watched from its address. Read what the page says instead, and keep what is worth keeping as a rule';
+  /** `watch` is empty for YouTube, where our team can watch it by itself. */
+  const video = (raw: string): { url: string; watch: { watch?: string }; youtube: boolean } | null => {
+    const at = (raw === 'page' ? here : /^\w+:\/\//.test(raw) ? raw : `https://${raw}`).trim();
+    const youtube = youtubeLink(at);
+    if (youtube) return { url: youtube, watch: {}, youtube: true };
+    if (!/^https?:\/\/[^/\s]+\.[^\s]+$/i.test(at)) return null;
+    return { url: at.slice(0, 500), watch: { watch: raw === 'page' ? 'page' : at }, youtube: false };
+  };
+  const NO_VIDEO = 'There is no video at that address. Ask them for its link, or to open it';
   switch (t.task) {
     case 'make': {
-      const like = t.like && watch(t.like);
-      if (t.like && !like) return no(NOT_YOUTUBE);
-      return go(
+      const like = t.like ? video(t.like) : null;
+      if (t.like && !like) return no(NO_VIDEO);
+      const reference = like && { reference: like.youtube ? { youtube: like.url } : { url: like.url } };
+      const made = go(
         'adminGenerateSocialPost',
         // Held for their yes even on a desk that publishes by itself. `replace` only ever writes over a failed piece.
-        { format: t.kind, brief: t.text, replace: true, publishWhenDone: false, ...(like ? { reference: { youtube: like } } : {}), ...(t.on ? { targets: t.on } : {}) },
-        `Make a ${t.kind}${like ? ` like the video ${like}` : ''}: "${short(t.text, 200)}"`,
+        { format: t.kind, brief: t.text, replace: true, publishWhenDone: false, ...reference, ...(t.on ? { targets: t.on } : {}) },
+        `Make a ${t.kind}${like ? ` like the video ${short(like.url, 100)}` : ''}: "${short(t.text, 200)}"`,
       );
+      return { ...made, ...like?.watch };
     }
     case 'change':
     case 'publish':
@@ -325,8 +336,8 @@ export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk, here = ''): De
     }
     case 'learn': {
       if (!t.url) return go('researchStudyViral', {}, 'Watch the most-seen short videos of this market and learn from them');
-      const url = watch(t.url);
-      return url ? go('researchStudyViral', { links: [url] }, `Watch the video ${url} and learn from it`) : no(NOT_YOUTUBE);
+      const from = video(t.url);
+      return from ? { ...go('researchStudyViral', { links: [from.url] }, `Watch the video ${short(from.url, 100)} and learn from it`), ...from.watch } : no(NO_VIDEO);
     }
     // Every piece from now on is made by it, and a page could talk her into one: they see its words first.
     case 'rule': {

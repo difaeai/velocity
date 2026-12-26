@@ -96,6 +96,7 @@ h1 {
 }
 
 #confirm,
+#tongues,
 #limit {
   padding: 12px;
   border: 1px solid var(--lime);
@@ -104,6 +105,7 @@ h1 {
 }
 
 #confirm h2,
+#tongues h2,
 #limit h2,
 #consent h2,
 #pay h2 {
@@ -132,6 +134,17 @@ h1 {
 
 #consent li + li {
   margin-top: 6px;
+}
+
+#consent h3 {
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+
+#consent p {
+  margin: 4px 0 6px;
+  font-size: 13px;
+  color: var(--dim);
 }
 
 #consent a {
@@ -293,7 +306,24 @@ button {
   cursor: pointer;
 }
 
+#tongues p {
+  margin: 4px 0 0;
+}
+
+/* The language is one of the small things beside what she is doing. */
+#tongue {
+  height: 32px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--dim);
+  font: inherit;
+  font-size: 13px;
+}
+
 #confirm button,
+#tongues button,
 #consent button {
   margin: 12px 8px 0 0;
 }
@@ -334,11 +364,12 @@ svg {
 
 #mic {
   flex: none;
-  width: 56px;
-  height: 56px;
-  padding: 0;
-  display: grid;
-  place-items: center;
+  min-height: 48px;
+  padding: 0 18px 0 14px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
 }
 
 #mic .stop {
@@ -350,7 +381,11 @@ svg {
   border-color: var(--lime);
   background: var(--lime);
   color: #0b1310;
-  animation: hear 1.6s ease-out infinite;
+}
+
+/* It moves when she really hears a sound. */
+#mic[data-sound] {
+  animation: hear 0.9s ease-out infinite;
 }
 
 [data-busy] #mic .talk {
@@ -519,7 +554,7 @@ svg {
 
 [data-place='page'] header {
   display: grid;
-  grid-template-columns: 1fr auto auto;
+  grid-template-columns: 1fr auto auto auto;
   align-items: center;
 }
 
@@ -548,6 +583,15 @@ svg {
 
 [data-place='page'] #bar {
   justify-content: center;
+}
+
+[data-place='side'] #bar {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+[data-place='side'] #box {
+  flex: none;
 }
 
 /* ── The page that asks for the microphone (mic.html) ── */

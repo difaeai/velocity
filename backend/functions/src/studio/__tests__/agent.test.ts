@@ -3,7 +3,7 @@ import { clearFirestore } from '../../travelMate/__tests__/helpers';
 import { generateJson } from '../../social/engine';
 import { seal } from '../../social/secrets';
 import { db } from '../../lib/firebase';
-import { cleanReply, commentsHere, emptyLibrary, spokenIn, vexaAgentStep } from '../agent';
+import { cleanReply, commentsHere, emptyLibrary, spokenIn, strays, vexaAgentStep } from '../agent';
 import { vexaChatHistory } from '../chat';
 
 vi.mock('../../social/engine', async (original) => ({
@@ -79,6 +79,36 @@ describe('what the browser agent is told to do', () => {
       ['', '', undefined],
     ] as const)
       expect(spokenIn({ ur, en }), en).toBe(is);
+  });
+
+  it('answers in the language they chose, whatever they say it in', async () => {
+    const how = { ...input, heard: { ur: 'ہاؤ آر یو', en: 'how are you doing today' } };
+    answers({ lang: 'en', heard: 'How are you?', say: 'Main theek hun.', voice: 'میں ٹھیک ہوں۔', actions: [] });
+    expect(await ask({ ...how, lang: 'ur' })).toMatchObject({ lang: 'ur', voice: 'میں ٹھیک ہوں۔' });
+    expect(prompt().spoken).toBe('Urdu');
+    expect(prompt().remember).toMatch(/^They chose Urdu.*how you understood the whole job/);
+    // Answered in the other one all the same: she says it again, and an answer is better than none.
+    answers({ lang: 'en', heard: 'How are you?', say: 'I am doing very well today.', actions: [] });
+    answers({ lang: 'ur', heard: 'How are you?', say: 'Main bilkul theek hun aur aap?', voice: 'ٹھیک', actions: [] });
+    expect(await ask({ ...how, lang: 'ur' })).toMatchObject({ say: 'Main bilkul theek hun aur aap?' });
+    expect(prompt().remember).toMatch(/^You have just answered in English/);
+    answers({ lang: 'en', heard: 'How are you?', say: 'I am doing very well today.', actions: [] });
+    vi.mocked(generateJson).mockRejectedValueOnce(new Error('429: quota'));
+    expect(await ask({ ...how, lang: 'ur' })).toMatchObject({ say: 'I am doing very well today.' });
+    expect(strays({ say: 'Writing to Sana: Ji haan, size 38 hai.', actions: [{ do: 'type', id: 5, text: 'Ji haan, size 38 hai.' }] }, 'en')).toBe(false);
+    expect(strays({ say: 'Aap ke do order hain.' }, 'en')).toBe(true);
+    answers({ lang: 'ur', heard: 'How are you?', say: 'I am well.', voice: 'x', actions: [] });
+    expect(await ask({ ...how, lang: 'en', steps: ['Waited'] })).toMatchObject({ lang: 'en', voice: '' });
+    expect(prompt().remember).not.toMatch(/how you understood/);
+    // On WhatsApp the live model promised goods that nobody had said were there.
+    expect(prompt().remember).not.toMatch(/in stock/);
+    answers({ lang: 'en', heard: 'Answer them', say: 'Is size 38 in stock?', actions: [] });
+    await ask({ ...how, page: { ...input.page, url: 'https://web.whatsapp.com/' } });
+    expect(prompt().remember).toMatch(/in stock.*ask them first/);
+    // An older extension sends none.
+    answers({ lang: 'en', heard: 'How are you?', say: 'I am well.', actions: [] });
+    expect(await ask(how)).toMatchObject({ lang: 'en' });
+    expect([prompt().spoken, prompt().remember.startsWith('Begin')]).toEqual(['English', true]);
   });
 
   it('never puts Hindi letters on the screen', () => {
@@ -210,6 +240,22 @@ describe('one Vexa in the browser and on the phone', () => {
     expect(prompt().desk).toContain('1. "Vegetable chopper", sells for 1800 PKR, costs a seller 950 PKR, 4.6 stars from 1200 ratings, score 78 on 4 of 4 checks, buy from Boulton Market Traders in Karachi: https://supply.example/2, risk: Blades break');
     expect(prompt().desk).toContain('2. "Oil sprayer", sells for 900 PKR, wholesale price not found, score 40 on 1 of 4 checks');
 
+    // "Delete it" never posts it, whatever the model writes.
+    const posted = { lang: 'ur', heard: '', say: 'Pehli post delete kar rahi hun.', actions: [{ do: 'desk', task: 'publish', n: 1 }] };
+    for (const [ur, en, call] of [
+      ['پہلی پوسٹ ڈیلیٹ کر دو', 'pehli post delete kar do', ''],
+      ['پہلی پوسٹ ہٹا دو', 'pehli post hata do', ''],
+      ['', 'pehli post mein qeemat bhi likh do', ''],
+      ['', 'delete the first post', ''],
+      ['پہلی پوسٹ لگا دو', 'pehli post laga do', 'adminReviewSocialPost'],
+      ['', 'pehli post kar do', 'adminReviewSocialPost'],
+      ['', 'jo caption likha hai us ke saath post kar do', 'adminReviewSocialPost'],
+      ['ہاں', 'haan', 'adminReviewSocialPost'],
+    ]) {
+      answers(posted);
+      expect(await ask({ ...input, desk: true, heard: { ur, en } }, shop)).toMatchObject({ actions: [{ call }] });
+    }
+
     answers({ lang: 'en', heard: 'Post the new year one', say: 'Posting it.', actions: [{ do: 'desk', task: 'publish', n: 2 }] });
     expect(await ask({ ...input, desk: true }, shop)).toMatchObject({ actions: [{ call: '', name: '"New year" is approved already and goes out on 2099-01-01' }] });
   });
@@ -268,12 +314,14 @@ describe('one Vexa in the browser and on the phone', () => {
     expect(told).toContain('AD IDEAS for "Eid": \n1. Two pairs: "Buy one for your brother", video, for men in Lahore');
     expect(told).toContain('1. Bilal, Owner at Box House, a stranger: https://box.example; first message: "Do you make shoe boxes?"');
 
-    // A video elsewhere cannot be watched, and nothing else is watched in its place.
+    // A video elsewhere is played by the extension, which adds a copy of it; where there is none, nothing else is watched in its place.
     const reel = { ...page, url: 'https://www.instagram.com/reel/abc/' };
-    expect(await answer([{ task: 'learn', url: 'page' }, { task: 'make', kind: 'reel', text: 'Our workshop', like: 'page' }], reel)).toMatchObject([
-      { call: '', name: expect.stringContaining('as a rule') },
-      { call: '', name: expect.stringContaining('Only a video on YouTube') },
+    expect(await answer([{ task: 'learn', url: 'page' }, { task: 'learn', url: 'www.tiktok.com/@gul/video/7' }, { task: 'make', kind: 'reel', text: 'Our workshop', like: 'page' }], reel)).toMatchObject([
+      { call: 'researchStudyViral', data: { links: [reel.url] }, ask: false, watch: 'page' },
+      { call: 'researchStudyViral', data: { links: ['https://www.tiktok.com/@gul/video/7'] }, ask: false, watch: 'https://www.tiktok.com/@gul/video/7' },
+      { call: 'adminGenerateSocialPost', data: { reference: { url: reel.url } }, ask: false, watch: 'page' },
     ]);
+    expect(await answer([{ task: 'learn', url: 'page' }], { ...page, url: 'chrome://newtab/' })).toMatchObject([{ call: '', name: expect.stringContaining('no video') }]);
 
     // What goes out, spends, or starts going out by itself waits for a yes. The extension's core.js knows some of these by their names.
     expect(
@@ -297,6 +345,28 @@ describe('one Vexa in the browser and on the phone', () => {
       { call: 'salesFindLeads', data: { kind: 'gyms', city: 'Lahore' }, ask: false },
       { call: 'boosterSearch', data: { ask: 'a packaging supplier in Lahore' }, ask: false },
     ]);
+    // The rest of the desk: a waiting piece, an ad that is out, and the shop.
+    await Promise.all([
+      desk('socialPosts/p1', { date: '2026-12-20', format: 'reel', status: 'needs_approval', caption: 'Eid shoes', targets: ['instagram'] }),
+      desk('system/ads', { currency: 'PKR' }),
+    ]);
+    expect(
+      await answer([{ task: 'change', n: 1, text: 'Say the price' }, { task: 'turn_down', n: 1 }, { task: 'resume_ad', n: 1 }, { task: 'end_ad', n: 1 }, { task: 'budget', n: 1, perDay: 700 }, { task: 'pause_ad', n: 1 }]),
+    ).toMatchObject([
+      { call: 'adminRequestSocialChanges', data: { postId: 'p1', feedback: 'Say the price', scope: ['script', 'caption'] }, ask: false },
+      { call: 'adminReviewSocialPost', data: { postId: 'p1', approve: false }, ask: false },
+      { call: 'adminAdAction', data: { campaignId: '120001', action: 'resume' }, ask: true, name: 'Run the ad "Eid" again for 500 PKR a day' },
+      { call: 'adminAdAction', data: { campaignId: '120001', action: 'end' }, ask: true, name: 'End the ad "Eid" for good' },
+      { call: 'adminAdAction', data: { campaignId: '120001', action: 'budget', dailyBudget: 700 }, ask: true, name: 'Give the ad "Eid" 700 PKR a day' },
+      { call: 'adminAdAction', data: { campaignId: '120001', action: 'pause' }, ask: false },
+    ]);
+    expect(await answer([{ task: 'refresh', what: 'store' }, { task: 'refresh', what: 'ads' }, { task: 'refresh', what: 'comments' }, { task: 'connect_store', url: 'https://gul.example' }])).toMatchObject([
+      { call: 'storeSyncNow', ask: false },
+      { call: 'adminSyncAds', ask: false },
+      { call: 'adminSyncSocialComments', ask: false },
+      { call: 'storeStartConnect', data: { url: 'https://gul.example' }, ask: true },
+    ]);
+
     // They chose once that emails go out by themselves: then finding buyers is sending.
     await desk('system/sales', { mode: 'mailbox', sendMode: 'direct', smtp: { host: 'smtp.example', port: 465, user: 'u', from: 'hello@gul.example' } });
     expect(await answer([find])).toMatchObject([{ call: 'salesFindLeads', ask: true, name: expect.stringContaining('send an email to each') }]);
