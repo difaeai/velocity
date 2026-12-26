@@ -17,7 +17,7 @@ const MAX_LOOKS = 20;
 /** Nobody talking for this long: let go of the microphone. */
 const QUIET_MS = 60_000;
 /** Which wording of the card in view.html they agree to. Raise it when the words change: she then asks everybody again. */
-const WORDING = 2;
+const WORDING = 3;
 
 /** The request she is working on, or null. */
 let job = null;
@@ -279,6 +279,12 @@ async function move(mine, action, from, told) {
     return { note: 'Went back', lost: true };
   }
   if (action.do === 'open') {
+    // Chrome's own pages: she can bring them up, but no extension may touch them.
+    const [own] = action.url.match(/^chrome:\/\/(settings|downloads|history|bookmarks|extensions)(\/[\w/-]*)?$/) ?? [];
+    if (own) {
+      mine.tab = (await browser.open(own)).id;
+      return { note: `Opened ${own}. Chrome lets nobody but the user press anything there: tell them what to press`, lost: true };
+    }
     const url = cleanUrl(action.url, from);
     if (!url) return { note: `"${action.url}" cannot be opened`, lost: true };
     // A new site gets a new tab: what they were writing here stays where it is.
@@ -299,13 +305,73 @@ async function move(mine, action, from, told) {
   return done;
 }
 
+/** Longest she watches: a reel is over by then, and of anything longer this is what holds people. */
+const WATCH_S = 90;
+
+/**
+ * Play a video where it is and bring back a small copy of it, or a word on why there is none. Only YouTube can be watched
+ * by its address alone. `where` is that address, or 'page' for what they have open.
+ */
+async function film(mine, where) {
+  if (where !== 'page') {
+    // An address they gave themselves is opened as it is; one that only she names loses its tail, as everywhere.
+    const theirs = [mine.heard.ur, mine.heard.en, ...state.lines.filter((l) => l.who === 'you').map((l) => l.text)].some((said) => said.includes(where.replace(/^https?:\/\//, '')));
+    const url = theirs ? where : cleanUrl(where, '');
+    if (!url) return { why: `"${where}" cannot be opened` };
+    mine.tab = (await browser.open(url)).id;
+    await settle(mine.tab);
+  }
+  const begun = await browser.page(mine.tab, 'watch', WATCH_S).catch(() => null);
+  if (!begun) return { why: 'No video plays on this page. It may need a sign-in first, or a press on its play button, which the user or you can do' };
+  const shots = [];
+  let paper;
+  for (;;) {
+    const now = await browser.page(mine.tab, 'watched', mine.stop).catch(() => null);
+    if (mine.stop) return {};
+    if (!now) return { why: 'The page went away before the video was over' };
+    show({ mood: 'working', note: `Watching… ${Math.round(now.at)} of ${begun.seconds} s` });
+    if (now.over) {
+      const clip = begun.recorded ? now.clip : btoa(shots.join(''));
+      // A copy of a kilobyte is a cover without a film.
+      return now.at > 1 && clip.length > 2000 ? { clip } : { why: 'The video did not play, or cannot be copied' };
+    }
+    if (!begun.recorded) {
+      const shot = await browser.shot(mine.tab).catch(() => null);
+      if (shot) {
+        // All of one size, whatever the page does with the video in between.
+        const by = Math.min(1, 640 / Math.max(now.frame.w, now.frame.h)) / 2;
+        paper ??= new OffscreenCanvas(2 * Math.round(now.frame.w * by), 2 * Math.round(now.frame.h * by));
+        const one = await cutOut(shot, now.frame, paper);
+        // One for every second of the video, also when Chrome took longer over it.
+        do shots.push(one);
+        while (shots.length < now.at);
+      }
+    }
+    await sleep(700);
+  }
+}
+
+/** Only the video, out of a picture of the whole tab: nothing else on the screen is sent. */
+async function cutOut(shot, frame, paper) {
+  const all = await createImageBitmap(await (await fetch(shot)).blob());
+  const by = all.width / frame.across;
+  paper.getContext('2d').drawImage(all, frame.x * by, frame.y * by, frame.w * by, frame.h * by, 0, 0, paper.width, paper.height);
+  const bytes = new Uint8Array(await (await paper.convertToBlob({ type: 'image/jpeg', quality: 0.7 })).arrayBuffer());
+  return Array.from(bytes, (b) => String.fromCharCode(b)).join('');
+}
+
 /**
  * Work on her own desk, through the function the phone app uses for it, so it shows up there too. What takes minutes, such
  * as making a reel, goes on by itself.
  */
-async function desk(mine, { call: name, data, name: title, words, ask }, told) {
+async function desk(mine, { call: name, data, name: title, words, ask, watch }, told) {
   mine.desk = true;
   if (!name) return { note: title, lost: true };
+  if (watch) {
+    const { clip, why } = await film(mine, watch);
+    if (!clip) return { note: `Did not work: ${title}. ${why ?? 'Stopped'}`, lost: true };
+    Object.assign(data.reference ?? data, { clip });
+  }
   if (ask) {
     const no = await refused(mine, { title, kind: name, words }, told);
     if (no) return no;

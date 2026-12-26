@@ -132,6 +132,10 @@ export const VEXA_PRIVACY: Clause[] = [
     d: 'The microphone is used only after you press Vexa’s button and allow it in Chrome. Chrome’s own speech recognition turns what it hears into words, and for that the sound goes to Google. It hears anybody near the microphone, not only you. Our servers get the words, never the sound. While she works she goes on listening, so that you can say stop. While she waits for you she closes the microphone after a minute in which nobody speaks, and you can close it yourself with Stop listening or Close. Her answers are read aloud by Chrome’s voices. Some of those are made on Google’s computers, so the words of an answer can go to Google too.',
   },
   {
+    t: 'Vexa in Chrome: a video you want her to learn from',
+    d: 'When you ask her to learn from a video, or to make a post like one, she plays it from the start, without a sound, where it is, for 90 seconds at most. While it plays, the extension makes a small copy of the video and its sound. Where a site does not allow that, it takes one picture a second of the part of the page the video is in, so something lying over the video is on the picture. The copy goes to our servers and from there to Google Gemini, which describes how the video is built. The description and the video’s address are kept in your workspace. The copy is not. She does this only when you ask, and never watches by herself. For a video on YouTube only its address is sent.',
+  },
+  {
     t: 'Vexa in Chrome: where it goes',
     d: 'The page, your words and the steps she has taken go to our servers. From there they go to Google Gemini, which works out the next step, together with the last messages of that chat, your business brief and what is on your desk. When Gemini cannot answer, the same goes to Groq instead. We use it only to do what you asked. We do not sell it or pass it to advertisers or data brokers. Vexa in Chrome’s use of the information it receives will adhere to the Chrome Web Store User Data Policy, including the Limited Use requirements.',
   },

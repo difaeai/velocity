@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Vexa",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Talk or type to Vexa in Urdu or English. She works on the page you have open and on your Vexa desk. Needs a paid plan.",
   "minimum_chrome_version": "135",
   "permissions": ["offscreen", "scripting", "sidePanel", "storage"],

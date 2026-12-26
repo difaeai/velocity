@@ -77,6 +77,8 @@ globalThis.chrome = {
   scripting: {
     async executeScript({ files, args }) {
       if (!files?.includes('box.js')) did.push('read the page'); // box.js only puts her on it
+      if (args?.[0] === 'watch') return [{ result: server.video && { seconds: 8, recorded: true } }];
+      if (args?.[0] === 'watched') return [{ result: { at: 8, over: true, clip: server.video } }];
       if (args?.[0] === 'act') return [{ result: args[1][0].do === 'type' ? { note: 'Wrote "Shukriya!" in text box "Reply"' } : { ask: 'Post', words: 'Shukriya!' } }];
       // The first look comes too early: nothing but a button is there.
       return [{ result: { url: tab.url, title: tab.title, text: `${looks++ ? 'Lamps\n' : ''}[1] button "Buy"` } }];
@@ -347,6 +349,38 @@ test('work on the desk that does not fit waits as well, with the steps before it
   assert.deepEqual([last(side), side.sees.session.usedPct], ['I found two.', 12]);
 });
 
+test('a video on any site goes with the job as a copy, and without one nothing goes', async () => {
+  const film = 'R0xJ'.repeat(600);
+  const side = await somebody({ video: film });
+  const url = 'https://www.instagram.com/reel/abc/';
+  const jobs = {
+    researchStudyViral: { data: { links: [url] }, want: { links: [url], clip: film } },
+    adminGenerateSocialPost: { data: { format: 'reel', reference: { url } }, want: { format: 'reel', reference: { url, clip: film } } },
+  };
+  for (const [call, { data, want }] of Object.entries(jobs)) {
+    for (const video of [film, null]) {
+      server.video = video;
+      sent.length = 0;
+      replies.push({ say: 'I am watching it.', actions: [{ do: 'desk', call, data, name: 'Watch the video', watch: 'page' }] }, { say: 'There.' });
+      assert.equal(await side.ask('Learn from this video'), 'There.');
+      assert.equal(sent.some((body) => body === JSON.stringify({ data: want })), Boolean(video), call);
+      assert.match(asked.at(-1).steps[0], video ? /^Done: Watch the video/ : /^Did not work: Watch the video\. No video plays/);
+    }
+  }
+});
+
+test('Chrome’s own pages open, five of them and no other', async () => {
+  const side = await somebody({});
+  for (const [url, may] of [['chrome://downloads', true], ['chrome://settings/privacy', true], ['chrome://flags', false], ['chrome://settings/?q=a', false], ['chrome-extension://abc/x.html', false]]) {
+    opened.length = 0;
+    server.tab = null;
+    replies.push({ say: 'Opening.', actions: [{ do: 'open', url }] }, { say: 'There.' });
+    await side.ask('Open it');
+    assert.deepEqual(opened, may ? [url] : [], url);
+    assert.match(asked.at(-1).steps[0], may ? /^Opened chrome:.*tell them what to press/ : /cannot be opened/);
+  }
+});
+
 test('without credits the card goes away, and a smaller thing can still be asked', async () => {
   const side = await somebody({ full: 'vexaAgentStep', cardLive: false });
   await side.press('say');
@@ -370,5 +404,5 @@ test('a yes to an older card is not a yes to this one', async () => {
 test('other words on the card come with another number', () => {
   const words = file('view.html').match(/<section id="consent"[^]*?<\/section>/)[0].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   const print = createHash('sha256').update(words).digest('hex').slice(0, 12);
-  assert.deepEqual([WORDING, print], [2, '97d9991964b2'], 'The card has changed: raise WORDING in vexa.js, then write both here.');
+  assert.deepEqual([WORDING, print], [3, 'b5431e7794e8'], 'The card has changed: raise WORDING in vexa.js, then write both here.');
 });

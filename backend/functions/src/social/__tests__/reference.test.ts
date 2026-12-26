@@ -13,7 +13,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { ffmpegPath } from '../reel';
-import { referenceBrief, shrinkVideo, youtubeLink } from '../reference';
+import { CLIP, referenceBrief, shrinkVideo, youtubeLink } from '../reference';
 import type { ReferenceRead } from '../types';
 
 describe('youtubeLink', () => {
@@ -76,6 +76,35 @@ describe('referenceBrief', () => {
   it('leaves out what the read did not have', () => {
     expect(referenceBrief(read)).not.toContain('Look:');
   });
+});
+
+describe('a copy made in Chrome', () => {
+  it('is a WebM or a row of JPEGs and nothing else, least of all a list that names other files', () => {
+    const sent = (b: Buffer) => CLIP.safeParse(b.toString('base64')).success;
+    expect(sent(Buffer.from('1a45dfa3a3428681', 'hex'))).toBe(true);
+    expect(sent(Buffer.from('ffd8ffe000104a46', 'hex'))).toBe(true);
+    expect(sent(Buffer.from('#EXTM3U\nfile:///etc/passwd'))).toBe(false);
+    expect(sent(Buffer.from('ffconcat version 1.0\nfile /etc/passwd'))).toBe(false);
+    expect(CLIP.safeParse('').success).toBe(false);
+    expect(CLIP.safeParse('not base64!').success).toBe(false);
+  });
+
+  it('of pictures, one a second, becomes a video that is as long', async () => {
+    const bin = ffmpegPath();
+    const dir = mkdtempSync(path.join(tmpdir(), 'ref-test-'));
+    try {
+      const src = path.join(dir, 'src.mjpeg');
+      const made = spawnSync(bin, ['-f', 'lavfi', '-i', 'testsrc=size=300x534:rate=1:duration=4', '-f', 'mjpeg', '-y', src]);
+      expect(made.status).toBe(0);
+      const shrunk = path.join(dir, 'out.mp4');
+      writeFileSync(shrunk, await shrinkVideo(readFileSync(src)));
+      const probe = spawnSync(bin, ['-i', shrunk, '-f', 'null', '-']).stderr.toString();
+      expect(probe).toMatch(/Video: h264/);
+      expect(probe).toMatch(/Duration: 00:00:0[34]/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
 
 describe('shrinkVideo', () => {

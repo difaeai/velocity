@@ -30,6 +30,8 @@
  * its `dontCopy` is kept with each study; the structure of a hook is a craft
  * lesson, somebody's footage is their property.
  */
+import { createHash } from 'node:crypto';
+
 import { logger } from 'firebase-functions';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
@@ -41,7 +43,7 @@ import { loadCredentials } from './accounts';
 import type { CaptionStyleId } from './captions';
 import { marketName } from './crew';
 import { geminiReady } from './gemini';
-import { youtubeLink, watchReference } from './reference';
+import { CLIP, youtubeLink, watchReference } from './reference';
 import { youtubeViralShorts, type ViralShort } from './platforms';
 import { getSocialSettings } from './settings';
 import type { ReferenceRead, SocialSettings } from './types';
@@ -56,7 +58,7 @@ export const STUDY_KEEP = 24;
 /** One reel the desk watched: its real numbers, and what it found inside. */
 export interface ViralStudy {
   atMs: number;
-  /** The YouTube id, which is also the document id: a reel is studied once. */
+  /** The YouTube id, or one made from the address on another site. It is also the document id: a reel is studied once. */
   videoId: string;
   url: string;
   title: string;
@@ -203,7 +205,7 @@ export function studyQuery(settings: SocialSettings): string {
  * Returns how many were watched this time. It never throws on one reel: a video
  * Gemini cannot read is one lesson missed, not a failed run.
  */
-export async function studyViral(params: { settings: SocialSettings; query?: string; links?: string[] }): Promise<{
+export async function studyViral(params: { settings: SocialSettings; query?: string; links?: string[]; clip?: Buffer }): Promise<{
   watched: number;
   looked: number;
   note: string;
@@ -212,12 +214,13 @@ export async function studyViral(params: { settings: SocialSettings; query?: str
   const date = new Date().toISOString().slice(0, 10);
 
   let candidates: ViralShort[] = [];
-  const handed = (params.links ?? []).map(youtubeLink).filter((l): l is string => Boolean(l));
+  const { clip } = params;
+  const handed = clip ? (params.links ?? []).slice(0, 1) : (params.links ?? []).map(youtubeLink).filter((l): l is string => Boolean(l));
   if (handed.length) {
     // A link the owner handed over: no view count to go by, and that is fine —
     // they are not asking the desk whether it is popular.
     candidates = handed.map((url) => ({
-      videoId: new URL(url).searchParams.get('v') ?? url,
+      videoId: clip ? createHash('sha256').update(url).digest('hex').slice(0, 20) : (new URL(url).searchParams.get('v') ?? url),
       url,
       title: '',
       channel: '',
@@ -245,8 +248,8 @@ export async function studyViral(params: { settings: SocialSettings; query?: str
   const fresh: ViralShort[] = [];
   for (const c of candidates) {
     if (fresh.length >= STUDY_PER_RUN) break;
-    const seen = await studyRef().doc(c.videoId).get();
-    if (!seen.exists) fresh.push(c);
+    // A copy is of what was on the screen, and a feed shows one video after the other at the same address.
+    if (clip || !(await studyRef().doc(c.videoId).get()).exists) fresh.push(c);
   }
   if (!fresh.length) {
     // Handed over once more: it is the newest lesson again.
@@ -257,7 +260,7 @@ export async function studyViral(params: { settings: SocialSettings; query?: str
   let watched = 0;
   for (const reel of fresh) {
     try {
-      const read = await watchReference({ settings, date, youtube: reel.url });
+      const read = await watchReference({ settings, date, ...(clip ? { file: { bytes: clip, name: reel.url } } : { youtube: reel.url }) });
       const study: ViralStudy = {
         atMs: Date.now(),
         videoId: reel.videoId,
@@ -297,15 +300,19 @@ const AskSchema = z.object({
   query: z.string().trim().max(120).optional(),
   /** Reels to study instead of searching — YouTube links the owner pasted. */
   links: z.array(z.string().trim().max(500)).max(STUDY_PER_RUN).optional(),
+  /** A video on another site, copied by Vexa in Chrome. `links` then has the one page it was on. */
+  clip: CLIP.optional(),
 });
 
 /** Watch viral reels now, and read back everything learned so far. */
 export const researchStudyViral = deskCall('research', { asks: 0.02, timeoutSeconds: 540, memory: '1GiB' }, async (req) => {
   const ctx = requireAuth(req);
-  const ask = AskSchema.parse(req.data ?? {});
+  const parsed = AskSchema.safeParse(req.data ?? {});
+  if (!parsed.success || (parsed.data.clip && !parsed.data.links?.length)) throw new HttpsError('invalid-argument', 'Invalid request.');
+  const ask = parsed.data;
   // Without this it would go and watch three others instead.
-  if (ask.links?.length && !ask.links.some(youtubeLink)) {
-    throw new HttpsError('invalid-argument', 'That is not a YouTube video link. Only a video on YouTube can be watched from its address.');
+  if (ask.links?.length && !ask.clip && !ask.links.some(youtubeLink)) {
+    throw new HttpsError('invalid-argument', 'That is not a YouTube video link. For a video on another site, open it in Chrome and ask Vexa there to learn from it.');
   }
   if (!geminiReady()) {
     return {
@@ -317,7 +324,7 @@ export const researchStudyViral = deskCall('research', { asks: 0.02, timeoutSeco
   await rateLimit(ctx.uid, 'studyViral', 10, 3600);
 
   const settings = await getSocialSettings();
-  const run = await studyViral({ settings, query: ask.query, links: ask.links });
+  const run = await studyViral({ settings, query: ask.query, links: ask.links, clip: ask.clip });
   // The note first: Vexa in the browser reads the beginning of an answer.
   return { note: run.note, ...(await learnedStyle()), studies: await recentStudies() };
 });

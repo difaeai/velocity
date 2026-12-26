@@ -27,6 +27,8 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { z } from 'zod';
+
 import { overBudget } from '../ai/config';
 import { brandBlock, marketName } from './crew';
 import { extractJson } from './engine';
@@ -86,6 +88,21 @@ export function youtubeLink(raw: string): string | null {
   return /^[\w-]{11}$/.test(id) ? `https://www.youtube.com/watch?v=${id}` : null;
 }
 
+/**
+ * A video that has no address we can watch it at (Instagram, TikTok, Facebook and the rest): the copy Vexa in Chrome makes
+ * while it plays there, in base64. It is WebM, or, from a site that lets nobody record, one JPEG a second put end to end.
+ * It is read once and never stored.
+ */
+export const CLIP = z
+  .string()
+  .max(14_000_000)
+  .regex(/^[A-Za-z0-9+/]+=*$/)
+  .transform((s) => Buffer.from(s, 'base64'))
+  // Nothing else may reach ffmpeg: it also opens lists that name other files and addresses.
+  .refine((b) => isPictures(b) || b.subarray(0, 4).toString('hex') === '1a45dfa3');
+
+const isPictures = (b: Buffer): boolean => b.subarray(0, 3).toString('hex') === 'ffd8ff';
+
 /** The longer side 640px, 15 fps, about half a megabit: three minutes is ~11 MB. */
 export async function shrinkVideo(bytes: Buffer): Promise<Buffer> {
   const dir = await mkdtemp(path.join(tmpdir(), 'velocity-ref-'));
@@ -94,6 +111,7 @@ export async function shrinkVideo(bytes: Buffer): Promise<Buffer> {
     const out = path.join(dir, 'out.mp4');
     await writeFile(input, bytes);
     await runFfmpeg(ffmpegPath(), [
+      ...(isPictures(bytes) ? ['-f', 'mjpeg', '-framerate', '1'] : []),
       '-i',
       input,
       '-t',
@@ -154,13 +172,14 @@ export async function watchReference(params: {
     ? { uri: params.youtube }
     : { data: (await shrinkVideo(params.file!.bytes)).toString('base64'), mimeType: 'video/mp4' };
 
+  const silent = params.file && isPictures(params.file.bytes) ? ' The site did not let the sound be copied: leave "sound" empty, and do not call the video silent.' : '';
   const ask = (grounded: boolean) =>
     geminiText({
       model: params.settings.textModel,
       system: [brandBlock(), TASK()].join('\n\n'),
       prompt: grounded
-        ? `Date: ${params.date}. Market: ${marketName()}. Watch the video, search, then answer.`
-        : `Date: ${params.date}. Market: ${marketName()}. Search is not available this time: watch the video and answer, and set "market" to "Could not search the market alongside the video." rather than guessing.`,
+        ? `Date: ${params.date}. Market: ${marketName()}. Watch the video, search, then answer.${silent}`
+        : `Date: ${params.date}. Market: ${marketName()}. Search is not available this time: watch the video and answer, and set "market" to "Could not search the market alongside the video." rather than guessing.${silent}`,
       grounded,
       video,
     });

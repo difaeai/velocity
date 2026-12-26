@@ -268,12 +268,14 @@ describe('one Vexa in the browser and on the phone', () => {
     expect(told).toContain('AD IDEAS for "Eid": \n1. Two pairs: "Buy one for your brother", video, for men in Lahore');
     expect(told).toContain('1. Bilal, Owner at Box House, a stranger: https://box.example; first message: "Do you make shoe boxes?"');
 
-    // A video elsewhere cannot be watched, and nothing else is watched in its place.
+    // A video elsewhere is played by the extension, which adds a copy of it; where there is none, nothing else is watched in its place.
     const reel = { ...page, url: 'https://www.instagram.com/reel/abc/' };
-    expect(await answer([{ task: 'learn', url: 'page' }, { task: 'make', kind: 'reel', text: 'Our workshop', like: 'page' }], reel)).toMatchObject([
-      { call: '', name: expect.stringContaining('as a rule') },
-      { call: '', name: expect.stringContaining('Only a video on YouTube') },
+    expect(await answer([{ task: 'learn', url: 'page' }, { task: 'learn', url: 'www.tiktok.com/@gul/video/7' }, { task: 'make', kind: 'reel', text: 'Our workshop', like: 'page' }], reel)).toMatchObject([
+      { call: 'researchStudyViral', data: { links: [reel.url] }, ask: false, watch: 'page' },
+      { call: 'researchStudyViral', data: { links: ['https://www.tiktok.com/@gul/video/7'] }, ask: false, watch: 'https://www.tiktok.com/@gul/video/7' },
+      { call: 'adminGenerateSocialPost', data: { reference: { url: reel.url } }, ask: false, watch: 'page' },
     ]);
+    expect(await answer([{ task: 'learn', url: 'page' }], { ...page, url: 'chrome://newtab/' })).toMatchObject([{ call: '', name: expect.stringContaining('no video') }]);
 
     // What goes out, spends, or starts going out by itself waits for a yes. The extension's core.js knows some of these by their names.
     expect(
@@ -297,6 +299,28 @@ describe('one Vexa in the browser and on the phone', () => {
       { call: 'salesFindLeads', data: { kind: 'gyms', city: 'Lahore' }, ask: false },
       { call: 'boosterSearch', data: { ask: 'a packaging supplier in Lahore' }, ask: false },
     ]);
+    // The rest of the desk: a waiting piece, an ad that is out, and the shop.
+    await Promise.all([
+      desk('socialPosts/p1', { date: '2026-12-20', format: 'reel', status: 'needs_approval', caption: 'Eid shoes', targets: ['instagram'] }),
+      desk('system/ads', { currency: 'PKR' }),
+    ]);
+    expect(
+      await answer([{ task: 'change', n: 1, text: 'Say the price' }, { task: 'turn_down', n: 1 }, { task: 'resume_ad', n: 1 }, { task: 'end_ad', n: 1 }, { task: 'budget', n: 1, perDay: 700 }, { task: 'pause_ad', n: 1 }]),
+    ).toMatchObject([
+      { call: 'adminRequestSocialChanges', data: { postId: 'p1', feedback: 'Say the price', scope: ['script', 'caption'] }, ask: false },
+      { call: 'adminReviewSocialPost', data: { postId: 'p1', approve: false }, ask: false },
+      { call: 'adminAdAction', data: { campaignId: '120001', action: 'resume' }, ask: true, name: 'Run the ad "Eid" again for 500 PKR a day' },
+      { call: 'adminAdAction', data: { campaignId: '120001', action: 'end' }, ask: true, name: 'End the ad "Eid" for good' },
+      { call: 'adminAdAction', data: { campaignId: '120001', action: 'budget', dailyBudget: 700 }, ask: true, name: 'Give the ad "Eid" 700 PKR a day' },
+      { call: 'adminAdAction', data: { campaignId: '120001', action: 'pause' }, ask: false },
+    ]);
+    expect(await answer([{ task: 'refresh', what: 'store' }, { task: 'refresh', what: 'ads' }, { task: 'refresh', what: 'comments' }, { task: 'connect_store', url: 'https://gul.example' }])).toMatchObject([
+      { call: 'storeSyncNow', ask: false },
+      { call: 'adminSyncAds', ask: false },
+      { call: 'adminSyncSocialComments', ask: false },
+      { call: 'storeStartConnect', data: { url: 'https://gul.example' }, ask: true },
+    ]);
+
     // They chose once that emails go out by themselves: then finding buyers is sending.
     await desk('system/sales', { mode: 'mailbox', sendMode: 'direct', smtp: { host: 'smtp.example', port: 465, user: 'u', from: 'hello@gul.example' } });
     expect(await answer([find])).toMatchObject([{ call: 'salesFindLeads', ask: true, name: expect.stringContaining('send an email to each') }]);
