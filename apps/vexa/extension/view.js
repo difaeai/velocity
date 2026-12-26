@@ -93,6 +93,40 @@ function hours({ limit, session }) {
   );
 }
 
+let listed = '';
+/** The chats so far, newest first: what was done in each of them, and when. */
+function past({ chats, chat, earlier, ready, tongue, ask, busy }) {
+  $('history').hidden = !ready || !tongue || Boolean(ask);
+  $('old').ariaExpanded = String(Boolean(chats));
+  $('chats').hidden = !chats;
+  $('log').hidden = Boolean(chats);
+  $('earlier').hidden = Boolean(chats) || !earlier;
+  // A job writes into the chat it was given in.
+  for (const id of ['old', 'new', 'earlier']) $(id).disabled = busy;
+  $('sessions').inert = busy;
+  // Drawn anew only when it changes: a button must not be exchanged under a press.
+  if (!chats || JSON.stringify([chats, chat]) === listed) return;
+  listed = JSON.stringify([chats, chat]);
+  $('none').hidden = chats.rows.length > 0;
+  $('more').hidden = !chats.next;
+  $('sessions').replaceChildren(
+    ...chats.rows.map(({ id, title, updatedAtMs, jobs }) => {
+      const button = Object.assign(document.createElement('button'), { type: 'button', ariaCurrent: String(id === chat) });
+      const line = (tag, text) => Object.assign(button.appendChild(document.createElement(tag)), { textContent: text });
+      line('b', title);
+      line('small', new Date(updatedAtMs).toLocaleString('en', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
+      const others = (jobs ?? []).filter((job) => job !== title);
+      if (others.length) line('span', others.join(' · '));
+      button.onclick = () => press('chat', { id });
+      const row = document.createElement('li');
+      row.append(button);
+      return row;
+    }),
+  );
+}
+
+/** How far from its end the conversation stood when they asked for earlier messages. */
+let above = null;
 let mouth;
 function draw(s) {
   if (s.close) return window.close();
@@ -111,6 +145,7 @@ function draw(s) {
   $('box').placeholder = $('box').ariaLabel = s.free ? 'Tell Vexa about your business' : 'Tell Vexa what to do';
   $('plans-now').hidden = !s.free;
   $('can').hidden = !s.ready || !s.tongue || Boolean(s.ask);
+  if (!onPage) past(s);
   sell(s.free ? null : s.offer);
   hours(s);
   document.querySelectorAll('#buy, #day, #packs button').forEach((button) => (button.disabled = s.opening));
@@ -144,7 +179,10 @@ function draw(s) {
   });
   while (log.children.length > lines.length) log.lastChild.remove();
   // The question takes room from the conversation; its last line stays in view.
-  if (changed || s.ask) log.scrollTop = log.scrollHeight;
+  // Earlier messages come in above what they are reading.
+  if (changed && above !== null) log.scrollTop = log.scrollHeight - above;
+  else if (changed || s.ask) log.scrollTop = log.scrollHeight;
+  if (changed) above = null;
 }
 
 $('mic').onclick = () => press('mic');
@@ -156,6 +194,13 @@ $('finish').onclick = () => press('finish');
 $('plans-now').onclick = () => press('plans');
 $('talk').onclick = () => press('talk');
 $('later').onclick = () => press('later');
+$('old').onclick = () => press('chats');
+$('new').onclick = () => press('fresh');
+$('more').onclick = () => press('chats', { more: true });
+$('earlier').onclick = () => {
+  above = $('log').scrollHeight - $('log').scrollTop;
+  press('earlier');
+};
 const pay = (trial) => press('pay', { plan: $('pay').elements.plan.value, billing: $('yearly').checked ? 'year' : 'month', trial });
 $('day').onclick = () => pay(true);
 $('pay').onchange = price;

@@ -26,13 +26,22 @@
 
   const typable = (el) => el.matches(FIELD) && !(el.tagName === 'INPUT' && NOT_TYPED.has(el.type));
   const written = (el) => ('value' in el ? el.value : el.innerText.trim());
+  /** What a box was called when it was empty: WhatsApp takes the name off its search box while words stand in it. */
+  const called = new WeakMap();
   const labelOf = (el) => {
     const by = el.getAttribute('aria-labelledby')?.split(/\s+/).map((id) => el.getRootNode().getElementById?.(id)?.innerText).join(' ');
-    return clean(by || el.getAttribute('aria-label') || el.labels?.[0]?.innerText.replace(el.innerText, '') || el.placeholder || el.getAttribute('aria-placeholder') || el.dataset.placeholder || el.title || el.name);
+    const now = clean(by || el.getAttribute('aria-label') || el.labels?.[0]?.innerText.replace(el.innerText, '') || el.placeholder || el.getAttribute('aria-placeholder') || el.dataset.placeholder || el.title || el.name);
+    if (now) called.set(el, now);
+    return now || (called.get(el) ?? '');
   };
   const secret = (el) => isPrivate({ type: el.type, autocomplete: el.autocomplete, about: `${labelOf(el)} ${el.name ?? ''} ${el.id}` });
+  /** The box for a message is called "Type a message to" and the person, who may be a "Job Search": outside a plain field only the first word counts. */
   const isSearch = (el) =>
-    el.type === 'search' || el.getAttribute('role') === 'searchbox' || Boolean(el.closest('[role=search]')) || /(?<!re)search|\bfind\b|تلاش/i.test(`${labelOf(el)} ${el.name ?? ''} ${el.id}`) || el.name === 'q';
+    el.type === 'search' ||
+    el.getAttribute('role') === 'searchbox' ||
+    Boolean(el.closest('[role=search]')) ||
+    (el.tagName === 'INPUT' ? /(?<!re)search|\bfind\b|تلاش/i : /^\s*(search|find\b|تلاش)/i).test(`${labelOf(el)} ${el.name ?? ''} ${el.id}`) ||
+    el.name === 'q';
 
   function nameOf(el) {
     if (typable(el) || el.tagName === 'SELECT') return labelOf(el);
@@ -198,7 +207,11 @@
   };
 
   /** Whom the words would reach: on WhatsApp nothing else on the card tells it. */
-  const chatWith = () => (location.host === 'web.whatsapp.com' && clean(document.querySelector('#main header')?.innerText.split('\n').find((s) => s.trim()), 60)) || '';
+  const chatWith = () => {
+    const head = location.host === 'web.whatsapp.com' && document.querySelector('#main header');
+    // Before the name stands its first letter, where somebody has no picture.
+    return head ? clean(head.querySelector('[data-testid*=chat-title],[dir=auto]')?.innerText || head.innerText.split('\n').find((s) => s.trim()), 60) : '';
+  };
   const sends = (name) => (chatWith() && waiting() ? `Send to ${chatWith()} on WhatsApp` : name);
 
   let ring;
@@ -383,9 +396,16 @@
 
     if (a.do === 'type' || a.do === 'key') {
       const key = a.key ?? 'Enter';
+      // Nothing goes out from there, whatever the model takes it for.
+      if (typable(el) && isSearch(el)) a.final = false;
       if (key === 'Enter' && !yes && needsYes({ by: 'enter', search: typable(el) && isSearch(el), final: a.final })) return { ask: sends('Enter'), words: waiting() };
+      const looks = typable(el) && isSearch(el);
+      const sent = key === 'Enter' && typable(el) && !looks && written(el);
       hit(el, key);
-      return { note: `Pressed ${key} in ${what}${a.text ? ` after writing "${clean(a.text, 300)}"` : ''}` };
+      const note = `Pressed ${key} in ${what}${a.text ? ` after writing "${clean(a.text, 300)}"` : ''}${looks && key === 'Enter' ? ', which only looks for something and sends nothing' : ''}`;
+      // What was sent leaves its box. The live model called a message sent that had never left.
+      for (let i = 0; sent && i < 15 && el.isConnected && written(el) === sent; i++) await sleep(100);
+      return { note: sent && el.isConnected && written(el) === sent ? `${note}, but the words still stand in it: say it was sent only if you see it on the page` : note };
     }
 
     // "Send it", with the number of the box the words are in: the button for it came only when they were written.

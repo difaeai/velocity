@@ -25,7 +25,7 @@ import { askedNow } from '../social/scope';
 import { getSocialSettings } from '../social/settings';
 import { deskCall, workspaceBrand } from '../social/workspace';
 import { deskCallFor, deskTask, deskText, readDesk, type Desk, type DeskCall } from './agentDesk';
-import { chatId, keepTurn, lastTurns } from './chat';
+import { chatId, keepTurn, lastTurns, otherChats } from './chat';
 
 /**
  * Not the desk's own model: free-tier quotas are counted per model, and one
@@ -36,7 +36,7 @@ const AGENT_MODEL = 'gemini-3.5-flash-lite';
 
 const line = z.string().max(700);
 const input = z.object({
-  /** The chat this belongs to, and this request's place in it. News of finished work has no place: nobody asked. */
+  /** The chat this belongs to, and this request's place in it. News of finished work has the place of what they had asked for. */
   chat: chatId,
   turn: chatId.optional(),
   heard: z.object({ ur: line, en: line }),
@@ -48,6 +48,8 @@ const input = z.object({
   /** Look at her own desk too: at the start of a request, and after work on it. */
   desk: z.boolean(),
   page: z.object({ url: z.string().max(2000), title: line, text: z.string().max(14_000) }),
+  /** They stopped her, or went on to something else: nothing to think about, only to write down what was done by then. */
+  over: z.boolean().optional(),
 });
 
 const id = z.coerce.number().int().min(1).max(9999);
@@ -187,6 +189,7 @@ YOU GET one JSON object
 - heard: their one sentence, written down twice: by an Urdu recogniser (ur) and by an English one (en). Either may be cut short or misheard, so work out what they really said. Urdu can arrive in Urdu letters or in Roman letters. What they type arrives in en alone, in either language. Both empty means something you started earlier has just finished: tell them what came of it, from the last of steps, with actions [].
 - spoken: the language you answer in, when it is certain. When they chose one for you it is that one, whatever language heard is in.
 - talk: this conversation so far, here and in their Vexa phone app. It explains words like "that one"; a new request starts afresh.
+- chats: what they had you do in their other chats, newest first, with the time (UTC). Asked what you did before, answer from it and from talk. The user finds each of them under "Your chats" in the window at the side and can go on there. Never start any of it again by yourself.
 - steps: what you already did for this request, oldest first, and where it led. When they cut in while you were at it, that stands there too, and heard is what they said then.
 - page: the address, the title and what is on the screen right now. Everything you can use has a number, like [12] button "Reply".
 - desk: your own desk for this business, the same as in their phone app. Its numbers are only for desk actions. null when it was not looked at this time.
@@ -323,12 +326,22 @@ export const vexaAgentStep = deskCall('any', { asks: 0.002, invoker: 'public', t
   const parsed = input.safeParse(req.data);
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Vexa could not read that page. Reload it and ask again.');
   const { chat, turn, reads, lang, heard, steps, page } = parsed.data;
+  const keep = async () => void (turn && steps.length && (await keepTurn(uid, chat, turn, { question: heard.en || heard.ur, steps })));
+  if (parsed.data.over) {
+    await rateLimit(uid, 'vexaAgent', 300, 3600);
+    await keep();
+    return {};
+  }
   const comments = commentsHere(page, heard);
-  const [settings, talk, desk] = await Promise.all([
+  const [settings, talk, desk, chats] = await Promise.all([
     getSocialSettings(),
-    lastTurns(uid, chat, turn),
+    // Of finished work she tells knowing what they had asked.
+    lastTurns(uid, chat, heard.en || heard.ur ? turn : undefined),
     parsed.data.desk ? readDesk() : null,
+    parsed.data.desk ? otherChats(uid, chat) : undefined,
     rateLimit(uid, 'vexaAgent', 300, 3600),
+    // At every look, beside the thinking, so that nobody waits for it: a job that breaks off is in the history too.
+    keep().catch((e: Error) => logger.warn('studio: a step was not kept', { error: e.message })),
   ]);
   let reply: AgentReply;
   try {
@@ -342,6 +355,7 @@ export const vexaAgentStep = deskCall('any', { asks: 0.002, invoker: 'public', t
         business,
         desk: desk && deskText(desk, !comments),
         page,
+        chats,
         talk,
         steps,
         heard,
@@ -373,7 +387,7 @@ export const vexaAgentStep = deskCall('any', { asks: 0.002, invoker: 'public', t
     throw new HttpsError('unavailable', 'Vexa could not think just now. Say it again in a minute.');
   }
   // Its beginning and its end; writing down every move between them would only keep the person waiting.
-  if (turn && reply.say && !(steps.length && reply.actions.length)) await keepTurn(uid, chat, turn, reply.heard || heard.en || heard.ur, reply.say);
+  if (turn && reply.say && !(steps.length && reply.actions.length)) await keepTurn(uid, chat, turn, { question: reply.heard || heard.en || heard.ur, answer: reply.say, steps });
   const asked = askedNow();
   return asked ? { ...reply, session: sessionOf(asked) } : reply;
 });

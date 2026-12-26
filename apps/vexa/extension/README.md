@@ -51,6 +51,13 @@ After getting a newer version, press the round arrow on her card in `chrome://ex
 What to do next is decided by `vexaAgentStep` (`backend/functions/src/studio/agent.ts`). Work on the desk goes through
 the desk's own functions (`agentDesk.ts` beside it).
 
+## The history
+
+Every chat is kept on our servers, for each question what she did and what came of it (`keepTurn` in `chat.ts`): "Your chats" at
+the side lists them, named after what was done there, and any of them can be opened and gone on with. After an hour's rest a new
+one begins by itself. The phone app and the website show the same ones. Work that ends later is written into the chat where it was
+asked for, and a job that is stopped keeps what was done by then.
+
 ## A free talk, then the plans
 
 After the sign-in she looks up the account's plan. While none runs she asks about the person's work, says what she takes over

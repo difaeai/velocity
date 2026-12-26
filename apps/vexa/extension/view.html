@@ -47,7 +47,7 @@
         <p>
           Your voice goes to Chrome’s speech service at Google, which turns it into words. The page and your words go to our servers
           and our AI providers, only to do what you ask. So does a copy of a video, 90 seconds at most, when you ask her to learn from
-          it. We keep your question, her answer and what she learned, not the page or the copy.
+          it. We keep your question, her answer, what she did for it and what she learned, not the page or the copy.
         </p>
         <a href="https://velocityrides.app/vexa/privacy" target="_blank">Privacy policy</a>
         <button type="button" id="agree" class="yes">I agree</button>
@@ -59,6 +59,17 @@
         <button type="button" class="yes" value="en">English</button>
         <button type="button" class="yes" value="ur">Urdu <span lang="ur">اردو</span></button>
       </section>
+      <!-- Every chat is kept with what she did in it, and goes on where it stopped. The phone app has the same ones. -->
+      <nav id="history" aria-label="Chats" hidden>
+        <button type="button" id="old" aria-controls="chats">Your chats</button>
+        <button type="button" id="new">New chat</button>
+      </nav>
+      <section id="chats" aria-label="Your chats" hidden>
+        <p id="none">Nothing here yet. Whatever you do with me is kept here.</p>
+        <ol id="sessions"></ol>
+        <button type="button" id="more">More chats</button>
+      </section>
+      <button type="button" id="earlier" hidden>Earlier messages</button>
       <ol id="log" aria-live="polite"></ol>
       <!-- For somebody new: she talks first (lines.js), and the plans are one press away all the time. -->
       <button type="button" id="plans-now" class="yes" hidden>See the plans</button>
