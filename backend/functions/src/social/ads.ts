@@ -54,10 +54,12 @@ import { requireAuth } from '../lib/guards';
 import { rateLimit } from '../lib/ratelimit';
 import { currentWorkspace, deskCall, forEachWorkspace, isHouse, sdb, workspaceBrand, wsPath } from './workspace';
 import {
+  AD_GOALS,
   AD_OBJECTIVES,
   META_OBJECTIVE,
   applyAnswer,
   blended,
+  buttonFor,
   clampBudget,
   diagnose,
   explainPlan,
@@ -73,6 +75,7 @@ import {
   money,
   normalisePlan,
   ownBenchmarks,
+  peopleOf,
   REFRESH_EVERY_MS,
   resultActionFor,
   resultBand,
@@ -178,7 +181,7 @@ const DEFAULTS: AdsConfig = {
 export async function adsConfig(): Promise<AdsConfig> {
   const snap = await sdb.doc(CONFIG_PATH).get();
   // A customer's ads go to their own site, never to Velocity's app listing.
-  const site = workspaceBrand()?.website.trim() ?? '';
+  const site = workspaceBrand()?.website?.trim() ?? '';
   const link = isHouse() ? PLAY_URL : site ? (/^https?:\/\//i.test(site) ? site : `https://${site}`) : '';
   return { ...DEFAULTS, link, ...((snap.data() as Partial<AdsConfig> | undefined) ?? {}) };
 }
@@ -437,6 +440,25 @@ export function appStoreLink(url: string): 'play' | 'appstore' | null {
   return null;
 }
 
+const NO_LINK = 'Say where the ads should send people — your website or WhatsApp link — on the Ads page.';
+
+/**
+ * A chat ad with no WhatsApp number linked to the Page is one nobody can answer. Meta says so only once the ad is made,
+ * so it is asked before anything is drawn; when it does not tell, the ad goes ahead and Meta decides.
+ */
+async function needWhatsapp(token: string, cfg: AdsConfig): Promise<void> {
+  const page = await graph<{ has_whatsapp_number?: boolean; has_whatsapp_business_number?: boolean }>(
+    token,
+    `${cfg.pageId}?fields=has_whatsapp_number,has_whatsapp_business_number`,
+  ).catch(() => null);
+  if (page?.has_whatsapp_number === false && !page.has_whatsapp_business_number) {
+    throw new HttpsError(
+      'failed-precondition',
+      'No WhatsApp number is linked to your Facebook Page, so nobody could message you from this ad. Link it in the Page’s settings on Facebook, under Linked accounts, and ask again.',
+    );
+  }
+}
+
 /**
  * Make the ad's creative and register it with Meta.
  *
@@ -452,7 +474,12 @@ async function buildCreative(
   source: CreativeSource,
   stamp: string,
 ): Promise<BuiltCreative> {
-  const cta = { type: plan.cta, value: { link: cfg.link } };
+  // A chat goes to the number linked to the Page; the owner's website plays no part, and nor do its tags.
+  const chat = plan.objective === 'messages';
+  const link = chat ? 'https://api.whatsapp.com/send' : cfg.link;
+  const cta = { type: plan.cta, value: chat ? { app_destination: 'WHATSAPP', link } : { link } };
+  // Tagged so the owner's store can tell which campaign sent each order (store.ts).
+  const tags: Record<string, string> = chat ? {} : { url_tags: UTM_TAGS };
   const identity = { page_id: cfg.pageId, ...(cfg.instagramId ? { instagram_user_id: cfg.instagramId } : {}) };
 
   if (source.kind === 'boost') {
@@ -462,7 +489,7 @@ async function buildCreative(
         object_id: cfg.pageId ?? '',
         ...(cfg.instagramId ? { instagram_user_id: cfg.instagramId } : {}),
         source_instagram_media_id: source.mediaId,
-        ...(plan.objective === 'traffic' ? { call_to_action: JSON.stringify(cta), url_tags: UTM_TAGS } : {}),
+        ...(chat || plan.objective === 'traffic' ? { call_to_action: JSON.stringify(cta), ...tags } : {}),
       },
     });
     return { spec: { creative_id: res.id }, video: false, previewUrl: null };
@@ -516,7 +543,7 @@ async function buildCreative(
     : {
         ...identity,
         link_data: {
-          link: cfg.link,
+          link,
           message: plan.primaryText,
           name: plan.headline,
           image_hash: imageHash,
@@ -525,8 +552,7 @@ async function buildCreative(
       };
 
   const res = await graph<{ id: string }>(token, `${cfg.adAccountId}/adcreatives`, {
-    // Tagged so the owner's store can tell which campaign sent each order (store.ts).
-    form: { name: plan.name, object_story_spec: JSON.stringify(story), url_tags: UTM_TAGS },
+    form: { name: plan.name, object_story_spec: JSON.stringify(story), ...tags },
   });
   return { spec: { creative_id: res.id }, video: Boolean(videoUrl), previewUrl: preview.url };
 }
@@ -594,6 +620,10 @@ async function planAd(params: {
   bench: Benchmarks | null;
   requestedBudget?: number;
   requestedDays?: number;
+  /** What the owner chose the campaign for. */
+  goal?: AdObjective;
+  /** Agreed with the owner: used as it is (clamped), not planned again. */
+  agreed?: Record<string, unknown>;
   source: CreativeSource;
 }): Promise<{ plan: AdPlanSpec; engine: string }> {
   const { cfg, bench } = params;
@@ -603,7 +633,9 @@ async function planAd(params: {
     maxDays: cfg.maxDays,
     requestedBudget: params.requestedBudget,
     requestedDays: params.requestedDays,
+    goal: params.goal,
   });
+  if (params.agreed) return { plan: normalisePlan(params.agreed, fallback, cfg.maxDays), engine: 'designed with the owner' };
   if (!modelReady()) return { plan: fallback, engine: 'local' };
 
   const settings = await getSocialSettings();
@@ -611,6 +643,7 @@ async function planAd(params: {
     `THE BRIEF, in the team lead's words:\n${params.brief}`,
     params.requestedBudget ? `They asked for ${money(params.requestedBudget, cfg.currency)} a day.` : '',
     params.requestedDays ? `They asked for ${params.requestedDays} days.` : '',
+    params.goal ? `They chose the objective: ${params.goal}. Everything else serves it.` : '',
     params.source.kind === 'boost'
       ? 'The creative is an Instagram post that is already live — write the plan around boosting it; lines are unused.'
       : params.source.kind === 'post'
@@ -629,7 +662,7 @@ async function planAd(params: {
       prompt,
       what: 'The ad plan',
     });
-    return { plan: normalisePlan(data, fallback, cfg.maxDays), engine: activeEngine() };
+    return { plan: normalisePlan(params.goal ? { ...data, objective: params.goal } : data, fallback, cfg.maxDays), engine: activeEngine() };
   } catch (e) {
     logger.warn('ads: the model plan failed, using the local one', { error: (e as Error).message });
     return { plan: fallback, engine: 'local' };
@@ -792,14 +825,14 @@ async function dummiesBlock(): Promise<string> {
 /** The plan as JSON, the one shape both planning and designing answer in. */
 const planShape = (currency: string) => `{
   "name": "short campaign name",
-  "objective": "traffic" | "awareness" | "engagement",
+  "objective": ${AD_OBJECTIVES.map((o) => `"${o}"`).join(' | ')},
   "audience": { "cities": ["Lahore", ...] (empty for the whole market), "ageMin": 18, "ageMax": 45, "genders": "all" | "men" | "women", "interests": ["only if clearly needed", ...] },
   "dailyBudget": number in ${currency} — enough to leave learning, inside the limit,
   "days": number,
   "format": "image" | "video",
   "primaryText": "the ad text, the first line carries it",
   "headline": "40 characters or fewer",
-  "cta": "LEARN_MORE" | "DOWNLOAD" | "SIGN_UP" | "APPLY_NOW" | "BOOK_TRAVEL" | "GET_OFFER",
+  "cta": "LEARN_MORE" | "DOWNLOAD" | "SIGN_UP" | "APPLY_NOW" | "BOOK_TRAVEL" | "GET_OFFER" — ignored for messages, whose button opens WhatsApp,
   "lines": ["hook", "line", "line"],
   "picture": "the photograph behind the words: who or what, where, the light — a real scene in this market, no text in it",
   "why": "3–5 sentences: why this objective, this audience, this budget, and the CPC/CTR it should hit"
@@ -832,7 +865,8 @@ async function planContext(cfg: AdsConfig, bench: Benchmarks | null): Promise<st
   return [
     `MONEY: account currency ${cfg.currency}. The owner's daily limit for all campaigns together is ${money(cfg.dailyCap, cfg.currency)}; ` +
       `${money(committed, cfg.currency)} of it is already running. Minimum ${money(minDailyFor(cfg.currency), cfg.currency)} a day. ` +
-      `At most ${cfg.maxDays} days. Ads send people to ${cfg.link}.`,
+      `At most ${cfg.maxDays} days. Ads send people to ${cfg.link || 'no website: none is set, so choose messages'}; a messages ad opens a WhatsApp chat with the number linked to their Facebook Page.`,
+    `THE OBJECTIVES: ${AD_GOALS}`,
     yard,
     past.length ? `HOW OUR OWN CAMPAIGNS DID — evidence, weigh it above the yardstick:\n${past.join('\n')}` : '',
     // The Research Assistant hands its free tests, and the competition's longest-running ads, to the manager here.
@@ -892,8 +926,8 @@ async function designAd(params: {
         await planContext(cfg, bench),
         `You are designing this campaign WITH the owner, who is not an ads expert. Answer with ONE JSON object:
 {
-  "reply": "4–7 plain sentences with no jargon (explain any number you use — CPC is what one tap costs): what you understood they want, the campaign you recommend and why — the goal, who sees it, the money and what it should buy. If their latest message asks a question, answer it first.",
-  "questions": ["at most 3 short questions whose answers would change the plan; none when nothing important is missing"],
+  "reply": "4–7 plain sentences with no jargon (explain any number you use — CPC is what one tap costs): what you understood they want, the campaign you recommend and why — the goal, who sees it, the money and what it should buy, and, when you know what the competition runs, what this ad does differently. If their latest message asks a question, answer it first.",
+  "questions": ["at most 3 short questions whose answers would change the plan, what they want out of it first; none when nothing important is missing"],
   "plan": ${planShape(cfg.currency)}
 }
 Change only what their latest message asks for or what your answer requires; keep the rest of the plan as it was.`,
@@ -967,6 +1001,7 @@ async function createAtMeta(params: {
         optimization_goal: engagementVideo ? 'THRUPLAY' : meta.optimization,
         billing_event: 'IMPRESSIONS',
         ...(meta.destination ? { destination_type: engagementVideo ? 'ON_VIDEO' : meta.destination } : {}),
+        ...(plan.objective === 'messages' ? { promoted_object: JSON.stringify({ page_id: cfg.pageId }) } : {}),
         targeting: JSON.stringify(targeting),
         start_time: start.toISOString(),
         end_time: end.toISOString(),
@@ -1284,7 +1319,7 @@ async function syncAds(): Promise<string> {
     const mine = (await ref.get()).data() as CampaignDoc | undefined;
     const managed = mine?.managed === true;
     const objective = mine?.objectiveKind ?? OBJECTIVE_KIND[c.objective] ?? 'traffic';
-    const resultAction = resultActionFor(c.objective, mine?.video);
+    const resultAction = resultActionFor(c.objective, mine?.video, objective);
     const lifetimeM = metricsFrom(life.get(c.id) ?? {}, resultAction, cfg.valuePerConversion);
     const metaWeek = metricsFrom(recent.get(c.id) ?? {}, resultAction, cfg.valuePerConversion);
     const weekM = store ? withStoreSales(metaWeek, store.byCampaign[c.id], store.currency, cfg.currency) : metaWeek;
@@ -2275,6 +2310,9 @@ async function draftCampaign(params: {
   note?: string;
   dailyBudget?: number;
   days?: number;
+  goal?: AdObjective;
+  /** The plan the owner agreed to in the design conversation. */
+  plan?: Record<string, unknown>;
   network?: 'meta' | VideoNetwork;
   /** The draft this one replaces, removed once the new one is stored. */
   replaces?: string;
@@ -2288,7 +2326,6 @@ async function draftCampaign(params: {
   if (network === 'meta' && !cfg.pageId) {
     throw new HttpsError('failed-precondition', 'The ad account has no Facebook Page attached. Connect the Page on Connected accounts.');
   }
-  if (!cfg.link) throw new HttpsError('failed-precondition', 'Say where the ads should send people — your website or WhatsApp link — on the Ads page.');
 
   const bench = await benchmarksNow(cfg);
   const label = network === 'meta' ? 'Meta' : network === 'youtube' ? 'YouTube' : 'TikTok';
@@ -2298,7 +2335,7 @@ async function draftCampaign(params: {
     network === 'meta' ? '' : `This ad runs on ${label} as a short vertical video, sending people to a link.`,
     // The owner's own words on the last attempt carry more than any rule we could write.
     previous && params.note
-      ? `The owner has already seen a version of this and sent it back. What they said: "${params.note}". The previous hook was "${previous.plan.lines[0] ?? ''}" and the previous headline was "${previous.plan.headline}". Write a genuinely different one — not the same idea reworded.`
+      ? `The owner has already seen a version of this and sent it back. What they said: "${params.note}". The previous hook was "${previous.plan.lines[0] ?? ''}" and the previous headline was "${previous.plan.headline}". Write a genuinely different one — not the same idea reworded — for the same objective (${previous.plan.objective}) and the same people (${peopleOf(previous.plan.audience)}), unless those words ask for others.`
       : params.note
         ? `The owner asks for this specifically: "${params.note}".`
         : '',
@@ -2312,6 +2349,8 @@ async function draftCampaign(params: {
     bench,
     requestedBudget: params.dailyBudget,
     requestedDays: params.days,
+    goal: params.goal,
+    agreed: params.plan,
     source: { kind: 'make' },
   });
 
@@ -2326,7 +2365,7 @@ async function draftCampaign(params: {
   if (!budget) throw new HttpsError('failed-precondition', note ?? 'There is no room in the daily limit.');
   plan.dailyBudget = budget;
   if (params.days) plan.days = Math.min(params.days, cfg.maxDays);
-  if (network !== 'meta') Object.assign(plan, { format: 'video', objective: 'traffic' });
+  if (network !== 'meta') Object.assign(plan, { format: 'video', objective: 'traffic', cta: buttonFor('traffic', plan.cta) });
 
   // Refused before a rupee of model time goes into a picture nobody can run (see `appStoreLink`).
   const store = network === 'meta' && plan.objective === 'traffic' ? appStoreLink(cfg.link) : null;
@@ -2337,6 +2376,9 @@ async function draftCampaign(params: {
         'Point the ads at a page on your own website instead — people can download from a button there — and change the address on the Ads page.',
     );
   }
+
+  if (network === 'meta' && plan.objective === 'messages') await needWhatsapp(await adsToken(), cfg);
+  else if (!cfg.link) throw new HttpsError('failed-precondition', NO_LINK);
 
   // The panel reads it before the owner does, and may rewrite it once: the owner
   // should be approving the better of the two, not refereeing them.
@@ -2388,6 +2430,9 @@ export const adminDraftAd = deskCall('ads', { asks: 0.05, timeoutSeconds: 540, m
       note: z.string().trim().max(600).optional(),
       dailyBudget: z.number().positive().max(10_000_000).optional(),
       days: z.number().int().min(1).max(30).optional(),
+      goal: z.enum(AD_OBJECTIVES).optional(),
+      /** The plan agreed in the design conversation; every field is clamped again here. */
+      plan: z.record(z.unknown()).optional(),
       network: z.enum(['meta', 'youtube', 'tiktok']).optional(),
       replaces: z.string().min(1).max(64).optional(),
     })
@@ -2428,7 +2473,6 @@ export async function launchCampaign(params: {
   const network = params.network ?? 'meta';
   const { cfg, token } = network === 'meta' ? await ready() : { cfg: await adsConfig(), token: '' };
   if (network === 'meta' && !cfg.pageId) throw new HttpsError('failed-precondition', 'The ad account has no Facebook Page attached. Connect the Page on Connected accounts.');
-  if (!cfg.link) throw new HttpsError('failed-precondition', 'Say where the ads should send people — your website or WhatsApp link — on the Ads page.');
   // YouTube and TikTok get a new reel of the plan, unless the owner approved one.
   const source: CreativeSource =
     network === 'meta' || params.source?.kind === 'draft' ? (params.source ?? { kind: 'make' }) : { kind: 'make' };
@@ -2438,19 +2482,15 @@ export async function launchCampaign(params: {
   const label = network === 'meta' ? 'Meta' : network === 'youtube' ? 'YouTube' : 'TikTok';
   const bench = await benchmarksNow(cfg);
 
-  const { plan, engine } = params.plan
-    ? {
-        plan: normalisePlan(params.plan, localPlan({ brief: params.brief, bench, maxDays: cfg.maxDays }), cfg.maxDays),
-        engine: 'designed with the owner',
-      }
-    : await planAd({
-        brief: network === 'meta' ? params.brief : `${params.brief}\n\nThis ad runs on ${label} as a short vertical video, sending people to a link.`,
-        cfg,
-        bench,
-        requestedBudget: params.dailyBudget,
-        requestedDays: params.days,
-        source,
-      });
+  const { plan, engine } = await planAd({
+    brief: network === 'meta' ? params.brief : `${params.brief}\n\nThis ad runs on ${label} as a short vertical video, sending people to a link.`,
+    cfg,
+    bench,
+    requestedBudget: params.dailyBudget,
+    requestedDays: params.days,
+    agreed: params.plan,
+    source,
+  });
 
   // The person's own number wins over the model's, and the limit wins over both.
   const requested = params.dailyBudget ?? plan.dailyBudget;
@@ -2464,7 +2504,7 @@ export async function launchCampaign(params: {
   if (!budget) throw new HttpsError('failed-precondition', note ?? 'There is no room in the daily limit.');
   plan.dailyBudget = budget;
   if (params.days) plan.days = Math.min(params.days, cfg.maxDays);
-  if (network !== 'meta') Object.assign(plan, { format: 'video', objective: 'traffic' });
+  if (network !== 'meta') Object.assign(plan, { format: 'video', objective: 'traffic', cta: buttonFor('traffic', plan.cta) });
 
   // Checked here, before the pretest spends a model call and before Meta is
   // asked for anything: a store listing on a link ad is created and then
@@ -2478,6 +2518,9 @@ export async function launchCampaign(params: {
         'Advertising the store listing itself needs Meta’s App Promotion objective, which this desk does not run.',
     );
   }
+
+  if (network === 'meta' && plan.objective === 'messages') await needWhatsapp(token, cfg);
+  else if (!cfg.link) throw new HttpsError('failed-precondition', NO_LINK);
 
   // Before Meta sees it: the test audience, and one rewrite if it is weak. A boost
   // keeps the live post's own words, and an approved draft keeps the panel's

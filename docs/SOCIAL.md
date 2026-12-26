@@ -704,6 +704,13 @@ still for Google Ads, by hand. The paid desk is Meta only.
 - **Numbers that spend money are code, never the model.** The model proposes a
   plan (objective, cities, ages, copy, a budget); `normalisePlan` clamps every
   field and `clampBudget` decides the budget against the cap.
+- **The goal is settled first.** Four can be run (`AD_GOALS`): WhatsApp chats, visits,
+  reach and engagement. Sales counted by a pixel, lead forms and app installs cannot,
+  and Vexa says so and offers the nearest one. In the browser she asks for the goal, the
+  offer, the people and the money, reads the rivals' ads in Meta's public Ad Library, and
+  only then draws the ad. A plan designed in conversation is drawn as agreed, not planned again.
+- **A chat ad** (`messages`) opens WhatsApp with the number linked to the Facebook Page and
+  needs no website. With no number linked it is refused before anything is drawn.
 - **Benchmarks.** What a click, a thousand views and an engagement typically
   cost on Meta in Pakistan (rupees; a dollar account divides by a fixed rate
   that only moves the yardstick). Once the account has two campaigns with a
@@ -840,9 +847,9 @@ music and a voice like the organic reels.
    ad account and the Page.
 3. Answer the two questions: the daily limit, and ask-first or direct.
 
-Like every other adapter here, the Marketing API calls were written from
-Meta's documentation and have not yet run against the live account — the first
-campaign is the real test. Start it in `ask` mode with a small limit.
+A traffic campaign has run on a live account (20 November 2026). A WhatsApp one has not:
+its calls follow Meta's click-to-WhatsApp guide, so the first is the real test. Start it in
+`ask` mode with a small limit.
 
 ## 6a. A Studio workspace's launch, and the calendar made ahead
 

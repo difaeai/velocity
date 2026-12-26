@@ -15,11 +15,21 @@
  * a hint.
  */
 
-export const AD_OBJECTIVES = ['traffic', 'awareness', 'engagement'] as const;
+export const AD_OBJECTIVES = ['traffic', 'messages', 'awareness', 'engagement'] as const;
 export type AdObjective = (typeof AD_OBJECTIVES)[number];
 
-export const AD_CTAS = ['LEARN_MORE', 'DOWNLOAD', 'SIGN_UP', 'APPLY_NOW', 'BOOK_TRAVEL', 'GET_OFFER'] as const;
+export const AD_CTAS = ['LEARN_MORE', 'DOWNLOAD', 'SIGN_UP', 'APPLY_NOW', 'BOOK_TRAVEL', 'GET_OFFER', 'WHATSAPP_MESSAGE'] as const;
 export type AdCta = (typeof AD_CTAS)[number];
+
+/** The goals this desk can run, for a model that talks one through with an owner, and what to say about the rest. */
+export const AD_GOALS =
+  'messages (people start a WhatsApp chat with the business: the best one for selling, and for leads), traffic (people visit its website), ' +
+  'awareness (as many of the right people as possible see it) or engagement (likes, comments, shares and video views). ' +
+  'Sales counted on a website, lead forms and app installs cannot be the goal here: say so plainly and offer the nearest one, ' +
+  'messages for sales and leads, traffic to a page with the download button for an app.';
+
+/** Meta's name for a WhatsApp chat that an ad started. */
+const CHAT_STARTED = 'onsite_conversion.messaging_conversation_started_7d';
 
 /** What each objective is called at Meta, and what counts as its result. */
 export const META_OBJECTIVE: Record<
@@ -27,6 +37,7 @@ export const META_OBJECTIVE: Record<
   { objective: string; optimization: string; destination: string | null; resultLabel: string }
 > = {
   traffic: { objective: 'OUTCOME_TRAFFIC', optimization: 'LINK_CLICKS', destination: 'WEBSITE', resultLabel: 'link clicks' },
+  messages: { objective: 'OUTCOME_ENGAGEMENT', optimization: 'CONVERSATIONS', destination: 'WHATSAPP', resultLabel: 'WhatsApp chats' },
   awareness: { objective: 'OUTCOME_AWARENESS', optimization: 'REACH', destination: null, resultLabel: 'people reached' },
   engagement: {
     objective: 'OUTCOME_ENGAGEMENT',
@@ -186,7 +197,7 @@ export type ConversionKind = 'purchase' | 'lead' | 'message' | 'signup' | 'insta
 const CONVERSIONS: { kind: ConversionKind; types: string[] }[] = [
   { kind: 'purchase', types: ['omni_purchase', 'purchase', 'offsite_conversion.fb_pixel_purchase', 'onsite_web_purchase'] },
   { kind: 'lead', types: ['lead', 'onsite_conversion.lead_grouped', 'offsite_conversion.fb_pixel_lead'] },
-  { kind: 'message', types: ['onsite_conversion.messaging_conversation_started_7d'] },
+  { kind: 'message', types: [CHAT_STARTED] },
   { kind: 'signup', types: ['complete_registration', 'offsite_conversion.fb_pixel_complete_registration'] },
   { kind: 'install', types: ['mobile_app_install', 'app_install'] },
 ];
@@ -208,8 +219,9 @@ const num = (v: string | number | undefined): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-/** What a Meta objective counts as a result, for campaigns we did not make. */
-export function resultActionFor(metaObjective: string, video = false): string {
+/** What a Meta objective counts as a result. Meta files chats under engagement, so `kind` says when chats were bought. */
+export function resultActionFor(metaObjective: string, video = false, kind?: AdObjective): string {
+  if (kind === 'messages') return CHAT_STARTED;
   switch (metaObjective) {
     case 'OUTCOME_AWARENESS':
     case 'REACH':
@@ -308,6 +320,7 @@ export function blended(p: { spend: number; currency: string; orders: number; co
 export function resultBand(objective: AdObjective, bench: Benchmarks): Band {
   if (objective === 'awareness') return scale(bench.cpm, 1.6); // ~1.6 impressions per person in a week
   if (objective === 'engagement') return bench.cpe;
+  if (objective === 'messages') return scale(bench.cpc, 5); // about one tap in five becomes a chat
   return bench.cpc;
 }
 
@@ -621,6 +634,10 @@ const int = (v: unknown, lo: number, hi: number, fallback: number): number => {
   return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : fallback;
 };
 
+/** A chat ad has one button, and no other ad may wear it. */
+export const buttonFor = (objective: AdObjective, cta: AdCta): AdCta =>
+  objective === 'messages' ? 'WHATSAPP_MESSAGE' : cta === 'WHATSAPP_MESSAGE' ? 'LEARN_MORE' : cta;
+
 /**
  * Whatever the model sent, made into a plan that can be trusted with money.
  * Every field is clamped; the budget is only *proposed* here — `clampBudget`
@@ -648,7 +665,7 @@ export function normalisePlan(raw: Record<string, unknown>, fallback: AdPlanSpec
     format: raw.format === 'video' ? 'video' : 'image',
     primaryText: clip(raw.primaryText, 600) || fallback.primaryText,
     headline: clip(raw.headline, 60) || fallback.headline,
-    cta: AD_CTAS.includes(raw.cta as AdCta) ? (raw.cta as AdCta) : fallback.cta,
+    cta: buttonFor(objective, AD_CTAS.includes(raw.cta as AdCta) ? (raw.cta as AdCta) : fallback.cta),
     lines: lines.length ? lines : fallback.lines,
     ...(clip(raw.picture, 600) || fallback.picture ? { picture: clip(raw.picture, 600) || fallback.picture } : {}),
     why: clip(raw.why, 1200) || fallback.why,
@@ -684,14 +701,19 @@ export function localPlan(params: {
   maxDays: number;
   requestedBudget?: number;
   requestedDays?: number;
+  goal?: AdObjective;
 }): AdPlanSpec {
   const text = params.brief.trim();
   const lower = text.toLowerCase();
-  const objective: AdObjective = /\b(reach|awareness|brand|pehchan|log jaan)/.test(lower)
-    ? 'awareness'
-    : /\b(engage|like|comment|views?|boost)/.test(lower)
-      ? 'engagement'
-      : 'traffic';
+  const objective: AdObjective =
+    params.goal ??
+    (/\b(whats ?app|messages?|chats?)\b/.test(lower)
+      ? 'messages'
+      : /\b(reach|awareness|brand|pehchan|log jaan)/.test(lower)
+        ? 'awareness'
+        : /\b(engage|like|comment|views?|boost)/.test(lower)
+          ? 'engagement'
+          : 'traffic');
   const drivers = /\b(driver|captain|earn|kamai|car owner|rickshaw|bike)/.test(lower);
   const cities = PK_CITIES.filter((c) => lower.includes(c.toLowerCase()));
   const first = text.split(/(?<=[.!?])\s+/)[0] ?? text;
@@ -708,7 +730,7 @@ export function localPlan(params: {
     format: 'image',
     primaryText: text.slice(0, 600),
     headline,
-    cta: objective === 'traffic' ? 'DOWNLOAD' : 'LEARN_MORE',
+    cta: buttonFor(objective, objective === 'traffic' ? 'DOWNLOAD' : 'LEARN_MORE'),
     lines: [headline],
     why:
       'Written without a model: broad targeting so Meta can find the cheapest people itself, a budget sized to get ' +
@@ -718,18 +740,20 @@ export function localPlan(params: {
 
 const GOAL_IN_WORDS: Record<AdObjective, string> = {
   traffic: 'get people to tap through to your link',
+  messages: 'get people to message you on WhatsApp',
   awareness: 'show it to as many of the right people as possible, as cheaply as possible',
   engagement: 'get likes, comments, shares and views',
 };
 
+/** Who sees it, in words. Pure. */
+export const peopleOf = (a: AdPlanSpec['audience']): string =>
+  `${a.genders === 'all' ? 'people' : a.genders} aged ${a.ageMin}–${a.ageMax} in ${a.cities.length ? a.cities.join(', ') : 'the whole country'}` +
+  (a.interests.length ? `, interested in ${a.interests.join(', ')}` : '');
+
 /** A plan said back in plain words — what someone who is not an ads expert needs to say yes to it. Pure. */
 export function explainPlan(plan: AdPlanSpec, currency: string): string {
-  const a = plan.audience;
-  const who = `${a.genders === 'all' ? 'people' : a.genders} aged ${a.ageMin}–${a.ageMax} in ${
-    a.cities.length ? a.cities.join(', ') : 'the whole country'
-  }${a.interests.length ? `, interested in ${a.interests.join(', ')}` : ''}`;
   return (
-    `I would run "${plan.name}" to ${GOAL_IN_WORDS[plan.objective]}. It is shown to ${who}, ` +
+    `I would run "${plan.name}" to ${GOAL_IN_WORDS[plan.objective]}. It is shown to ${peopleOf(plan.audience)}, ` +
     `at ${money(plan.dailyBudget, currency)} a day for ${plan.days} days — ${money(plan.dailyBudget * plan.days, currency)} at most. ` +
     `The ad opens with "${plan.lines[0] ?? plan.headline}".`
   );
@@ -761,7 +785,8 @@ export function applyAnswer(plan: AdPlanSpec, said: string, maxDays: number): Ad
   if (cta) {
     next.objective = 'traffic';
     next.cta = cta;
-  } else if (/\b(awareness|know (us|about)|reach)\b/.test(t)) next.objective = 'awareness';
+  } else if (/\b(whats ?app|message (me|us)|messages|chats?)\b/.test(t)) next.objective = 'messages';
+  else if (/\b(awareness|know (us|about)|reach)\b/.test(t)) next.objective = 'awareness';
   return normalisePlan(next as unknown as Record<string, unknown>, plan, maxDays);
 }
 

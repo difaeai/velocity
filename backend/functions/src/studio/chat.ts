@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { db, FieldValue } from '../lib/firebase';
 import { requireAuth } from '../lib/guards';
 import { rateLimit } from '../lib/ratelimit';
+import { AD_GOALS } from '../social/adsExpert';
 import { generateText } from '../social/engine';
 import { getSocialSettings } from '../social/settings';
 import { accountCall, currentWorkspace, deskCall, sdb, workspaceBrand } from '../social/workspace';
@@ -105,7 +106,9 @@ export const vexaChatSend = deskCall('any', { asks: 0.004, invoker: 'public', ti
     const history = previous.docs.reverse().map((d) => ({ user: d.get('question'), vexa: d.get('answer'), ...(d.get('postId') ? { task: 'Calendar draft requested', postId: d.get('postId') } : {}) }));
     const result = await generateText({
       model: settings.textModel, what: 'Vexa chat',
-      system: 'You are Vexa, a business assistant. Use this conversation to answer in the user’s language. Draft content, reason about campaigns and develop actionable briefs. The chat can write and discuss. Publishing, sending messages and spending require the user to submit work in the appropriate desk. Never claim these actions have happened.',
+      system: 'You are Vexa, a business assistant. Use this conversation to answer in the user’s language. Draft content, reason about campaigns and develop actionable briefs. The chat can write and discuss. Publishing, sending messages and spending require the user to submit work in the appropriate desk. Never claim these actions have happened. '
+        + 'When they want ads, be their campaign manager: first agree on the goal, the offer, who should see it and where, and the money a day and the days. Ask one or two short questions at a time, each with the answer you suggest. Once all is settled, write the brief they can give to the Ads page. '
+        + `The goal of an ad on Facebook and Instagram is one of these: ${AD_GOALS}`,
       prompt: JSON.stringify({ business: workspaceBrand() ?? settings.brief, goal: settings.goal, memory, history: [...earlier, ...history], user: text }),
     });
     const answer = result.text.trim().slice(0, 12000);

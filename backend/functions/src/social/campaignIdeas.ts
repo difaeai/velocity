@@ -36,6 +36,7 @@ import {
   AD_OBJECTIVES,
   META_OBJECTIVE,
   money,
+  resultBand,
   type AdMetrics,
   type AdObjective,
   type Benchmarks,
@@ -135,7 +136,7 @@ const round = (n: number) => Math.round(n * 100) / 100;
  * What a day of this campaign's budget buys an idea, by the yardstick.
  *
  * The result a campaign is paid for depends on its objective — traffic buys
- * link clicks, awareness buys people, engagement buys engagements — so the
+ * link clicks, messages chats, awareness people, engagement engagements — so the
  * price per result comes from the band that objective is actually bid in.
  * Pure.
  */
@@ -148,12 +149,7 @@ export function ideaNumbers(params: {
 }): IdeaNumbers {
   const { bench, dailyBudget } = params;
   const reachPerDay = bench.cpm.typical > 0 ? Math.round((dailyBudget / bench.cpm.typical) * 1000) : 0;
-  const per =
-    params.objective === 'traffic'
-      ? bench.cpc.typical
-      : params.objective === 'engagement'
-        ? bench.cpe.typical
-        : bench.cpm.typical / 1000;
+  const per = params.objective === 'awareness' ? bench.cpm.typical / 1000 : resultBand(params.objective, bench).typical;
   const resultsPerDay = per > 0 ? Math.round(dailyBudget / per) : 0;
   // A week with no results priced nothing: null says "we do not know yet" rather than Rs 0.
   const actual = params.week && params.week.results > 0 ? round(params.week.costPerResult) : null;

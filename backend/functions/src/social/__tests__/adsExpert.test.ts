@@ -25,6 +25,8 @@ import {
   missingAnswers,
   normalisePlan,
   ownBenchmarks,
+  resultActionFor,
+  resultBand,
   SCALE_EVERY_MS,
   toMinor,
   type AdMetrics,
@@ -336,6 +338,19 @@ describe('designing a campaign with the owner', () => {
     expect(applyAnswer(plan, 'men and women, for a week', 14).audience.genders).toBe('all');
     expect(applyAnswer(plan, 'make it 90 days', 14).days).toBe(14);
     expect(applyAnswer(plan, 'sounds good', 14)).toEqual(plan);
+  });
+
+  it('buys WhatsApp chats when that is what they want, and gives no other ad that button', () => {
+    const chats = applyAnswer(plan, 'they should message me on WhatsApp', 14);
+    expect(chats).toMatchObject({ objective: 'messages', cta: 'WHATSAPP_MESSAGE' });
+    expect(localPlan({ brief: 'More orders on WhatsApp', bench, maxDays: 14 })).toMatchObject({ objective: 'messages', cta: 'WHATSAPP_MESSAGE' });
+    expect(localPlan({ brief: 'More orders on WhatsApp', bench, maxDays: 14, goal: 'traffic' }).objective).toBe('traffic');
+    expect(normalisePlan({ ...chats, objective: 'awareness' }, plan, 14).cta).toBe('LEARN_MORE');
+    // Meta files it under engagement, and a like is not a chat.
+    expect(resultActionFor('OUTCOME_ENGAGEMENT', false, 'messages')).toBe('onsite_conversion.messaging_conversation_started_7d');
+    expect(resultActionFor('OUTCOME_ENGAGEMENT')).toBe('post_engagement');
+    expect(forecast({ objective: 'messages', dailyBudget: 1000, days: 5, bench }).label).toBe('WhatsApp chats');
+    expect(resultBand('messages', bench).typical).toBeGreaterThan(resultBand('traffic', bench).typical);
   });
 
   it('asks only what the brief has not said', () => {
