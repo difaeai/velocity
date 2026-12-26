@@ -352,6 +352,14 @@ test('an order that only stands in its form is not told as taken, and nobody get
   server.unsaved = null;
 });
 
+test('an order is not saved while the buyer’s phone number stands nowhere', async () => {
+  const side = open('side');
+  const save = { say: 'Saving it.', actions: [{ do: 'click', id: 2, final: true }] };
+  replies.push(save, { say: 'I wrote no number, because the page has no box for it.' });
+  assert.match(await side.ask('Take an order: Hina, 0301 1111111, two lamps'), /no box for it/);
+  assert.match(asked.at(-1).steps.at(-1), /^Did not press "Post" yet: .* 0301 1111111, and it is not written here/);
+});
+
 /** Somebody else signs in, about whom our servers know this. */
 async function somebody(known, tongue = 'ur', name = 'side') {
   const side = open('side');

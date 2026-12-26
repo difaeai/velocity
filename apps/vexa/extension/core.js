@@ -118,6 +118,10 @@ globalThis.vexa = (() => {
   const madeUp = (text, read, said) =>
     /\b(g ?mail|yahoo|hotmail|outlook|dot)\b|جی ?میل|یاہو|ڈاٹ/i.test(said) ? undefined : mails(text).find((mail) => !mails(`${read} ${said}`).includes(mail));
 
+  const digits = (s) => s.replace(/\D/g, '');
+  /** A phone number they `said` that is nowhere in `written`: the live model saved an order in a real shop without its buyer. */
+  const leftOut = (said, written) => (said.match(/\+?\d[\d\s-]{8,}\d/g) ?? []).find((n) => !digits(written).includes(digits(n).slice(-9)));
+
   /** Cannot be taken back, or spends money. */
   const FINAL =
     /\b(delete|remove|erase|discard|buy (it )?now|place (your |my )?order|order now|pay|payment|check ?out|purchase|publish|submit|send|confirm|approve|accept|agree|allow|authori[sz]e|refund|transfer|withdraw|donate|block|report|unfriend|deactivate|log ?out|sign ?out|boost|go live|schedule)\b|شائع|بھیج|جمع کر|حذف|خرید|آرڈر کر|ادائیگی|تصدیق/i;
@@ -220,5 +224,5 @@ globalThis.vexa = (() => {
   /** Chrome's online voices go silent about fifteen seconds in, so long speech is read a piece at a time. */
   const pieces = (text) => text.match(/[^.!?।؟۔]{1,180}(?:[.!?।؟۔]+|\s|$)/g)?.map((s) => s.trim()).filter(Boolean) ?? [text];
 
-  return { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, takesForSaved, madeUp, needsYes, isPrivate, runsUntil, cleanUrl, pickVoice, pieces };
+  return { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, takesForSaved, madeUp, leftOut, needsYes, isPrivate, runsUntil, cleanUrl, pickVoice, pieces };
 })();

@@ -10,7 +10,7 @@
 import { ApiError, SignedOut, browser, call, checkout, credits, follow, offer, plan, signIn, signedIn, sleep, warm } from './api.js';
 import { INTRO, LINES, freeTalk, tongueIn } from './lines.js';
 
-const { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, takesForSaved, madeUp, runsUntil, cleanUrl, pickVoice, pieces } = globalThis.vexa;
+const { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, takesForSaved, madeUp, leftOut, runsUntil, cleanUrl, pickVoice, pieces } = globalThis.vexa;
 
 /** A request that needs more looks at the page than this has lost its way. */
 const MAX_LOOKS = 20;
@@ -317,7 +317,7 @@ async function settle(tabId) {
 }
 
 /** Make one move. `lost` means the moves planned after it no longer fit the page. */
-async function move(mine, action, from, told) {
+async function move(mine, action, { url: from, text }, told) {
   if (action.do === 'desk') return desk(mine, action, told);
   if (action.do === 'wait') {
     await sleep(1500);
@@ -353,6 +353,11 @@ async function move(mine, action, from, told) {
   };
   let done = await act(false);
   if (done.ask) {
+    const forgot = !mine.reminded && leftOut(mine.heard.en || mine.heard.ur, `${mine.steps.join(' ')} ${done.words} ${text}`);
+    if (forgot) {
+      mine.reminded = true;
+      return { note: `Did not press "${done.ask}" yet: they gave you the phone number ${forgot}, and it is not written here. Write in first what they told you about this person: name, phone, address, how it is paid. In WooCommerce "Edit" at Billing opens those boxes`, lost: true };
+    }
     const no = await refused(mine, { title: `Press “${done.ask}”`, kind: done.ask, words: done.words }, told);
     if (no) return no;
     done = await act(true);
@@ -639,7 +644,7 @@ async function work(mine, line) {
       if (mine.stop) return;
       show({ mood: 'working', note: 'Working…' });
       const mail = action.do === 'type' && madeUp(action.text, read, `${mine.heard.ur} ${mine.heard.en} ${state.lines.filter((l) => l.who === 'you').map((l) => l.text).join(' ')}`);
-      const done = mail ? { note: `Did not write ${mail}: nobody gave you that address. Leave it empty, or ask them for it`, lost: true } : await move(mine, action, page.url, told);
+      const done = mail ? { note: `Did not write ${mail}: nobody gave you that address. Leave it empty, or ask them for it`, lost: true } : await move(mine, action, page, told);
       if (mine.stop) return;
       mine.steps.push(done.note);
       write('step', done.line ?? done.note);
