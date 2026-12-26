@@ -370,5 +370,5 @@ test('a yes to an older card is not a yes to this one', async () => {
 test('other words on the card come with another number', () => {
   const words = file('view.html').match(/<section id="consent"[^]*?<\/section>/)[0].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   const print = createHash('sha256').update(words).digest('hex').slice(0, 12);
-  assert.deepEqual([WORDING, print], [1, 'f055433d6444'], 'The card has changed: raise WORDING in vexa.js, then write both here.');
+  assert.deepEqual([WORDING, print], [2, '97d9991964b2'], 'The card has changed: raise WORDING in vexa.js, then write both here.');
 });

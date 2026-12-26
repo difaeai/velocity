@@ -17,7 +17,7 @@ const MAX_LOOKS = 20;
 /** Nobody talking for this long: let go of the microphone. */
 const QUIET_MS = 60_000;
 /** Which wording of the card in view.html they agree to. Raise it when the words change: she then asks everybody again. */
-const WORDING = 1;
+const WORDING = 2;
 
 /** The request she is working on, or null. */
 let job = null;
