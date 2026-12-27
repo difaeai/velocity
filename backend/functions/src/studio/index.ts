@@ -156,9 +156,11 @@ export async function seedNewWorkspace(wid: string, ownerUid: string, now: numbe
   });
 }
 
+/** The workspace a person has, if any. */
+const ownedBy = (uid: string) => db.collection('workspaces').where('ownerUid', '==', uid).limit(1);
+
 export const studioCreateWorkspace = onCall(async (req) => {
   const ctx = requireAuth(req);
-  if (ctx.token.ws) throw new HttpsError('already-exists', 'This account already has a Vexa workspace.');
   if (ctx.role === 'admin') {
     throw new HttpsError('failed-precondition', 'Admins run the Velocity desk. Sign up with a different account.');
   }
@@ -170,43 +172,46 @@ export const studioCreateWorkspace = onCall(async (req) => {
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Invalid request.');
   const s = parsed.data;
 
-  // One workspace per person, also when the claim has not reached their token yet.
-  const owned = await db.collection('workspaces').where('ownerUid', '==', ctx.uid).limit(1).get();
-  if (!owned.empty) throw new HttpsError('already-exists', 'This account already has a Vexa workspace.');
-
   const now = Date.now();
-  // Paid before describing the business: that plan, paid, no trial — whatever plan the page sent.
   const userRef = db.doc(`studioUsers/${ctx.uid}`);
-  const prepaid = ((await userRef.get()).get('prepaid') as Prepaid | undefined) ?? null;
-  // Nothing starts unpaid any more (owner, 2026-11-11), not even the day: a
-  // workspace exists only once a payment — a plan, or TRIAL_USD for the day —
-  // has been proved by the gateway or approved by a person.
-  if (!prepaid) {
-    throw new HttpsError('failed-precondition', 'Pay for a plan, or for the one-day trial, before your team starts.');
-  }
-  const ref = db.collection('workspaces').doc();
-  const email = (ctx.token.email as string | undefined) ?? null;
-  const workspace: Workspace = {
-    // Until they say what the business is called, their address is the only
-    // honest name for it — the admin's list has to show something.
-    name: (email ?? 'New workspace').slice(0, 80),
-    ownerUid: ctx.uid,
-    ownerEmail: email,
-    // The plan is the one that was paid for — for a trial day too — never the one the page last had on screen.
-    plan: prepaid.plan,
-    ...startTerms(prepaid, now),
-    createdAtMs: now,
-    brand: { name: '', what: '', audience: '', market: '', language: '', differences: '', website: '' },
-    platforms: s.platforms,
-    // Paid for, not yet described: `studioSaveBusiness` is what finishes it.
-    setupAtMs: null,
-  };
-  await ref.set(workspace);
-  await userRef.update({ prepaid: FieldValue.delete() });
-  // Now the payment has a workspace: the customer's Billing page and the admin's list show it.
-  await db.doc(`studioPayments/${prepaid.paymentId}`).update({ wid: ref.id, business: workspace.name });
+  const newRef = db.collection('workspaces').doc();
+  // One workspace per person, in one piece: every page they have open hears of the payment at the same moment and
+  // asks for it. Whoever comes second is given the one that is there, and so is somebody whose claim never arrived.
+  const { ref, workspace } = await db.runTransaction(async (tx) => {
+    const owned = (await tx.get(ownedBy(ctx.uid))).docs[0];
+    if (owned) return { ref: owned.ref, workspace: owned.data() as Workspace };
+    // Paid before describing the business: that plan, paid, no trial — whatever plan the page sent.
+    const prepaid = (await tx.get(userRef)).get('prepaid') as Prepaid | undefined;
+    // Nothing starts unpaid any more (owner, 2026-11-11), not even the day: a
+    // workspace exists only once a payment — a plan, or TRIAL_USD for the day —
+    // has been proved by the gateway or approved by a person.
+    if (!prepaid) {
+      throw new HttpsError('failed-precondition', 'Pay for a plan, or for the one-day trial, before your team starts.');
+    }
+    const email = (ctx.token.email as string | undefined) ?? null;
+    const made: Workspace = {
+      // Until they say what the business is called, their address is the only
+      // honest name for it — the admin's list has to show something.
+      name: (email ?? 'New workspace').slice(0, 80),
+      ownerUid: ctx.uid,
+      ownerEmail: email,
+      // The plan is the one that was paid for — for a trial day too — never the one the page last had on screen.
+      plan: prepaid.plan,
+      ...startTerms(prepaid, now),
+      createdAtMs: now,
+      brand: { name: '', what: '', audience: '', market: '', language: '', differences: '', website: '' },
+      platforms: s.platforms,
+      // Paid for, not yet described: `studioSaveBusiness` is what finishes it.
+      setupAtMs: null,
+    };
+    tx.set(newRef, made);
+    tx.update(userRef, { prepaid: FieldValue.delete() });
+    // Now the payment has a workspace: the customer's Billing page and the admin's list show it.
+    tx.update(db.doc(`studioPayments/${prepaid.paymentId}`), { wid: newRef.id, business: made.name });
+    return { ref: newRef, workspace: made };
+  });
 
-  await seedNewWorkspace(ref.id, ctx.uid, now);
+  if (ref.id === newRef.id) await seedNewWorkspace(ref.id, ctx.uid, now);
 
   // Merged, never replaced: a person may also hold a role claim from the ride app.
   const user = await auth.getUser(ctx.uid);
@@ -241,8 +246,7 @@ export const studioSaveBusiness = onCall(async (req) => {
   // The claim usually arrives with the refreshed token; the query is for when it has not.
   let wid = typeof ctx.token.ws === 'string' && isDocId(ctx.token.ws) ? ctx.token.ws : null;
   if (!wid) {
-    const owned = await db.collection('workspaces').where('ownerUid', '==', ctx.uid).limit(1).get();
-    wid = owned.empty ? null : owned.docs[0].id;
+    wid = (await ownedBy(ctx.uid).get()).docs[0]?.id ?? null;
   }
   if (!wid) throw new HttpsError('failed-precondition', 'Pay for a plan before your team starts.');
 
@@ -437,7 +441,10 @@ export async function decideStudioPayment(paymentId: string, approve: boolean, b
     if (pay.status !== 'pending') throw new HttpsError('failed-precondition', `Already ${pay.status}.`);
 
     const now = Date.now();
-    const decided = { status: approve ? 'approved' : 'rejected', decidedAtMs: now, decidedBy: by, note: note ?? null };
+    // Sent before there was a workspace. One may have been opened on another payment since: then this one belongs to it,
+    // because nothing ever spends what is parked for somebody who has a workspace.
+    const wid = pay.wid ?? (await tx.get(ownedBy(pay.uid))).docs[0]?.id ?? null;
+    const decided = { status: approve ? 'approved' : 'rejected', decidedAtMs: now, decidedBy: by, note: note ?? null, wid };
     if (!approve) {
       tx.update(payRef, decided);
       if (pay.txnKey) tx.delete(db.doc(`studioTxnRefs/${pay.txnKey}`));
@@ -446,7 +453,7 @@ export async function decideStudioPayment(paymentId: string, approve: boolean, b
     }
     // Paid before the business was described: parked on the person; the workspace made next starts on it.
     // A trial payment parks the same way and is what buys the 24 hours (`startTerms`).
-    if (!pay.wid) {
+    if (!wid) {
       tx.update(payRef, decided);
       const prepaid: Prepaid = {
         plan: pay.plan,
@@ -459,7 +466,7 @@ export async function decideStudioPayment(paymentId: string, approve: boolean, b
       return { ok: true, status: 'approved' };
     }
 
-    const wsRef = workspaceRef(pay.wid);
+    const wsRef = workspaceRef(wid);
     const ws = (await tx.get(wsRef)).data() as (Workspace & { agentPlan?: AgentPlan }) | undefined;
     if (!ws) throw new HttpsError('not-found', 'That workspace no longer exists.');
     // A month of AI agents: the package they paid for, from the end of what is already paid.
@@ -470,18 +477,20 @@ export async function decideStudioPayment(paymentId: string, approve: boolean, b
       return { ok: true, status: 'approved', paidUntilMs: until };
     }
     // Credits: added to the balance; `ai/fiveHours.ts` and `studio/credits.ts` spend them when she would stop.
-    if (pay.kind === 'credits' && pay.credits) {
+    // The dollar for a day opens a workspace; for one that is open already it is a credit, which costs the same.
+    const credits = pay.kind === 'trial' ? 1 : pay.kind === 'credits' ? pay.credits : 0;
+    if (credits) {
       tx.update(payRef, decided);
-      tx.update(wsRef, { creditDays: FieldValue.increment(pay.credits) });
+      tx.update(wsRef, { creditDays: FieldValue.increment(credits) });
       tx.set(wsRef.collection('creditLog').doc(), {
         atMs: now,
         day: pktDay(now),
-        days: pay.credits,
-        usd: pay.credits * CREDIT_DAY_USD,
+        days: credits,
+        usd: credits * CREDIT_DAY_USD,
         why: 'bought',
         paymentId,
       });
-      return { ok: true, status: 'approved', creditDays: (ws.creditDays ?? 0) + pay.credits };
+      return { ok: true, status: 'approved', creditDays: (ws.creditDays ?? 0) + credits };
     }
     // Payments sent before yearly billing existed have no `billing`: they were monthly.
     const paidUntilMs = paidAfter(ws, pay.plan, now, pay.billing === 'year' ? YEAR_MS : PERIOD_MS);

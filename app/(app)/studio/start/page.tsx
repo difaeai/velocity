@@ -193,8 +193,8 @@ function Start() {
     making.current = true;
     void (async () => {
       try {
-        // Paid on another device, it is there already.
-        if (!customer) await studioApi.createWorkspace({});
+        // Also when another page or device was faster: it answers with the one they have, once their account knows it.
+        await studioApi.createWorkspace({});
         // The workspace claim only reaches this page in a fresh token.
         const token = await auth.currentUser?.getIdTokenResult(true);
         if (!token?.claims.ws) throw new Error('Your workspace could not be opened. Email business@velocityrides.app and we will open it.');
