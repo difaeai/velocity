@@ -290,6 +290,9 @@ async function tell(mine, own) {
 
 // ── Her hands ───────────────────────────────────────────────────────────────
 
+/** A word, or something to press. */
+const READABLE = /^(\[\d+\]|[^[(])/m;
+
 async function look(tabId) {
   // A page that hangs, or that holds everything with a question of its own, never answers.
   const read = () => Promise.race([browser.page(tabId, 'look'), sleep(20_000).then(() => Promise.reject(new Error('No answer')))]);
@@ -300,6 +303,8 @@ async function look(tabId) {
       await sleep(700);
       page = await read();
     }
+    // Shown an empty page, the live model named goods and prices that were nowhere (27 Dec 2026).
+    if (!READABLE.test(page.text)) page.text = `(Nothing on this page can be read, so what is on it is not known: say that. It may still be loading.)\n${page.text}`;
     return page;
   } catch {
     const tab = await browser.tab(tabId).catch(() => {

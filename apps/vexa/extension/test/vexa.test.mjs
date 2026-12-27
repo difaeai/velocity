@@ -96,7 +96,11 @@ globalThis.chrome = {
     },
     remove: async (id) => void closed.push(id),
   },
-  windows: { onFocusChanged: event() },
+  windows: {
+    onFocusChanged: event(),
+    get: async () => ({ state: server.window ?? 'normal' }),
+    update: async (id, to) => void Object.assign(server, { window: to.state, focused: to.focused }),
+  },
   action: { onClicked: event(), setBadgeText: async () => {} },
   offscreen: { createDocument: async () => {} },
   scripting: {
@@ -107,6 +111,7 @@ globalThis.chrome = {
       if (args?.[0] === 'unsaved') return [{ result: server.unsaved ?? null }];
       if (args?.[0] === 'act' && args[1][1]) return [{ result: { note: 'Pressed "Post"' } }];
       if (args?.[0] === 'act') return [{ result: args[1][0].do === 'type' ? { note: 'Wrote "Shukriya!" in text box "Reply"' } : { ask: 'Post', words: 'Shukriya!', offered: server.offered } }];
+      if (server.blank || server.window === 'minimized') return [{ result: { url: tab.url, title: tab.title, text: '(there is more below)' } }];
       // The first look comes too early: nothing but a button is there.
       return [{ result: { url: tab.url, title: tab.title, text: `${looks++ ? 'Lamps\n' : ''}[1] button "Buy"` } }];
     },
@@ -719,6 +724,18 @@ test('Chrome’s own pages open, five of them and no other', async () => {
     assert.deepEqual(opened, may ? [url] : [], url);
     assert.match(asked.at(-1).steps[0], may ? /^Opened chrome:.*tell them what to press/ : /cannot be opened/);
   }
+});
+
+test('a minimised window comes back before she reads in it, and of an empty page she knows nothing', async () => {
+  const side = open('side');
+  server.window = 'minimized';
+  await side.ask('Find me a lamp');
+  assert.deepEqual([server.window, server.focused], ['normal', false], 'behind what they are working in');
+  assert.match(asked[0].page.text, /button "Buy"/);
+  server.blank = true;
+  await side.ask('Find me a lamp');
+  assert.match(asked[0].page.text, /^\(Nothing on this page can be read, so what is on it is not known/);
+  server.blank = false;
 });
 
 test('without credits the card goes away, and a smaller thing can still be asked', async () => {
