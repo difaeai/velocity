@@ -28,13 +28,14 @@
  *    in JavaScript. The open/shut state is per browser, in `localStorage`.
  *  • **The whole thing folds to a rail.** 252px to 76px, labels clipped rather
  *    than unmounted so the fold is smooth, and a hovered icon in rail mode
- *    shows its label in a tooltip — otherwise a rail is a row of riddles.
+ *    shows its label in a tooltip — otherwise a rail is a row of riddles. A
+ *    phone always has the rail: the page needs the rest.
  *  • **It is one component for both consoles.** Velocity's own admin sidebar
  *    and a Vexa customer's sidebar were the same forty lines of markup twice;
  *    now they are the same component with different groups.
  */
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 
 import { useDraft } from '@/lib/draft';
@@ -65,6 +66,13 @@ export interface SideGroup {
   tint?: string;
   items: SideItem[];
 }
+
+const PHONE = '(max-width: 860px)';
+const subscribePhone = (changed: () => void) => {
+  const mq = window.matchMedia(PHONE);
+  mq.addEventListener('change', changed);
+  return () => mq.removeEventListener('change', changed);
+};
 
 /** Whether a row owns the current path. */
 const owns = (item: SideItem, pathname: string): boolean =>
@@ -99,7 +107,8 @@ export function Sidebar({
   // in this browser — so it is used rather than a second copy of the same idea.
   const [railRaw, setRail] = useDraft(`${storageKey}.rail`);
   const [shutRaw, setShut] = useDraft(`${storageKey}.shut`);
-  const rail = railRaw === '1';
+  const phone = useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE).matches, () => false);
+  const rail = phone || railRaw === '1';
   let shut: Record<string, boolean> = {};
   try {
     shut = shutRaw ? (JSON.parse(shutRaw) as Record<string, boolean>) : {};
@@ -158,7 +167,8 @@ export function Sidebar({
         ) : null}
 
         {groups.map((group) => {
-          const folded = Boolean(group.title) && Boolean(shut[group.title]);
+          // A rail has nothing to open a folded group with, so there none is.
+          const folded = !rail && Boolean(group.title) && Boolean(shut[group.title]);
           const tint = group.tint ?? 'var(--forest)';
           // A folded group that holds the open page keeps a mark, so you can see
           // where you are without opening it.
@@ -243,7 +253,7 @@ export const SIDEBAR_CSS = `
 .sb.rail .sb-fold { opacity: 1; margin: 0; }
 .sb.rail .sb-fold svg { transform: rotate(180deg); }
 
-.sb-nav { position: relative; display: grid; gap: 2px; margin-top: 6px; overflow-y: auto; overflow-x: visible; flex: 1; min-height: 0;
+.sb-nav { position: relative; display: grid; align-content: start; gap: 2px; margin-top: 6px; overflow-y: auto; scrollbar-gutter: stable; overflow-x: visible; flex: 1; min-height: 0;
   scrollbar-width: thin; padding-right: 2px; }
 
 /* the one highlight, measured onto the open row */
@@ -306,7 +316,7 @@ export const SIDEBAR_CSS = `
 
 /* the rail: icons only, with the label as a tooltip that slides out */
 .sb.rail .sb-row { justify-content: center; padding: 11px 0; gap: 0; }
-.sb.rail .sb-label, .sb.rail .sb-caption, .sb.rail .sb-title .t, .sb.rail .sb-chev { opacity: 0; width: 0; padding: 0; margin: 0; overflow: hidden; }
+.sb.rail .sb-label, .sb.rail .sb-caption, .sb.rail .sb-title .t, .sb.rail .sb-chev { opacity: 0; flex: none; width: 0; padding: 0; margin: 0; overflow: hidden; }
 .sb.rail .sb-title { padding: 12px 0 4px; justify-content: center; pointer-events: none; }
 .sb.rail .sb-title::before { content: ''; width: 18px; height: 2px; border-radius: 2px; background: var(--line); }
 .sb.rail .sb-row::after { content: attr(data-label); position: absolute; left: calc(100% + 10px); top: 50%; transform: translate(-6px, -50%) scale(.96);
@@ -318,9 +328,8 @@ export const SIDEBAR_CSS = `
 .sb-foot { margin-top: auto; padding-top: 14px; }
 
 @media (max-width: 860px) {
-  .sb { --w: 76px; padding-left: 12px; padding-right: 12px; }
-  .sb .sb-label, .sb .sb-caption, .sb .sb-title .t, .sb .sb-chev, .sb-fold { display: none; }
-  .sb .sb-row { justify-content: center; padding: 11px 0; gap: 0; }
+  .sb.rail { --w: 58px; padding-left: 7px; padding-right: 7px; }
+  .sb.rail .sb-fold { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -163,7 +163,7 @@ export default function BoosterPage() {
 
       <header className="bo-top fx-rise">
         <span className="bo-orb" aria-hidden />
-        <div style={{ flex: 1, minWidth: 260 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
           <h1 style={{ margin: 0, fontSize: 25, fontWeight: 900, letterSpacing: '-0.02em' }}>Vexa Booster</h1>
           <p style={{ margin: '4px 0 0', color: colors.muted, fontSize: 14, lineHeight: 1.55, maxWidth: 620 }}>
             Say what you want to happen. Booster works out who the right person is, finds the shortest way to them, and
@@ -208,7 +208,7 @@ export default function BoosterPage() {
         </div>
 
         <div className="bo-net">
-          <div style={{ flex: 1, minWidth: 220 }}>
+          <div style={{ flex: 1, minWidth: 'min(100%, 220px)' }}>
             <strong style={{ fontSize: 13.5 }}>
               {network === null
                 ? 'Your network'
@@ -407,7 +407,7 @@ const BOOST_CSS = `
 .bo-label { display: block; font-size: 11px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: #6f7a72; margin-bottom: 6px; }
 
 .bo-askrow { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
-.bo-input { flex: 1; min-width: 240px; resize: vertical; font: inherit; font-size: 15px; line-height: 1.5; padding: 11px 13px;
+.bo-input { flex: 1; min-width: min(100%, 240px); resize: vertical; font: inherit; font-size: 15px; line-height: 1.5; padding: 11px 13px;
   border: 1px solid #e2e8e4; border-radius: 12px; background: #fff; color: #14321f; }
 .bo-input:focus-visible { outline: 2px solid #7c3aed; outline-offset: 1px; border-color: #7c3aed; }
 

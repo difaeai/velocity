@@ -10,7 +10,7 @@
 import { ApiError, SignedOut, browser, call, checkout, credits, follow, leaveCopy, offer, plan, signIn, signedIn, sleep, warm } from './api.js';
 import { INTRO, LINES, freeTalk, tongueIn } from './lines.js';
 
-const { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, takesForSaved, madeUp, leftOut, runsUntil, cleanUrl, pickVoice, pieces } = globalThis.vexa;
+const { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, givesUp, takesForSaved, madeUp, leftOut, runsUntil, cleanUrl, pickVoice, pieces } = globalThis.vexa;
 
 /** A request that needs more looks at the page than this has lost its way. */
 const MAX_LOOKS = 20;
@@ -22,8 +22,11 @@ const WORDING = 4;
 
 /** The request she is working on, or null. */
 let job = null;
-/** Work on the desk that finished after its request was over, to be told at the next quiet moment, and what they had asked for it. */
-const news = [];
+/**
+ * Work on the desk that finished after its request was over, to be told at the next quiet moment, and what they had asked for
+ * it. Whoever signs in next gets a list of their own.
+ */
+let news = [];
 /** The request that did not fit into their five hours any more. It goes on where it stopped once they add credits. */
 let waiting = null;
 let fits;
@@ -287,20 +290,27 @@ async function tell(mine, own) {
 
 // ── Her hands ───────────────────────────────────────────────────────────────
 
+/** A word, or something to press. */
+const READABLE = /^(\[\d+\]|[^[(])/m;
+
 async function look(tabId) {
+  // A page that hangs, or that holds everything with a question of its own, never answers.
+  const read = () => Promise.race([browser.page(tabId, 'look'), sleep(20_000).then(() => Promise.reject(new Error('No answer')))]);
   try {
-    let page = await browser.page(tabId, 'look');
+    let page = await read();
     // Not a link or a word yet: the site is still drawing itself. YouTube shows its player's buttons long before the rest.
     for (let i = 0; i < 6 && !/^(\[\d+\] link|[^[(])/m.test(page.text); i++) {
       await sleep(700);
-      page = await browser.page(tabId, 'look');
+      page = await read();
     }
+    // Shown an empty page, the live model named goods and prices that were nowhere (27 Dec 2026).
+    if (!READABLE.test(page.text)) page.text = `(Nothing on this page can be read, so what is on it is not known: say that. It may still be loading.)\n${page.text}`;
     return page;
   } catch {
     const tab = await browser.tab(tabId).catch(() => {
       throw new ApiError('That tab was closed.');
     });
-    return { url: (tab.url ?? '').slice(0, 2000), title: (tab.title ?? '').slice(0, 300), text: '(The browser lets nobody read this page. Another site can be opened, and the desk works from here.)' };
+    return { url: (tab.url ?? '').slice(0, 2000), title: (tab.title ?? '').slice(0, 300), text: '(This page cannot be read: it is one of the browser’s own, or it does not answer. Another site can be opened, and the desk works from here.)' };
   }
 }
 
@@ -446,9 +456,16 @@ async function desk(mine, { call: name, data, name: title, words, ask, watch }, 
     }
     if (mine.stop) return failed(new Error('Stopped'));
   }
+  const theirs = news;
   const done = call(name, data, 15 * 60_000).then(
     async (result) => {
-      if (!result?.authorizeUrl) return { line: `Done: ${title}`, note: `Done: ${title}. ${JSON.stringify(result)}` };
+      if (!result?.authorizeUrl) {
+        // Our servers also answer when nothing came of it: every network turned the post down, or nobody could watch the video.
+        const { ok, note, message, summary, status = '' } = result ?? {};
+        const said = note || message || summary || (status.includes(' ') ? status : '');
+        const line = `${ok === false ? 'Did not work' : 'Done'}: ${title}${said ? `. ${said}` : ''}`;
+        return { line, note: `${line}. ${JSON.stringify(result)}`, lost: ok === false };
+      }
       mine.tab = (await browser.open(result.authorizeUrl)).id;
       return { note: `${title}: their store asks them to approve it on the page that opened. They press Approve themselves.` };
     },
@@ -460,7 +477,7 @@ async function desk(mine, { call: name, data, name: title, words, ask, watch }, 
   });
   if (now) return now;
   done.catch(failed).then(({ note }) => {
-    news.push({ note, ...asked });
+    theirs.push({ note, ...asked });
     if (!saying) attend();
   });
   return { note: `Started: ${title}. It goes on by itself, and you will be told when it ends` };
@@ -628,8 +645,10 @@ async function work(mine, line) {
     if (await heed(mine)) continue;
     // The team "has watched the video", and is still at it; the order "has been added", and stands in its form unsaved: that
     // is said to her once. If she still does not press the button, they hear from the app how it stands.
-    if (!reply.actions.length && (takesForSaved(reply.say) || onlyTalk(reply.say, mine.steps))) {
-      const going = mine.steps.some((s) => /^Started: /.test(s)) && !/\b(will|when|minutes?|jab|abhi|rah[aei])\b/i.test(reply.say);
+    const started = mine.steps.some((s) => /^Started: /.test(s));
+    const gaveUp = started && givesUp(reply.say);
+    if (!reply.actions.length && (gaveUp || takesForSaved(reply.say) || onlyTalk(reply.say, mine.steps))) {
+      const going = gaveUp || (started && !/\b(will|when|minutes?|jab|abhi|rah[aei])\b/i.test(reply.say));
       const form = !going && mine.steps.some((s) => /^(Wrote|Chose|Pressed)/.test(s)) ? await browser.page(mine.tab, 'unsaved').catch(() => null) : null;
       if (form && warned) return tell(mine, [LINES.unsaved]);
       if (!warned && (going || form)) {
@@ -772,7 +791,7 @@ async function run(mine, how) {
     if (mine.stop) return;
     if (e.details?.fitsAtMs) return void (await Promise.race([pause(mine, e.details.fitsAtMs), halted]));
     runs = 0; // perhaps their plan is what ended: begin() looks
-    if (e instanceof SignedOut) await browser.forget();
+    if (e instanceof SignedOut) await leave();
     else if (!(e instanceof ApiError)) console.error(e);
     const say = e instanceof ApiError ? e.message : 'Something went wrong on this page. Try again.';
     write('vexa', say);
@@ -799,6 +818,19 @@ function halt() {
   drop();
 }
 
+/** Nobody is signed in any more. Whoever comes next starts with an empty page, and hears nothing of this one. */
+async function leave() {
+  runs = 0;
+  await browser.forget();
+  anew();
+  picked = 0;
+  news = [];
+  met = told = false;
+  first = null;
+  letGo();
+  show({ free: false, ask: null, session: null });
+}
+
 // ── What the user presses ───────────────────────────────────────────────────
 
 /** Until when their plan runs, as far as she knows. 0: she has to look. */
@@ -822,7 +854,7 @@ async function begin() {
       free = Boolean(sells) && !theirs && !met && !sells.arrived && !sells.checking;
     } catch (e) {
       // Any other fault: nobody could tell, and who has paid must not be kept out. The server looks at every request anyway.
-      if (e instanceof SignedOut) signed = await browser.forget().then(() => false);
+      if (e instanceof SignedOut) signed = await leave().then(() => false);
     }
     if (mine !== begun) return; // signed out in the meantime, or opened again
   }
@@ -999,23 +1031,16 @@ const PRESSED = {
   },
   async signOut() {
     halt();
-    runs = 0;
-    await browser.forget();
+    await leave();
     await browser.chose(null);
-    // The next person starts with an empty page.
-    anew();
-    picked = 0;
-    news.length = 0;
-    met = told = false;
-    first = null;
-    letGo();
-    show({ free: false, ask: null, session: null, tongue: null });
+    show({ tongue: null });
     await begin();
   },
 };
 
 chrome.runtime.onConnect.addListener((view) => {
-  if (!view.sender.url.startsWith(chrome.runtime.getURL('view.html'))) return;
+  // Only her own window, not whatever may be speaking from inside a web page.
+  if (view.sender.origin !== location.origin) return;
   views.add(view);
   view.postMessage(state);
   view.onDisconnect.addListener(() => views.delete(view));

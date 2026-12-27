@@ -41,8 +41,13 @@ const DO = {
   go: (id, url) => chrome.tabs.update(id, { url }),
   back: (id) => chrome.tabs.goBack(id),
   close: (id) => chrome.tabs.remove(id),
-  /** Run one of page.js's functions in a page. */
+  /**
+   * Run one of page.js's functions in a page. In a minimised window a page has no size, so nothing on it is in sight:
+   * the window comes back, behind what they are working in.
+   */
   async page(tabId, name, ...args) {
+    const { windowId } = await chrome.tabs.get(tabId);
+    if ((await chrome.windows.get(windowId)).state === 'minimized') await chrome.windows.update(windowId, { state: 'normal', focused: false });
     const target = { tabId };
     await chrome.scripting.executeScript({ target, files: ['core.js', 'page.js'] });
     const [{ result }] = await chrome.scripting.executeScript({ target, args: [name, args], func: (fn, given) => globalThis.vexaPage[fn](...given) });

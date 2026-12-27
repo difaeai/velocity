@@ -114,7 +114,7 @@ export default function SalesPage() {
         <span className="fx-orb a" />
         <span className="fx-orb b" />
         <div style={{ display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: 260 }}>
+          <div style={{ flex: 1, minWidth: 'min(100%, 260px)' }}>
             <div className="fx-eyebrow">Find · write · follow up · call</div>
             <h1 style={{ fontSize: 26 }}>Sales, calling &amp; email agents</h1>
             <p style={{ maxWidth: 680 }}>
@@ -133,7 +133,7 @@ export default function SalesPage() {
       {/* A workspace on the old Sales agents plan lands here, so its market research and launch steps live here too. */}
       {!house && !includes('content') && !includes('ads') ? <LaunchSequence settings={null} /> : null}
       <header style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-        <div style={{ flex: 1, minWidth: 260 }}>
+        <div style={{ flex: 1, minWidth: 'min(100%, 260px)' }}>
           {settings.lastStatus ? <p style={{ fontSize: 12.5, color: colors.muted, margin: 0 }}>Last run: {settings.lastStatus}</p> : null}
           {mailbox ? (
             <p style={{ fontSize: 12.5, color: settings.inboxStatus ? colors.danger : colors.muted, margin: '4px 0 0', display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -273,7 +273,7 @@ export default function SalesPage() {
               why="The sales agent looks for new businesses every night, for the kinds of business and the city in Settings. To look right now, use Find businesses on this page."
             />
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))', gap: 12 }}>
               {shown.map((lead) => (
                 <LeadBox key={lead.id} lead={lead} settings={settings} mailbox={mailbox} onError={setError} />
               ))}
@@ -475,7 +475,12 @@ function FindCard({
       </div>
       <p style={{ fontSize: 12, color: colors.muted, margin: '8px 0 0', lineHeight: 1.5 }}>
         It searches the map and the web, keeps only businesses whose website actually answers, and reads each site for an
-        email address and something specific to say. Every day it also does this on its own for the kinds in Settings.
+        email address and something specific to say. Every day it also does this on its own for the kinds in Settings. Map
+        data ©{' '}
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>
+          OpenStreetMap contributors
+        </a>
+        .
       </p>
       <details style={{ marginTop: 10 }}>
         <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: 13, color: colors.secondary }}>
@@ -748,7 +753,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 const h2: React.CSSProperties = { fontSize: 15, fontWeight: 800, margin: '0 0 12px' };
 const labelText: React.CSSProperties = { fontSize: 12.5, fontWeight: 800, color: colors.muted };
-const grid2: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 };
+const grid2: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 10 };
 const input: React.CSSProperties = {
   width: '100%',
   padding: '9px 12px',

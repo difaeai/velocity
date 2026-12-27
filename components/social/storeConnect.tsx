@@ -106,7 +106,7 @@ export function StoreConnect() {
             placeholder="https://yourstore.pk"
             style={{
               flex: 1,
-              minWidth: 220,
+              minWidth: 'min(100%, 220px)',
               height: 38,
               border: `1px solid ${colors.border}`,
               borderRadius: 10,

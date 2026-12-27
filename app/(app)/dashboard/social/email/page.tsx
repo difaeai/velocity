@@ -154,7 +154,7 @@ export default function EmailAgentPage() {
         <span className="fx-orb a" />
         <span className="fx-orb b" />
         <div style={{ display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: 260 }}>
+          <div style={{ flex: 1, minWidth: 'min(100%, 260px)' }}>
             <div className="fx-eyebrow">Gmail · inbox · every customer</div>
             <h1 style={{ fontSize: 26 }}>Email agent</h1>
             <p style={{ maxWidth: 680 }}>

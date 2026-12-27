@@ -14,9 +14,13 @@
  * a list, and a cue saying the list is words for the screen — are tested
  * separately and together.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { cleanOverlay, onScreenLines } from '../script';
+import { generateJson } from '../engine';
+import { cleanOverlay, draftPost, onScreenLines } from '../script';
+import { DEFAULT_SETTINGS, type Employee } from '../types';
+
+vi.mock('../engine', async (orig) => ({ ...(await orig<typeof import('../engine')>()), modelReady: () => true, generateJson: vi.fn() }));
 
 describe('a list marker the writer left on a line', () => {
   it('is removed, because the renderer draws whatever string it is given', () => {
@@ -93,5 +97,34 @@ describe('the lines the owner dictated', () => {
   it('is empty when nothing was dictated', () => {
     expect(onScreenLines([])).toEqual([]);
     expect(onScreenLines(['make it punchier'])).toEqual([]);
+  });
+});
+
+describe('what they asked to have said', () => {
+  const answers = (...pieces: { hook: string; overlay: string }[]) => {
+    const model = vi.mocked(generateJson).mockReset();
+    for (const { hook, overlay } of pieces) model.mockResolvedValueOnce({ data: { hook, frames: [{ scene: 'a street', overlay }, { scene: 'a car', overlay }], caption: `${hook}\n\nMore of it.`, hashtags: [] }, sources: [] } as never);
+    return model;
+  };
+  const draft = (feedback: string[], more: Partial<Parameters<typeof draftPost>[0]> = {}) =>
+    draftPost({
+      employee: { id: 'w', name: 'Qalam', role: 'content-writer', title: 'Writer', instructions: '' } as Employee,
+      settings: DEFAULT_SETTINGS, format: 'post', angle: 'fares', plan: null, facts: {}, research: null, seo: null, recentHooks: ['The same old line'], feedback, ...more,
+    });
+
+  it('outlives the second pass of the checks', async () => {
+    const model = answers({ hook: 'The same old line', overlay: 'x' }, { hook: 'Something fresh', overlay: 'y' });
+    const { script } = await draft(['on screen:\n1. Pehli line\n2. Dusri line']);
+    expect(model).toHaveBeenCalledTimes(2);
+    expect(script.hook).toBe('Something fresh');
+    expect(script.frames.map((f) => f.overlay)).toEqual(['Pehli line', 'Dusri line']);
+  });
+
+  it('is put into the version they saw, and no check sends it back', async () => {
+    const model = answers({ hook: 'The same old line', overlay: 'x' });
+    const current = { script: { hook: 'Before', hookVariants: [], frames: [{ scene: 'a gate', overlay: 'Subah' }], voiceover: '', cta: 'Order now', rationale: '', viralHook: '' }, caption: 'Before, and more' };
+    expect((await draft(['Make the first line exactly: The same old line'], { current })).script.hook).toBe('The same old line');
+    expect(model).toHaveBeenCalledTimes(1);
+    expect(model.mock.calls[0][0].prompt).toMatch(/LOOKING AT\..*\n.*"hook":"Before".*"scene":"a gate".*"cta":"Order now".*"caption":"Before, and more"/);
   });
 });

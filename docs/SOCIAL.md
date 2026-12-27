@@ -1369,7 +1369,7 @@ whether something *thought* about the piece.
 market read at all, because neither of the engines below it can search and both
 say so rather than inventing one. Google's free tier can, and their pricing page
 is the whole business case — *grounding with Google Search: free of charge, up to
-500 RPD* on `gemini-2.5-flash`. The desk uses one read a morning.
+500 RPD* on `gemini-2.5-flash-lite`. The desk uses one read a morning.
 
 One bare key, not a block: AI Studio hands you a key and that is the entire
 configuration. Four things in that file are deliberate:
@@ -1380,14 +1380,19 @@ configuration. Four things in that file are deliberate:
   their results, then the answer — so it is walked, and **only** the
   `model_output` step becomes the post. A walker that scooped up every step with
   text in it would publish a thought summary.
-- **A grounded call is pinned to `GROUNDED_GEMINI_MODEL`.** Text is free on every
-  current Flash; free *grounding* is 2.5 Flash (and Flash-Lite) only — "not
-  available" on the free tier for everything newer. So a better writer can be
-  typed into the console's model box without the morning read quietly following
-  it onto a paid or refused route.
-- **JSON mode is asked for and dropped on the first refusal**, as in
-  `freeModel.ts`, and never asked for on a grounded call: structured output
-  alongside a built-in tool is a Gemini 3 preview feature and this is 2.5.
+- **A grounded call goes to `GROUNDED_GEMINI_MODELS`**, the first and then the
+  second. Text is free on every current Flash; free *grounding* is 2.5 Flash-Lite
+  only — "not available" on the free tier for everything newer — and 2.5 is
+  closed to new projects, so a new paid key searches on 3.5 Flash-Lite. A better
+  writer can be typed into the console's model box without the morning read
+  quietly following it. (2.5 Flash, which did both, was retired on 1 December
+  2026, and until this list every search on the free key was refused.)
+- **JSON mode is never asked for**: the bare shape is refused with a 400, and
+  every prompt already asks for one JSON object.
+- **What Google says about our key stays with us.** "Your prepayment credits are
+  depleted" on a customer's post reads as if they had to pay Google. `forReader`
+  (`engine.ts`) gives a customer plain words; the house still reads the reason,
+  there and on the AI usage page.
 - **`store: false` on every call**, so Google keeps no copy of the thread. Be
   plain about the rest: on the **free** tier Google may use what is sent to
   improve their products. What is sent is brand material, a competitor list and
@@ -1509,14 +1514,14 @@ is the normal state rather than a mistake — the console says when it is doing
 that.
 
 The one value in that box that is *overridden* rather than corrected is a Gemini
-id on a grounded call: the market read stays on the model whose grounding is
-free, whatever is typed. See the Gemini section above.
+id on a grounded call: the market read searches with its own models, whatever
+is typed. See the Gemini section above.
 
 | | Default | Used by |
 |---|---|---|
 | Text (Claude) | `claude-opus-5` | standup, research, writing, SEO, search, ads, captions, briefs, replies |
-| Text (Gemini) | `gemini-2.5-flash` | the same, when Gemini is the engine |
-| Grounded (Gemini) | `gemini-2.5-flash` | the market read, pinned — free grounding exists nowhere else |
+| Text (Gemini) | `gemini-3.5-flash-lite` | the same, when Gemini is the engine |
+| Grounded (Gemini) | `gemini-3.5-flash-lite`, then `gemini-2.5-flash-lite` | every web search — a paid key is answered by the first, a free one by the second |
 
 ---
 

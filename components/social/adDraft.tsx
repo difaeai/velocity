@@ -206,9 +206,9 @@ function DraftCard({
 
       {/* 1 — the ad as a phone will show it */}
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-        <div style={{ flex: '0 0 auto', width: 232 }}>
+        <div style={{ width: 232, maxWidth: '100%' }}>
           {broken || (!draft.video?.url && !draft.still.url) ? (
-            <div style={{ width: 232, height: 290, borderRadius: 12, background: '#f1f4f2', display: 'grid', placeItems: 'center', padding: 14, textAlign: 'center', fontSize: 12.5, color: colors.muted, lineHeight: 1.5 }}>
+            <div style={{ height: 290, borderRadius: 12, background: '#f1f4f2', display: 'grid', placeItems: 'center', padding: 14, textAlign: 'center', fontSize: 12.5, color: colors.muted, lineHeight: 1.5 }}>
               This preview link has run out. The ad itself is fine — press Not this one for a fresh draft if you want to
               see it before approving.
             </div>
@@ -222,7 +222,7 @@ function DraftCard({
               loop
               playsInline
               onError={() => setBroken(true)}
-              style={{ width: 232, borderRadius: 12, background: '#000', display: 'block' }}
+              style={{ width: '100%', borderRadius: 12, background: '#000', display: 'block' }}
             />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
@@ -230,12 +230,12 @@ function DraftCard({
               src={draft.still.url ?? ''}
               alt={`The picture for ${p.name}`}
               onError={() => setBroken(true)}
-              style={{ width: 232, borderRadius: 12, display: 'block' }}
+              style={{ width: '100%', borderRadius: 12, display: 'block' }}
             />
           )}
         </div>
 
-        <div style={{ flex: 1, minWidth: 240, display: 'grid', gap: 10 }}>
+        <div style={{ flex: 1, minWidth: 'min(100%, 240px)', display: 'grid', gap: 10 }}>
           <Field label="Text above the ad">{p.primaryText}</Field>
           <Field label="Headline">
             <strong>{p.headline}</strong>

@@ -159,6 +159,8 @@ export async function draftPost(params: {
   recentHooks: string[];
   /** Change requests from the admin, oldest first. */
   feedback: string[];
+  /** The version the last of them is about. */
+  current?: { script: PostScript; caption: string } | null;
   /**
    * Lines the owner has recorded in their own voice (My media). Using one of
    * them word for word is what makes the reel speak in their voice rather than
@@ -209,6 +211,12 @@ export async function draftPost(params: {
       ? `HOOKS ALREADY USED RECENTLY — write something different:\n- ${params.recentHooks.join('\n- ')}`
       : '',
     feedbackBlock(params.feedback),
+    // Without it "change the first line" came back as another piece altogether.
+    params.current
+      ? `THE VERSION THEY ARE LOOKING AT. Change what the last point names and keep everything else word for word, the scenes and the caption too, whatever the standup says now. Only when that point wants something new altogether, start afresh:\n${JSON.stringify(
+          { hook: params.current.script.hook, frames: params.current.script.frames, voiceover: params.current.script.voiceover, cta: params.current.script.cta, caption: params.current.caption },
+        )}`
+      : '',
     params.viralStyle?.trim() ?? '',
     params.recordedLines?.length && FORMAT_SPECS[params.format].kind === 'video'
       ? `THE OWNER'S OWN VOICE IS ON FILE for these exact lines. If one of them fits today's piece, make it the voiceover word for word — not reworded, not trimmed — and the reel is narrated in their own voice instead of a machine's. If none fits, write your own voiceover and say nothing about it:\n${params.recordedLines
@@ -232,7 +240,8 @@ export async function draftPost(params: {
   });
 
   const draft = parseDraft(data, params.format, params.seo, dictated);
-  return reviseIfNeeded({ draft, system, prompt, params, recentHooks: params.recentHooks });
+  // The checks may send back a first draft, never what they asked to have said.
+  return params.current ? draft : reviseIfNeeded({ draft, system, prompt, params, recentHooks: params.recentHooks, dictated });
 }
 
 /**
@@ -352,6 +361,7 @@ async function reviseIfNeeded(args: {
   prompt: string;
   params: { settings: SocialSettings; format: ContentFormat; seo: SeoPack | null };
   recentHooks?: string[];
+  dictated?: string[];
 }): Promise<DraftedPost> {
   const { draft, params } = args;
   const recent = args.recentHooks ?? [];
@@ -392,7 +402,7 @@ async function reviseIfNeeded(args: {
       ].join('\n'),
     });
 
-    const revised = parseDraft(data, params.format, params.seo);
+    const revised = parseDraft(data, params.format, params.seo, args.dictated);
     // Only keep the rewrite if it actually scored better. A second pass that
     // trades a weak hook for a weaker one is worse than the first — unless the
     // first was a repeat and the rewrite is not: a fresh hook beats a polished copy.

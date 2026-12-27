@@ -82,8 +82,8 @@ async function idToken(renewed) {
   try {
     next = await post(`${TOKENS}?key=${API_KEY}`, { grant_type: 'refresh_token', refresh_token: account.refreshToken });
   } catch (e) {
-    // No network is not the end of a sign-in; a refused token is.
-    throw navigator.onLine ? new SignedOut('Sign in to Vexa again.') : e;
+    // No network, or a busy Google, is not the end of a sign-in; a refused token is.
+    throw e.status === 400 ? new SignedOut('Sign in to Vexa again.') : e;
   }
   await keep(next.id_token, next.refresh_token);
   return next.id_token;

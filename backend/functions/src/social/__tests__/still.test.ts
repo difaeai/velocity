@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { LIME } from '../reel';
-import { ACCENTS, accentFor, layoutFor, planStill, stillCards, stillGraph, typeCard } from '../still';
+import { ACCENTS, accentFor, layoutFor, planStill, stillCards, stillGraph, stockCard, typeCard } from '../still';
 import type { PostScript } from '../types';
 
 const script: PostScript = {
@@ -109,6 +109,17 @@ describe('planStill', () => {
  * leaves the middle of the frame clear for a picture's subject; when no
  * picture arrives, that clearance is just emptiness.
  */
+describe('stockCard', () => {
+  it('keeps the words out of the upper half, where the face is in a photograph nobody took for them', () => {
+    for (const aspect of ['4:5', '9:16'] as const) {
+      const card = stockCard(planStill({ headline: 'Akelay kyun jana? Split your morning fare to campus.', body: 'Download Velocity Rides to split your campus fare today.', aspect, layout: 'top', counter: '1/3', query: 'students' }));
+      expect(card.headline.y, aspect).toBeGreaterThan(card.height / 2);
+      expect(card.headline.lines.join(' ')).toBe('Akelay kyun jana? Split your morning fare to campus.');
+      expect(card).toMatchObject({ aspect, layout: 'bottom', counter: '1/3', query: 'students' });
+    }
+  });
+});
+
 describe('typeCard', () => {
   it('fills the frame with type instead of leaving the picture’s two thirds empty', () => {
     const laid = planStill({ headline: 'You name the fare', body: 'Book now', aspect: '4:5', layout: 'bottom' });
@@ -134,17 +145,16 @@ describe('typeCard', () => {
   it('keeps every line inside the frame, at any length, in any layout', () => {
     for (const aspect of ['4:5', '9:16'] as const) {
       for (const layout of ['bottom', 'top', 'highlight'] as const) {
-        const poster = typeCard(
-          planStill({
-            headline: 'This is a deliberately long headline that has to wrap onto several lines to fit anywhere',
-            body: 'And a call to action underneath it as well',
-            aspect,
-            layout,
-          }),
-        );
-        const end = poster.body!.y + poster.body!.lines.length * poster.body!.lineHeight;
-        expect(poster.headline.y).toBeGreaterThanOrEqual(aspect === '4:5' ? 170 : 300);
-        expect(end).toBeLessThanOrEqual(poster.height);
+        for (const [headline, body] of [
+          ['This is a deliberately long headline that has to wrap onto several lines to fit anywhere', 'And a call to action underneath it as well'],
+          ['Morning class? Pool and split cash.', 'Use Velocity Rides Islamabad for your daily campus commute'],
+        ]) {
+          const poster = typeCard(planStill({ headline, body, aspect, layout }));
+          const end = poster.body!.y + poster.body!.lines.length * poster.body!.lineHeight;
+          expect(poster.headline.y).toBeGreaterThanOrEqual(aspect === '4:5' ? 170 : 300);
+          // Clear of the brand's name, which stands 56 under the band.
+          expect(end + 18, `${headline} ${aspect} ${layout}`).toBeLessThanOrEqual((aspect === '4:5' ? 1180 : 1520) + 56);
+        }
       }
     }
   });

@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { adminAdAction, adminLinkedinAds, adminXAds } from '../ads';
 import { db } from '../../lib/firebase';
 
-const { prepare, activate, prepareLi, activateLi, store } = vi.hoisted(() => ({
-  prepare: vi.fn(), activate: vi.fn(), prepareLi: vi.fn(), activateLi: vi.fn(),
+const { prepare, activate, prepareLi, activateLi, activatePn, store } = vi.hoisted(() => ({
+  prepare: vi.fn(), activate: vi.fn(), prepareLi: vi.fn(), activateLi: vi.fn(), activatePn: vi.fn(),
   store: new Map<string, Record<string, unknown>>(),
 }));
 vi.mock('../xAds', async (load) => ({
@@ -11,6 +11,9 @@ vi.mock('../xAds', async (load) => ({
 }));
 vi.mock('../linkedinAds', async (load) => ({
   ...(await load<typeof import('../linkedinAds')>()), promoteOnLinkedIn: prepareLi, setLinkedinAdStatus: activateLi,
+}));
+vi.mock('../pinterestAds', async (load) => ({
+  ...(await load<typeof import('../pinterestAds')>()), setPinterestAdStatus: activatePn,
 }));
 vi.mock('../../lib/ratelimit', () => ({ rateLimit: vi.fn() }));
 vi.mock('../workspace', async (load) => ({
@@ -128,5 +131,18 @@ describe('submitting and approving LinkedIn campaign requests', () => {
     store.set('socialAds/li-other', { managed: true, status: 'ACTIVE', dailyBudget: 500 });
     await expect(approveLi()).rejects.toThrow('daily limit');
     expect(activateLi).not.toHaveBeenCalled();
+  });
+});
+
+describe('a Pinterest campaign that spends', () => {
+  it('can be stopped and ended from the desk like every other', async () => {
+    store.set('socialAds/pn-549755', { network: 'pinterest', managed: true, status: 'ACTIVE', dailyBudget: 500, adsetId: 'g7' });
+    const press = (action: string) =>
+      adminAdAction.run({ auth: { uid: 'customer', token: {} }, data: { campaignId: 'pn-549755', action } } as Parameters<typeof adminAdAction.run>[0]);
+    await press('pause');
+    expect(activatePn).toHaveBeenCalledWith('549755', 'pause', 'g7');
+    expect(store.get('socialAds/pn-549755')).toMatchObject({ status: 'PAUSED' });
+    await press('end');
+    expect(store.get('socialAds/pn-549755')).toMatchObject({ status: 'ARCHIVED' });
   });
 });

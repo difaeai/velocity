@@ -34,6 +34,13 @@ a {
   text-decoration: none;
 }
 
+/* On its own a file box is wider than a phone's column. */
+@media (max-width: 860px) {
+  input[type='file'] {
+    width: 100%;
+  }
+}
+
 button {
   font-family: inherit;
 }

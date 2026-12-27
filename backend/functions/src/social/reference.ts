@@ -34,7 +34,7 @@ import { z } from 'zod';
 import { overBudget } from '../ai/config';
 import { storage } from '../lib/firebase';
 import { brandBlock, marketName } from './crew';
-import { extractJson } from './engine';
+import { extractJson, forReader } from './engine';
 import { GeminiError, geminiReady, geminiText } from './gemini';
 import { ffmpegPath, runFfmpeg } from './reel';
 import type { ReferenceRead, SocialSettings } from './types';
@@ -221,9 +221,9 @@ export async function watchReference(params: {
   try {
     result = await ask(true);
   } catch (e) {
-    const refused = e instanceof GeminiError && e.message.match(/^(400|429):/)?.[1];
-    if (!refused) throw e;
-    result = refused === '429' ? await ask(false, SPARE_MODEL) : await ask(false);
+    const refused = e instanceof GeminiError && e.message.match(/^(400|404|429):/)?.[1];
+    if (!refused) throw forReader(e);
+    result = await ask(false, refused === '400' ? undefined : SPARE_MODEL).catch((again) => { throw forReader(again); });
   }
   const data = extractJson<Record<string, unknown>>(result.text);
   if (!data) throw new ReferenceError('The team watched it, but their notes came back unreadable. Try again.');

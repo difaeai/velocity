@@ -26,7 +26,7 @@ import { isDocId, requireAuth } from '../lib/guards';
 import { wake } from '../lib/jobSleep';
 import { canUse, refusal, type Needs, type Workspace } from '../studio/plans';
 import { creditDue, spendCreditDay } from '../studio/credits';
-import { modelReady } from './engine';
+import { forReader, isEngineError, modelReady } from './engine';
 import { HOUSE, currentWorkspace, scope, type Asked } from './scope';
 
 export { HOUSE, currentWorkspace, isHouse, workspaceBrand } from './scope';
@@ -127,7 +127,15 @@ export function deskCall<T>(need: Needs, a: DeskOptions | Handler<T>, b?: Handle
     // Somebody is working in the desk: its sleeping jobs must be running.
     await wake('desk');
     const asked = asks ? await letIn(wid, asks) : undefined;
-    return inWorkspace(wid, () => handler(req), asked);
+    return inWorkspace(wid, async () => {
+      try {
+        return await handler(req);
+      } catch (e) {
+        const told = forReader(e);
+        // Let through, it would reach them as a bare "INTERNAL".
+        throw isEngineError(told) ? new HttpsError('unavailable', told.message.slice(0, 300)) : told;
+      }
+    }, asked);
   });
 }
 

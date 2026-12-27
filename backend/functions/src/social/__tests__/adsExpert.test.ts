@@ -13,6 +13,7 @@ import {
   applyAnswer,
   blended,
   clampBudget,
+  daysNote,
   conversionsFrom,
   diagnose,
   explainPlan,
@@ -72,6 +73,11 @@ describe('minor units', () => {
   it('leaves zero-decimal currencies whole', () => {
     expect(toMinor(500, 'JPY')).toBe(500);
   });
+});
+
+it('says so when the owner’s own limit makes an ad shorter', () => {
+  expect(daysNote(5, 1)).toBe('Asked for 5 days; held to 1 day by your limit on the Ads page.');
+  expect([daysNote(5, 14), daysNote(undefined, 1)]).toEqual([null, null]);
 });
 
 describe('clampBudget', () => {

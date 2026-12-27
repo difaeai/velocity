@@ -450,7 +450,7 @@ function AdminShell({ email, signOut, children }: ShellProps) {
             </>
           }
       />
-      <main style={{ flex: 1, padding: 28, overflow: 'auto', minWidth: 0 }}>{children}</main>
+      <main style={{ flex: 1, padding: 'clamp(14px, 3.5vw, 28px)', overflow: 'auto', minWidth: 0 }}>{children}</main>
       {section.key === 'social' ? <Help admin offerTour={false} /> : null}
     </div>
   );
@@ -602,7 +602,7 @@ function StudioShell({ email, name, signOut, children }: ShellProps) {
             />
           }
       />
-      <main style={{ flex: 1, padding: 28, overflow: 'auto', minWidth: 0 }}>
+      <main style={{ flex: 1, padding: 'clamp(14px, 3.5vw, 28px)', overflow: 'auto', minWidth: 0 }}>
         {ws.suspended ? (
           <Banner tone="stop" href={`mailto:${SUPPORT_EMAIL}`} cta="Email us">
             Velocity has paused this workspace. The team is stopped until it is resumed.
@@ -727,8 +727,10 @@ function AccountMenu({ name, email, status, signOut }: { name: string; email: st
             position: 'absolute',
             bottom: 'calc(100% + 6px)',
             left: 0,
-            right: 0,
+            // Wider than the narrow menu, so it stands over the page, whose words must not show through.
+            width: 'max(100%, 220px)',
             ...glass,
+            background: colors.surface,
             borderRadius: 14,
             boxShadow: `${glass.boxShadow}, 0 18px 40px -12px rgba(4,35,26,0.28)`,
             padding: 6,
@@ -770,6 +772,7 @@ function AccountMenu({ name, email, status, signOut }: { name: string; email: st
           cursor: 'pointer',
           fontFamily: 'inherit',
           textAlign: 'left',
+          overflow: 'hidden',
         }}
       >
         <span

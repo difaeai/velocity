@@ -44,7 +44,9 @@ export async function assertPublicUrl(raw: string): Promise<URL> {
   if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('Only web addresses can be read.');
   const host = url.hostname.toLowerCase();
   if (host === 'localhost' || host.endsWith('.internal') || host.endsWith('.local')) throw new Error('Not a public site.');
-  const ips = isIP(host) ? [host] : (await lookup(host, { all: true })).map((r) => r.address);
+  // A mistyped address is told in plain words: "getaddrinfo ENOTFOUND" says nothing to the shopkeeper who typed it.
+  const found = isIP(host) ? [{ address: host }] : await lookup(host, { all: true }).catch(() => { throw new Error(`No website was found at ${host}.`); });
+  const ips = found.map((r) => r.address);
   if (!ips.length || ips.some(privateAddress)) throw new Error('Not a public site.');
   return url;
 }

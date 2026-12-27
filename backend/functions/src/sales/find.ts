@@ -23,6 +23,11 @@ export interface FoundBusiness {
 
 const UA = 'VelocityStudio/1.0 (+https://velocityrides.app/studio)';
 
+// Not overpass-api.de: its rules forbid commercial apps, and it does not answer cloud servers. This copy allows both.
+const MAP = 'https://overpass.private.coffee/api/interpreter';
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 /** The map tags for the kinds people ask for most; anything else is matched by name. */
 const OSM_TAGS: Record<string, string[]> = {
   restaurant: ['amenity=restaurant', 'amenity=fast_food'],
@@ -49,7 +54,10 @@ const OSM_TAGS: Record<string, string[]> = {
 /** Overpass QL for a kind inside a box (south, west, north, east). Pure. */
 export function osmQuery(kind: string, box: [number, number, number, number]): string {
   const bbox = box.join(',');
-  const tags = OSM_TAGS[kind.trim().toLowerCase()];
+  // People ask for "gyms" and "bakeries"; the tags and the signs above the doors say one.
+  const said = kind.trim().toLowerCase();
+  const one = OSM_TAGS[said] ? said : said.replace(/ies$/, 'y').replace(/(\w\w[^s])s$/, '$1');
+  const tags = OSM_TAGS[one];
   const clauses = tags
     ? tags.map((t) => {
         const [k, v] = t.split('=');
@@ -57,7 +65,7 @@ export function osmQuery(kind: string, box: [number, number, number, number]): s
       })
     : // Unknown kind: anything with a shop/office/amenity tag whose name says it.
       ['shop', 'office', 'amenity', 'craft'].map(
-        (k) => `nwr["${k}"]["name"~"${kind.replace(/[^\p{L}\p{N} ]/gu, '').slice(0, 40)}",i](${bbox});`,
+        (k) => `nwr["${k}"]["name"~"${one.replace(/[^\p{L}\p{N} ]/gu, '').slice(0, 40)}",i](${bbox});`,
       );
   return `[out:json][timeout:25];(${clauses.join('')});out center tags 80;`;
 }
@@ -84,7 +92,7 @@ export function fromOsm(elements: { tags?: Record<string, string> }[]): FoundBus
   return out;
 }
 
-export async function findOnMap(kind: string, city: string): Promise<FoundBusiness[]> {
+export async function findOnMap(kind: string, city: string, pauseMs = 10_000): Promise<FoundBusiness[]> {
   const geo = await fetch(
     `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(city)}`,
     { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(15_000) },
@@ -92,14 +100,19 @@ export async function findOnMap(kind: string, city: string): Promise<FoundBusine
   const place = ((await geo.json()) as { boundingbox?: string[] }[])[0];
   if (!place?.boundingbox) return [];
   const [south, north, west, east] = place.boundingbox.map(Number);
-  const res = await fetch('https://overpass-api.de/api/interpreter', {
-    method: 'POST',
-    headers: { 'user-agent': UA, 'content-type': 'application/x-www-form-urlencoded' },
-    body: `data=${encodeURIComponent(osmQuery(kind, [south, west, north, east]))}`,
-    signal: AbortSignal.timeout(40_000),
-  });
-  if (!res.ok) throw new Error(`The map answered ${res.status}.`);
-  return fromOsm(((await res.json()) as { elements?: { tags?: Record<string, string> }[] }).elements ?? []);
+  for (let left = 7; ; left--) {
+    const res = await fetch(MAP, {
+      method: 'POST',
+      headers: { 'user-agent': UA, 'content-type': 'application/x-www-form-urlencoded' },
+      body: `data=${encodeURIComponent(osmQuery(kind, [south, west, north, east]))}`,
+      signal: AbortSignal.timeout(40_000),
+    });
+    if (res.ok) return fromOsm(((await res.json()) as { elements?: { tags?: Record<string, string> }[] }).elements ?? []);
+    await res.body?.cancel();
+    // Mostly it says "too busy, wait 10 seconds", and has a moment a few tries later.
+    if (!left || ![429, 504].includes(res.status)) throw new Error(`The map answered ${res.status}.`);
+    await sleep(pauseMs);
+  }
 }
 
 /** Businesses with their own website, from the engine's web search — each one fetched before it is kept. */
@@ -113,21 +126,18 @@ export async function findBySearch(kind: string, city: string, model: string): P
       'You find real local businesses for a salesperson. Use search. Only list a business whose own website you saw in the results, with that exact address. Never guess an address — leave the business out instead.',
     prompt: `Find up to 15 ${kind} businesses in ${city} that have their own website (not a directory or marketplace listing).\nReply with one JSON object and nothing else: {"businesses": [{"name": "...", "website": "https://..."}]}`,
   });
-  const out: FoundBusiness[] = [];
-  for (const b of (data.businesses ?? []).slice(0, 15)) {
+  const read = (data.businesses ?? []).slice(0, 15).map(async (b): Promise<FoundBusiness[]> => {
     const name = (b.name ?? '').trim().slice(0, 120);
-    if (!name || !b.website) continue;
+    if (!name || !b.website) return [];
     try {
       const { url, site, inCity } = await readBusiness(b.website, city);
+      if (inCity) return [{ name, website: url, email: site.emails[0] ?? null, phone: site.phones[0] ?? null, source: 'search' }];
       // The search once kept a London developer as an Islamabad lead: its own pages never named the city.
-      if (!inCity) {
-        logger.info('sales: a searched business never names the city; dropped', { website: b.website, city });
-        continue;
-      }
-      out.push({ name, website: url, email: site.emails[0] ?? null, phone: site.phones[0] ?? null, source: 'search' });
+      logger.info('sales: a searched business never names the city; dropped', { website: b.website, city });
     } catch (e) {
       logger.info('sales: a searched site did not answer; dropped', { website: b.website, error: (e as Error).message });
     }
-  }
-  return out;
+    return [];
+  });
+  return (await Promise.all(read)).flat();
 }

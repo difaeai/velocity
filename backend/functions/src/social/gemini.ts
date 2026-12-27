@@ -6,8 +6,8 @@
  * market read at all. The free model cannot search and says so; the local
  * writer cannot either. Google's free tier can, and the number that matters is
  * on their own pricing page — grounding with Google Search is free of charge
- * up to 500 requests a day on `gemini-2.5-flash`. The desk needs one read a
- * morning, which is 0.2% of that.
+ * up to 500 requests a day on `gemini-2.5-flash-lite`. The desk needs one read
+ * a morning, which is 0.2% of that.
  *
  * The secret is `GEMINI_KEY_RESEARCH`. The name says research because that is
  * the hole it was added to fill, but this is a whole engine rather than one
@@ -29,12 +29,11 @@
  *    improve their products. What is sent is brand material, a competitor list
  *    and public figures. No rider or driver data goes near this file, and
  *    nothing here reads the database.
- * 3. **A grounded call is pinned to the free-grounding model.** Text is free
- *    on every current Flash, but free *grounding* exists on 2.5 Flash alone;
- *    on the newer ones it is "not available" on the free tier, so the same
- *    request would either be refused or billed. `GROUNDED_GEMINI_MODEL`
- *    therefore beats the console's model box on a grounded request, whatever
- *    somebody typed in it. The box still chooses the writer.
+ * 3. **A grounded call has its own models.** Text is free on every current
+ *    Flash, but which of them may *search* depends on the key: see
+ *    `GROUNDED_GEMINI_MODELS`, which beats the console's model box on a
+ *    grounded request, whatever somebody typed in it. The box still chooses
+ *    the writer.
  * 4. **JSON mode is not asked for.** The Interactions API documents it only
  *    with a `schema`, and the bare `{ type: 'text', mime_type: 'application/json' }`
  *    this file used to send cost every fresh instance one refused call (a 400)
@@ -53,7 +52,7 @@ import { logger } from 'firebase-functions';
 
 import { geminiKey, noteKeyError, textSlot, type KeySlot } from '../ai/config';
 import { costUsd, readUsage, recordAi } from '../ai/usage';
-import { DEFAULT_GEMINI_MODEL, GROUNDED_GEMINI_MODEL, LIVE_BACKOFF_MS } from './types';
+import { DEFAULT_GEMINI_MODEL, GROUNDED_GEMINI_MODELS, LIVE_BACKOFF_MS } from './types';
 // Type-only, and deliberately so: engine.ts imports this file at runtime, and
 // a value import back would be a cycle. Types are erased.
 import type { GroundedSource, TextRequest, TextResult } from './engine';
@@ -82,7 +81,6 @@ export function geminiReady(): boolean {
 }
 
 let saidSo = false;
-let saidPinned = false;
 
 /**
  * Which model this call goes to.
@@ -92,20 +90,8 @@ let saidPinned = false;
  * engines, not an error worth stopping for. A grounded call ignores the box
  * entirely: see point 3 in the header.
  */
-export function resolveGeminiModel(configured: string | undefined, grounded?: boolean): string {
+export function resolveGeminiModel(configured: string | undefined): string {
   const model = (configured ?? '').trim();
-
-  if (grounded) {
-    if (model.startsWith('gemini-') && model !== GROUNDED_GEMINI_MODEL && !saidPinned) {
-      saidPinned = true;
-      logger.info('social: the market read stays on the model whose grounding is free', {
-        configured: model,
-        using: GROUNDED_GEMINI_MODEL,
-      });
-    }
-    return GROUNDED_GEMINI_MODEL;
-  }
-
   if (model.startsWith('gemini-')) return model;
   // Once per instance, not once per call: ten identical lines in one run teach
   // everybody to ignore the eleventh.
@@ -160,8 +146,8 @@ interface Interaction {
 /** A refusal a person has to fix on the key itself: no credit, billing off, revoked. */
 const KEY_TROUBLE = /credit|billing|prepay|API key|PERMISSION_DENIED|quota/i;
 
-/** One call, with the free tier's rate limit survived rather than hit. */
-async function post(body: Record<string, unknown>, slot: KeySlot = textSlot(), pauses = BACKOFF_MS): Promise<Interaction> {
+/** One call, with the free tier's rate limit survived rather than hit. `next`: another model stands behind this one. */
+async function post(body: Record<string, unknown>, slot: KeySlot = textSlot(), pauses = BACKOFF_MS, next = false): Promise<Interaction> {
   const key = geminiKey(slot);
   const sent = body;
 
@@ -199,6 +185,9 @@ async function post(body: Record<string, unknown>, slot: KeySlot = textSlot(), p
     }
 
     const message = parsed?.error?.message ?? text.slice(0, 300) ?? res.statusText;
+
+    // Not for this key: waiting changes nothing, and with a model that does answer it the key is in no trouble.
+    if (next && (res.status === 404 || res.status === 429)) throw new GeminiError(`${res.status}: ${message}`);
 
     const retryable = res.status === 429 || res.status >= 500;
     if (retryable && attempt < pauses.length && !isDailyQuota(message)) {
@@ -272,9 +261,8 @@ export async function geminiText(req: TextRequest): Promise<TextResult> {
     throw new GeminiError('GEMINI_KEY_RESEARCH is not configured.');
   }
 
-  const model = resolveGeminiModel(req.model, req.grounded);
-  const data = await post({
-    model,
+  const ask = (id: string, next = false) => post({
+    model: id,
     system_instruction: req.system,
     // A video goes first and the words after it, which is the order Google's
     // own examples use for one video and a question about it.
@@ -290,7 +278,18 @@ export async function geminiText(req: TextRequest): Promise<TextResult> {
     store: false,
     generation_config: { max_output_tokens: MAX_TOKENS },
     ...(req.grounded ? { tools: [{ type: 'google_search' }] } : {}),
-  }, undefined, req.live ? LIVE_BACKOFF_MS : BACKOFF_MS);
+  }, undefined, req.live ? LIVE_BACKOFF_MS : BACKOFF_MS, next);
+
+  const models = req.grounded ? GROUNDED_GEMINI_MODELS : [resolveGeminiModel(req.model)];
+  let model = models[0];
+  let data: Interaction;
+  try {
+    data = await ask(model, models.length > 1);
+  } catch (e) {
+    if (models.length < 2 || !/^(404|429|5\d\d)\b/.test((e as Error).message)) throw e;
+    model = models[1];
+    data = await ask(model);
+  }
 
   meter(model, data, req.what);
 

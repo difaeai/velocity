@@ -4,6 +4,7 @@ import { generateJson } from '../../social/engine';
 import { seal } from '../../social/secrets';
 import { db } from '../../lib/firebase';
 import { cleanReply, commentsHere, emptyLibrary, spokenIn, strays, vexaAgentStep } from '../agent';
+import { withoutBudget } from '../agentDesk';
 import { vexaChatHistory } from '../chat';
 
 vi.mock('../../social/engine', async (original) => ({
@@ -23,6 +24,13 @@ const answers = (data: unknown) => vi.mocked(generateJson).mockResolvedValueOnce
 beforeEach(async () => {
   await clearFirestore();
   vi.clearAllMocks();
+});
+
+it('takes what they pay for an ad out of its words, and nothing else', () => {
+  expect(withoutBudget('Easy daily commutes starting at Rs 500 a day. WhatsApp us!', 500)).toBe('Easy daily commutes. WhatsApp us!');
+  expect(withoutBudget('Shoes, 1,500 rupees per day, for women', 1500)).toBe('Shoes, for women');
+  for (const keep of ['A car for Rs 2,500 a day', 'Rs 500 off on every ride', 'A ride for Rs 500']) expect(withoutBudget(keep, 500)).toBe(keep);
+  expect(withoutBudget('A car for Rs 500 a day')).toBe('A car for Rs 500 a day');
 });
 
 describe('what the browser agent is told to do', () => {
@@ -134,6 +142,13 @@ describe('what the browser agent is told to do', () => {
     expect([prompt().spoken, prompt().remember.startsWith('Begin')]).toEqual(['English', true]);
   });
 
+  it('leaves out the press that would send words whose box a button has yet to open', () => {
+    const click = (id: number, more = {}) => ({ do: 'click', id, ...more });
+    const type = (id: number) => ({ do: 'type', id, text: 'Thank you' });
+    expect(cleanReply({ actions: [click(8), type(8), click(9, { final: true })] }).actions).toHaveLength(2);
+    expect(cleanReply({ actions: [type(51), type(52), click(60, { final: true })] }).actions).toHaveLength(3);
+  });
+
   it('never puts Hindi letters on the screen', () => {
     expect(cleanReply({ lang: 'ur', say: 'हो गया' })).toMatchObject({ say: '', voice: 'हो गया' });
   });
@@ -202,8 +217,9 @@ describe('one Vexa in the browser and on the phone', () => {
       desk('socialAccounts/instagram', { platform: 'instagram', displayName: 'Gul Shoes', status: 'connected' }),
       desk('socialPosts/p-live', { date: '2026-12-24', format: 'post', status: 'published', caption: 'Out already', targets: ['instagram'] }),
       desk('socialPosts/p-set', { date: '2099-01-01', format: 'reel', status: 'ready', caption: 'New year', targets: ['instagram'] }),
-      desk('socialPosts/p-wait', { date: '2020-01-01', format: 'reel', status: 'awaiting_approval', caption: 'Eid shoes', targets: ['instagram', 'facebook'] }),
+      desk('socialPosts/p-wait', { date: '2020-01-01', format: 'reel', status: 'awaiting_approval', caption: 'Eid shoes', captions: { facebook: 'Eid shoes, now in store' }, targets: ['instagram', 'facebook'] }),
       desk('socialComments/instagram_9', { platform: 'instagram', commentId: '9', authorName: 'Sana', text: 'Price?', status: 'new', createdAtMs: 5 }),
+      desk('socialInsights/latest', { date: '2026-12-24', sampled: 9, medianReach: 174, best: [{ hook: 'Eid sale', postedAtMs: Date.UTC(2026, 11, 23, 12), reach: 6098, sends: 303, saves: 48, likes: 71, comments: 6 }] }),
       desk('socialAds/120001', { name: 'Eid', status: 'ACTIVE', dailyBudget: 500, week: { spend: 900, results: 12 } }),
       desk('adDrafts/d1', { brief: 'Sell shoes', network: 'meta', plan: { headline: 'New shoes', primaryText: 'In stock', objective: 'messages', audience: { cities: ['Lahore'], ageMin: 20, ageMax: 40, genders: 'women', interests: [] }, days: 5 }, budget: 500, currency: 'PKR', atMs: 1 }),
       desk('productHunts/old', { ask: 'toys', category: null, country: 'Pakistan', currency: 'PKR', products: [], atMs: Date.now() - 9 * 86_400_000 }),
@@ -224,12 +240,13 @@ describe('one Vexa in the browser and on the phone', () => {
     expect(prompt().desk).toContain('1. reel, 2020-01-01, ready, waits for their yes: "Eid shoes" for instagram, facebook');
     expect(prompt().desk).toContain('1. "Eid", running, 500 PKR a day, this week 900 PKR spent, 12 results');
     expect(prompt().desk).toContain('AD ACCOUNT: not ready');
+    expect(prompt().desk).toContain('one usually reaches 174 people: \n1. "Eid sale", posted 2026-12-23: reached 6098, sent on 303 times, saved 48 times, 71 likes, 6 comments');
     expect(prompt().desk).toContain('1. "New shoes", for messages, shown to women aged 20–40 in Lahore, 500 PKR a day for 5 days; it says: "In stock"');
     expect(prompt().desk).not.toContain('Not theirs');
     expect(prompt().desk).toContain('Sana on instagram: "Price?"');
     expect(prompt().desk).toContain('PRODUCT HUNT: none this week');
     expect(actions).toEqual([
-      expect.objectContaining({ call: 'adminReviewSocialPost', data: expect.objectContaining({ postId: 'p-wait', approve: true, publishNow: true }), ask: true, words: 'Eid shoes' }),
+      expect.objectContaining({ call: 'adminReviewSocialPost', data: expect.objectContaining({ postId: 'p-wait', approve: true, publishNow: true }), ask: true, words: 'instagram: Eid shoes\n\nfacebook: Eid shoes, now in store' }),
       expect.objectContaining({ call: 'adminReplySocialComment', data: { platform: 'instagram', commentId: '9', text: 'Rs 2,000, Sana.' }, ask: true, words: 'Rs 2,000, Sana.' }),
       expect.objectContaining({ call: 'adminCreateAd', data: expect.objectContaining({ launch: true, source: { kind: 'draft', draftId: 'd1' } }), ask: true, name: 'Start this ad for 500 PKR a day, 5 days' }),
       expect.objectContaining({ call: 'adminAdAction', data: { campaignId: '120001', action: 'pause' }, ask: false }),
@@ -255,7 +272,7 @@ describe('one Vexa in the browser and on the phone', () => {
     answers({
       lang: 'en', heard: 'Go ahead', say: 'Making it.',
       actions: [
-        { do: 'desk', task: 'ad', goal: 'messages', text: 'Winter shoes, Rs 2,499, for women in Lahore', perDay: 500, days: 5 },
+        { do: 'desk', task: 'ad', goal: 'messages', text: 'Winter shoes, Rs 2,499, for women in Lahore, starting at Rs 500 a day. Write to us!', perDay: 500, days: 5 },
         { do: 'desk', task: 'ad', goal: 'calls', text: 'Winter shoes' },
         { do: 'desk', task: 'change_ad', n: 1, text: 'Say that delivery is free', perDay: 700 },
       ],
@@ -263,8 +280,9 @@ describe('one Vexa in the browser and on the phone', () => {
     const library = 'https://www.facebook.com/ads/library/';
     expect(await ask({ ...input, desk: true, page: { ...page, url: library } }, shop)).toMatchObject({
       actions: [
-        { call: 'adminDraftAd', data: { goal: 'messages', dailyBudget: 500, days: 5 }, ask: false },
-        { call: 'adminDraftAd', data: { brief: 'Winter shoes', goal: undefined }, ask: false },
+        // What they pay for the ad is no price in it.
+        { call: 'adminDraftAd', data: { brief: 'Winter shoes, Rs 2,499, for women in Lahore. Write to us!', goal: 'messages', dailyBudget: 500, days: 5 }, ask: false },
+        { call: 'adminDraftAd', data: { brief: 'Winter shoes' }, ask: false },
         { call: 'adminDraftAd', data: { brief: 'Sell shoes', note: 'Say that delivery is free', replaces: 'd1', dailyBudget: 700, days: 5 }, ask: false },
       ],
     });
@@ -272,6 +290,11 @@ describe('one Vexa in the browser and on the phone', () => {
     expect(prompt().remember).toContain('open its whole address');
     expect(emptyLibrary(`${library}?active_status=active&country=PK&q=shoes`)).toBe(false);
     expect(emptyLibrary('https://www.facebook.com/')).toBe(false);
+
+    // What they did not say is not in the call at all: as a null it was refused ("Say what the ad should do.").
+    answers({ lang: 'en', heard: 'Do it', say: 'On it.', actions: [{ do: 'desk', task: 'ad', text: 'Winter shoes' }, { do: 'desk', task: 'test_ad', text: 'Winter shoes in Lahore' }, { do: 'desk', task: 'hunt', text: 'toys' }] });
+    const short = (await ask({ ...input, desk: true }, shop)) as { actions: { data: object }[] };
+    expect(short.actions.map((a) => Object.keys(a.data))).toEqual([['brief'], ['brief'], ['ask']]);
 
     // A product hunt: started on a word, and told from the desk once it is there.
     answers({ lang: 'en', heard: 'Do a product hunt', say: 'Hunting.', actions: [{ do: 'desk', task: 'hunt', text: 'kitchen things under Rs 2,000' }] });
@@ -401,26 +424,43 @@ describe('one Vexa in the browser and on the phone', () => {
       { call: 'boosterSearch', data: { ask: 'a packaging supplier in Lahore' }, ask: false },
     ]);
     // The rest of the desk: a waiting piece, an ad that is out, and the shop.
+    const refused = { ok: false, id: null, url: null, atMs: 1 };
     await Promise.all([
-      desk('socialPosts/p1', { date: '2026-12-20', format: 'reel', status: 'needs_approval', caption: 'Eid shoes', targets: ['instagram'] }),
+      desk('socialPosts/p1', { date: '2026-12-20', format: 'reel', status: 'needs_approval', script: { hook: 'Eid shoes' }, caption: 'Eid shoes', targets: ['instagram'] }),
+      desk('socialPosts/p2', { date: '2026-12-19', format: 'post', status: 'failed', caption: 'Boots', targets: ['instagram'], error: 'Every network rejected the post — see the per-network errors.', results: { instagram: { ...refused, error: 'The picture is too small.' } } }),
+      desk('socialPosts/p3', { date: '2026-12-18', format: 'post', status: 'partial', caption: 'Laces', targets: ['instagram', 'facebook'], results: { instagram: { ...refused, ok: true, error: null }, facebook: { ...refused, error: 'Not connected.' } } }),
       desk('system/ads', { currency: 'PKR' }),
     ]);
     expect(
       await answer([{ task: 'change', n: 1, text: 'Say the price' }, { task: 'turn_down', n: 1 }, { task: 'resume_ad', n: 1 }, { task: 'end_ad', n: 1 }, { task: 'budget', n: 1, perDay: 700 }, { task: 'pause_ad', n: 1 }]),
     ).toMatchObject([
-      { call: 'adminRequestSocialChanges', data: { postId: 'p1', feedback: 'Say the price', scope: ['script', 'caption'] }, ask: false },
+      { call: 'adminRequestSocialChanges', data: { postId: 'p1', feedback: 'Say the price', scope: ['script'] }, ask: false },
       { call: 'adminReviewSocialPost', data: { postId: 'p1', approve: false }, ask: false },
       { call: 'adminAdAction', data: { campaignId: '120001', action: 'resume' }, ask: true, name: 'Run the ad "Eid" again for 500 PKR a day' },
       { call: 'adminAdAction', data: { campaignId: '120001', action: 'end' }, ask: true, name: 'End the ad "Eid" for good' },
       { call: 'adminAdAction', data: { campaignId: '120001', action: 'budget', dailyBudget: 700 }, ask: true, name: 'Give the ad "Eid" 700 PKR a day' },
       { call: 'adminAdAction', data: { campaignId: '120001', action: 'pause' }, ask: false },
     ]);
-    expect(await answer([{ task: 'refresh', what: 'store' }, { task: 'refresh', what: 'ads' }, { task: 'refresh', what: 'comments' }, { task: 'connect_store', url: 'https://gul.example' }])).toMatchObject([
+    expect(prompt().desk).toContain('failed: Not on instagram: The picture is too small.: "Boots"');
+    expect(prompt().desk).toContain('posted, but not everywhere: Not on facebook: Not connected.: "Laces"');
+    // Nothing can be posted before an account is connected: it goes on waiting, and she says where that is done.
+    expect(await answer([{ task: 'publish', n: 1 }, { task: 'change', n: 1, part: 'caption', text: 'Say the price' }])).toMatchObject([
+      { call: '', name: expect.stringMatching(/^instagram not connected yet.*dashboard\/social\/accounts$/) },
+      { call: 'adminRequestSocialChanges', data: { scope: ['caption'] }, name: 'Change the text under the reel "Eid shoes": Say the price' },
+    ]);
+    const comments = { task: 'refresh', what: 'comments' };
+    expect(await answer([{ task: 'refresh', what: 'store' }, { task: 'refresh', what: 'ads' }, { task: 'connect_store', url: 'https://gul.example' }, comments])).toMatchObject([
       { call: 'storeSyncNow', ask: false },
       { call: 'adminSyncAds', ask: false },
-      { call: 'adminSyncSocialComments', ask: false },
       { call: 'storeStartConnect', data: { url: 'https://gul.example' }, ask: true },
+      { call: '', name: expect.stringContaining('switched off') },
     ]);
+    // Reading the comments also answers them in public, where that was switched on: every new customer starts so.
+    for (const [autoReply, name, told] of [[false, 'Fetch the newest comments', 'it answers comments only on their yes'], [true, 'Fetch the newest comments and answer them', 'it answers comments without asking them']] as const) {
+      await db.doc('workspaces/shop2/system/socialAutomation').update({ engagementEnabled: true, autoReply });
+      expect(await answer([comments])).toMatchObject([{ call: 'adminSyncSocialComments', ask: autoReply, name }]);
+      expect(prompt().desk).toContain(told);
+    }
 
     // They chose once that emails go out by themselves: then finding buyers is sending.
     await desk('system/sales', { mode: 'mailbox', sendMode: 'direct', smtp: { host: 'smtp.example', port: 465, user: 'u', from: 'hello@gul.example' } });

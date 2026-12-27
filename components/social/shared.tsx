@@ -68,7 +68,7 @@ export const ROLE_META: Record<
     short: 'Research',
     colour: '#28c76f',
     stage: 'research',
-    does: 'Searches every morning: what is travelling on Pakistani feeds, what the other apps are posting, which hook shapes keep coming back. Brings it to the planning meeting with the pages it came from.',
+    does: 'Searches every morning: what is travelling on people’s feeds, what others in your line are posting, which hook shapes keep coming back. Brings it to the planning meeting with the pages it came from.',
   },
   'content-writer': {
     label: 'Content writer',
@@ -89,14 +89,14 @@ export const ROLE_META: Record<
     short: 'Search',
     colour: '#4db8ff',
     stage: 'search',
-    does: 'Writes the YouTube title, description and tags the video is posted with — used verbatim — and names the one query velocityrides.app should try to own.',
+    does: 'Writes the YouTube title, description and tags the video is posted with — used verbatim — and names the one query your website should try to own.',
   },
   designer: {
     label: 'Designer',
     short: 'Design',
     colour: '#ff8a3d',
     stage: 'design',
-    does: 'Decides how every picture looks — subject, light, text, where the lime sits — and the desk draws it from that. Upload your own picture in the queue to replace one.',
+    does: 'Decides how every picture looks — subject, light, text, where your colour sits — and the desk draws it from that. Upload your own picture in the queue to replace one.',
   },
   'video-editor': {
     label: 'Video editor',
@@ -421,12 +421,15 @@ export function Readiness({
   readiness,
   connectedCount,
   staffed,
+  house,
 }: {
   readiness: { writer: boolean; engine?: 'claude' | 'gemini' | 'free' | 'local'; tokenVault: boolean };
   connectedCount: number;
   staffed?: number;
+  house: boolean;
 }) {
-  type Row = { state: 'ok' | 'warn' | 'off'; label: string; note: string };
+  /** `ours`: about our own keys, so a customer never reads it. */
+  type Row = { state: 'ok' | 'warn' | 'off'; label: string; note: string; ours?: true };
 
   const all: Row[] = [
     {
@@ -442,6 +445,7 @@ export function Readiness({
       // the desk thinks; without one it still writes, from its own material,
       // scored by the same checks. The row's job is to say which, since the
       // two read differently and the difference is otherwise invisible.
+      ours: true,
       state: readiness.engine === 'local' ? 'off' : 'ok',
       label:
         readiness.engine === 'local'
@@ -461,6 +465,7 @@ export function Readiness({
               : 'ANTHROPIC_API_KEY is set — everyone can research, write and decide.',
     },
     {
+      ours: true,
       state: readiness.tokenVault ? 'ok' : 'warn',
       label: 'Token vault',
       note: readiness.tokenVault
@@ -470,7 +475,7 @@ export function Readiness({
     {
       state: 'ok',
       label: 'Pictures and video',
-      note: 'Made here from the script — every picture and every reel, no key needed. If one fails, the desk tries again within minutes. Upload your own in the queue whenever you prefer; it is never overwritten.',
+      note: 'Made here from the script — every picture and every reel. If one fails, the desk tries again within minutes. Upload your own in the queue whenever you prefer; it is never overwritten.',
     },
     {
       state: connectedCount > 0 ? 'ok' : 'warn',
@@ -484,7 +489,7 @@ export function Readiness({
 
   // The queue and the accounts pages show this without a headcount; there, the
   // staffing row is somebody else's question.
-  const rows = all.filter((r) => staffed !== undefined || r.label !== 'Somebody on the team');
+  const rows = all.filter((r) => (house || !r.ours) && (staffed !== undefined || r.label !== 'Somebody on the team'));
 
   const MARK: Record<Row['state'], { bg: string; glyph: string }> = {
     ok: { bg: '#0ca30c', glyph: '✓' },

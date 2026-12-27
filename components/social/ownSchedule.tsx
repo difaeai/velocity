@@ -155,7 +155,7 @@ export function OwnSchedule() {
           <Button variant="secondary" onClick={() => void write()} disabled={writing || busy}>
             {writing ? 'Vexa is writing, up to 9 minutes…' : `Write reel scripts for ${day}`}
           </Button>
-          <span role="status" style={{ fontSize: 12.5, color: colors.muted, flex: 1, minWidth: 220 }}>
+          <span role="status" style={{ fontSize: 12.5, color: colors.muted, flex: 1, minWidth: 'min(100%, 220px)' }}>
             {written ?? 'Vexa reads the market and writes the scripts. The reel machine on your computer makes the videos.'}
           </span>
         </div>
@@ -191,7 +191,7 @@ export function OwnSchedule() {
               style={{ display: 'flex', gap: 12, flexWrap: 'wrap', padding: 10, border: `1px solid ${colors.border}`, borderRadius: 10 }}
             >
               <video src={r.url} controls playsInline preload="metadata" style={{ width: 90, height: 160, borderRadius: 8, background: '#000' }} />
-              <div style={{ flex: 1, minWidth: 220, display: 'grid', gap: 8, alignContent: 'start' }}>
+              <div style={{ flex: 1, minWidth: 'min(100%, 220px)', display: 'grid', gap: 8, alignContent: 'start' }}>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                   <input
                     type="time"
@@ -228,7 +228,7 @@ export function OwnSchedule() {
                   ? `Approve and schedule ${left.length} reel${left.length === 1 ? '' : 's'}`
                   : 'All scheduled'}
             </Button>
-            <span style={{ fontSize: 12.5, color: colors.muted, flex: 1, minWidth: 220 }}>
+            <span style={{ fontSize: 12.5, color: colors.muted, flex: 1, minWidth: 'min(100%, 220px)' }}>
               TikTok asks for your own yes on each post: open the reel in the queue and press Post to TikTok.
             </span>
           </div>

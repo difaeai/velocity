@@ -2,10 +2,10 @@
  * The sales agent's pure parts: what it will fetch, what it reads off a page,
  * what it asks the map for, and what it will refuse to send.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { leadId } from '../index';
-import { fromOsm, osmQuery } from '../find';
+import { findOnMap, fromOsm, osmQuery } from '../find';
 import { assertPublicUrl, contactLink, namesCity, privateAddress, readSite } from '../site';
 import { callScriptFallback, emailProblems, withFooter } from '../write';
 
@@ -44,6 +44,7 @@ describe('privateAddress — the SSRF guard', () => {
     await expect(assertPublicUrl('http://localhost:8080/')).rejects.toThrow();
     await expect(assertPublicUrl('http://metadata.google.internal/')).rejects.toThrow();
     await expect(assertPublicUrl('http://169.254.169.254/latest')).rejects.toThrow();
+    await expect(assertPublicUrl('https://no-such-shop.invalid/')).rejects.toThrow('No website was found at no-such-shop.invalid.');
   });
 });
 
@@ -111,6 +112,31 @@ describe('the map', () => {
     const odd = osmQuery('solar"]; out; //', [1, 2, 3, 4]);
     expect(odd).toContain('["name"~"solar out ",i]');
     expect(odd).not.toContain('"];');
+  });
+
+  it('knows "gyms" and "bakeries" for the gym and the bakery they are', () => {
+    expect(osmQuery('gyms', [1, 2, 3, 4])).toBe(osmQuery('gym', [1, 2, 3, 4]));
+    expect(osmQuery('Bakeries', [1, 2, 3, 4])).toContain('"shop"="bakery"');
+    expect(osmQuery('coaching academies', [1, 2, 3, 4])).toContain('["name"~"coaching academy",i]');
+    expect(osmQuery('fitness centres', [1, 2, 3, 4])).toContain('["name"~"fitness centre",i]');
+    expect(osmQuery('electronics', [1, 2, 3, 4])).toContain('"shop"="electronics"');
+  });
+
+  it('asks a busy map again, and says so when it stays busy', async () => {
+    const box = () => new Response(JSON.stringify([{ boundingbox: ['31.4', '31.6', '74.2', '74.5'] }]));
+    const busy = () => new Response('too busy', { status: 504 });
+    const answers = [box(), busy(), busy(), new Response(JSON.stringify({ elements: [{ tags: { name: 'Iron Den', phone: '+92 300' } }] }))];
+    const asked = vi.fn(async () => answers.shift() ?? busy());
+    vi.stubGlobal('fetch', asked);
+    try {
+      expect(await findOnMap('gyms', 'Lahore', 0)).toMatchObject([{ name: 'Iron Den', source: 'map' }]);
+      answers.push(box());
+      asked.mockClear();
+      await expect(findOnMap('gyms', 'Lahore', 0)).rejects.toThrow('504');
+      expect(asked).toHaveBeenCalledTimes(9);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('keeps named places someone can reach, once each', () => {

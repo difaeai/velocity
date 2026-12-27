@@ -8,17 +8,20 @@
  */
 import { z } from 'zod';
 
+import { dayKey } from '../analytics';
 import { getSales, mailboxPassword, SALES_LEADS, type LeadDoc } from '../sales';
 import { adsConfig, type AdDraftDoc, type AdsConfig, type DummyCampaign } from '../social/ads';
 import { AD_OBJECTIVES, peopleOf } from '../social/adsExpert';
 import type { BoosterHit } from '../social/booster';
 import type { CampaignIdeasDoc } from '../social/campaignIdeas';
-import { isAhead } from '../social/pipeline';
+import { latestPageRead, type PageRead } from '../social/insights';
+import { captionFor } from '../social/manager';
+import { isAhead, refusals } from '../social/pipeline';
 import type { ProductHuntDoc } from '../social/productHunt';
 import { youtubeLink } from '../social/reference';
 import { getSocialSettings } from '../social/settings';
 import type { StoreDoc } from '../social/store';
-import { FORMATS, PLATFORMS, WORKING_STATUSES, type SocialAccount, type SocialComment, type SocialPost, type SocialSettings } from '../social/types';
+import { FORMATS, PLATFORMS, WORKING_STATUSES, type Platform, type SocialAccount, type SocialComment, type SocialPost, type SocialSettings } from '../social/types';
 import type { ViralStudy } from '../social/viralStudy';
 import { sdb } from '../social/workspace';
 
@@ -36,6 +39,7 @@ type Campaign = {
 export interface Desk {
   accounts: Pick<SocialAccount, 'platform' | 'displayName' | 'status'>[];
   posts: SocialPost[];
+  measured: PageRead | null;
   comments: SocialComment[];
   ads: Campaign[];
   drafts: AdDraftDoc[];
@@ -43,7 +47,7 @@ export interface Desk {
   adAccount: Pick<AdsConfig, 'adAccountId' | 'currency' | 'dailyCap' | 'maxDays' | 'goals'>;
   store: StoreDoc | null;
   /** What they taught the team ("Make me Learn" in the phone app), and how far it works by itself. */
-  team: Pick<SocialSettings, 'crewInstructions' | 'enabled' | 'autoPublish' | 'dailyStory'>;
+  team: Pick<SocialSettings, 'crewInstructions' | 'enabled' | 'autoPublish' | 'dailyStory' | 'engagementEnabled' | 'autoReply'>;
   /** Emails to buyers that wait for their yes: a first one, or the answer to somebody who wrote back. */
   leads: (LeadDoc & { id: string })[];
   /** `ready`: there is a mailbox to send them from. `direct`: they chose once that emails go out without a yes. */
@@ -64,7 +68,7 @@ export async function readDesk(): Promise<Desk> {
     const [doc] = await newest<T>(path, 'atMs', 1);
     return doc && doc.atMs > Date.now() - 7 * 86_400_000 ? doc : null;
   };
-  const [accounts, posts, comments, ads, drafts, adAccount, store, team, leads, sales, password, hunt, learned, test, ideas, people] = await Promise.all([
+  const [accounts, posts, comments, ads, drafts, adAccount, store, team, leads, sales, password, hunt, learned, test, ideas, people, measured] = await Promise.all([
     sdb.collection('socialAccounts').get(),
     newest<SocialPost>('socialPosts', 'date', 25),
     newest<SocialComment>('socialComments', 'createdAtMs', 15),
@@ -81,12 +85,14 @@ export async function readDesk(): Promise<Desk> {
     thisWeek<DummyCampaign>('researchTests'),
     thisWeek<CampaignIdeasDoc>('adCampaignIdeas'),
     thisWeek<NonNullable<Desk['people']>>('boosterSearches'),
+    latestPageRead(),
   ]);
   // What waits for the person first, as the phone app lists it.
   const rank = (p: SocialPost) => (p.status === 'awaiting_approval' ? 0 : p.status === 'published' ? 2 : 1);
   return {
     accounts: accounts.docs.map((d) => d.data() as SocialAccount).filter((a) => a.status !== 'disconnected'),
     posts: posts.sort((a, b) => rank(a) - rank(b)).slice(0, 12),
+    measured,
     comments: comments.filter((c) => c.status !== 'replied' && c.status !== 'ignored').slice(0, 8),
     ads: ads.docs.map((d) => ({ ...d.data(), id: d.id }) as Campaign).filter((c) => c.status !== 'ARCHIVED').slice(0, 8),
     drafts,
@@ -117,9 +123,16 @@ const RULES_MAX = 4000;
 const list = (title: string, rows: string[]) => `${title}: ${rows.length ? `\n${rows.map((r, i) => `${i + 1}. ${r}`).join('\n')}` : 'none'}`;
 const short = (s: unknown, max = 120) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const titleOf = (p: SocialPost) => short(p.script?.hook || p.caption || p.angle, 90) || p.format;
+/** What will stand under it on each of these networks, said once where they get the same. */
+const wordsOn = (p: SocialPost, targets: Platform[]) => {
+  const words = targets.map((t) => captionFor(t, p.caption ?? '', p.captions));
+  return new Set(words).size < 2 ? (words[0] ?? '') : targets.map((t, i) => `${t}: ${words[i]}`).join('\n\n');
+};
 /** Booked for later: approving it now does not send it now. */
 const later = (p: SocialPost) => (p.publishAtMs ? p.publishAtMs > Date.now() : isAhead(p.date));
 const live = (c: Campaign) => (c.effectiveStatus ?? c.status) === 'ACTIVE';
+/** Every new comment gets its answer in public as soon as it is read. A new customer starts that way. */
+const answers = (d: Desk) => d.team.engagementEnabled && d.team.autoReply;
 
 /** A hunt as somebody deciding what to sell needs it: only what a page said, and what nobody could find out. */
 function huntText(h: ProductHuntDoc): string {
@@ -155,12 +168,22 @@ function found({ learned, test, ideas, people }: Desk): string[] {
   ].filter(Boolean);
 }
 
+/** Asked for the best post of the week without these, she named one that nobody had measured (27 Dec 2026). */
+const measuredText = (m: PageRead | null) =>
+  m?.best.length
+    ? list(
+        `HOW POSTS DID on Instagram, best first of the last ${m.sampled}, read ${m.date}; one usually reaches ${m.medianReach} people`,
+        m.best.slice(0, 5).map((p) => `"${short(p.hook, 80)}", posted ${dayKey(p.postedAtMs)}: reached ${p.reach}, sent on ${p.sends} times, saved ${p.saves} times, ${p.likes ?? 'unknown'} likes, ${p.comments} comments`),
+      )
+    : 'HOW POSTS DID: not known. "Read it now" at https://velocityrides.app/dashboard/social/performance measures them, once Instagram is connected and three posts are out';
+
 /** The desk in a few lines, with or without its comments. The numbers are what a task points at. Pure. */
 export function deskText(d: Desk, comments = true): string {
   const status = (p: SocialPost) =>
     p.status === 'awaiting_approval' ? 'ready, waits for their yes'
     : p.status === 'ready' ? (later(p) ? 'approved, goes out on its day' : 'approved, going out')
-    : p.status === 'failed' ? `failed: ${short(p.error, 80)}`
+    : p.status === 'failed' ? `failed: ${short(refusals(p.results) || p.error, 240)}`
+    : p.status === 'partial' ? `posted, but not everywhere: ${short(refusals(p.results), 240)}`
     : WORKING_STATUSES.includes(p.status) ? 'being made' : p.status.replace('_', ' ');
   const sales = d.store?.sales;
   const { adAccountId, currency, dailyCap, maxDays, goals } = d.adAccount;
@@ -168,6 +191,7 @@ export function deskText(d: Desk, comments = true): string {
   return [
     `ACCOUNTS: ${d.accounts.map((a) => `${a.platform} (${short(a.displayName, 40)}${a.status === 'error' ? ', needs connecting again' : ''})`).join(', ') || 'none connected'}`,
     list(d.posts.some((p) => p.status === 'awaiting_approval') ? 'POSTS' : 'POSTS (none waits for their yes)', d.posts.map((p) => `${p.format}, ${p.date}, ${status(p)}: "${titleOf(p)}" for ${p.targets?.join(', ')}`)),
+    measuredText(d.measured),
     ...(comments ? [list('COMMENTS', d.comments.map((c) => `${short(c.authorName, 40)} on ${c.platform}: "${short(c.text, 200)}"${c.draftReply ? `; the team suggests "${short(c.draftReply, 160)}"` : ''}`))] : []),
     `AD ACCOUNT: ${adAccountId && dailyCap ? `connected; all ads together may spend ${dailyCap} ${currency} a day, one ad runs ${maxDays} days at most${lacking.length ? `. Goals that cannot run yet, and what they have to do first:${lacking.join('')}` : ''}` : 'not ready: no ad can be made until they connect it and set the most it may spend a day at https://velocityrides.app/dashboard/social/ads'}`,
     list('ADS', d.ads.map((c) => `"${short(c.name, 60)}", ${live(c) ? 'running' : 'paused'}, ${c.dailyBudget ?? 'no'} ${currency} a day, this week ${Math.round(c.week?.spend ?? 0)} ${currency} spent, ${c.week?.results ?? 0} results${c.verdict?.headline ? `; ${short(c.verdict.headline, 100)}` : ''}`)),
@@ -176,7 +200,7 @@ export function deskText(d: Desk, comments = true): string {
       ? `STORE: ${d.store.url}${sales ? `, this week ${sales.week.orders} orders worth ${Math.round(sales.week.revenue)} ${sales.currency}, 30 days ${sales.month.orders} orders worth ${Math.round(sales.month.revenue)} ${sales.currency}` : ''}`
       : 'STORE: none connected',
     list('RULES for the team', rulesOf(d).slice(0, 15).map((r) => short(r, 160))),
-    `THE TEAM ${d.team.enabled ? `makes new posts every day${d.team.dailyStory ? ', with a story every day' : ''}` : 'makes posts only when asked'}; what it made ${d.team.autoPublish ? 'goes out without asking them' : 'waits for their yes'}`,
+    `THE TEAM ${d.team.enabled ? `makes new posts every day${d.team.dailyStory ? ', with a story every day' : ''}` : 'makes posts only when asked'}; what it made ${d.team.autoPublish ? 'goes out without asking them' : 'waits for their yes'}; it answers comments ${answers(d) ? 'without asking them' : 'only on their yes'}`,
     list(
       `EMAILS TO BUYERS that wait for their yes${d.mail.ready ? '' : ' (no mailbox is connected: none can be sent before they do that at https://velocityrides.app/dashboard/social/sales)'}`,
       d.leads.map((l) => `${short(l.name, 60)}${l.status === 'replied' ? ` wrote back "${short(l.reply?.text, 160)}"; the answer` : ''}: "${short(emailOf(l)?.subject, 80)}", ${short(emailOf(l)?.body, 160)}`),
@@ -185,6 +209,24 @@ export function deskText(d: Desk, comments = true): string {
     ...found(d),
   ].join('\n');
 }
+
+/**
+ * What they pay for an ad is no price. Live on 27 Dec 2026 a budget of 500 a day came back in the brief as "commutes starting at
+ * Rs 500 a day", and the ad would have promised that to customers. Pure.
+ * shortcut: goods that really cost the same sum a day lose their price here; the owner can put it back in the draft.
+ */
+export const withoutBudget = (text: string, perDay?: number): string =>
+  perDay
+    ? text
+        .replace(
+          new RegExp(
+            `[,;]?\\s*(?:(?:starting|beginning|from|at|for|only|just|of|with|a|daily|budget)\\s+)*(?:(?:Rs\\.?|PKR|\\$)\\s*)?(?<![\\d.,])${String(perDay).replace(/\B(?=(\d{3})+$)/g, ',?')}\\s*(?:(?:Rs\\.?|PKR|rupees?)\\s*)?(?:(?:(?:a|per|each|every)\\s+|/\\s*)day|daily|roz(?:ana)?)\\b`,
+            'gi',
+          ),
+          '',
+        )
+        .trim()
+    : text;
 
 const n = z.coerce.number().int().min(1).max(99);
 const perDay = z.coerce.number().positive().max(10_000_000);
@@ -196,7 +238,7 @@ const desk = z.literal('desk');
 /** A task as the model writes it: `n` is a number from `deskText`. */
 export const deskTask = z.discriminatedUnion('task', [
   z.object({ do: desk, task: z.literal('make'), kind: z.enum(FORMATS), text: z.string().trim().min(3).max(1500), like: video, on }),
-  z.object({ do: desk, task: z.literal('change'), n, text: z.string().trim().min(3).max(2000) }),
+  z.object({ do: desk, task: z.literal('change'), n, text: z.string().trim().min(3).max(2000), part: z.literal('caption').optional().catch(undefined) }),
   z.object({ do: desk, task: z.literal('publish'), n, on }),
   z.object({ do: desk, task: z.literal('turn_down'), n }),
   z.object({ do: desk, task: z.literal('delete'), n }),
@@ -240,7 +282,15 @@ export interface DeskCall {
 
 /** Turn a task into the callable that does it. `here` is the address of the page they have open. Pure. */
 export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk, here = ''): DeskCall {
-  const go = (call: string, data: DeskCall['data'], name: string, ask = false, words = ''): DeskCall => ({ do: 'desk', call, data, name, words, ask });
+  const go = (call: string, data: DeskCall['data'], name: string, ask = false, words = ''): DeskCall => ({
+    do: 'desk',
+    call,
+    // What nobody said is left out: on its way an empty value turns into a null, and the desk's functions refuse those.
+    data: Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined)),
+    name,
+    words,
+    ask,
+  });
   const no = (why: string) => go('', {}, why);
   /** `watch` is empty for YouTube, where our team can watch it by itself. */
   const video = (raw: string): { url: string; watch: { watch?: string }; youtube: boolean } | null => {
@@ -276,16 +326,20 @@ export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk, here = ''): De
       if (p.status === 'published') return no(`"${titleOf(p)}" is already posted`);
       if (t.task === 'publish' && !t.on && p.status === 'ready' && later(p)) return no(`"${titleOf(p)}" is approved already and goes out on ${p.date}`);
       if (t.task === 'change') {
-        return go('adminRequestSocialChanges', { postId: p.id, feedback: t.text, scope: ['script', 'caption'] }, `Change the ${p.format} "${titleOf(p)}": ${short(t.text, 200)}`);
+        // A video of their own was not written by the team: only its text can change.
+        const part = t.part ?? (p.script || p.status === 'failed' ? 'script' : 'caption');
+        return go('adminRequestSocialChanges', { postId: p.id, feedback: t.text, scope: [part] }, `Change the ${part === 'caption' ? 'text under the ' : ''}${p.format} "${titleOf(p)}": ${short(t.text, 200)}`);
       }
       if (t.task === 'turn_down') return go('adminReviewSocialPost', { postId: p.id, approve: false }, `Turn down the ${p.format} "${titleOf(p)}"`);
       const targets = t.on ?? p.targets;
+      // It goes on waiting for them, where sending it off now would only make a failed piece of it.
+      if (!d.accounts.some((a) => targets.includes(a.platform))) return no(`${targets.join(' and ')} not connected yet, so it cannot be posted. They connect it at https://velocityrides.app/dashboard/social/accounts`);
       return go(
         'adminReviewSocialPost',
         { postId: p.id, approve: true, publishNow: true, targets },
         later(p) ? `Approve this ${p.format} for ${p.date} on ${targets.join(', ')}` : `Post this ${p.format} now on ${targets.join(', ')}`,
         true,
-        p.caption || titleOf(p),
+        wordsOn(p, targets) || titleOf(p),
       );
     }
     case 'reply': {
@@ -294,7 +348,7 @@ export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk, here = ''): De
       return go('adminReplySocialComment', { platform: c.platform, commentId: c.commentId, text: t.text }, `Reply to ${short(c.authorName, 40)} on ${c.platform}`, true, t.text);
     }
     case 'ad':
-      return go('adminDraftAd', { brief: t.text, goal: t.goal, dailyBudget: t.perDay, days: t.days }, `Plan an ad: "${short(t.text, 200)}"`);
+      return go('adminDraftAd', { brief: withoutBudget(t.text, t.perDay), goal: t.goal, dailyBudget: t.perDay, days: t.days }, `Plan an ad: "${short(withoutBudget(t.text, t.perDay), 200)}"`);
     case 'change_ad':
     case 'start_ad': {
       const a = d.drafts[t.n - 1];
@@ -302,7 +356,7 @@ export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk, here = ''): De
       if (t.task === 'change_ad') {
         return go(
           'adminDraftAd',
-          { brief: a.brief, note: t.text, dailyBudget: t.perDay ?? a.budget, days: t.days ?? a.plan.days, network: a.network, replaces: a.id },
+          { brief: a.brief, note: withoutBudget(t.text, t.perDay) || 'Only the money changes.', dailyBudget: t.perDay ?? a.budget, days: t.days ?? a.plan.days, network: a.network, replaces: a.id },
           `Change the ad "${short(a.plan.headline, 80)}": ${short(t.text, 200)}`,
         );
       }
@@ -328,7 +382,7 @@ export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk, here = ''): De
       return act('budget', `Give ${ad} ${t.perDay} ${d.adAccount.currency} a day`, true, { dailyBudget: t.perDay });
     }
     case 'test_ad':
-      return go('researchDummyCampaign', { brief: t.text, dailyBudget: t.perDay, days: t.days }, `Try out the ad "${short(t.text, 200)}", with nothing spent`);
+      return go('researchDummyCampaign', { brief: withoutBudget(t.text, t.perDay), dailyBudget: t.perDay, days: t.days }, `Try out the ad "${short(withoutBudget(t.text, t.perDay), 200)}", with nothing spent`);
     case 'ad_ideas': {
       const c = d.ads[t.n - 1];
       if (!c) return no(`There is no ad ${t.n} on the desk`);
@@ -377,6 +431,8 @@ export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk, here = ''): De
     case 'people':
       return go('boosterSearch', { ask: t.text }, `Find the people who can help with "${short(t.text, 200)}"`);
     case 'refresh':
+      if (t.what === 'comments' && !d.team.engagementEnabled) return no('Reading comments is switched off. They switch it on at https://velocityrides.app/dashboard/social/automation');
+      if (t.what === 'comments' && answers(d)) return go('adminSyncSocialComments', {}, 'Fetch the newest comments and answer them', true);
       return go({ comments: 'adminSyncSocialComments', ads: 'adminSyncAds', store: 'storeSyncNow' }[t.what], {}, `Fetch the newest ${t.what === 'store' ? 'orders' : t.what}`);
     case 'connect_store':
       // Asked, because it opens that address: a page could talk her into one of its own.

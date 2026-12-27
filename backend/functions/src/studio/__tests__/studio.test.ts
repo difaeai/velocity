@@ -208,9 +208,30 @@ describe('signing up', () => {
     expect((await db().doc('system/socialAutomation').get()).exists).toBe(false);
   });
 
-  it('refuses a second workspace for the same person', async () => {
-    await signUp();
-    await expect(studioCreateWorkspace.run(asUser({}, OWNER, VERIFIED))).rejects.toThrow(/already has/);
+  it('opens one workspace on one payment, also when two open pages hear of it at the same moment', async () => {
+    await approvedTrial();
+    const ask = async () => ((await studioCreateWorkspace.run(asUser({}, OWNER, VERIFIED))) as { workspaceId: string }).workspaceId;
+    const [one, two] = await Promise.all([ask(), ask()]);
+    expect([two, await ask()]).toEqual([one, one]);
+    expect((await db().collection('workspaces').get()).size).toBe(1);
+    expect((await db().collection(`workspaces/${one}/socialEmployees`).get()).size).toBe(8);
+    expect((await admin.auth().getUser(OWNER)).customClaims?.ws).toBe(one);
+  });
+
+  it('gives a payment decided late to the workspace that was opened on another one meanwhile', async () => {
+    const before = (extra = {}) =>
+      db().collection('studioPayments').add({ wid: null, uid: OWNER, plan: 'all', billing: 'month', status: 'pending', txnKey: null, createdAtMs: Date.now(), ...extra });
+    const [transfer, secondDay] = [await before(), await before({ kind: 'trial', plan: 'content' })];
+    const wid = await signUp();
+    const approve = (paymentId: string) => adminDecideStudioPayment.run(asUser({ paymentId, approve: true }, ADMIN, { role: 'admin' }));
+    await approve(transfer.id);
+    // A dollar for a day, and the day has been used to open it: a credit is a dollar and a day too.
+    await approve(secondDay.id);
+    const ws = (await db().doc(`workspaces/${wid}`).get()).data()!;
+    expect(ws).toMatchObject({ plan: 'all', creditDays: 1 });
+    expect(ws.paidUntilMs - Date.now()).toBeGreaterThan(29 * 24 * 3600_000);
+    expect((await transfer.get()).data()).toMatchObject({ status: 'approved', wid });
+    expect((await db().doc(`studioUsers/${OWNER}`).get()).get('prepaid')).toBeUndefined();
   });
 
   it('refuses an email nobody has proved yet', async () => {

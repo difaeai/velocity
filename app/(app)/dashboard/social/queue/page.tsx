@@ -576,6 +576,11 @@ function PostCard({ post }: { post: SocialPostDoc }) {
                 resize: 'vertical',
               }}
             />
+            {Object.keys(post.captions ?? {}).length ? (
+              <div style={{ fontSize: 12, color: colors.muted, marginTop: 2 }}>
+                {caption === post.caption ? 'Each network gets its own version of this: open the details to read them.' : 'Your own words go out on every network.'}
+              </div>
+            ) : null}
           </div>
 
           {/* where it goes */}

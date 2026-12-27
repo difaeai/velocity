@@ -204,7 +204,7 @@ export default function AdsPage() {
         <span className="fx-orb a" />
         <span className="fx-orb b" />
         <div style={{ display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: 260 }}>
+          <div style={{ flex: 1, minWidth: 'min(100%, 260px)' }}>
             <h1 style={{ fontSize: 26 }}>Ads</h1>
             <p style={{ maxWidth: 680 }}>
               {manager ? `${manager} plans` : 'Your expert plans'} your ads, launches them and watches every rupee:
@@ -398,7 +398,7 @@ function Limits({
           Longest campaign (days)
           <input inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ''))} style={input} />
         </label>
-        <label style={{ ...label, flex: 1, minWidth: 240 }}>
+        <label style={{ ...label, flex: 1, minWidth: 'min(100%, 240px)' }}>
           Ads send people to
           <input value={link} onChange={(e) => setLink(e.target.value)} style={{ ...input, width: '100%' }} />
           {/* Said here, where the address is typed, rather than only when a
@@ -412,7 +412,7 @@ function Limits({
             </span>
           ) : null}
         </label>
-        <label style={{ ...label, flex: 1, minWidth: 240 }} title="Only ads for leads need it: Meta wants every form that collects names and numbers to link to one.">
+        <label style={{ ...label, flex: 1, minWidth: 'min(100%, 240px)' }} title="Only ads for leads need it: Meta wants every form that collects names and numbers to link to one.">
           Privacy policy page, for lead forms
           <input
             type="url"
@@ -435,7 +435,7 @@ function Limits({
       </div>
 
       {first || cfg.mode == null ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 10 }}>
           <Choice
             title="Ask me before spending"
             detail="New ads are made and wait, paused, for your Approve. Pauses and budget changes the expert recommends wait for Apply."
@@ -672,7 +672,7 @@ function CampaignRow({
           // eslint-disable-next-line @next/next/no-img-element
           <img src={c.previewUrl} alt="" width={64} height={80} style={{ borderRadius: 8, objectFit: 'cover', flex: 'none' }} />
         ) : null}
-        <div style={{ flex: 1, minWidth: 220 }}>
+        <div style={{ flex: 1, minWidth: 'min(100%, 220px)' }}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 4 }}>
             <strong style={{ fontSize: 14.5 }}>{c.name}</strong>
             <Pill text={c.xActivationPending ? 'Checking activation' : state.label} colour={state.colour} />
@@ -901,7 +901,7 @@ function CostPanel({
       </ul>
       {w ? (
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 8, color: colors.warn, fontWeight: 700 }}>
-          <span style={{ flex: 1, minWidth: 220 }}>
+          <span style={{ flex: 1, minWidth: 'min(100%, 220px)' }}>
             {adMoney(w.weekSpend, currency)} on {w.label} last week bought{' '}
             {w.timesDearer === null ? 'nothing' : `results at ${w.timesDearer}× the price`} — about {adMoney(w.saveWeek, currency)} a
             week better spent elsewhere.{canTrim && auto ? ' The expert stops it at the next reading.' : ''}
@@ -914,7 +914,7 @@ function CostPanel({
         </div>
       ) : null}
       {more ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginTop: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 12, marginTop: 10 }}>
           <Slices title="Placements" rows={cost.placements} currency={currency} />
           <Slices title="People" rows={cost.people} currency={currency} />
           <Slices title="Regions" rows={cost.regions} currency={currency} />
@@ -958,7 +958,7 @@ const NUMBERS: [name: string, formula: string, meaning: string][] = [
   ['CPC — cost per click', 'spend ÷ link clicks = CPM ÷ (CTR × 10)', 'What one visitor costs. It falls when the auction gets cheaper or the ad gets better.'],
   ['Frequency — seen per person', 'impressions ÷ reach', 'Above about 3.5 the same people stop noticing — change the picture before adding money.'],
   ['Cost per result', 'spend ÷ the campaign’s own result', 'Per click for traffic, per engagement for engagement, per 1,000 people reached for awareness.'],
-  ['Cost per order', 'spend ÷ orders', 'What the ads cost for each order (for Velocity, each completed ride).'],
+  ['Cost per order', 'spend ÷ orders', 'What the ads cost for each order.'],
   [
     'Conversions',
     'sales, leads or chats Meta saw',
@@ -967,7 +967,7 @@ const NUMBERS: [name: string, formula: string, meaning: string][] = [
   [
     'ROAS — return on ad spend',
     'revenue kept ÷ spend',
-    'What the business keeps, not the price paid — for Velocity, its commission, not the fare. 1.0 means the ads paid for themselves; under 1 they cost more than the orders earned.',
+    'What the business keeps from a sale, not the price paid. 1.0 means the ads paid for themselves; under 1 they cost more than the orders earned.',
   ],
 ];
 
@@ -978,7 +978,7 @@ function NumbersGuide() {
         <summary style={{ cursor: 'pointer', fontWeight: 800, fontSize: 15 }}>
           What CPM, CTR, CPC, cost per order and ROAS mean — and how each is worked out
         </summary>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginTop: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 14, marginTop: 14 }}>
           {NUMBERS.map(([name, formula, meaning]) => (
             <div key={name} style={{ fontSize: 13, lineHeight: 1.5 }}>
               <div style={{ fontWeight: 800 }}>{name}</div>
@@ -988,8 +988,8 @@ function NumbersGuide() {
           ))}
         </div>
         <p style={{ margin: '14px 0 0', fontSize: 12.5, color: colors.muted, lineHeight: 1.55 }}>
-          Cost per order and ROAS are <strong>blended</strong>: Meta can&apos;t see an order made outside it (for Velocity, a
-          ride booked in the app), so they set every order in the last 7 days, customers who came on their own included,
+          Cost per order and ROAS are <strong>blended</strong>: Meta can&apos;t see an order made outside it (by phone, in
+          your shop or in your own app), so they set every order in the last 7 days, customers who came on their own included,
           against the same 7 days of ad spend. Watch them for the trend over weeks. They can&apos;t tell you which campaign
           brought an order.
         </p>

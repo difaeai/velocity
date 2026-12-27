@@ -85,7 +85,7 @@ export default function InboxPage() {
   return (
     <div>
       <header style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 18 }}>
-        <div style={{ flex: 1, minWidth: 240 }}>
+        <div style={{ flex: 1, minWidth: 'min(100%, 240px)' }}>
           <h1 style={{ fontSize: 24, fontWeight: 900, marginBottom: 4 }}>Comments</h1>
           <p style={{ color: colors.muted, margin: 0 }}>
             What people said back, and what your social manager would say to them.

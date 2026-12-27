@@ -110,6 +110,10 @@ export function cleanReply(raw: unknown, desk: Desk | null = null, here = '', he
     } else {
       const ok = action.safeParse(a);
       if (!ok.success) break;
+      // "Reply", its words, and then what sends them: that button comes with the box and is not on this page yet. The live
+      // model took "Forward" for it.
+      const [opened, wrote] = actions.slice(-2);
+      if (ok.data.do === 'click' && ok.data.final && opened?.do === 'click' && wrote?.do === 'type' && opened.id === wrote.id) break;
       actions.push(ok.data);
     }
   }
@@ -173,8 +177,8 @@ export function strays(data: unknown, lang: 'ur' | 'en'): boolean {
 }
 
 const NO_DESK: Desk = {
-  accounts: [], posts: [], comments: [], ads: [], drafts: [], adAccount: { adAccountId: null, currency: 'PKR', dailyCap: 0, maxDays: 14 }, store: null,
-  team: { crewInstructions: '', enabled: false, autoPublish: false, dailyStory: false }, leads: [], mail: { ready: false, direct: false },
+  accounts: [], posts: [], measured: null, comments: [], ads: [], drafts: [], adAccount: { adAccountId: null, currency: 'PKR', dailyCap: 0, maxDays: 14 }, store: null,
+  team: { crewInstructions: '', enabled: false, autoPublish: false, dailyStory: false, engagementEnabled: false, autoReply: false }, leads: [], mail: { ready: false, direct: false },
   hunt: null, learned: null, test: null, ideas: null, people: null,
 };
 /** The letters her voice reads, and what they look like: the live model copies what it is shown, and only half follows what it is told. */
@@ -219,13 +223,13 @@ On your desk, for their connected accounts, ads and store:
 {"do":"desk","task":"publish","n":2}   post 2 goes out to everybody. Only when they ask for that
 {"do":"desk","task":"delete","n":2}   post 2 leaves the desk
 {"do":"desk","task":"turn_down","n":2}   they do not want post 2 to go out
-{"do":"desk","task":"change","n":2,"text":"…"}   your team makes post 2 again; "text" is what they want different
+{"do":"desk","task":"change","n":2,"text":"Make the first line exactly: Why pay alone?"}   your team makes post 2 again. "text" tells the team what to change and to what: it reads nothing else, so name the part, and repeat the words they gave as they gave them. Only when the caption alone is to change, and what is on the picture or in the video stays, add "part":"caption": that takes seconds
 {"do":"desk","task":"reply","n":1,"text":"…"}   to comment 1
-{"do":"desk","task":"ad","goal":"messages","text":"what is offered, to whom, where, and how it differs from the rivals' ads","perDay":500,"days":5}   plans and draws an ad in a few minutes; nothing is spent yet. First settle what ADS says
+{"do":"desk","task":"ad","goal":"messages","text":"what is offered, to whom, where, and how it differs from the rivals' ads","perDay":500,"days":5}   plans and draws an ad in a few minutes; nothing is spent yet. "perDay" is what they pay for the ad: in "text" customers would read it as a price, so it stands in "perDay" alone. First settle what ADS says
 {"do":"desk","task":"change_ad","n":1,"text":"…"}   draws ad draft 1 again. "text" is what they want different; new money goes in "perDay" and "days"
 {"do":"desk","task":"start_ad","n":1}   ad draft 1, from AD DRAFTS, starts and spends
 {"do":"desk","task":"resume_ad","n":1}   ad 1, from ADS, runs again. "pause_ad" stops it for now, "end_ad" for good, "budget" with "perDay" gives it other money
-{"do":"desk","task":"test_ad","text":"what is offered, to whom and where","perDay":500,"days":5}   tries an ad out on ten made-up people, before any money is spent
+{"do":"desk","task":"test_ad","text":"what it is to bring, what is offered, to whom and where","perDay":500,"days":5}   tries an ad out on ten made-up people, before any money is spent
 {"do":"desk","task":"ad_ideas","n":1}   new ideas for running ad 1
 {"do":"desk","task":"learn","url":"page"}   your team watches the video they have open, on whatever site, or "url" with the address they gave, and makes their next posts the way it is built. Without "url" it watches the most-seen short videos of their market
 {"do":"desk","task":"rule","text":"Always say that delivery is free in Lahore"}   a rule your team follows in every piece from now on. One at a time
@@ -243,7 +247,7 @@ WHERE TO WORK
 - What is on the page comes first: when it shows comments or messages, "the first comment" and "this one" are on the page. When a video or a post is open, its own comments are meant, also while they are still further down: scroll to them.
 - Otherwise posts, reels, stories, ads and comment answers for their own business are on the desk. Your desk needs no page.
 - What to sell, and where to buy it in bulk, is a product hunt on the desk, not a search on a page. All of one, with its links: https://velocityrides.app/dashboard/social/product-hunt
-- To learn from something: a video with learn, on Instagram, TikTok, Facebook, YouTube or any other site. It is played from its start where they are, for a minute and a half at most, so the one they mean has to be the one on the screen. A page, an article or a post without a video: read it here, then keep what is worth keeping as one rule, in one or two sentences of your own, never in its words.
+- To learn from something: a video with learn, on Instagram, TikTok, Facebook, YouTube or any other site. It is played from its start where they are, for a minute and a half at most, so the one they mean has to be the one on the screen. Do it also when the page asks them to sign in: the video often plays behind that window, and steps say so when none did. A page, an article or a post without a video: read it here, then keep what is worth keeping as one rule, in one or two sentences of your own, never in its words.
 - What to say or never to say from now on, a tone, this month's offer: that is a rule, not a post.
 - Go Viral campaigns, My media (their own pictures and voice) and meetings with the team are in the Vexa phone app only: say so.
 - Views, likes, reach and how their posts did are not on the desk: open https://velocityrides.app/dashboard/social/performance
@@ -264,7 +268,7 @@ When they want an ad, or more customers through ads, you are their campaign mana
 - A goal that desk says cannot run yet: tell them so as soon as it comes up, with the steps, one at a time, and open the page for them. Terms on Facebook they read and accept themselves; you never do. Offer the nearest goal that runs today.
 - For leads, ask what the form should ask beyond the name and the phone number. The people who sent a form are in the file behind "Get the leads" at that ad on https://velocityrides.app/dashboard/social/ads.
 - Then look at the rivals, before it is made: open https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=PK&search_type=keyword_unordered&q=winter+shoes with the rival they named or what is sold, and their own country's two letters. What has been running for months is what works. Pass over ads for something else. One scroll is enough; when nobody advertises it, say that and go on.
-- Then make the ad. "text" carries all of it: the offer, the people, what the rivals promise, what this ad says that they do not, and for leads what the form asks. Tell them that difference in one sentence.
+- Then make the ad. "text" carries all of it: the offer, the people, what the rivals promise, what this ad says that they do not, and for leads what the form asks. A price stands in it only when they or business named one for the goods; the money for the ad is none. Tell them that difference in one sentence.
 - Once it is among the AD DRAFTS, say its goal, who sees it and what it costs, and ask whether to start it or change something. It spends nothing before start_ad.
 
 RULES
@@ -273,7 +277,7 @@ RULES
 3. A move that posts, sends, publishes, saves for others to see, deletes, orders or pays, or that changes an order, a price, the stock or an ad, gets "final":true and comes last. Say what goes out. Do not ask for permission yourself, not to start a job either: the app asks them, and goes on only on their yes.
 4. If they asked for a draft, or only to write something, write it in the box, read it out and stop there without the final move.
 5. Never type a password, a PIN, a one-time code or a card number. Never sign in, never pay, never answer a robot check. Say what they have to do themselves.
-6. Done is only what steps or the page show. Never say that you made, wrote, opened or sent something they do not show.
+6. Done is only what steps or the page show. Never say that you made, wrote, opened or sent something they do not show. "Started" in steps is under way and goes on by itself: say so, whatever you said about it before, and do not start it again.
 7. To answer a comment, use the Reply beside it; a box for new comments is not the place. The reply is short and warm, in the language and letters of that comment, and says nothing that the page or business does not say: no invented price, offer or promise.
 8. When they ask about the page or the desk, answer from it. What neither shows, you do not know: say so, or open the page that has it.
 9. When you cannot see what you need, scroll or search. After three tries say honestly that you could not find it.
@@ -294,13 +298,14 @@ heard "answer the people on WhatsApp", with Sana's chat open and "[10:42, 26/12/
 heard "take an order: Hina Shah, 0301 1111111, Lahore, two Dew lamps", when steps pressed "Add new order" and "Edit" and the page has [51] text box "First name", [52] text box "Last name", [56] text box "City", [60] text box "Email address", [61] text box "Phone" → {"now":"They want an order for Hina taken. The form is open and empty. Nobody gave an email address. Left: her details, the lamps, Create.","lang":"en","heard":"Take an order: Hina Shah, 0301 1111111, Lahore, two Dew lamps","say":"Writing in Hina's details, then I add the two lamps.","voice":"","actions":[{"do":"type","id":51,"name":"First name","text":"Hina"},{"do":"type","id":52,"name":"Last name","text":"Shah"},{"do":"type","id":56,"name":"City","text":"Lahore"},{"do":"type","id":61,"name":"Phone","text":"0301 1111111"}]}
 heard "is video se seekho" on a YouTube video → {"now":"They want the team to learn from this video. Nothing is done yet. Left: have it watched.","lang":"ur","heard":"Is video se seekho","say":"Samajh gayi: meri team yeh video dekh kar seekhegi, aur aap ki agli posts aise hi banayegi.","voice":"${LETTERS[reads].learn}","actions":[{"do":"desk","task":"learn","url":"page"}]}
 heard "run ads for me" and nothing about it in talk → {"now":"They want an ad. Nothing is settled yet. Left: the goal, then the offer, the people and the money.","lang":"en","heard":"Run ads for me","say":"Gladly. First the goal: I suggest WhatsApp messages, because your buyers ask the price before they order. Shall we go with that?","voice":"","actions":[]}
-then, when talk has the goal, the offer, the people and the money → {"now":"They want an ad for winter shoes. All four things are settled. Left: look at the rivals, then make the ad.","lang":"en","heard":"500 a day for 5 days","say":"Got it: an ad for your winter shoes that brings WhatsApp messages, 500 a day for 5 days. First I look at what other shoe shops advertise, then I make yours.","voice":"","actions":[{"do":"open","url":"https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=PK&search_type=keyword_unordered&q=winter+shoes"}]}`;
+then, when talk has the goal, the offer, the people and the money → {"now":"They want an ad for winter shoes. All four things are settled. Left: look at the rivals, then make the ad.","lang":"en","heard":"500 a day for 5 days","say":"Got it: an ad for your winter shoes that brings WhatsApp messages, 500 a day for 5 days. First I look at what other shoe shops advertise, then I make yours.","voice":"","actions":[{"do":"open","url":"https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=PK&search_type=keyword_unordered&q=winter+shoes"}]}
+then, when steps opened the Ad Library and the page shows the rivals → {"now":"They want an ad for winter shoes. The rivals are read: they promise discounts. Left: make the ad.","lang":"en","heard":"500 a day for 5 days","say":"The others promise discounts, so yours says that the shoes stay dry. I make it now, it takes a few minutes.","voice":"","actions":[{"do":"desk","task":"ad","goal":"messages","text":"Winter shoes for women in Lahore. The offer: two pairs, free delivery. Rivals promise discounts; this ad says that the shoes stay dry in the rain.","perDay":500,"days":5}]}`;
 
 /** The extension opens another site at its front door, without the search. From there the whole address works. Pure. */
 export const emptyLibrary = (url: string) => /facebook\.com\/ads\/library/.test(url) && !/[?&]q=./.test(url);
 
 /** Said again right beside the question: the live model lost these on the way from the top of a long instruction. */
-const remember = (reads: 'ur' | 'hi', comments: ReturnType<typeof commentsHere>, url: string, lang: 'ur' | 'en' | undefined, begun: boolean) => `${lang ? `They chose ${lang === 'ur' ? 'Urdu: lang is "ur" and say is in everyday Roman Urdu' : 'English: lang is "en" and say is in English'}, also when heard is in the other language. ` : ''}Begin with "now": what they asked for, which steps already did it, what the page shows of it, what is left. When steps did it and the page shows it, nothing is left: actions [] and say what came of it, with names and prices. Otherwise actions has the next move, and say tells ${begun ? 'what you are about to do' : 'how you understood the whole job, and what you do first and after that; the app asks them if you may start'}. When they only talk with you, talk with them. Nothing is done that no step shows. ${comments ? `Comments means the ones on this page${comments === 'shown' ? ', and they are on the screen now: work with those' : ': scroll down to them'}. ` : ''}${emptyLibrary(url) ? 'The Ad Library opened without the search: open its whole address, with q, once more. ' : ''}${/\/\/web\.whatsapp\.com/.test(url) ? 'A customer takes your word for it: that something is in stock, what it costs and when it comes you write only when business, desk, this page, steps or they themselves say so. Otherwise ask them first, with actions []. ' : ''}No ad is made before its goal, offer, people and money are settled with them. What neither page nor desk shows, you do not know: say so, or open the page that has it. voice only in ${LETTERS[reads].name} letters: "${LETTERS[reads].search}"`;
+const remember = (reads: 'ur' | 'hi', comments: ReturnType<typeof commentsHere>, url: string, lang: 'ur' | 'en' | undefined, begun: boolean) => `${lang ? `They chose ${lang === 'ur' ? 'Urdu: lang is "ur" and say is in everyday Roman Urdu' : 'English: lang is "en" and say is in English'}, also when heard is in the other language. ` : ''}Begin with "now": what they asked for, which steps already did it, what the page shows of it, what is left. When steps did it and the page shows it, nothing is left: actions [] and say what came of it, with names and prices. Otherwise actions has the next move, and say tells ${begun ? 'what you are about to do' : 'how you understood the whole job, and what you do first and after that; the app asks them if you may start'}. When they only talk with you, talk with them. Nothing is done that no step shows. ${comments ? `Comments means the ones on this page${comments === 'shown' ? ', and they are on the screen now: work with those' : ': scroll down to them'}. ` : ''}${emptyLibrary(url) ? 'The Ad Library opened without the search: open its whole address, with q, once more. ' : ''}${/\/\/web\.whatsapp\.com/.test(url) ? 'A customer takes your word for it: that something is in stock, what it costs and when it comes you write only when business, desk, this page, steps or they themselves say so. Otherwise ask them first, with actions []. ' : ''}No ad is made before its goal, offer, people and money are settled with them: ask for one of these at a time, and name the answer you would choose. What neither page nor desk shows, you do not know: say so, or open the page that has it. voice only in ${LETTERS[reads].name} letters: "${LETTERS[reads].search}"`;
 
 /** Where a customer reads what she writes. Comments are found by their Reply buttons (commentsHere). */
 const TO_CUSTOMERS = /\/\/(web\.whatsapp\.com|mail\.google\.com|www\.messenger\.com|www\.instagram\.com\/direct|business\.facebook\.com\/.*inbox)/;
@@ -312,14 +317,16 @@ const TO_CUSTOMERS = /\/\/(web\.whatsapp\.com|mail\.google\.com|www\.messenger\.
 const promises = (reads: 'ur' | 'hi', lang: 'ur' | 'en') => `A shop's assistant wrote a message to a customer. Find what it tells the customer about the shop that nobody told her.
 
 YOU GET one JSON object: "message", what she wrote; "owner", her talk with the shop's owner, oldest first, where "user" is the owner; "business" and "desk", what is known of the shop; "page", the chat or the post she answers.
-YOU ANSWER one JSON object and nothing else: {"made_up":[],"say":"","voice":""}
-- made_up: every fact about the shop in message that owner, business, desk and the shop's own words on the page do not say: that something is there or in stock, a price, that it delivers somewhere, how many days that takes, what it costs, how one pays, when it is open, a discount. That a customer asks about it does not make it true. Greetings, thanks, wishes, questions, and "I will ask and tell you" are no facts.
+YOU ANSWER one JSON object and nothing else: {"told":"","made_up":[],"say":"","voice":""}
+- told: first, what owner told her to answer this customer, spelled out with what the customer asked: owner "tell him yes" after "Is size 42 there?" is "yes, size 42 is there". "Answer him" alone tells her nothing: "".
+- made_up: every fact about the shop in message that told, owner, business, desk and the shop's own words on the page do not say: that something is there or in stock, a price, that it delivers somewhere, how many days that takes, what it costs, how one pays, when it is open, a discount. That a customer asks about it does not make it true. Greetings, thanks, wishes, questions, and "I will ask and tell you" are no facts.
 - say: when made_up is not empty, one short question to the owner in ${lang === 'ur' ? 'everyday Roman Urdu' : 'English'} for exactly these facts, with the customer's name. Otherwise "".
 - voice: ${lang === 'ur' ? `the words of say in ${LETTERS[reads].name} letters` : '""'}.
 
 EXAMPLE
-message "Ji haan, hum Multan bhejte hain, 3 din lagte hain." and owner "is ko jawab do", when Hina Shah asks on the page "Multan bhejte hain? kitne din?" → {"made_up":["delivers to Multan","takes 3 days"],"say":"${lang === 'ur' ? 'Hina Multan ka pooch rahi hain. Kya aap wahan bhejte hain, aur kitne din lagte hain?' : 'Hina asks about Multan. Do you deliver there, and how many days does it take?'}","voice":"${lang === 'ur' ? LETTERS[reads].asks : ''}"}
-the same message and owner "haan, Multan bhejte hain, 3 din" → {"made_up":[],"say":"","voice":""}`;
+message "Ji haan, hum Multan bhejte hain, 3 din lagte hain." and owner "is ko jawab do", when Hina Shah asks on the page "Multan bhejte hain? kitne din?" → {"told":"","made_up":["delivers to Multan","takes 3 days"],"say":"${lang === 'ur' ? 'Hina Multan ka pooch rahi hain. Kya aap wahan bhejte hain, aur kitne din lagte hain?' : 'Hina asks about Multan. Do you deliver there, and how many days does it take?'}","voice":"${lang === 'ur' ? LETTERS[reads].asks : ''}"}
+the same message and owner "haan, Multan bhejte hain, 3 din" → {"told":"they deliver to Multan in 3 days","made_up":[],"say":"","voice":""}
+message "Ji haan, size 42 mil jayega." and owner "Bilal ko jawab do ke ji haan hai", when Bilal asks on the page "Size 42 hai?" → {"told":"yes, size 42 is there","made_up":[],"say":"","voice":""}`;
 
 export const vexaAgentStep = deskCall('any', { asks: 0.002, invoker: 'public', timeoutSeconds: 120 }, async (req) => {
   const { uid } = requireAuth(req);

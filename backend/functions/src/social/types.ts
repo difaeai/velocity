@@ -1075,27 +1075,21 @@ export interface LearnedDirectives {
 export const DEFAULT_TEXT_MODEL = 'claude-opus-5';
 
 /**
- * What Gemini's free tier writes with when the console box holds another
- * engine's id. A Flash model rather than a Pro one because the free tier is
- * where this engine lives, and 2.5 Flash is the one model on it that is free
- * for text *and* free to ground — which is the whole reason the engine was
- * added. A newer Flash can be typed into the model box for better writing
- * (they are free for text too); the market read stays on the one below.
+ * What Gemini writes with when the console box holds another engine's id. Every
+ * key may use it, free or paid. `gemini-2.5-flash` stood here until Google
+ * retired it on 1 December 2026 and sent its calls to this one. A better Flash
+ * can be typed into the model box; the searches stay on the ones below.
  */
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 /**
- * And the model every *grounded* call is pinned to, whatever the console says.
- *
- * Two names for one value today, and they are not the same fact: the one above
- * is a preference and this one is a constraint. Google's pricing page lists
- * "Grounding with Google Search: free of charge, up to 500 RPD" against 2.5
- * Flash and Flash-Lite alone, and "not available" on the free tier against
- * every newer model. So the day somebody upgrades the writer, the morning read
- * must not quietly follow it onto a paid — or refused — route. See point 3 in
- * `gemini.ts`.
+ * And the models a *grounded* call is put to, in this order, whatever the
+ * console says. No single one answers every key: a free key may search on 2.5
+ * Flash-Lite alone (500 a day) and is refused by everything newer, and a
+ * project that never used a 2.5 model, which is any new one, has no 2.5 at all.
+ * With only the retired 2.5 Flash here every search was refused all December.
  */
-export const GROUNDED_GEMINI_MODEL = 'gemini-2.5-flash';
+export const GROUNDED_GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
 
 /**
  * Where the free engine points when `FREE_MODEL_URL` says nothing: Groq's

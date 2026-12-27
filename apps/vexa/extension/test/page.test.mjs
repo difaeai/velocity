@@ -274,3 +274,30 @@ test('on WhatsApp she reads the chats in their order, writes the answer, and sen
     await new Promise((r) => setTimeout(r, 300));
   }
 });
+
+test('her window stands above the page: nothing there moves or cuts it, a pop-up does not make it dead, it comes back when it is taken away, and goes with the extension', async () => {
+  // In place of her own page, one that only says how high it is.
+  const own = 'data:text/html,<script>parent.postMessage({ vexa: 200 }, "*")</script>';
+  // A dead window from before an update stands there already.
+  await js(`globalThis.chrome = { runtime: { id: 'hers', getURL: () => ${JSON.stringify(own)} } }; document.body.insertAdjacentHTML('beforeend', '<dialog id="popup">New product</dialog><vexa-box></vexa-box>'); ${file('box.js')};${file('box.js')};0`);
+  try {
+    for (const how of [
+      '0',
+      "for (const el of [document.querySelector('vexa-box'), document.documentElement]) el.style.cssText = 'opacity:.1;transform:translate(-300px);clip-path:inset(50%);overflow:hidden;width:9px;height:9px'",
+      'popup.showModal()',
+      'popup.close()',
+      'popup.showModal(); popup.append(document.querySelector("vexa-box")); popup.remove()',
+    ]) {
+      await js(`${how}; 0`);
+      const touched = () => js('document.elementFromPoint(document.documentElement.clientWidth - 30, innerHeight - 30)?.localName');
+      for (let i = 0; i < 40 && (await touched()) !== 'vexa-box'; i++) await new Promise((r) => setTimeout(r, 50));
+      assert.equal(await touched(), 'vexa-box', how);
+      assert.equal(await js('document.querySelectorAll("vexa-box").length'), 1, how);
+    }
+    await js('delete chrome.runtime.id; 0');
+    for (let i = 0; i < 40 && (await js('Boolean(document.querySelector("vexa-box"))')); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(await js('Boolean(document.querySelector("vexa-box"))'), false);
+  } finally {
+    await send('Page.navigate', { url: 'about:blank' }); // she would come back into the next test's page
+  }
+});

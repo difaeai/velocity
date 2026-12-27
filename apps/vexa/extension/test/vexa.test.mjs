@@ -96,7 +96,11 @@ globalThis.chrome = {
     },
     remove: async (id) => void closed.push(id),
   },
-  windows: { onFocusChanged: event() },
+  windows: {
+    onFocusChanged: event(),
+    get: async () => ({ state: server.window ?? 'normal' }),
+    update: async (id, to) => void Object.assign(server, { window: to.state, focused: to.focused }),
+  },
   action: { onClicked: event(), setBadgeText: async () => {} },
   offscreen: { createDocument: async () => {} },
   scripting: {
@@ -107,6 +111,7 @@ globalThis.chrome = {
       if (args?.[0] === 'unsaved') return [{ result: server.unsaved ?? null }];
       if (args?.[0] === 'act' && args[1][1]) return [{ result: { note: 'Pressed "Post"' } }];
       if (args?.[0] === 'act') return [{ result: args[1][0].do === 'type' ? { note: 'Wrote "Shukriya!" in text box "Reply"' } : { ask: 'Post', words: 'Shukriya!', offered: server.offered } }];
+      if (server.blank || server.window === 'minimized') return [{ result: { url: tab.url, title: tab.title, text: '(there is more below)' } }];
       // The first look comes too early: nothing but a button is there.
       return [{ result: { url: tab.url, title: tab.title, text: `${looks++ ? 'Lamps\n' : ''}[1] button "Buy"` } }];
     },
@@ -120,6 +125,7 @@ const mediaDevices = {
 };
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true, mediaDevices, permissions: { query: async () => ({ state: 'granted' }) } } });
 Object.assign(globalThis, {
+  location: { origin: SELF.slice(0, -1) },
   MediaStream: class {},
   AudioContext: class {
     createAnalyser = () => ({ context: this, getFloatTimeDomainData() {} });
@@ -146,7 +152,10 @@ Object.assign(globalThis, {
       return Response.json({ error: { message: 'That is more than Vexa has left for these five hours.', status: 'RESOURCE_EXHAUSTED', details: { fitsAtMs: FRESH } } }, { status: 429 });
     }
     const answer = ANSWERS[pathname.split(/[/:]/).at(-1)];
-    if (answer) return Response.json(await answer(body));
+    if (answer) {
+      const said = await answer(body);
+      return Response.json(said, { status: said.status ?? 200 });
+    }
     if (pathname === '/vexaChatHistory') return Response.json({ result: { rows: [], next: null, ...structuredClone(server.chats) } });
     const step = url.endsWith('vexaAgentStep') && JSON.parse(body).data;
     if (step.over) return Response.json({ result: keeps.push(step) && {} });
@@ -162,7 +171,7 @@ await import('../vexa.js');
 const STARTS = /^(Shuru karun|Shall I start)\?$/;
 /** The box on the page or the window at the side: `sees` is what she told it last. */
 function open(name) {
-  const view = { name, sender: { url: `${SELF}view.html` }, onMessage: event(), onDisconnect: event(), postMessage: (state) => (view.sees = { ...state }) };
+  const view = { name, sender: { origin: location.origin }, onMessage: event(), onDisconnect: event(), postMessage: (state) => (view.sees = { ...state }) };
   view.press = async (what, more) => {
     view.onMessage.fire({ do: what, text: 'Find a lamp', ...more });
     await settled();
@@ -607,6 +616,79 @@ test('work on the desk that does not fit waits as well, with the steps before it
   assert.deepEqual([last(side), side.sees.session.usedPct], ['I found two.', 12]);
 });
 
+test('what our servers could not do is not called done, and their own words say why', async () => {
+  const side = await somebody({});
+  const post = { say: 'I post it.', actions: [{ do: 'desk', call: 'adminReviewSocialPost', data: {}, name: 'Post this reel now', ask: true, words: 'Eid' }, { do: 'wait' }] };
+  for (const [result, line] of [
+    [{ ok: false, published: 0, failed: 1, note: 'Not on instagram: The picture is too small' }, 'Did not work: Post this reel now. Not on instagram: The picture is too small'],
+    [{ ok: true, published: 1, failed: 1, note: 'Not on facebook: Not connected.' }, 'Done: Post this reel now. Not on facebook: Not connected.'],
+    [{ ok: true, published: 2, failed: 0, note: '' }, 'Done: Post this reel now'],
+    [{ ok: true, status: 'scheduled' }, 'Done: Post this reel now'],
+    [{ ok: false, status: 'Could not read the store: it answered 401.' }, 'Did not work: Post this reel now. Could not read the store: it answered 401.'],
+  ]) {
+    ANSWERS.adminReviewSocialPost = () => ({ result });
+    replies.push(post, { say: 'There.' });
+    side.press('say', { text: 'Post it' });
+    await later(() => side.sees.ask?.title === 'Post this reel now?');
+    await side.press('yes');
+    await later(() => !side.sees.busy);
+    assert.equal(side.sees.lines.filter((l) => l.who === 'step').findLast((l) => /reel now/.test(l.text)).text, line);
+    // What was planned after it stood on its being done.
+    assert.equal(asked.at(-1).steps.length, result.ok ? 2 : 1);
+    assert.ok(asked.at(-1).steps[0].startsWith(line));
+  }
+  delete ANSWERS.adminReviewSocialPost;
+});
+
+test('she does not say that it cannot be done while it is being done', async () => {
+  const side = await somebody({});
+  let learned;
+  ANSWERS.researchStudyViral = () => new Promise((done) => (learned = done));
+  replies.push(
+    { say: 'My team watches it.', actions: [{ do: 'desk', call: 'researchStudyViral', data: {}, name: 'Watch the video X' }] },
+    { say: 'Instagram is asking to sign in, so my team cannot watch the video.' },
+    { say: 'My team is at it. I tell you when they are done.' },
+  );
+  assert.equal(await side.ask('Learn from this video'), 'My team is at it. I tell you when they are done.');
+  assert.match(asked.at(-1).steps.at(-1), /^You said "Instagram is asking to sign in, .* but what you started is still going on/);
+  // They sign out before it ends: it is not told to whoever signs in next.
+  const next = await somebody({});
+  asked.length = 0;
+  learned({ result: { note: 'Watched 1 reel and took it apart.' } });
+  for (let i = 0; i < 5; i++) await settled();
+  assert.deepEqual([asked, next.sees.lines], [[], []]);
+  delete ANSWERS.researchStudyViral;
+});
+
+test('only a refused sign-in signs them out: not a line that is down, nor a busy Google', async () => {
+  const side = await somebody({});
+  const { token: usual } = ANSWERS;
+  const hour = () => (chrome.storage.local.kept.account.atMs = 0); // it has to be renewed
+  for (const [how, says] of [
+    [() => { throw new TypeError('Failed to fetch'); }, /^No answer from the network/],
+    [() => ({ status: 503, error: { message: 'UNAVAILABLE' } }), /^Vexa did not answer/],
+  ]) {
+    ANSWERS.token = how;
+    hour();
+    assert.match(await side.ask('Find a lamp'), says);
+    assert.ok(chrome.storage.local.kept.account, 'still signed in');
+  }
+  ANSWERS.token = () => ({ status: 400, error: { message: 'TOKEN_EXPIRED' } });
+  hour();
+  await side.press('say');
+  await later(() => side.sees.signed === false);
+  assert.equal(chrome.storage.local.kept.account, undefined);
+  assert.deepEqual(side.sees.lines.map((l) => l.text), ['Sign in to Vexa again.'], 'whoever comes next reads nothing of theirs');
+  ANSWERS.token = usual;
+});
+
+test('a window that is not hers gets no word', async () => {
+  const theirs = { name: 'side', sender: { origin: 'https://shop.example' }, onMessage: event(), onDisconnect: event(), postMessage: (state) => (theirs.sees = state) };
+  chrome.runtime.onConnect.fire(theirs);
+  await settled();
+  assert.equal(theirs.sees, undefined);
+});
+
 test('a video on any site goes to her team as a copy, piece by piece, and without one nothing goes', async () => {
   const film = Buffer.from(Array.from({ length: 700_000 }, (_, i) => i % 251));
   const side = await somebody({ video: film });
@@ -642,6 +724,18 @@ test('Chrome’s own pages open, five of them and no other', async () => {
     assert.deepEqual(opened, may ? [url] : [], url);
     assert.match(asked.at(-1).steps[0], may ? /^Opened chrome:.*tell them what to press/ : /cannot be opened/);
   }
+});
+
+test('a minimised window comes back before she reads in it, and of an empty page she knows nothing', async () => {
+  const side = open('side');
+  server.window = 'minimized';
+  await side.ask('Find me a lamp');
+  assert.deepEqual([server.window, server.focused], ['normal', false], 'behind what they are working in');
+  assert.match(asked[0].page.text, /button "Buy"/);
+  server.blank = true;
+  await side.ask('Find me a lamp');
+  assert.match(asked[0].page.text, /^\(Nothing on this page can be read, so what is on it is not known/);
+  server.blank = false;
 });
 
 test('without credits the card goes away, and a smaller thing can still be asked', async () => {

@@ -327,7 +327,11 @@ export const storeWooCallback = onRequest({ cors: false, invoker: 'public', time
   res.status(status).json({ ok: status === 200 });
 });
 
-export const storeSyncNow = deskCall('ads', { timeoutSeconds: 120 }, async () => ({ ok: true, status: await syncStore() }));
+export const storeSyncNow = deskCall('ads', { timeoutSeconds: 120 }, async () => {
+  const status = await syncStore();
+  // Orders that were read begin with their number; anything else says why there are none.
+  return { ok: /^\d/.test(status), status };
+});
 
 export const storeDisconnect = deskCall('ads', async () => {
   await sdb.doc(SECRET_PATH).delete();

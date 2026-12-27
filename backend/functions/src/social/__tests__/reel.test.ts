@@ -21,8 +21,10 @@ import {
   escapeArg,
   ffmpegPath,
   filterGraph,
+  fontDir,
   INK,
   LIME,
+  onLine,
   PAPER,
   planReel,
   renderReel,
@@ -199,7 +201,7 @@ describe('filterGraph', () => {
     const graph = graphFor();
     // The first line drawn: no rise, and an alpha that is 1 from t=0 until it leaves.
     const first = graph.split(';').find((s) => s.includes('drawtext=') && s.includes('textfile='))!;
-    const y = Number(first.match(/:y='(\d+)':/)?.[1]);
+    const y = Number(first.match(/:y='(\d+)\+/)?.[1]);
     expect(y).toBeGreaterThanOrEqual(240);
     expect(y).toBeLessThan(1470);
     expect(first).toMatch(/alpha='if\(lt\(t,[\d.]+\),1,/);
@@ -396,6 +398,18 @@ describe('the bundled ffmpeg', () => {
   const bin = ffmpegPath();
   it.skipIf(!existsSync(bin))('can draw text', () => {
     expect(execFileSync(bin, ['-hide_banner', '-filters']).toString()).toMatch(/\bdrawtext\b/);
+  });
+
+  it.skipIf(!existsSync(bin))('stands a word without tall letters on the line of the others', () => {
+    const foot = (word: string) => {
+      const px = execFileSync(bin, [
+        '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=black:s=300x160:d=1', '-frames:v', '1',
+        '-vf', `drawtext=fontfile='${escapeArg(path.join(fontDir(), 'Outfit-Black.ttf'))}':text=${word}:fontcolor=white:fontsize=100:y=30${onLine(100)}`,
+        '-f', 'rawvideo', '-pix_fmt', 'gray', '-',
+      ]);
+      return Math.floor(px.lastIndexOf(Math.max(...px)) / 300);
+    };
+    expect(foot('one')).toBe(foot('hot'));
   });
 
   // Every look has to be something ffmpeg actually accepts. A graph it refuses

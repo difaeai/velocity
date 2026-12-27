@@ -37,7 +37,7 @@ import { FORMAT_META, PLATFORM_META, PlatformBadge, Readiness } from '@/componen
 import { SkeletonRows, ErrorState } from '@/components/states';
 
 export default function AutomationPage() {
-  const { path } = useWorkspace();
+  const { path, house } = useWorkspace();
   const [settings, setSettings] = useState<SocialSettings | null>(null);
   const [readiness, setReadiness] = useState<SocialReadiness | null>(null);
   const [staffed, setStaffed] = useState(0);
@@ -141,6 +141,7 @@ export default function AutomationPage() {
             readiness={readiness}
             connectedCount={settings.platforms.length}
             staffed={staffed}
+            house={house}
           />
           {coverage.length ? (
             <p style={{ fontSize: 12.5, color: colors.warn, margin: '12px 0 0', lineHeight: 1.5 }}>
@@ -162,7 +163,7 @@ export default function AutomationPage() {
           hint="Off means the desk only works when you press “Make one now” on the overview."
         />
 
-        <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', marginTop: 14 }}>
+        <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', marginTop: 14 }}>
           <Field label="Hour of the day (PKT)" hint="When the team starts. Everything lands in the queue.">
             <select
               value={settings.runHour}
@@ -221,8 +222,8 @@ export default function AutomationPage() {
           <span style={{ fontSize: 13 }}>
             Make the pictures and videos automatically
             <span style={{ display: 'block', fontSize: 12, color: colors.muted, marginTop: 2 }}>
-              Every picture and reel is made on our own machines — no key, nothing per piece — and one that fails is
-              tried again within minutes. A file you upload yourself is never overwritten. Off, you upload every
+              Every picture and reel is made on our own machines, at no charge for a piece, and one that fails is tried
+              again within minutes. A file you upload yourself is never overwritten. Off, you upload every
               picture and video yourself.
             </span>
           </span>
@@ -307,7 +308,7 @@ export default function AutomationPage() {
         icon="▶"
         blurb={
           <>
-            Your own footage — drivers, cars, roads, the city. Each reel cuts to one clip per line, taking ours first
+            Your own footage — you, your work, your place, your customers. Each reel cuts to one clip per line, taking ours first
             and filling the rest with Pixabay stock. Short clips of 5–15 seconds work best; the reel uses each
             clip&apos;s opening seconds.
           </>
@@ -403,7 +404,7 @@ export default function AutomationPage() {
             return (
               <label
                 key={platform}
-                style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer' }}
+                style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 10px', alignItems: 'center', cursor: 'pointer' }}
               >
                 <input type="checkbox" checked={on} onChange={() => togglePlatform(platform)} />
                 <PlatformBadge platform={platform} size={26} />

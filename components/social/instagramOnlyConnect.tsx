@@ -93,7 +93,7 @@ export function InstagramOnlyConnect({ account }: { account?: SocialAccountDoc }
     <Card style={{ marginBottom: 16, borderColor: connected ? colors.border : '#d946ef55' }}>
       <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <PlatformBadge platform="instagram" size={44} />
-        <div style={{ flex: 1, minWidth: 220 }}>
+        <div style={{ flex: 1, minWidth: 'min(100%, 220px)' }}>
           <strong style={{ fontSize: 16 }}>
             {connected ? 'Instagram is connected' : 'Connect Instagram on its own'}
           </strong>

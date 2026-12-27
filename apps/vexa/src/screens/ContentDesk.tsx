@@ -46,6 +46,8 @@ type Post = {
   angle?: string;
   status?: string;
   caption?: string;
+  /** A network's own words, where it has some: those go out there, not `caption`. */
+  captions?: Record<string, string> | null;
   hashtags?: string[];
   targets?: string[];
   scheduled?: boolean;
@@ -296,6 +298,14 @@ function PostSheet({
             {post.hashtags?.length ? <Text style={s.meta}>{post.hashtags.map((h) => `#${h}`).join(' ')}</Text> : null}
           </>
         ) : null}
+        {Object.entries(post.captions ?? {})
+          .filter(([, words]) => words && words !== post.caption)
+          .map(([network, words]) => (
+            <View key={network}>
+              <SectionTitle text={`ON ${network.toUpperCase()}`} />
+              <Text style={s.body}>{words}</Text>
+            </View>
+          ))}
 
         {error ? <Text style={s.error}>{error}</Text> : null}
 

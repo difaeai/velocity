@@ -427,7 +427,7 @@ export function AdsSection({
             <span />
             <b>📣</b>
           </div>
-          <div style={{ flex: 1, minWidth: 220 }}>
+          <div style={{ flex: 1, minWidth: 'min(100%, 220px)' }}>
             <strong style={{ fontSize: 16 }}>See what every rupee buys</strong>
             <p className="fx-muted" style={{ fontSize: 13, lineHeight: 1.55, margin: '4px 0 12px' }}>
               Connect the Meta ad account once. Then this card shows the spend, the clicks, what each click costs and
@@ -636,7 +636,7 @@ export function SalesSection({
             <span />
             <b>🤝</b>
           </div>
-          <div style={{ flex: 1, minWidth: 200 }}>
+          <div style={{ flex: 1, minWidth: 'min(100%, 200px)' }}>
             <strong style={{ fontSize: 15 }}>Your sales team, on autopilot</strong>
             <p className="fx-muted" style={{ fontSize: 13, lineHeight: 1.55, margin: '4px 0 12px' }}>
               Say what you sell and who buys it. The agent finds businesses, writes to each one, follows up — and its calling
@@ -744,7 +744,7 @@ export function ViralFinds({ research }: { research: SocialResearch | null }) {
           {research?.error ? `No list today: ${research.error}` : 'The research agent lists what is travelling after its next morning search.'}
         </p>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: 10 }}>
           {finds.map((f) => (
             <div key={f.url} className="fx-card fx-lift" style={{ padding: 12, display: 'grid', gap: 6, borderRadius: 14 }}>
               <a href={f.url} target="_blank" rel="noreferrer" style={{ fontSize: 13, fontWeight: 800 }}>
@@ -782,7 +782,7 @@ function AccountReads({ accounts }: { accounts: NonNullable<SocialResearch['acco
       <h3 className="fx-h2" style={{ fontSize: 14, margin: '0 0 8px' }}>
         Beating their own normal
       </h3>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: 10 }}>
         {read.flatMap((a) =>
           a.top.map((t, i) => (
             <div key={`${a.username}-${i}`} className="fx-card" style={{ padding: 12, display: 'grid', gap: 6, borderRadius: 14 }}>

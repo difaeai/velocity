@@ -10,14 +10,12 @@
  * ran — `research.ts` stores both next to the script, and a read with no
  * sources is indistinguishable from an invented one.
  *
- * **A grounded call must stay on the model whose grounding is free.** Text is
- * free on every current Flash; free *grounding* is 2.5 Flash only. The console
- * has one model box, so the day somebody types a newer id into it the morning
- * read must not quietly follow the writer onto a paid or refused route.
+ * **A grounded call must reach a model this key may search on.** Which one that
+ * is depends on the key: a free one may on 2.5 Flash-Lite alone, a new project
+ * on everything but that. In December 2026 the one model named here was retired
+ * and every search was refused for weeks.
  *
- * **JSON mode must be survivable**, the same bargain `freeModel.ts` makes, and
- * never asked for on a grounded call — structured output alongside a built-in
- * tool is a Gemini 3 preview feature and the grounded model here is 2.5.
+ * **JSON mode is never asked for**: the bare shape is refused with a 400.
  *
  * **Nothing but the model's own output may become the post.** A reply is a
  * list of steps: the searches, their results, then the answer. A walker that
@@ -27,7 +25,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { geminiReady, geminiText, resolveGeminiModel } from '../gemini';
 import { activeEngine } from '../engine';
-import { DEFAULT_GEMINI_MODEL, GROUNDED_GEMINI_MODEL } from '../types';
+import { DEFAULT_GEMINI_MODEL, GROUNDED_GEMINI_MODELS } from '../types';
 
 const saved = {
   gemini: process.env.GEMINI_KEY_RESEARCH,
@@ -107,14 +105,6 @@ describe('which model', () => {
     expect(resolveGeminiModel('claude-opus-5')).toBe(DEFAULT_GEMINI_MODEL);
     expect(resolveGeminiModel('')).toBe(DEFAULT_GEMINI_MODEL);
   });
-
-  it('pins a grounded call to the model whose grounding is free', () => {
-    // The box may well hold a better writer. Free grounding does not exist on
-    // it, and a market read that starts costing money — or 400s — because
-    // somebody upgraded the writer is the failure this line prevents.
-    expect(resolveGeminiModel('gemini-3.8-flash', true)).toBe(GROUNDED_GEMINI_MODEL);
-    expect(resolveGeminiModel('claude-opus-5', true)).toBe(GROUNDED_GEMINI_MODEL);
-  });
 });
 
 describe('a grounded read', () => {
@@ -147,13 +137,12 @@ describe('a grounded read', () => {
 
     const sent = body(fetchMock);
     expect(sent.tools).toEqual([{ type: 'google_search' }]);
-    expect(sent.model).toBe(GROUNDED_GEMINI_MODEL);
+    // Not the writer from the console's box.
+    expect(sent.model).toBe(GROUNDED_GEMINI_MODELS[0]);
     expect(sent.system_instruction).toBe('you are the research assistant');
     expect(sent.input).toBe('read the market');
     // Nothing is kept on Google's side for anyone to read back.
     expect(sent.store).toBe(false);
-    // Structured output alongside a built-in tool is a Gemini 3 preview
-    // feature; this model is 2.5, so it is never asked for here.
     expect(sent.response_format).toBeUndefined();
 
     expect(out.text).toBe('{"trends":[]}');
@@ -162,6 +151,19 @@ describe('a grounded read', () => {
       { title: 'Ride-hailing permits', url: 'https://dawn.com/a' },
       { title: 'https://tribune.com.pk/b', url: 'https://tribune.com.pk/b' },
     ]);
+  });
+
+  it('asks the other model at once when this key may not search on the first', async () => {
+    // What Google said to our free key on 27 December 2026. Waiting it out, as a minute's limit is, took 68 seconds and changed nothing.
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(failure(429, 'You exceeded your current quota, please check your plan and billing details.'))
+      .mockResolvedValueOnce(reply([answer('found it')]));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(geminiText({ model: '', system: 's', prompt: 'p', grounded: true })).resolves.toMatchObject({ text: 'found it' });
+    expect([body(fetchMock).model, body(fetchMock, 1).model]).toEqual(GROUNDED_GEMINI_MODELS);
+    expect(body(fetchMock, 1).tools).toEqual([{ type: 'google_search' }]);
   });
 
   it('publishes the answer only — not a search result or a thought', async () => {

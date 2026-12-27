@@ -112,7 +112,7 @@ export function CallingAgents({
         <span className="fx-ico" style={{ background: 'linear-gradient(135deg,#fce7f3,#dbeafe)' }} aria-hidden>
           📞
         </span>
-        <div style={{ flex: 1, minWidth: 220 }}>
+        <div style={{ flex: 1, minWidth: 'min(100%, 220px)' }}>
           <h2 id="calling-h" className="fx-h2">
             Calling agents
           </h2>
@@ -128,7 +128,7 @@ export function CallingAgents({
       </div>
 
       {agents.length ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 10, marginBottom: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 230px), 1fr))', gap: 10, marginBottom: 14 }}>
           {agents.map((a) => (
             <div key={a.id} className="fx-card fx-lift" style={{ padding: 13, borderRadius: 16, display: 'grid', gap: 8, opacity: a.active ? 1 : 0.6 }}>
               <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -185,7 +185,7 @@ export function CallingAgents({
             <span />
             <b>📞</b>
           </div>
-          <p className="fx-muted" style={{ flex: 1, minWidth: 220, fontSize: 13, lineHeight: 1.55, margin: 0 }}>
+          <p className="fx-muted" style={{ flex: 1, minWidth: 'min(100%, 220px)', fontSize: 13, lineHeight: 1.55, margin: 0 }}>
             No calling agent yet. Give one a name, a language and what the call is for — it writes a fresh call for every
             business the sales agent finds with a phone number.
           </p>
@@ -291,7 +291,7 @@ function AgentForm({
           ))}
         </span>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 10 }}>
         <Field label="Name (what they say on the phone)">
           <input value={a.name} onChange={(e) => set('name', e.target.value.slice(0, 40))} className="fx-mini" style={{ width: '100%' }} placeholder="e.g. Sana" />
         </Field>
