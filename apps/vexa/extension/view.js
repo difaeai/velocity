@@ -16,15 +16,16 @@ function connect() {
 }
 const press = (what, more) => vexa.postMessage({ do: what, ...more });
 
-// A page could lay something over her, or make her see-through, to steal a press on "Yes" or "I agree". Watched only while
-// she asks: Chrome also drops every press on a watched frame for half a second after it changes size, and "Stop" must
-// always work.
-let plain = !onPage;
+// A page could lay something over her, or let her come up under a hand that is pressing something else, to steal a press on
+// "Yes" or "I agree". So it counts once the button has been in full view for half a second. Watched only while she asks:
+// Chrome also drops every press on a watched frame for half a second after it changes size, and "Stop" must always work.
+let plain = onPage ? Infinity : 0;
 let watched = null;
-const guard = new IntersectionObserver((all) => (plain = all.at(-1).isVisible), { trackVisibility: true, delay: 100 });
+const guard = new IntersectionObserver((all) => (plain = all.at(-1).isVisible ? Date.now() : Infinity), { trackVisibility: true, delay: 100 });
+const meant = () => Date.now() - plain > 500;
 function watch(button) {
   guard.disconnect();
-  plain = false;
+  plain = Infinity;
   watched = button;
   if (button) guard.observe(button);
 }
@@ -231,14 +232,20 @@ $('can').onclick = ({ target }) => {
   $('box').focus();
 };
 
-$('yes').onclick = () => plain && press('yes');
-$('agree').onclick = () => plain && press('agree');
+$('yes').onclick = () => meant() && press('yes');
+$('agree').onclick = () => meant() && press('agree');
 $('not-now').onclick = () => (onPage ? press('close') : window.close());
 
 if (onPage) {
   // Back from another tab (the policy's, say) Chrome does not always look again by itself, and the button would stay dead.
   document.onvisibilitychange = () => watch(watched);
-  new ResizeObserver(() => parent.postMessage({ vexa: Math.ceil(document.body.getBoundingClientRect().height) }, '*')).observe(document.body);
+  // In a low window not all of her has room. Then her question is in sight, with its buttons.
+  const inSight = () => $('confirm').scrollIntoView({ block: 'nearest' });
+  new ResizeObserver(() => {
+    parent.postMessage({ vexa: Math.ceil(document.body.getBoundingClientRect().height) }, '*');
+    inSight();
+  }).observe(document.body);
+  onresize = inSight;
   chrome.windows.getCurrent().then(({ id }) => {
     $('type').onclick = () => chrome.sidePanel.open({ windowId: id });
   });

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import '../core.js';
 
-const { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, takesForSaved, madeUp, leftOut, needsYes, isPrivate, runsUntil, cleanUrl, pickVoice, pieces } = globalThis.vexa;
+const { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, givesUp, takesForSaved, madeUp, leftOut, needsYes, isPrivate, runsUntil, cleanUrl, pickVoice, pieces } = globalThis.vexa;
 
 test('a yes, as both recognisers write it down', () => {
   // The first two are what Chrome really wrote for these clips.
@@ -148,6 +148,12 @@ test('says she is doing it, or did it: only talk when no step shows it', () => {
     assert.ok(!onlyTalk(say, steps), say);
 });
 
+test('what has started has not failed before its end is told', () => {
+  // The first is what the live model said while the team was watching.
+  for (const say of ['Instagram is asking to sign in, so my team cannot watch the video.', 'Instagram sign in maang raha hai, is liye meri team yeh video nahi dekh sakti.', "I couldn't open it."]) assert.ok(givesUp(say), say);
+  for (const say of ['My team is watching it, and I tell you when they are done.', 'Meri team video dekh rahi hai.', 'Yeh video abhi nahi dekhi gayi.']) assert.ok(!givesUp(say), say);
+});
+
 test('what still stands in the form is not done, and an address nobody gave is made up', () => {
   // The first is what the live model said in a real shop, before "Create" was pressed.
   for (const say of ['The new order for Hina Shah has been added for two Dew lamps, totaling Rs 4,900 with cash on delivery.', 'Hina ka order bana diya hai.', 'Order le liya hai.', 'Your order is saved.'])
@@ -170,6 +176,9 @@ test('what still stands in the form is not done, and an address nobody gave is m
 
 test('nothing leaves, spends or disappears without a yes', () => {
   const click = (name, more) => needsYes({ by: 'click', name, ...more });
+  // One press, and it is out in public, paid for, or rings at somebody's.
+  for (const name of ['Share now', 'Share now (Public)', 'Repost', 'Repost instantly', 'Subscribe', 'Upgrade to Pro', 'Start free trial', 'Book now', 'Place bid', 'Start a voice call'])
+    assert.ok(click(name), name);
   for (const name of ['Delete', 'Delete comment', 'Buy Now', 'Place Order', 'Pay now', 'Proceed to checkout', 'Send', 'Publish', 'Log out', 'Accept all', 'حذف کریں'])
     assert.ok(click(name), name);
   // The same word opens the box while it is empty, and sends it once it is full.
@@ -180,8 +189,13 @@ test('nothing leaves, spends or disappears without a yes', () => {
   assert.ok(click('', { words: 'Thank you!' }), 'an icon with no name, beside words that are waiting');
   assert.ok(click('Weiter', { words: 'x', submit: true }), 'a form’s own button, in any language');
   assert.ok(click('Anything', { final: true }), 'the model says it is final');
-  for (const name of ['Add to cart', 'Search', 'My orders', 'Like', 'How to delete your account and start again', 'Add photo'])
+  for (const name of ['Add to cart', 'Search', 'My orders', 'Like', 'Add photo'])
     assert.ok(!click(name, { words: 'half a draft' }), name);
+  // A long name counts from its beginning on: not a chat whose last message says "send", nor an article.
+  for (const name of ['Send this answer to the customer and close the order', 'Confirm and pay Rs 2,499 now', 'Yes, delete this listing and its photos'])
+    assert.ok(click(name, { kind: 'button' }), name);
+  assert.ok(!click('Sana Khan: please send me the price 2h', { kind: 'button', words: 'half a draft' }));
+  assert.ok(!click('How to delete your account and start again', { kind: 'link', words: 'half a draft' }));
   assert.ok(!needsYes({ by: 'enter', search: true }));
   assert.ok(needsYes({ by: 'enter' }));
 });

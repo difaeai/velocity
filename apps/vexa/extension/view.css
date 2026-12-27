@@ -82,8 +82,14 @@ h1 {
   margin: 0;
   padding: 0;
   overflow-y: auto;
-  scrollbar-width: thin;
   list-style: none;
+}
+
+/* Without these colours the bar is white on her dark box. */
+#log,
+#words {
+  scrollbar-width: thin;
+  scrollbar-color: var(--dim) transparent;
 }
 
 #log li {
@@ -621,6 +627,13 @@ svg {
 [data-place='page'] h1 {
   position: absolute;
   clip-path: inset(50%);
+}
+
+/* A laptop's screen has no room for her beside a question about a whole message. */
+@media (max-device-height: 900px) {
+  [data-place='page']:has(#words:not(:empty)) .figure {
+    display: none;
+  }
 }
 
 [data-place='page'] .small {

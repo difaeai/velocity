@@ -105,6 +105,12 @@ globalThis.vexa = (() => {
     });
   }
 
+  /**
+   * "Instagram asks to sign in, so my team cannot watch it", said while the team was watching it: what has started has not
+   * failed before its end is told.
+   */
+  const givesUp = (say) => /\b(can(not| not|'t)|could(n't| not)|unable to)\b|\bna(hi|hin|hee)\b.*\bsak\w+/i.test(say);
+
   const DONE =
     /\b(added|created|placed|made|saved|taken|recorded|registered|updated|changed|set|done|completed?|submitted|booked|entered)\b|\b(kar|bana|likh|da+l|laga|bhar|badal|le|ho) (di|diya|diye|li|liya|ga(y|i)?a|gayi|chuk\w+)\b/i;
   /** She tells them it is done, and does not say that it still has to be saved. For a page that holds what she filled in. */
@@ -133,7 +139,7 @@ globalThis.vexa = (() => {
 
   /** Cannot be taken back, or spends money. */
   const FINAL =
-    /\b(delete|remove|erase|discard|buy (it )?now|place (your |my )?order|order now|pay|payment|check ?out|purchase|publish|submit|send|confirm|approve|accept|agree|allow|authori[sz]e|refund|transfer|withdraw|donate|block|report|unfriend|deactivate|log ?out|sign ?out|boost|go live|schedule)\b|شائع|بھیج|جمع کر|حذف|خرید|آرڈر کر|ادائیگی|تصدیق/i;
+    /\b(delete|remove|erase|discard|buy (it )?now|place (your |my )?order|order now|pay|payment|check ?out|purchase|publish|submit|send|confirm|approve|accept|agree|allow|authori[sz]e|refund|transfer|withdraw|donate|block|report|unfriend|deactivate|log ?out|sign ?out|boost|go live|schedule|share now|repost|subscribe|upgrade|start (my |your )?(free )?trial|book now|(place|submit) (a |my |your )?bid|bid now|(voice|video) call)\b|شائع|بھیج|جمع کر|حذف|خرید|آرڈر کر|ادائیگی|تصدیق/i;
   /**
    * The same on the pages where a shop is run: goods or money move, the customer is told, or buyers see it. "Cancel" alone
    * only closes a box, "Completed" and "Unfulfilled" are lists of orders, "Mark as read" harms nobody.
@@ -158,10 +164,12 @@ globalThis.vexa = (() => {
     if (final || kind === 'switch') return true;
     if (by === 'enter') return !search;
     const label = (name ?? '').trim();
-    // Buttons are short. "How to delete your account and start again" is an article.
-    const short = label.split(/\s+/).length <= 5;
-    if (short && (FINAL.test(label) || SHOP.test(label) || (chosen && KEEPS.test(label)))) return true;
-    return Boolean(waiting) && (!label || Boolean(submit) || (short && SENDS.test(label)));
+    // A long button says at its beginning what it does; what follows may be a customer's own message in a list of chats.
+    // A long link is an article: "How to delete your account and start again".
+    const all = label.split(/\s+/);
+    const says = all.length <= 5 ? label : kind === 'link' ? '' : all.slice(0, 3).join(' ');
+    if (FINAL.test(says) || SHOP.test(says) || (chosen && KEEPS.test(says))) return true;
+    return Boolean(waiting) && (!label || Boolean(submit) || SENDS.test(says));
   }
 
   /** A field only the user fills in: passwords, codes, cards. `about` is its label, name and id. */
@@ -233,5 +241,5 @@ globalThis.vexa = (() => {
   /** Chrome's online voices go silent about fifteen seconds in, so long speech is read a piece at a time. */
   const pieces = (text) => text.match(/[^.!?।؟۔]{1,180}(?:[.!?।؟۔]+|\s|$)/g)?.map((s) => s.trim()).filter(Boolean) ?? [text];
 
-  return { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, takesForSaved, madeUp, leftOut, needsYes, isPrivate, runsUntil, cleanUrl, pickVoice, pieces };
+  return { answer, oneByOne, stops, cutsIn, asksToStart, holdsBack, onlyTalk, givesUp, takesForSaved, madeUp, leftOut, needsYes, isPrivate, runsUntil, cleanUrl, pickVoice, pieces };
 })();
