@@ -50,7 +50,14 @@ describe('Vexa sessions', () => {
   });
   it('lets customers resume their own chat and checks workspace ownership', async () => {
     await db().doc('workspaces/shop').set({ ownerUid: 'customer', plan: 'all', paidUntilMs: Date.now() + 100000, brand: { name: 'Shop' } });
+    await db().doc('socialPosts/house').set({ date: '2026-12-27', format: 'post', status: 'published', caption: 'Not theirs', targets: ['instagram'] });
+    await db().doc('workspaces/shop/socialPosts/own').set({ date: '2026-12-27', format: 'post', status: 'published', caption: 'Eid shoes', targets: ['instagram'] });
     await run(vexaChatSend, request('customer', input, { ws: 'shop' }));
+    // Asked how the posts did, she said that she had no data, while all of it stood on the desk.
+    const { desk } = JSON.parse(vi.mocked(generateText).mock.lastCall![0].prompt);
+    expect(desk).toContain('Eid shoes');
+    expect(desk).toContain('HOW POSTS DID');
+    expect(desk).not.toContain('Not theirs');
     expect((await run(vexaChatHistory, request('customer', { sessionId: input.sessionId }, { ws: 'shop' }))).rows[0].answer).toBe('A draft');
     await expect(run(vexaChatHistory, request('other', {}, { ws: 'shop' }))).rejects.toMatchObject({ code: 'permission-denied' });
   });
