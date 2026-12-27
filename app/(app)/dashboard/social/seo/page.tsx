@@ -21,6 +21,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { socialApi, type SeoFinding, type SeoReport } from '@/lib/api';
 import { Button, Card, StatCard } from '@/components/ui';
+import { FX_CSS } from '@/components/social/fx';
 import { colors } from '@/lib/config';
 
 const TONE: Record<SeoFinding['severity'], { label: string; color: string }> = {
@@ -86,10 +87,11 @@ export default function SeoPage() {
   const plan = report?.searchAds ?? null;
 
   return (
-    <div className="space-y-6">
+    <div className="fx seo">
+      <style>{FX_CSS + SEO_CSS}</style>
       <div>
-        <h1 className="text-2xl font-bold">SEO &amp; search ads</h1>
-        <p className="text-sm text-muted">
+        <h1>SEO &amp; search ads</h1>
+        <p className="seo-dim">
           Vexa reads your website and tells your developer exactly what to add, and where — and
           writes the search-ads plan to go with it. She never changes your site and never spends in
           your ad account: both are yours to apply.
@@ -97,11 +99,12 @@ export default function SeoPage() {
       </div>
 
       <Card>
-        <label className="block space-y-2">
-          <span className="text-sm font-medium">Your website</span>
-          <div className="flex flex-wrap gap-2">
+        <label>
+          <b>Your website</b>
+          <div className="seo-row" style={{ marginTop: 8, alignItems: 'center' }}>
             <input
-              className="min-w-[260px] flex-1 rounded-lg border border-white/10 bg-black/20 px-3 py-2"
+              className="fx-input"
+              style={{ flex: '1 1 260px', width: 'auto' }}
               placeholder="https://yourbusiness.com"
               value={site}
               onChange={(e) => setSite(e.target.value)}
@@ -115,15 +118,15 @@ export default function SeoPage() {
           </div>
         </label>
         {report?.ranAtMs ? (
-          <p className="mt-2 text-xs text-muted">
+          <p className="seo-dim" style={{ marginTop: 10 }}>
             Last checked {new Date(report.ranAtMs).toLocaleString()}
           </p>
         ) : null}
-        {error ? <p className="mt-2 text-sm text-red-400">{error}</p> : null}
+        {error ? <p role="alert" style={{ marginTop: 10, fontSize: 13.5, color: colors.danger }}>{error}</p> : null}
       </Card>
 
       {report?.ranAtMs ? (
-        <div className="grid grid-cols-3 gap-4">
+        <div className="seo-row">
           <StatCard label="Critical" value={String(report.counts.critical)} />
           <StatCard label="Important" value={String(report.counts.important)} />
           <StatCard label="Polish" value={String(report.counts.polish)} />
@@ -132,8 +135,8 @@ export default function SeoPage() {
 
       {report?.ranAtMs && findings.length === 0 ? (
         <Card>
-          <p className="font-semibold">Nothing to fix.</p>
-          <p className="mt-1 text-sm text-muted">
+          <b>Nothing to fix.</b>
+          <p className="seo-dim">
             Every technical signal we check is already in place on {report.url}. Rankings now come
             from content and links rather than from markup — which is what the rest of Vexa is for.
           </p>
@@ -142,16 +145,12 @@ export default function SeoPage() {
 
       {plan ? (
         <Card>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="font-semibold">Search ads — the plan to paste in</p>
-              <p className="mt-1 max-w-2xl text-sm text-muted">
-                Written from this page&apos;s own words, inside Google&apos;s limits (30 characters a
-                headline, 90 a description). Create the campaign in your own Google or Bing account
-                and paste these in — Vexa does not run it for you.
-              </p>
-            </div>
-          </div>
+          <b>Search ads — the plan to paste in</b>
+          <p className="seo-dim">
+            Written from this page&apos;s own words, inside Google&apos;s limits (30 characters a headline, 90 a
+            description). Create the campaign in your own Google or Bing account and paste these in — Vexa does not run
+            it for you.
+          </p>
 
           <SemList
             label="Keywords — start on phrase match"
@@ -181,16 +180,16 @@ export default function SeoPage() {
             copied={copied === 'sem-descriptions'}
           />
 
-          <p className="mt-4 text-xs uppercase tracking-wide text-muted">Send the clicks to</p>
-          <p className="break-all text-sm">{plan.landing}</p>
+          <p className="seo-key">Send the clicks to</p>
+          <p style={{ overflowWrap: 'anywhere' }}>{plan.landing}</p>
 
-          <p className="mt-4 text-xs uppercase tracking-wide text-muted">Daily budget</p>
-          <p className="max-w-2xl text-sm text-muted">{plan.budget}</p>
+          <p className="seo-key">Daily budget</p>
+          <p className="seo-dim">{plan.budget}</p>
 
           {plan.gaps.length > 0 ? (
             <>
-              <p className="mt-4 text-xs uppercase tracking-wide text-muted">Read this first</p>
-              <ul className="list-disc space-y-1 pl-5 text-sm text-muted">
+              <p className="seo-key">Read this first</p>
+              <ul className="seo-dim" style={{ paddingLeft: 20 }}>
                 {plan.gaps.map((g) => (
                   <li key={g}>{g}</li>
                 ))}
@@ -201,8 +200,8 @@ export default function SeoPage() {
       ) : null}
 
       {findings.length > 0 ? (
-        <div className="space-y-4">
-          <p className="text-sm text-muted">
+        <>
+          <p className="seo-dim">
             Work down this list in order. Send it to whoever built your site — every item says
             where it goes.
           </p>
@@ -210,38 +209,30 @@ export default function SeoPage() {
             const tone = TONE[f.severity];
             return (
               <Card key={f.id}>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    <span className="mt-1 text-sm text-muted">{i + 1}.</span>
-                    <div>
-                      <p className="font-semibold">{f.title}</p>
-                      <p className="mt-1 max-w-2xl text-sm text-muted">{f.why}</p>
-                    </div>
+                <div className="seo-row">
+                  <div style={{ flex: '1 1 260px' }}>
+                    <b>
+                      {i + 1}. {f.title}
+                    </b>
+                    <p className="seo-dim">{f.why}</p>
                   </div>
-                  <span
-                    className="rounded-full px-3 py-1 text-xs font-extrabold uppercase"
-                    style={{ background: `${tone.color}1A`, color: tone.color }}
-                  >
+                  <span className="seo-pill" style={{ background: `${tone.color}1A`, color: tone.color }}>
                     {tone.label}
                   </span>
                 </div>
 
-                <p className="mt-3 text-xs uppercase tracking-wide text-muted">Where</p>
-                <p className="text-sm">{f.where}</p>
+                <p className="seo-key">Where</p>
+                <p>{f.where}</p>
 
                 {f.fix ? (
                   <>
-                    <div className="mt-3 flex items-center justify-between">
-                      <p className="text-xs uppercase tracking-wide text-muted">Add this</p>
-                      <button
-                        type="button"
-                        className="text-xs underline"
-                        onClick={() => copy(f.id, f.fix)}
-                      >
+                    <div className="seo-row">
+                      <p className="seo-key">Add this</p>
+                      <button type="button" className="fx-btn ghost small" onClick={() => copy(f.id, f.fix)}>
                         {copied === f.id ? 'Copied ✓' : 'Copy'}
                       </button>
                     </div>
-                    <pre className="mt-1 overflow-x-auto rounded-lg border border-white/10 bg-black/30 p-3 text-xs">
+                    <pre>
                       <code>{f.fix}</code>
                     </pre>
                   </>
@@ -249,11 +240,24 @@ export default function SeoPage() {
               </Card>
             );
           })}
-        </div>
+        </>
       ) : null}
     </div>
   );
 }
+
+const SEO_CSS = `
+.seo { display: grid; gap: 16px; }
+.seo h1 { margin: 0 0 4px; font-size: 24px; font-weight: 900; }
+.seo p { margin: 0; font-size: 14px; line-height: 1.55; }
+.seo .seo-dim { margin-top: 4px; max-width: 720px; font-size: 13.5px; color: var(--muted); }
+.seo .seo-key { margin-top: 16px; font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.seo-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; justify-content: space-between; }
+.seo-pill { align-self: flex-start; border-radius: 999px; padding: 4px 11px; font-size: 11.5px; font-weight: 800; }
+.seo pre { margin: 8px 0 0; padding: 12px 14px; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: #fff; font-size: 12.5px; line-height: 1.55; }
+.seo-lines { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.seo-lines li { border: 1px solid var(--line); border-radius: 10px; padding: 5px 10px; background: #fff; font-size: 13.5px; }
+`;
 
 /** One block of the search-ads plan: a label, the lines, and one Copy for the lot. */
 function SemList({
@@ -270,28 +274,23 @@ function SemList({
   copied: boolean;
 }) {
   return (
-    <div className="mt-4">
-      <div className="flex items-center justify-between">
-        <p className="text-xs uppercase tracking-wide text-muted">{label}</p>
+    <div>
+      <div className="seo-row">
+        <p className="seo-key">{label}</p>
         {rows.length > 0 ? (
-          <button type="button" className="text-xs underline" onClick={onCopy}>
+          <button type="button" className="fx-btn ghost small" onClick={onCopy}>
             {copied ? 'Copied \u2713' : 'Copy'}
           </button>
         ) : null}
       </div>
       {rows.length > 0 ? (
-        <ul className="mt-1 flex flex-wrap gap-2">
+        <ul className="seo-lines">
           {rows.map((r) => (
-            <li
-              key={r}
-              className="rounded-lg border border-white/10 bg-black/20 px-2 py-1 text-sm"
-            >
-              {r}
-            </li>
+            <li key={r}>{r}</li>
           ))}
         </ul>
       ) : (
-        <p className="mt-1 text-sm text-muted">{empty}</p>
+        <p className="seo-dim">{empty}</p>
       )}
     </div>
   );

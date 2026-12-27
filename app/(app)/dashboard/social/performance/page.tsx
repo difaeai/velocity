@@ -226,7 +226,7 @@ export default function PerformancePage() {
                   it.
                 </p>
                 <div
-                  style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}
+                  style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))' }}
                 >
                   {review.directives.doMore.length ? (
                     <Pills title="Do more of" tone="#28c76f" items={review.directives.doMore} />
@@ -292,7 +292,7 @@ export default function PerformancePage() {
               </div>
             ) : null}
 
-            <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
+            <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))' }}>
               {read.useMore.length ? (
                 <Pills title="Do more of" tone="#28c76f" items={read.useMore} />
               ) : null}
@@ -417,7 +417,7 @@ function PostRow({ post }: { post: SocialRankedPost }) {
         <span style={{ fontWeight: 900, color: post.multiple >= 1.5 ? '#28c76f' : colors.muted, minWidth: 54 }}>
           {post.multiple}x
         </span>
-        <span style={{ flex: 1, minWidth: 220 }}>
+        <span style={{ flex: 1, minWidth: 'min(100%, 220px)' }}>
           {post.permalink ? (
             <a href={post.permalink} target="_blank" rel="noreferrer" style={{ color: colors.text }}>
               {post.hook || '(no caption)'}
@@ -455,7 +455,7 @@ function FindingRow({ finding }: { finding: SocialReviewFinding }) {
         <span style={{ fontSize: 10.5, fontWeight: 900, color: tone, minWidth: 58, textTransform: 'uppercase' }}>
           {finding.severity === 'blocking' ? 'stops it' : finding.severity}
         </span>
-        <span style={{ flex: 1, minWidth: 220, fontWeight: 700 }}>{finding.what}</span>
+        <span style={{ flex: 1, minWidth: 'min(100%, 220px)', fontWeight: 700 }}>{finding.what}</span>
         <span style={{ fontSize: 10.5, fontWeight: 800, color: finding.who === 'you' ? '#ffd166' : '#28c76f' }}>
           {finding.who === 'you' ? 'NEEDS YOU' : 'VEXA HANDLES IT'}
         </span>

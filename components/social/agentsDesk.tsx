@@ -118,7 +118,7 @@ export function AgentPackageCard({ state }: { state: AgentState | null }) {
         <span className="fx-ico" style={{ background: 'linear-gradient(135deg,#dcfce7,#dbeafe)' }} aria-hidden>
           🤖
         </span>
-        <div style={{ flex: 1, minWidth: 220 }}>
+        <div style={{ flex: 1, minWidth: 'min(100%, 220px)' }}>
           <h2 id="pkg-h" className="fx-h2">
             AI calling &amp; WhatsApp
           </h2>
@@ -135,7 +135,7 @@ export function AgentPackageCard({ state }: { state: AgentState | null }) {
       </div>
 
       {state && !state.house && plan && live ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14, marginBottom: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 14, marginBottom: 14 }}>
           <Meter label="Calls today" used={state.callsToday} of={plan.callsPerDay} />
           <Meter label="Call minutes this month" used={state.usage.lineMin} of={plan.minutesPerMonth} />
           <Meter label="WhatsApp messages this month" used={state.usage.waOut + state.usage.waTemplates} of={plan.waMessagesPerMonth} />
@@ -220,7 +220,7 @@ export function AiCallLog({ calls }: { calls: AgentCallDoc[] }) {
           return (
             <div key={c.id} style={{ ...glass, borderRadius: 14, padding: 12 }}>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                <span style={{ flex: 1, minWidth: 200 }}>
+                <span style={{ flex: 1, minWidth: 'min(100%, 200px)' }}>
                   <strong style={{ display: 'block', fontSize: 14 }}>{c.leadName}</strong>
                   <span className="fx-muted" style={{ fontSize: 12.5 }}>
                     {c.agentName} · {new Date(c.createdAtMs).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
@@ -349,7 +349,7 @@ export function WhatsAppLine({
         <span className="fx-ico" style={{ background: 'linear-gradient(135deg,#dcfce7,#bbf7d0)' }} aria-hidden>
           💬
         </span>
-        <div style={{ flex: 1, minWidth: 220 }}>
+        <div style={{ flex: 1, minWidth: 'min(100%, 220px)' }}>
           <h2 id="wa-h" className="fx-h2">
             WhatsApp line
           </h2>
@@ -420,7 +420,7 @@ export function WhatsAppLine({
             replies to people who wrote in the last 24 hours, and after a call it sends one approved template — only to someone who
             said yes on the call. It never messages anyone cold, and “stop” ends it at once.
           </p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 10 }}>
             <Field label="Phone number ID">
               <input value={f.phoneNumberId} onChange={(e) => set('phoneNumberId', e.target.value.replace(/\D/g, ''))} className="fx-mini" style={{ width: '100%' }} />
             </Field>

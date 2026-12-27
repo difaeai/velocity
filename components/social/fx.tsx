@@ -174,7 +174,8 @@ a.fx-hero-chip:hover { background: rgba(255,255,255,.16); transform: translateY(
 .fx-grid-split.one { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 1180px) { .fx-grid-split { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) { .fx-grid-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fx-hero h1 { font-size: 24px; } }
-@media (max-width: 520px) { .fx-grid-kpi { grid-template-columns: minmax(0, 1fr); } .fx-hero { padding: 20px; } }
+@media (max-width: 520px) { .fx-grid-kpi { grid-template-columns: minmax(0, 1fr); } .fx-hero { padding: 20px; } .fx-card { padding: 16px 14px; } .fx-head { flex-wrap: wrap; }
+  .fx-opt { grid-template-columns: minmax(0, 1fr) 24px; } .fx-opt .ico { display: none; } }
 
 /* Liquid glass (owner, 2026-11-07), tokens in app/globals.css. Re-states .fx-dark after .fx-card so dark cards stay dark. */
 .fx-card, .fx-opt, .fx-btn.ghost, .fx-seg button { backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }

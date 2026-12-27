@@ -91,7 +91,7 @@ export function ThreadsConnect({ account }: { account?: SocialAccountDoc }) {
     <Card style={{ marginBottom: 16, borderColor: connected ? colors.border : '#38bdf855' }}>
       <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <PlatformBadge platform="threads" size={44} />
-        <div style={{ flex: 1, minWidth: 220 }}>
+        <div style={{ flex: 1, minWidth: 'min(100%, 220px)' }}>
           <strong style={{ fontSize: 16 }}>{connected ? 'Threads is connected' : 'Connect Threads'}</strong>
           <p style={{ fontSize: 13.5, color: colors.muted, margin: '5px 0 0', lineHeight: 1.55 }}>
             {connected ? (

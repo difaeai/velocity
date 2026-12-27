@@ -209,7 +209,7 @@ function KeySlot({ s, vaultReady, onChanged }: { s: AiOverview['slots'][number];
         </div>
         <Badge label={src.label} color={src.color} />
       </div>
-      <div style={{ fontFamily: 'ui-monospace, monospace', fontSize: 14 }}>{s.last4 ? `AIza••••••••${s.last4}` : '—'}</div>
+      <div style={{ fontFamily: 'ui-monospace, monospace', fontSize: 14 }}>{s.last4 ? `••••••••${s.last4}` : '—'}</div>
       {s.lastError ? (
         <div role="alert" style={{ background: '#fdecec', color: colors.danger, borderRadius: 10, padding: '8px 10px', fontSize: 12, fontWeight: 600 }}>
           Google refused it{s.lastErrorAtMs ? ` ${ago(s.lastErrorAtMs)}` : ''}: {s.lastError}
@@ -223,7 +223,7 @@ function KeySlot({ s, vaultReady, onChanged }: { s: AiOverview['slots'][number];
           type="password"
           autoComplete="off"
           value={key}
-          placeholder="AIza…"
+          placeholder="AQ.… or AIza…"
           onChange={(e) => setKey(e.target.value)}
           style={{ padding: '8px 10px', borderRadius: 10, border: `1px solid ${colors.border}`, fontSize: 14 }}
         />

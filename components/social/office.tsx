@@ -68,7 +68,7 @@ export function officeLive(posts: SocialPostDoc[]): {
 /** Overheard at the table. Flavour — never dressed up as status. */
 const CHATTER: Record<SocialRole, string[]> = {
   'research-assistant': [
-    'Three of the top five are driver stories.',
+    'Three of the top five are customer stories.',
     'This hook shape is everywhere this week.',
     'Saving the link, not the claim.',
   ],
@@ -168,7 +168,7 @@ export function Office({
       <div className="vo-wall">
         <span className="vo-plaque">
           <span className="vo-plaque-dot" />
-          VELOCITY · SOCIAL DESK
+          VEXA · SOCIAL DESK
         </span>
         <span className="vo-clock" aria-hidden>
           <span

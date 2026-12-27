@@ -343,7 +343,7 @@ export function AudienceTest({
         <div className="ln-meter" style={{ ['--pct' as string]: `${Math.round(test.score * 100)}%`, ['--tone' as string]: v.colour }}>
           <span>{Math.round(test.score * 100)}%</span>
         </div>
-        <div style={{ flex: 1, minWidth: 220 }}>
+        <div style={{ flex: 1, minWidth: 'min(100%, 220px)' }}>
           <div className="ln-label">{label} · a simulated panel, not real people</div>
           <div style={{ fontSize: 15, fontWeight: 900, color: v.colour }}>{v.label}</div>
           <div style={{ fontSize: 12.5, color: colors.muted, marginTop: 2 }}>
@@ -596,14 +596,14 @@ export const LAUNCH_CSS = `
 .ln-x, .ln-add { all: unset; cursor: pointer; font-size: 12.5px; font-weight: 800; color: ${colors.secondary}; padding: 6px 8px; border-radius: 8px; }
 .ln-x:focus-visible, .ln-add:focus-visible { outline: 2px solid ${colors.secondary}; }
 .ln-muted { font-size: 12.5px; color: ${colors.muted}; }
-.ln-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.ln-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 14px; }
 .ln-cta { font-size: 13px; font-weight: 800; color: ${colors.secondary}; }
 .ln-test { border-radius: 14px; background: ${colors.surface}; border: 1px solid ${colors.border}; padding: 14px; }
 .ln-meter { --size: 64px; width: var(--size); height: var(--size); border-radius: 999px; flex: none; display: grid; place-items: center;
   background: conic-gradient(var(--tone) var(--pct), ${colors.border} 0); }
 .ln-meter span { width: 48px; height: 48px; border-radius: 999px; background: ${colors.surface}; display: grid; place-items: center;
   font-size: 13px; font-weight: 900; }
-.ln-panel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-top: 12px; }
+.ln-panel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 10px; margin-top: 12px; }
 .ln-person { border: 1px solid ${colors.border}; border-radius: 12px; padding: 10px; background: ${colors.bg}; min-width: 0; }
 .ln-avatar { width: 28px; height: 28px; border-radius: 999px; display: grid; place-items: center; font-weight: 900; font-size: 13px;
   background: ${colors.primary}1a; color: ${colors.primary}; flex: none; }

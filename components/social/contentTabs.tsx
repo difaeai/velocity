@@ -18,7 +18,7 @@ const TABS = [
 export function ContentTabs({ active, children }: { active: (typeof TABS)[number]['key']; children?: React.ReactNode }) {
   return (
     <header style={{ display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 16 }}>
-      <div style={{ flex: 1, minWidth: 260 }}>
+      <div style={{ flex: 1, minWidth: 'min(100%, 260px)' }}>
         <h1 style={{ fontSize: 26, fontWeight: 900, margin: '0 0 4px', letterSpacing: '-.02em' }}>Content &amp; calendar</h1>
         <p style={{ color: colors.muted, margin: '0 0 12px' }}>
           Everything the team made, and the month ahead. Open a piece to approve it, or say what to fix.

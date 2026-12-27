@@ -13,12 +13,7 @@
  *
  *  - A *customer* presses Connect, signs in to Facebook or Google, and is done.
  *    They never see a token, an app id or a secret, because there is nothing
- *    they could usefully do with one. Where a network has no sign-in button at
- *    all — Threads and X — the honest thing is not a password box they
- *    cannot fill, it is a card that says we will connect it for you. Note that
- *    this narrows what a customer can do alone: before, the paste form was in
- *    front of everybody. LinkedIn left that group once it got a real sign-in
- *    button of its own.
+ *    they could usefully do with one. Every network has its own sign-in button.
  *  - *Velocity's own desk* gets the paste forms, because somebody here does
  *    have the token and has to put it somewhere.
  *
@@ -38,7 +33,6 @@ import { useDraft } from '@/lib/draft';
 import { db } from '@/lib/firebase';
 import { useWorkspace } from '@/lib/workspace';
 import { markVexaAppSheet, returnToVexaApp, vexaAppSheetTarget } from '@/lib/vexaAppSheet';
-import { SUPPORT_EMAIL } from '@/lib/site';
 import { colors } from '@/lib/config';
 import {
   adsApi,
@@ -196,11 +190,10 @@ export default function AccountsPage() {
   }, [accounts, ads, wa, mail, showContent, showAds, showSales, includes]);
 
   const pasteHere = house;
-  // Reporting-only and token-only networks. A customer cannot connect these
-  // alone, so they are offered as something we do for them rather than as a
-  // password box with no password behind it.
+  // The paste forms, ours alone: a customer has the sign-in buttons above.
   const tokenPlatforms = (schema?.platforms ?? []).filter(
     (p) =>
+      pasteHere &&
       p.platform !== 'youtube' &&
       p.platform !== 'tiktok' &&
       p.platform !== 'linkedin' &&
@@ -216,7 +209,7 @@ export default function AccountsPage() {
 
       <header className="ac-top fx-rise">
         <span className="ac-orb" aria-hidden />
-        <div style={{ flex: 1, minWidth: 260 }}>
+        <div style={{ flex: 1, minWidth: 'min(100%, 260px)' }}>
           <div className="fx-eyebrow">Set up once</div>
           <h1>Connected accounts</h1>
           <p>
@@ -402,22 +395,18 @@ export default function AccountsPage() {
 
             {!schema ? <SkeletonRows rows={3} /> : null}
 
-            {tokenPlatforms.map((p, n) =>
-              pasteHere ? (
-                <AccountCard
-                  key={p.platform}
-                  i={7 + n}
-                  meta={p}
-                  account={accounts[p.platform]}
-                  open={openFor === p.platform}
-                  disabled={!schema?.vaultReady}
-                  onHow={() => setGuide('token')}
-                  onToggle={() => setOpenFor(openFor === p.platform ? null : p.platform)}
-                />
-              ) : (
-                <WeDoIt key={p.platform} i={7 + n} platform={p.platform} label={p.label} account={accounts[p.platform]} />
-              ),
-            )}
+            {tokenPlatforms.map((p, n) => (
+              <AccountCard
+                key={p.platform}
+                i={7 + n}
+                meta={p}
+                account={accounts[p.platform]}
+                open={openFor === p.platform}
+                disabled={!schema?.vaultReady}
+                onHow={() => setGuide('token')}
+                onToggle={() => setOpenFor(openFor === p.platform ? null : p.platform)}
+              />
+            ))}
           </div>
         </Area>
       ) : null}
@@ -800,46 +789,6 @@ function Linked({
 }
 
 /**
- * A network with no sign-in button — Threads, X, LinkedIn. A customer cannot
- * connect one alone, so they are not shown a form they cannot fill.
- */
-function WeDoIt({
-  i,
-  platform,
-  label,
-  account,
-}: {
-  i: number;
-  platform: SocialPlatform;
-  label: string;
-  account?: SocialAccountDoc;
-}) {
-  const connected = account?.status === 'connected';
-  return (
-    <Tool
-      i={i}
-      logo={<span className="ac-glyph">{PLATFORM_META[platform].glyph}</span>}
-      brand={PLATFORM_META[platform].brand}
-      title={label}
-      status={state(account)}
-      said={line(account)}
-      says={`${PLATFORM_META[platform].note} This one has no sign-in button of its own, so we connect it for you — ask and we will.`}
-    >
-      {connected ? (
-        <span className="ac-quiet">Nothing more to do here.</span>
-      ) : (
-        <a
-          href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Please connect my ${label}`)}`}
-          className="fx-btn small ghost"
-        >
-          Ask us to connect it
-        </a>
-      )}
-    </Tool>
-  );
-}
-
-/**
  * The Meta Ad Expert's ad account: the Facebook sign-in (about 60 days), or a
  * System User token (never expires). No Disconnect on purpose.
  */
@@ -922,7 +871,7 @@ function AdsAccount({
       {pasteHere ? (
         <Card>
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-            <strong style={{ fontSize: 14.5, flex: 1, minWidth: 220 }}>
+            <strong style={{ fontSize: 14.5, flex: 1, minWidth: 'min(100%, 220px)' }}>
               {permanent ? 'Use a different ad account' : 'Never expires: a System User token'}
             </strong>
             <Button variant="ghost" onClick={() => setOpen(!open)}>
@@ -1148,7 +1097,7 @@ function WebsiteCard() {
         <span style={{ fontSize: 26 }} aria-hidden>
           🔍
         </span>
-        <div style={{ flex: 1, minWidth: 240 }}>
+        <div style={{ flex: 1, minWidth: 'min(100%, 240px)' }}>
           <b>Your website</b>
           <p style={{ margin: '2px 0 0', opacity: 0.7, fontSize: 13 }}>
             {saved
@@ -1156,7 +1105,7 @@ function WebsiteCard() {
               : 'Add it and Vexa will read it for SEO — no sign-in needed.'}
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
           <input
             value={url}
             onChange={(e) => setUrl(e.target.value)}
@@ -1164,20 +1113,15 @@ function WebsiteCard() {
               if (e.key === 'Enter') void save();
             }}
             placeholder="https://yourbusiness.com"
-            style={{
-              minWidth: 220,
-              borderRadius: 10,
-              border: '1px solid rgba(255,255,255,.14)',
-              background: 'rgba(0,0,0,.25)',
-              color: 'inherit',
-              padding: '9px 12px',
-            }}
+            aria-label="Your website’s address"
+            className="fx-input"
+            style={{ width: 260, maxWidth: '100%' }}
           />
-          <button type="button" className="ac-guide" disabled={busy} onClick={save}>
+          <button type="button" className="fx-btn" disabled={busy} onClick={save}>
             {busy ? 'Saving…' : saved ? 'Update' : 'Connect'}
           </button>
           {saved ? (
-            <Link className="ac-guide" href="/dashboard/social/seo">
+            <Link className="fx-btn ghost" href="/dashboard/social/seo">
               Open SEO
             </Link>
           ) : null}
@@ -1215,7 +1159,7 @@ const ACC_CSS = `
 @media (min-width: 1180px) { .ac-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; } }
 
 /* the catalogue: one tile per connector, two across */
-.ac-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; align-items: start; }
+.ac-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px; align-items: start; }
 .ac-card { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 10px; background: #fff;
   border: 1px solid var(--line); border-radius: 20px; padding: 18px;
   transition: transform .25s cubic-bezier(.3,1,.35,1), box-shadow .25s ease, border-color .25s ease; }
@@ -1254,7 +1198,6 @@ const ACC_CSS = `
 
 .ac-says { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
 .ac-do { display: grid; gap: 10px; }
-.ac-quiet { font-size: 12.5px; color: var(--muted); }
 .ac-good { margin: 0; font-size: 13px; color: #047857; }
 .ac-bad { margin: 0; font-size: 12.5px; color: #ba1a1a; }
 /* the paste form, opening under the buttons */
@@ -1266,5 +1209,6 @@ const ACC_CSS = `
   animation: ac-open .35s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes ac-open { from { opacity: 0; transform: translateY(-8px); } }
 
+@media (max-width: 520px) { .ac-card { padding: 14px; } }
 @media (prefers-reduced-motion: reduce) { .ac-top *, .ac-card, .ac-card *, .ac-form { animation: none !important; transition: none !important; } }
 `;

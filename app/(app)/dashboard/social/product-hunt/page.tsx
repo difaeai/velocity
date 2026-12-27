@@ -314,7 +314,7 @@ function Product({ product: p, currency, country }: { product: HuntProduct; curr
   return (
     <div style={{ border: `1px solid ${colors.border}`, borderRadius: 14, padding: 16 }}>
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-        <div style={{ flex: 1, minWidth: 260 }}>
+        <div style={{ flex: 1, minWidth: 'min(100%, 260px)' }}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 3 }}>
             <strong style={{ fontSize: 15.5 }}>{p.name}</strong>
             <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 8px', borderRadius: 7, color: g.colour, background: `${g.colour}14` }}>

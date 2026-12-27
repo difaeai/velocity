@@ -73,13 +73,13 @@ const GOALS: { icon: string; label: string; text: string }[] = [
 ];
 
 const EXAMPLES = [
-  'a reel for riders in Lahore: you name your own fare, no surge at night',
+  'a reel about our best seller: who it is for, and how fast it arrives',
   'email every customer: Eid sale, 20% off until Sunday',
-  'run an ad for new drivers in Karachi, Rs 1,500 a day for a week',
+  'run an ad for our new collection in Karachi, Rs 1,500 a day for a week',
   'ask the Meta Ad Expert to plan a campaign for students in Islamabad',
-  'run a YouTube ad for riders in Karachi, Rs 2,000 a day for 5 days',
-  'five carousel slides on how a shared ride splits the fare per seat',
-  'a story telling drivers the weekend is the busiest time',
+  'run a YouTube ad for our new collection, Rs 2,000 a day for 5 days',
+  'five carousel slides on how to choose the right size',
+  'a story telling everybody we are open late this weekend',
   'what should I sell — find me a winning product I can source locally',
 ];
 
@@ -792,7 +792,7 @@ export function Brain({
                     placeholder="paste a YouTube or Shorts link"
                     aria-label="YouTube link"
                     className="bn-small"
-                    style={{ flex: 1, minWidth: 200 }}
+                    style={{ flex: 1, minWidth: 'min(100%, 200px)' }}
                   />
                 </>
               )}
@@ -1092,7 +1092,7 @@ export const BRAIN_CSS = `${BRAIN_ART_CSS}
   .bn-approval::after { left: 50%; top: -6px; margin: 0 0 0 -5px; }
 }
 @media (max-width: 640px) {
-  .bn { padding: 18px 14px 14px; }
+  .bn-box { padding: 18px 14px 14px; }
   .bn-head h2 { font-size: 18px; }
   .bn-stage { aspect-ratio: auto; }
   .bn-wires { display: none; }

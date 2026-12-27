@@ -92,7 +92,7 @@ export default function ResearchPage() {
         <span className="fx-orb a" />
         <span className="fx-orb b" />
         <div style={{ display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: 260 }}>
+          <div style={{ flex: 1, minWidth: 'min(100%, 260px)' }}>
             <div className="fx-eyebrow">Analyse · test for free · hand over</div>
             <h1 style={{ fontSize: 26 }}>Research Assistant</h1>
             <p style={{ maxWidth: 680 }}>
@@ -253,7 +253,7 @@ function DummyCard({ test: t, canHandOver }: { test: DummyCampaignDoc; canHandOv
         <p style={{ fontSize: 13, color: colors.muted }}>The simulated audience could not run this time — the plan below is untested.</p>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginTop: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 14, marginTop: 14 }}>
         <div>
           <div style={label}>The ad</div>
           <div style={{ fontWeight: 900, fontSize: 14 }}>{p.lines.join(' / ')}</div>
@@ -445,7 +445,7 @@ function CompetitorAds() {
         </div>
       ) : null}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-        <div style={{ flex: 1, minWidth: 220 }}>
+        <div style={{ flex: 1, minWidth: 'min(100%, 220px)' }}>
           <label htmlFor="comp-name" style={label}>
             Competitor
           </label>

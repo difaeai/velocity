@@ -56,20 +56,21 @@ export function explainError(e: unknown, online = typeof navigator === 'undefine
   const raw = String((e as { message?: unknown } | null)?.message ?? '').trim();
   const written = raw !== '' && !BARE.test(raw);
 
-  if (!online) return 'You are offline — your connection dropped, not Velocity. Reconnect and try again; nothing you typed is lost.';
+  if (!online) return 'You are offline — your connection dropped, not our side. Reconnect and try again; nothing you typed is lost.';
   switch (code) {
     case 'unauthenticated':
       return 'Your sign-in ended — not something you did. Sign in again; what you typed here is kept.';
     case 'deadline-exceeded':
-      return 'Velocity took too long to answer — a slow connection or our side. Try again in a minute; if you were saving, check it before saving again.';
+      return 'That took too long — a slow connection or our side. Try again in a minute; if you were saving, check it before saving again.';
     case 'unavailable':
-      return 'Velocity is briefly unavailable — our side, not yours. Try again in a minute.';
+      // Our functions say here what a mailbox, a network or a shop refused, and only its owner can put that right.
+      return written ? raw : 'Briefly unavailable — our side, not yours. Try again in a minute.';
     case 'resource-exhausted':
       return written ? raw : 'Too many tries in a short time. Wait a minute, then try again.';
     case 'permission-denied':
       return written ? raw : 'You do not have access to this. If you should, ask an admin to check your account.';
     case 'not-found':
-      return written ? raw : 'This part of Velocity is not available right now — our side. Reload the page; if it stays, tell us.';
+      return written ? raw : 'This part is not available right now — our side. Reload the page; if it stays, tell us.';
     default:
       return written ? raw : 'Something broke on our side — not your fault. Try again; if it keeps happening, tell us what you were doing.';
   }

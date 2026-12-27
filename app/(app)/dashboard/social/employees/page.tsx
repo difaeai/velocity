@@ -41,7 +41,7 @@ import { Mascot, ROLE_META, StatusPill } from '@/components/social/shared';
 import { Office, officeLive } from '@/components/social/office';
 
 export default function EmployeesPage() {
-  const { path } = useWorkspace();
+  const { path, house } = useWorkspace();
   const [staff, setStaff] = useState<SocialEmployee[]>([]);
   const [settings, setSettings] = useState<SocialSettings | null>(null);
   const [coverage, setCoverage] = useState<string[]>([]);
@@ -229,7 +229,7 @@ export default function EmployeesPage() {
 
       {/* the roster */}
       {staff.length ? (
-        <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))' }}>
+        <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 310px), 1fr))' }}>
           {staff.map((employee) => (
             <EmployeeCard key={employee.id} employee={employee} onDone={loadSettings} />
           ))}
@@ -254,7 +254,7 @@ export default function EmployeesPage() {
             who="Everyone"
             hint="The business, the people, the story, what you are actually trying to build. The context a new hire would be missing."
             placeholder={
-              'e.g. We started Velocity because surge pricing made a Gulberg to Johar Town ride cost 900 rupees on a rainy evening. Our drivers are not gig workers to us; most of them we have met. We are small and we do not pretend otherwise...'
+              'e.g. My mother baked for the whole street in Gulberg, so we opened a small kitchen and kept her recipes. Six of us work here and most customers know our names. We are small and we do not pretend otherwise...'
             }
             value={brief('about')}
             onChange={(v) => setBrief('about', v)}
@@ -264,7 +264,7 @@ export default function EmployeesPage() {
             who="Planning, writer, designer, video editor"
             hint="What a good one looks like to you, and what a bad one looks like. Be specific — examples beat adjectives."
             placeholder={
-              'e.g. I want real drivers with their names, not models. Show the cash in hand. Every post should answer one question a rider actually asks. Urdu in the voiceover, English on screen...'
+              'e.g. I want our own people with their names, not models. Show the cake being cut. Every post should answer one question a customer actually asks. Urdu in the voiceover, English on screen...'
             }
             value={brief('posts')}
             onChange={(v) => setBrief('posts', v)}
@@ -274,7 +274,7 @@ export default function EmployeesPage() {
             who="Planning, writer, research desk, SEO"
             hint="Everyone says they want viral. Say what you mean: who sends it to whom, and why."
             placeholder={
-              'e.g. A driver sends it to his WhatsApp group of other drivers. A woman sends it to her sister because of the female-driver option. If nobody would forward it, it is not the post I want...'
+              'e.g. A mother sends it to the family WhatsApp group before a birthday. A student sends it to a friend because of the price. If nobody would forward it, it is not the post I want...'
             }
             value={brief('viral')}
             onChange={(v) => setBrief('viral', v)}
@@ -284,7 +284,7 @@ export default function EmployeesPage() {
             who="The social manager and the comment inbox"
             hint="Tone, what to promise, what to escalate, what never to argue about."
             placeholder={
-              'e.g. Reply in whatever language they wrote in. Never defend a fare. If somebody is angry, apologise once and give them support, do not explain the policy...'
+              'e.g. Reply in whatever language they wrote in. Never defend a price. If somebody is angry, apologise once and give them support, do not explain the policy...'
             }
             value={brief('comments')}
             onChange={(v) => setBrief('comments', v)}
@@ -294,7 +294,7 @@ export default function EmployeesPage() {
             who="Everyone, as a rule"
             hint="The things that must not happen, whatever else anyone is told. These outrank the rest of this page."
             placeholder={
-              'e.g. Never show a driver without a seatbelt. Never promise an income. Never use a photo of a car we do not have. Never post about a competitor, even to disagree...'
+              'e.g. Never show a cake we do not make. Never promise a delivery time we cannot keep. Never use a photo that is not ours. Never post about a competitor, even to disagree...'
             }
             value={brief('avoid')}
             onChange={(v) => setBrief('avoid', v)}
@@ -316,7 +316,7 @@ export default function EmployeesPage() {
           onChange={(e) => set('crewInstructions', e.target.value)}
           rows={7}
           placeholder={
-            'e.g.\n- We are recruiting drivers in Lahore this month. Bias towards driver-side stories.\n- Never say "cheapest". Say the rider names the fare.\n- Always show a real Pakistani street, never a generic city.\n- Urdu in the voiceover, English on screen.'
+            'e.g.\n- Eid boxes are open this month. Bias towards orders for families.\n- Never say "cheapest". Say what is inside the box.\n- Always show a real Pakistani street, never a generic city.\n- Urdu in the voiceover, English on screen.'
           }
           style={{ ...inputStyle, lineHeight: 1.55, resize: 'vertical' }}
         />
@@ -395,57 +395,59 @@ export default function EmployeesPage() {
         </div>
       </Card>
 
-      {/* the tools they work with */}
-      <Card>
-        <h2 style={{ ...h2, marginBottom: 4 }}>The tools</h2>
-        <p style={{ fontSize: 12.5, color: colors.muted, margin: '0 0 12px', lineHeight: 1.5 }}>
-          Everyone thinks and writes with whichever engine this deployment has, in one order:{' '}
-          <strong>Claude</strong> (<code>ANTHROPIC_API_KEY</code>), then{' '}
-          <strong>Gemini</strong> (<code>GEMINI_KEY_RESEARCH</code>, which can also search, so it has a live market
-          read), then any <strong>OpenAI-compatible free model</strong>{' '}
-          (<code>FREE_MODEL_KEY</code>), then the <strong>local engine</strong>, which needs no key at all and composes
-          from the brand material, scoring every candidate against the same checks: no cost, no failed runs, and
-          plainer writing.{' '}
-          {engine ? (
-            <>
-              Right now it is{' '}
-              <strong>
-                {engine === 'claude'
-                  ? 'Claude'
-                  : engine === 'gemini'
-                    ? 'Gemini'
-                    : engine === 'free'
-                      ? 'the free model'
-                      : 'the local engine'}
-              </strong>
-              .{' '}
-            </>
-          ) : null}
-          The desk makes the pictures and the reels itself from the script; upload your own in the queue whenever you
-          prefer. The model id is editable because model names change; when one does, this is the fix, not a redeploy.
-        </p>
-
-        <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
-          <Field
-            label="Writing and thinking"
-            hint="Planning, research, writing, SEO, ads, captions and replies. A model id belonging to the engine that is running."
-          >
-            <input
-              value={(value('textModel') as string) ?? ''}
-              onChange={(e) => set('textModel', e.target.value)}
-              style={inputStyle}
-            />
-            {/* An id belonging to another engine is corrected by the backend
-                rather than sent to an API that would refuse it — but a field
-                showing a value nobody is using is its own kind of lie. */}
-            {modelNoteFor(engine, (value('textModel') as string) ?? '') ? (
-              <p style={{ fontSize: 11.5, color: colors.warn, margin: '6px 0 0', lineHeight: 1.45 }}>
-                {modelNoteFor(engine, (value('textModel') as string) ?? '')}
-              </p>
+      {/* the tools they work with: engines, keys and model ids are ours, not a customer's */}
+      {house ? (
+        <Card>
+          <h2 style={{ ...h2, marginBottom: 4 }}>The tools</h2>
+          <p style={{ fontSize: 12.5, color: colors.muted, margin: '0 0 12px', lineHeight: 1.5 }}>
+            Everyone thinks and writes with whichever engine this deployment has, in one order:{' '}
+            <strong>Claude</strong> (<code>ANTHROPIC_API_KEY</code>), then{' '}
+            <strong>Gemini</strong> (<code>GEMINI_KEY_RESEARCH</code>, which can also search, so it has a live market
+            read), then any <strong>OpenAI-compatible free model</strong>{' '}
+            (<code>FREE_MODEL_KEY</code>), then the <strong>local engine</strong>, which needs no key at all and composes
+            from the brand material, scoring every candidate against the same checks: no cost, no failed runs, and
+            plainer writing.{' '}
+            {engine ? (
+              <>
+                Right now it is{' '}
+                <strong>
+                  {engine === 'claude'
+                    ? 'Claude'
+                    : engine === 'gemini'
+                      ? 'Gemini'
+                      : engine === 'free'
+                        ? 'the free model'
+                        : 'the local engine'}
+                </strong>
+                .{' '}
+              </>
             ) : null}
-          </Field>
-        </div>
-      </Card>
+            The desk makes the pictures and the reels itself from the script; upload your own in the queue whenever you
+            prefer. The model id is editable because model names change; when one does, this is the fix, not a redeploy.
+          </p>
+
+          <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))' }}>
+            <Field
+              label="Writing and thinking"
+              hint="Planning, research, writing, SEO, ads, captions and replies. A model id belonging to the engine that is running."
+            >
+              <input
+                value={(value('textModel') as string) ?? ''}
+                onChange={(e) => set('textModel', e.target.value)}
+                style={inputStyle}
+              />
+              {/* An id belonging to another engine is corrected by the backend
+                  rather than sent to an API that would refuse it — but a field
+                  showing a value nobody is using is its own kind of lie. */}
+              {modelNoteFor(engine, (value('textModel') as string) ?? '') ? (
+                <p style={{ fontSize: 11.5, color: colors.warn, margin: '6px 0 0', lineHeight: 1.45 }}>
+                  {modelNoteFor(engine, (value('textModel') as string) ?? '')}
+                </p>
+              ) : null}
+            </Field>
+          </div>
+        </Card>
+      ) : null}
 
       <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
         <Button onClick={saveSettings} disabled={!!busy || !Object.keys(draft).length}>
@@ -483,13 +485,13 @@ function modelNoteFor(engine: SocialReadiness['engine'] | null, configured: stri
     return claude ? null : 'Not a Claude model, and Claude is what is running — the team is writing with claude-opus-5 instead.';
   }
   if (engine === 'gemini') {
-    if (!gemini) return 'Not a Gemini model, and Gemini is what is running — the team is writing with gemini-2.5-flash instead.';
-    // Free grounding exists on 2.5 Flash alone, so the morning market read is
-    // pinned there whatever is typed here. Worth one line: it is the one value
-    // in this box that is overridden rather than corrected.
-    return model === 'gemini-2.5-flash'
+    if (!gemini) return 'Not a Gemini model, and Gemini is what is running — the team is writing with gemini-3.5-flash-lite instead.';
+    // Which model may search depends on the key, so the morning market read
+    // picks its own whatever is typed here. Worth one line: it is the one
+    // value in this box that is overridden rather than corrected.
+    return model === 'gemini-3.5-flash-lite'
       ? null
-      : 'The writing uses this model; the morning market read stays on gemini-2.5-flash, the only one whose Google Search grounding is free.';
+      : 'The writing uses this model; the morning market read searches with the Flash-Lite models, which this key may search with.';
   }
   return claude || gemini
     ? 'Belongs to another engine — the free model is using its own default instead.'
@@ -535,12 +537,13 @@ function EmployeeCard({ employee, onDone }: { employee: SocialEmployee; onDone: 
 
   return (
     <Card>
-      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', marginBottom: 10 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-start', marginBottom: 10 }}>
         <Mascot role={employee.role} size={52} />
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ flex: '1 1 200px', minWidth: 0 }}>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
+            aria-label="Name"
             style={{
               ...inputStyle,
               fontSize: 16,
@@ -553,6 +556,7 @@ function EmployeeCard({ employee, onDone }: { employee: SocialEmployee; onDone: 
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
+            aria-label="Job title"
             style={{
               ...inputStyle,
               fontSize: 12,
@@ -640,9 +644,9 @@ function EmployeeCard({ employee, onDone }: { employee: SocialEmployee; onDone: 
 }
 
 const PLACEHOLDER: Record<SocialRole, string> = {
-  'research-assistant': 'e.g. watch what the bus and courier apps are doing too, not just ride-hailing',
-  'content-writer': 'e.g. lead with drivers, not riders, until we have 500 cars',
-  'seo-expert': 'e.g. we want to own “fare apni marzi ka” — work it in wherever it fits',
+  'research-assistant': 'e.g. watch what the big brands are doing too, not just the shops near us',
+  'content-writer': 'e.g. lead with families, not offices, until Eid',
+  'seo-expert': 'e.g. we want to own “taaza roz” — work it in wherever it fits',
   'google-seo-expert': 'e.g. titles in Roman Urdu where the query is searched that way',
   designer: 'e.g. street light only, no studio shots, no stock smiles',
   'video-editor': 'e.g. keep it under 15 seconds and cut on the beat',

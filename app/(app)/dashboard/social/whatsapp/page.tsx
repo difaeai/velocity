@@ -254,7 +254,7 @@ function Connect({
           </div>
         </div>
 
-        <div style={{ marginTop: 14, display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+        <div style={{ marginTop: 14, display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))' }}>
           <Field label="New conversations a day">
             <input
               type="number"
@@ -290,7 +290,7 @@ function Connect({
       {state && !state.vaultReady ? (
         <Empty>This Vexa cannot store tokens safely yet (SOCIAL_TOKEN_KEY is missing), so nothing can be connected.</Empty>
       ) : null}
-      <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
+      <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))' }}>
         <Field label="Phone number ID">
           <input value={phoneNumberId} onChange={(e) => setPhoneNumberId(e.target.value)} placeholder="1234567890" style={input} />
         </Field>
@@ -435,7 +435,7 @@ function ChatRow({
           {/* An Instagram lead has no phone number — only a handle and an app-scoped id. */}
           {chat.name || (chat.source === 'instagram' ? 'Instagram lead' : `+${chat.waId}`)}
         </span>
-        <span style={{ flex: 1, minWidth: 200, fontSize: 12.5, color: colors.muted }}>
+        <span style={{ flex: 1, minWidth: 'min(100%, 200px)', fontSize: 12.5, color: colors.muted }}>
           {chat.summary || chat.messages.at(-1)?.text || chat.note || '—'}
         </span>
         <span style={{ fontSize: 11.5, color: colors.muted }}>{new Date(chat.updatedAtMs).toLocaleString()}</span>
@@ -480,7 +480,7 @@ function ChatRow({
               onChange={(e) => setText(e.target.value)}
               placeholder={canWrite ? 'Write to them yourself…' : 'WhatsApp only allows a free message within 24 hours of theirs'}
               disabled={!canWrite}
-              style={{ ...input, flex: 1, minWidth: 220 }}
+              style={{ ...input, flex: 1, minWidth: 'min(100%, 220px)' }}
             />
             <Button
               onClick={() =>

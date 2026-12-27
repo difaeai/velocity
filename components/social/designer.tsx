@@ -295,7 +295,7 @@ export function CampaignDesigner({
                 }
               }}
               rows={2}
-              placeholder={chat.length ? 'Answer, or ask it to change something…' : 'e.g. I want more drivers in Lahore, about Rs 1,500 a day for a week'}
+              placeholder={chat.length ? 'Answer, or ask it to change something…' : 'e.g. I want more WhatsApp messages from Lahore, about Rs 1,500 a day for a week'}
               aria-label="Your message to the expert"
               className="fx-input"
             />

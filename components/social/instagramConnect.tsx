@@ -201,7 +201,7 @@ export function InstagramConnect({
     <Card style={{ marginBottom: 16, borderColor: connected ? colors.border : '#d946ef55' }}>
       <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <PlatformBadge platform={ads ? 'facebook' : 'instagram'} size={44} />
-        <div style={{ flex: 1, minWidth: 220 }}>
+        <div style={{ flex: 1, minWidth: 'min(100%, 220px)' }}>
           <strong style={{ fontSize: 16 }}>
             {ads
               ? connected

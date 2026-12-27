@@ -204,7 +204,7 @@ export default function CalendarPage() {
         <Card style={{ marginBottom: 16, padding: 14 }}>
           <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
             <PostingTime settings={settings} disabled={busy !== null} onPick={setHour} />
-            <span style={{ fontSize: 12.5, color: colors.muted, flex: 1, minWidth: 220 }}>
+            <span style={{ fontSize: 12.5, color: colors.muted, flex: 1, minWidth: 'min(100%, 220px)' }}>
               {ahead
                 ? `${
                     trial()
@@ -227,8 +227,9 @@ export default function CalendarPage() {
 
       <Strategy plan={plan} month={monthLabel} busy={busy === 'plan'} onPlan={planIt} />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(280px, 1fr)', gap: 16, alignItems: 'start' }}>
-        <Card style={{ padding: 14, minWidth: 0 }}>
+      {/* The day goes under the month where the two do not fit side by side: a phone showed no month at all. */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
+        <Card style={{ padding: 14, minWidth: 0, flex: '2 1 560px' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 6 }}>
             {DAY_LABELS.map((d) => (
               <div key={d} style={{ fontSize: 11, fontWeight: 800, color: colors.muted, textAlign: 'center', paddingBottom: 4 }}>
@@ -256,6 +257,7 @@ export default function CalendarPage() {
                     fontFamily: 'inherit',
                     textAlign: 'left',
                     minWidth: 0,
+                    overflow: 'hidden',
                   }}
                 >
                   <span style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 6px' }}>
@@ -317,7 +319,7 @@ export default function CalendarPage() {
           </div>
         </Card>
 
-        <Card style={{ minWidth: 0 }}>
+        <Card style={{ minWidth: 0, flex: '1 1 280px' }}>
           {selected ? (
             <div style={{ display: 'grid', gap: 14 }}>
               <h2 style={{ fontSize: 15, fontWeight: 800, margin: 0 }}>{longDate(selected)}</h2>
@@ -398,7 +400,7 @@ function Strategy({
   return (
     <Card style={{ marginBottom: 16 }}>
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: plan ? 12 : 0 }}>
-        <div style={{ flex: 1, minWidth: 220 }}>
+        <div style={{ flex: 1, minWidth: 'min(100%, 220px)' }}>
           <h2 style={{ fontSize: 15, fontWeight: 800, margin: '0 0 4px' }}>Strategy for {month}</h2>
           <p style={{ fontSize: 12.5, color: colors.muted, margin: 0, lineHeight: 1.5 }}>
             {plan
@@ -447,7 +449,7 @@ function Strategy({
             </div>
           ) : null}
           {plan.ads.length || plan.sales.length ? (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 12 }}>
               {plan.ads.length ? <Moves title="💸 Paid campaigns this month" items={plan.ads} /> : null}
               {plan.sales.length ? <Moves title="🤝 Sales moves this month" items={plan.sales} /> : null}
             </div>
@@ -729,7 +731,7 @@ function MadePiece({
       const res = await socialApi.review({ postId: post.id, approve: true, caption: post.caption, targets: post.targets, publishNow: true });
       return res.status === 'scheduled' && res.dueAtMs
         ? `Approved — it goes out ${when(res.dueAtMs)}.`
-        : `Posted to ${res.published ?? 0} network${res.published === 1 ? '' : 's'}.`;
+        : `Posted to ${res.published ?? 0} network${res.published === 1 ? '' : 's'}${res.failed ? `, ${res.failed} failed. Open it in the queue to see why` : ''}.`;
     });
 
   const change = () =>
