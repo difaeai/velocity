@@ -17,10 +17,11 @@ import { PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL } from '../share/links';
 import { startSmsVerification, type PhoneVerification } from './phoneSignIn';
 import { startPin, submitPin, verifyPinOtp, warmPinStart } from './pinClient';
 
-type Step = 'phone' | 'otp' | 'pin' | 'create' | 'confirm';
+type Step = 'phone' | 'choice' | 'otp' | 'pin' | 'create' | 'confirm';
 type Challenge = Extract<Awaited<ReturnType<typeof startPin>>, { next: 'otp' }>;
 const titles: Record<Step, string> = {
   phone: 'Enter your mobile number',
+  choice: 'Choose how to sign in',
   otp: 'Verify your number',
   pin: 'Enter your 3-digit PIN',
   create: 'Create your 3-digit PIN',
@@ -56,6 +57,7 @@ export function PhonePinScreen({ onSignedIn, onDriverEntry, onBack, accountPhone
   const setup = useRef('');
   const chosen = useRef('');
   const resetting = useRef(false);
+  const method = useRef<'auto' | 'pin' | 'otp'>(accountPhone ? 'pin' : 'auto');
 
   useEffect(() => {
     warmPinStart();
@@ -87,6 +89,7 @@ export function PhonePinScreen({ onSignedIn, onDriverEntry, onBack, accountPhone
     chosen.current = '';
     setup.current = '';
     resetting.current = false;
+    method.current = accountPhone ? 'pin' : 'auto';
     working.current = false;
     setBusy(false);
     setChallenge(null);
@@ -108,11 +111,20 @@ export function PhonePinScreen({ onSignedIn, onDriverEntry, onBack, accountPhone
       setError(failure.message ?? 'Please try again.');
     else setError('Could not complete this step. Please try again.');
   }
-  function acceptProof(proof: Awaited<ReturnType<typeof verifyPinOtp>>) {
+  async function acceptProof(proof: Awaited<ReturnType<typeof verifyPinOtp>>) {
+    if (proof.next === 'signed_in') {
+      await onSignedIn?.();
+      return;
+    }
     setup.current = proof.next === 'create' ? proof.setupToken : '';
     transition(proof.next);
   }
-  async function start(number: string, reset = false, preferSms = false) {
+  async function start(
+    number: string,
+    reset = false,
+    preferSms = false,
+    authMethod: 'auto' | 'pin' | 'otp' = accountPhone ? 'pin' : 'auto',
+  ) {
     if (working.current || !/^3\d{9}$/.test(number)) return;
     const seq = ++version.current;
     working.current = true;
@@ -123,8 +135,12 @@ export function PhonePinScreen({ onSignedIn, onDriverEntry, onBack, accountPhone
     resetting.current = reset;
     const e164 = '+92' + number;
     try {
-      const result = await startPin(e164, reset, preferSms);
+      const result = await startPin(e164, reset, preferSms, authMethod);
       if (seq !== version.current) return;
+      if (result.next === 'choice') {
+        transition('choice');
+        return;
+      }
       if (result.next === 'pin') {
         transition('pin');
         return;
@@ -145,7 +161,7 @@ export function PhonePinScreen({ onSignedIn, onDriverEntry, onBack, accountPhone
               nativeToken: await getIdToken(user),
             });
             await signOut(getAuth()).catch(() => {});
-            if (seq === version.current) acceptProof(proof);
+            if (seq === version.current) await acceptProof(proof);
           },
         );
         if (seq === version.current) sms.current = confirmation;
@@ -205,7 +221,7 @@ export function PhonePinScreen({ onSignedIn, onDriverEntry, onBack, accountPhone
           await sms.current.confirm(input);
         } else {
           const proof = await verifyPinOtp(e164, challenge.challengeId, { code: input });
-          if (seq === version.current) acceptProof(proof);
+          if (seq === version.current) await acceptProof(proof);
         }
       } else if (step === 'confirm' || step === 'pin') {
         await submitPin(e164, input, step === 'confirm' ? setup.current : undefined);
@@ -258,32 +274,38 @@ export function PhonePinScreen({ onSignedIn, onDriverEntry, onBack, accountPhone
             ) : (
               <>
                 <Text style={styles.hint}>
-                  {otp
+                  {step === 'choice'
+                    ? 'Choose a sign-in method for +92 ' + phone.slice(0, 3) + ' ' + phone.slice(3)
+                    : otp
                     ? 'Enter the 6-digit code sent by ' +
                       (challenge?.channel === 'whatsapp' ? 'WhatsApp' : 'SMS') +
-                      ' to '
-                    : ''}
-                  +92 {phone.slice(0, 3)} {phone.slice(3)}
+                      ' to +92 ' +
+                      phone.slice(0, 3) +
+                      ' ' +
+                      phone.slice(3)
+                    : '+92 ' + phone.slice(0, 3) + ' ' + phone.slice(3)}
                 </Text>
-                <TextInput
-                  key={step}
-                  autoFocus
-                  value={digits}
-                  keyboardType="number-pad"
-                  maxLength={length}
-                  editable={!busy}
-                  accessibilityLabel={titles[step]}
-                  style={styles.code}
-                  secureTextEntry={!otp}
-                  autoComplete={otp ? 'sms-otp' : 'off'}
-                  textContentType={otp ? 'oneTimeCode' : 'none'}
-                  onChangeText={(raw) => {
-                    const next = raw.replace(/\D/g, '').slice(0, length);
-                    setDigits(next);
-                    setError('');
-                    if (next.length === length) void complete(next);
-                  }}
-                />
+                {step !== 'choice' && (
+                  <TextInput
+                    key={step}
+                    autoFocus
+                    value={digits}
+                    keyboardType="number-pad"
+                    maxLength={length}
+                    editable={!busy}
+                    accessibilityLabel={titles[step]}
+                    style={styles.code}
+                    secureTextEntry={!otp}
+                    autoComplete={otp ? 'sms-otp' : 'off'}
+                    textContentType={otp ? 'oneTimeCode' : 'none'}
+                    onChangeText={(raw) => {
+                      const next = raw.replace(/\D/g, '').slice(0, length);
+                      setDigits(next);
+                      setError('');
+                      if (next.length === length) void complete(next);
+                    }}
+                  />
+                )}
                 {step === 'pin' && (
                   <Pressable disabled={busy} onPress={() => start(phone, true)}>
                     <Text style={styles.link}>Forgot PIN?</Text>
@@ -297,7 +319,7 @@ export function PhonePinScreen({ onSignedIn, onDriverEntry, onBack, accountPhone
                 {otp && (
                   <Pressable
                     disabled={busy || remaining > 0}
-                    onPress={() => start(phone, resetting.current, true)}
+                    onPress={() => start(phone, resetting.current, true, method.current)}
                   >
                     <Text style={styles.link}>
                       {remaining
@@ -305,6 +327,30 @@ export function PhonePinScreen({ onSignedIn, onDriverEntry, onBack, accountPhone
                         : 'Didn’t receive the code? Send by SMS'}
                     </Text>
                   </Pressable>
+                )}
+                {step === 'choice' && (
+                  <View style={styles.options}>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={busy}
+                      onPress={() => {
+                        method.current = 'pin';
+                        void start(phone, false, false, 'pin');
+                      }}
+                    >
+                      <Text style={styles.link}>Use my 3-digit PIN</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={busy}
+                      onPress={() => {
+                        method.current = 'otp';
+                        void start(phone, false, false, 'otp');
+                      }}
+                    >
+                      <Text style={styles.link}>Get a WhatsApp OTP</Text>
+                    </Pressable>
+                  </View>
                 )}
               </>
             )}
@@ -378,6 +424,7 @@ const styles = StyleSheet.create({
     padding: 22,
     gap: 18,
   },
+  options: { gap: 12 },
   title: { color: 'white', fontSize: 26, fontWeight: '800' },
   hint: { color: '#d1d4cc', fontSize: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },

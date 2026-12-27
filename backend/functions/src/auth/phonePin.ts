@@ -30,6 +30,7 @@ const deviceInput = z.object({
 const startInput = deviceInput.extend({
   reset: z.boolean().default(false),
   preferSms: z.boolean().default(false),
+  method: z.enum(['auto', 'pin', 'otp']).optional(),
 });
 const otpInput = deviceInput.extend({
   challengeId: z.string().regex(/^[a-zA-Z0-9]{20}$/),
@@ -44,6 +45,10 @@ const setupInput = pinInput.extend({ setupToken: z.string().regex(/^[a-f0-9]{64}
 const restart = () => new HttpsError('failed-precondition', 'Start again with your mobile number.');
 const timestamp = () => FieldValue.serverTimestamp();
 const day = 86_400_000;
+type VerifiedOtpResult =
+  | { next: 'session'; session: ReturnType<typeof issueSession> }
+  | { next: 'pin' }
+  | { next: 'create'; setupToken: string };
 
 function parse<S extends z.ZodTypeAny>(schema: S, data: unknown): z.output<S> {
   const result = schema.safeParse(data);
@@ -94,7 +99,16 @@ export const startPhonePin = onCall(async (req) => {
     const [account, trusted] = await tx.getAll(accountRef(lookup), deviceRef(lookup, device));
     const epoch = account.get('epoch') ?? 0;
     const enrolled = Boolean(account.get('pinHash'));
-    if (!input.reset && uid && enrolled && trusted.get('epoch') === epoch) return 'pin';
+    if (!input.reset && uid && enrolled && input.method === 'auto') return 'choice';
+    if (
+      !input.reset &&
+      uid &&
+      enrolled &&
+      input.method !== 'otp' &&
+      input.method !== 'auto' &&
+      trusted.get('epoch') === epoch
+    )
+      return 'pin';
     const now = Date.now();
     const sends = ((budget.get('sends') ?? []) as number[]).filter((t) => now - t < day);
     if (
@@ -123,7 +137,13 @@ export const startPhonePin = onCall(async (req) => {
       });
     tx.create(challenge, {
       protocol: 'pin',
-      purpose: enrolled ? (input.reset ? 'pin_reset' : 'new_device') : 'registration',
+      purpose: enrolled
+        ? input.reset
+          ? 'pin_reset'
+          : input.method === 'otp'
+            ? 'otp_login'
+            : 'new_device'
+        : 'registration',
       phone,
       uid: uid ?? null,
       device,
@@ -137,6 +157,7 @@ export const startPhonePin = onCall(async (req) => {
     });
     return 'otp';
   });
+  if (next === 'choice') return { next: 'choice' };
   if (next === 'pin') return { next: 'pin' };
   try {
     const delivery = await deliverPinOtp(phone, code, input.preferSms);
@@ -161,7 +182,7 @@ export const verifyPhonePinOtp = onCall(async (req) => {
     if (!native || native.phone_number !== phone || checkExchangeable(native, Date.now() / 1000))
       throw restart();
   }
-  const proof = native;
+  const nativeProof = native;
   const result = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (
@@ -174,12 +195,12 @@ export const verifyPhonePinOtp = onCall(async (req) => {
       throw restart();
     const isNative = snap.get('channel') === 'native_sms';
     if (
-      isNative !== Boolean(proof) ||
-      (isNative && proof!.auth_time < Math.floor(snap.get('createdMs') / 1000))
+      isNative !== Boolean(nativeProof) ||
+      (isNative && nativeProof!.auth_time < Math.floor(snap.get('createdMs') / 1000))
     )
       throw restart();
-    const proofRef = proof
-      ? db.collection('pinNativeProofs').doc(digest(proof.uid + ':' + proof.auth_time))
+    const proofRef = nativeProof
+      ? db.collection('pinNativeProofs').doc(digest(nativeProof.uid + ':' + nativeProof.auth_time))
       : null;
     if (proofRef && (await tx.get(proofRef)).exists) throw restart();
     const verdict = checkChallenge(
@@ -213,10 +234,25 @@ export const verifyPhonePinOtp = onCall(async (req) => {
   const user = await userForPhone(phone);
   if (user.disabled || (result.originalUid && result.originalUid !== user.uid)) throw restart();
   const token = secret();
-  return db.runTransaction(async (tx) => {
+  const proof = await db.runTransaction<VerifiedOtpResult>(async (tx) => {
     const account = await tx.get(accountRef(user.uid));
     if ((account.get('epoch') ?? 0) !== result.epoch) throw restart();
     const enrolled = Boolean(account.get('pinHash'));
+    if (enrolled && result.purpose === 'otp_login') {
+      tx.set(
+        deviceRef(user.uid, device),
+        { deviceName, epoch: result.epoch, lastSeenAt: timestamp() },
+        { merge: true },
+      );
+      tx.create(
+        db.collection('pinAudit').doc(),
+        audit(req, 'otp_login', device, user.uid),
+      );
+      return {
+        next: 'session' as const,
+        session: issueSession(tx, user.uid, device, result.epoch),
+      };
+    }
     if (enrolled && result.purpose === 'new_device') {
       tx.set(
         deviceRef(user.uid, device),
@@ -248,6 +284,9 @@ export const verifyPhonePinOtp = onCall(async (req) => {
     });
     return { next: 'create', setupToken: token };
   });
+  if (proof.next === 'session')
+    return { next: 'session' as const, ...(await sessionResponse(proof.session)) };
+  return proof;
 });
 
 export const setPhonePin = onCall(async (req) => {

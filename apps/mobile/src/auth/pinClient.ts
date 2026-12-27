@@ -78,8 +78,11 @@ async function request<R>(name: string, phone: string, data: Record<string, unkn
     ...data,
   });
 }
+type AuthMethod = 'auto' | 'pin' | 'otp';
 type Challenge = { next: 'otp'; challengeId: string; channel: 'sms' | 'native_sms' | 'whatsapp' };
-type Proof = { next: 'create'; setupToken: string } | { next: 'pin' };
+type StartResult = Challenge | { next: 'pin' } | { next: 'choice' };
+type Proof = { next: 'create'; setupToken: string } | { next: 'pin' } | { next: 'signed_in' };
+type SessionResponse = Session & { next: 'session' };
 type Session = { uid: string; refreshToken: string; accessUntil: number; customToken: string };
 let lastWarm = 0;
 export function warmPinStart() {
@@ -87,13 +90,12 @@ export function warmPinStart() {
   lastWarm = Date.now();
   void invoke('startPhonePin', { warm: true }).catch(() => {});
 }
-export const startPin = (phone: string, reset: boolean, preferSms: boolean) =>
-  request<Challenge | { next: 'pin' }>('startPhonePin', phone, { reset, preferSms });
-export const verifyPinOtp = (
+export const startPin = (
   phone: string,
-  challengeId: string,
-  proof: { code: string } | { nativeToken: string },
-) => request<Proof>('verifyPhonePinOtp', phone, { challengeId, ...proof });
+  reset: boolean,
+  preferSms: boolean,
+  method: AuthMethod = 'auto',
+) => request<StartResult>('startPhonePin', phone, { reset, preferSms, method });
 
 // Serialize updates to the rotating refresh credential, including logout.
 let queue: Promise<unknown> = Promise.resolve();
@@ -106,6 +108,21 @@ async function acceptSession(result: Session) {
   const { customToken, ...stored } = result;
   await vault.setItem(SESSION, JSON.stringify(stored));
   await signInWithCustomToken(auth, customToken);
+}
+export async function verifyPinOtp(
+  phone: string,
+  challengeId: string,
+  proof: { code: string } | { nativeToken: string },
+): Promise<Proof> {
+  const result = await request<Proof | SessionResponse>('verifyPhonePinOtp', phone, {
+    challengeId,
+    ...proof,
+  });
+  if (result.next === 'session') {
+    await serialized(() => acceptSession(result));
+    return { next: 'signed_in' };
+  }
+  return result;
 }
 export function submitPin(phone: string, pin: string, setupToken?: string) {
   return serialized(async () => {
