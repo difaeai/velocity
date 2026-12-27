@@ -34,19 +34,26 @@
  * itself, and it leaves a per-attempt audit trail for free.
  */
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { onCall } from '../lib/sessionCallable';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 
 import { auth, db, FieldValue, SCHEDULE_REGION, Timestamp } from '../lib/firebase';
-import { docId, invalid, requireAdmin } from '../lib/guards';
+import { docId, invalid, requireAdmin, requireAuth } from '../lib/guards';
 import { sendToUser } from '../lib/fcm';
 import { wake } from '../lib/jobSleep';
 import { applyRole } from '../users';
-import { readDriverDocuments, verificationEngineReady } from '../lib/driverVerificationLocal';
+import { rateLimit } from '../lib/ratelimit';
+import {
+  readDriverDocumentForPrecheck,
+  readDriverDocuments,
+  verificationEngineReady,
+} from '../lib/driverVerificationLocal';
 import {
   DEFAULT_VERIFICATION_CONFIG,
   REQUIRED_DOCUMENTS,
+  assessDriverDocumentPrecheck,
   decideDriverVerification,
   normalizeCnic,
   normalizePlate,
@@ -75,6 +82,15 @@ const DOCUMENT_PATH_FIELD: Record<DocumentKind, string> = {
   vehiclePhoto: 'vehiclePhotoDocPath',
 };
 
+const DOCUMENT_LABEL: Record<DocumentKind, string> = {
+  selfie: 'profile photo',
+  license: 'driving licence',
+  cnicFront: 'CNIC front',
+  cnicBack: 'CNIC back',
+  vehicleRegistration: 'vehicle registration',
+  vehiclePhoto: 'vehicle photo',
+};
+
 export async function getVerificationConfig(): Promise<VerificationConfig> {
   try {
     const snap = await db.doc(CONFIG_DOC).get();
@@ -90,6 +106,66 @@ export async function getVerificationConfig(): Promise<VerificationConfig> {
     return DEFAULT_VERIFICATION_CONFIG;
   }
 }
+
+const precheckDriverDocumentSchema = z.object({
+  path: z.string().min(1).max(512),
+  kind: z.enum(['selfie', 'license', 'cnicFront', 'cnicBack', 'vehicleRegistration', 'vehiclePhoto']),
+  typedExpiry: z.string().max(20).optional(),
+});
+
+/**
+ * Check one image as soon as it is uploaded. This is feedback for the applicant,
+ * not an approval: the complete cross-document verification still runs after
+ * the face scan and decides whether a human needs to review the application.
+ */
+export const precheckDriverDocument = onCall(
+  { timeoutSeconds: 120, memory: '2GiB' },
+  async (req) => {
+    const { uid } = requireAuth(req);
+    const parsed = precheckDriverDocumentSchema.safeParse(req.data);
+    if (!parsed.success) invalid('Provide a valid document upload to check.');
+    const { path, kind, typedExpiry } = parsed.data;
+    const prefix = `drivers/${uid}/documents/`;
+    const objectName = path.startsWith(prefix) ? path.slice(prefix.length) : '';
+    if (!objectName || objectName.includes('/')) {
+      throw new HttpsError('permission-denied', 'That document does not belong to your account.');
+    }
+
+    await rateLimit(uid, 'driverDocumentPrecheck', 30, 3600);
+    const image = await readDriverDocumentForPrecheck(kind, path);
+    if (!image) {
+      return {
+        outcome: 'unavailable' as const,
+        message: 'AI could not check this photo right now. You can continue; the full review will run after submission.',
+        looksLike: null,
+        legible: false,
+        ocrConfidence: null,
+        expiry: null,
+      };
+    }
+
+    const hasExpiry = kind === 'license' || kind === 'cnicFront' || kind === 'vehicleRegistration';
+    const assessment = assessDriverDocumentPrecheck({
+      kind,
+      label: DOCUMENT_LABEL[kind],
+      matchesExpectedSlot: image.matchesExpectedSlot,
+      legible: image.legible,
+      printedExpiry: image.dates.expiryDate,
+      issueDate: image.dates.issueDate,
+      typedExpiry,
+      now: Date.now(),
+      warnWithinDays: hasExpiry
+        ? (await getVerificationConfig()).minDaysBeforeExpiry
+        : DEFAULT_VERIFICATION_CONFIG.minDaysBeforeExpiry,
+    });
+    return {
+      ...assessment,
+      looksLike: image.looksLike,
+      legible: image.legible,
+      ocrConfidence: image.ocrConfidence,
+    };
+  },
+);
 
 /**
  * Put an application in the queue. Called by submitDriverOnboarding and by the

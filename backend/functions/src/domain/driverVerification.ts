@@ -566,6 +566,77 @@ export function resolveExpiry(params: {
   return { state, daysLeft, resolved: toIsoDate(chosen), source, conflict };
 }
 
+export function assessDriverDocumentPrecheck(params: {
+  kind: DocumentKind;
+  label: string;
+  matchesExpectedSlot: boolean;
+  legible: boolean;
+  printedExpiry: string | null;
+  issueDate: string | null;
+  typedExpiry?: string;
+  now: number;
+  warnWithinDays: number;
+}) {
+  const hasExpiry =
+    params.kind === 'license' ||
+    params.kind === 'cnicFront' ||
+    params.kind === 'vehicleRegistration';
+  const expiry = hasExpiry
+    ? resolveExpiry({
+        printed: params.printedExpiry,
+        typed: params.typedExpiry,
+        now: params.now,
+        warnWithinDays: params.warnWithinDays,
+      })
+    : null;
+  const issueTimestamp = hasExpiry ? parseDocumentDate(params.issueDate) : null;
+  const expiryTimestamp = expiry?.resolved ? parseDocumentDate(expiry.resolved) : null;
+  const sequenceConflict =
+    issueTimestamp !== null && expiryTimestamp !== null && expiryTimestamp <= issueTimestamp;
+  const expiryNeedsAttention = Boolean(
+    expiry &&
+      (expiry.conflict ||
+        sequenceConflict ||
+        expiry.state === 'expired' ||
+        expiry.state === 'expiring' ||
+        expiry.state === 'unknown'),
+  );
+
+  let message = `AI read this as a ${params.label}.`;
+  if (!params.matchesExpectedSlot) {
+    message = `This photo does not look like the ${params.label} requested. You can replace it or continue for review.`;
+  } else if (!params.legible) {
+    message = 'AI could not read this photo clearly. You can retake it or continue for manual review.';
+  } else if (sequenceConflict) {
+    message = 'The expiry date appears to be on or before the issue date. Please check both printed dates.';
+  } else if (expiry?.conflict) {
+    message = 'The printed expiry and the date entered do not match. Please check the date on your document.';
+  } else if (expiry?.state === 'expired') {
+    message = `AI read an expiry of ${expiry.resolved}, which appears to have passed. Please check the printed date.`;
+  } else if (expiry?.state === 'expiring') {
+    message = `AI read an expiry of ${expiry.resolved}, which is close. Please check the printed date.`;
+  } else if (expiry?.state === 'unknown') {
+    message = 'AI could not confirm an expiry date. Retake the photo or enter the date if available.';
+  } else if (expiry?.resolved) {
+    message = `AI read expiry ${expiry.resolved}. Please compare it with the printed date.`;
+  }
+
+  return {
+    outcome: params.matchesExpectedSlot && params.legible && !expiryNeedsAttention
+      ? 'clear' as const
+      : 'attention' as const,
+    message,
+    expiry: expiry
+      ? {
+          state: expiry.state,
+          resolved: expiry.resolved,
+          conflict: expiry.conflict,
+          sequenceConflict,
+        }
+      : null,
+  };
+}
+
 // ── Name and identifier comparison ───────────────────────────────────────────
 
 /**
@@ -944,7 +1015,7 @@ export function decideDriverVerification(params: {
       add(
         'document_expired',
         `The ${label} expired on ${verdict.resolved} (${Math.abs(verdict.daysLeft ?? 0)} days ago).`,
-        'fatal',
+        'major',
         WEIGHTS.expired,
         section,
       );
@@ -1234,36 +1305,33 @@ export function decideDriverVerification(params: {
   const hasMajor = reasons.some((r) => r.severity === 'major');
 
   /**
-   * FACE_MISMATCH_IS_REVIEW_ONLY, enforced rather than merely intended.
-   *
-   * Weighting the mismatch at 45 was supposed to keep it under the reject line
-   * on its own, and it does — but only on its own. One soft photograph (18) and
-   * a hedged confidence (5) clear 60, and then an applicant is REFUSED for the
-   * single judgement the top of this file says must never refuse anybody. It is
-   * reachable in ordinary traffic: a ten-year-old laminated CNIC portrait is
-   * exactly the case that reads as a mismatch and comes with other small doubts
-   * attached.
-   *
-   * So the rule is now structural. When nothing serious is wrong except who the
-   * photographs look like, a person decides. A `fatal` finding — an expired
-   * licence, a duplicate CNIC, the wrong paper entirely — still rejects, face
-   * or no face.
+   * Face comparisons and expiry readings are human-review findings, not
+   * standalone grounds for automatic rejection. In particular, OCR can turn a
+   * printed 2033 expiry into 2023; the admin must confirm dates before refusing
+   * an application. Other fatal findings still reject as before.
    */
   const FACE_IDENTITY_CODES = [
     'face_mismatch',
     'face_scan_not_document_holder',
     'identity_not_proven',
   ];
-  const onlyTheFaceIsSerious =
-    reasons.some((r) => FACE_IDENTITY_CODES.includes(r.code)) &&
+  const HUMAN_REVIEW_CODES = [
+    ...FACE_IDENTITY_CODES,
+    'document_expired',
+    'document_expiring',
+    'expiry_conflict',
+    'expiry_unknown',
+  ];
+  const onlyHumanReviewFindingsAreSerious =
+    reasons.some((r) => HUMAN_REVIEW_CODES.includes(r.code)) &&
     reasons
       .filter((r) => r.severity !== 'minor')
-      .every((r) => FACE_IDENTITY_CODES.includes(r.code));
+      .every((r) => HUMAN_REVIEW_CODES.includes(r.code));
 
   let status: DecisionStatus;
   if (config.mode !== 'full') {
     status = 'review';
-  } else if (hasFatal || (riskScore >= config.autoRejectMinRisk && !onlyTheFaceIsSerious)) {
+  } else if (hasFatal || (riskScore >= config.autoRejectMinRisk && !onlyHumanReviewFindingsAreSerious)) {
     status = 'rejected';
   } else if (
     !hasMajor &&

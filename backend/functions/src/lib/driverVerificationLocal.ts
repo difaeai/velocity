@@ -200,6 +200,25 @@ async function examine(kind: DocumentKind, bytes: Buffer): Promise<Examined | nu
   };
 }
 
+/** Read one uploaded document before final submission so the app can give immediate feedback. */
+export async function readDriverDocumentForPrecheck(
+  kind: DocumentKind,
+  path: string,
+): Promise<Pick<Examined, 'looksLike' | 'legible' | 'dates' | 'ocrConfidence'> & { matchesExpectedSlot: boolean } | null> {
+  if (!(await localVisionReady())) return null;
+  const bytes = await loadBytes(path);
+  if (!bytes) return null;
+  const result = await examine(kind, bytes);
+  if (!result) return null;
+  return {
+    looksLike: result.looksLike,
+    legible: result.legible,
+    dates: result.dates,
+    ocrConfidence: result.ocrConfidence,
+    matchesExpectedSlot: EXPECTED_LOOK[kind].includes(result.looksLike),
+  };
+}
+
 /**
  * Is there enough in this image to judge it?
  *

@@ -8,7 +8,7 @@ import { themed } from '../../../src/theme';
 
 export default function VehicleCertificate() {
   const router = useRouter();
-  const { data, set } = useOnboarding();
+  const { data, documentChecks, set } = useOnboarding();
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
@@ -19,6 +19,7 @@ export default function VehicleCertificate() {
           uri={data.vehicleDoc}
           onPick={() => pickPhoto((uri) => set({ vehicleDoc: uri }))}
           art={<IdCardArt label="VEHICLE" />}
+          feedback={documentChecks.vehicleDoc}
         />
         <DateField
           label="Registration expiry date"

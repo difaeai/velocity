@@ -11,7 +11,7 @@ const MAX_EXTRA_PHOTOS = 5;
 
 export default function VehiclePhoto() {
   const router = useRouter();
-  const { data, set } = useOnboarding();
+  const { data, documentChecks, set } = useOnboarding();
 
   const addExtra = () => pickPhoto((uri) => set({ vehiclePhotos: [...data.vehiclePhotos, uri] }));
   const removeExtra = (i: number) => set({ vehiclePhotos: data.vehiclePhotos.filter((_, idx) => idx !== i) });
@@ -24,6 +24,7 @@ export default function VehiclePhoto() {
           title="Front of your vehicle"
           uri={data.vehiclePhoto}
           onPick={() => pickPhoto((uri) => set({ vehiclePhoto: uri }))}
+          feedback={documentChecks.vehiclePhoto}
         />
         <View style={styles.hint}>
           <Text style={styles.hintText}>

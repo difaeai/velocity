@@ -9,7 +9,7 @@ import { themed } from '../../../src/theme';
 
 export default function License() {
   const router = useRouter();
-  const { data, set } = useOnboarding();
+  const { data, documentChecks, set } = useOnboarding();
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
@@ -20,6 +20,7 @@ export default function License() {
           uri={data.licensePhoto}
           onPick={() => pickPhoto((uri) => set({ licensePhoto: uri }))}
           art={<IdCardArt label="LICENCE" />}
+          feedback={documentChecks.licensePhoto}
         />
         <DateField
           label="Licence expiry date"

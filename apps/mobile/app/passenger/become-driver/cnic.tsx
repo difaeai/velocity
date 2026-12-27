@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useOnboarding } from '../../../src/onboarding/context';
-import { Field, IdCardArt, OnbButton, OnbKeyboardView, StepHeader, UploadCard, oc, pickPhoto } from '../../../src/ui/onboarding';
+import { DateField, Field, IdCardArt, OnbButton, OnbKeyboardView, StepHeader, UploadCard, oc, pickPhoto } from '../../../src/ui/onboarding';
 import { themed } from '../../../src/theme';
 
 const CNIC_RE = /^\d{5}-\d{7}-\d$/;
@@ -18,7 +18,7 @@ function formatCnic(t: string): string {
 
 export default function Cnic() {
   const router = useRouter();
-  const { data, set } = useOnboarding();
+  const { data, documentChecks, set } = useOnboarding();
   const valid = !!data.cnicFront && !!data.cnicBack && CNIC_RE.test(data.cnicNumber);
 
   return (
@@ -31,12 +31,14 @@ export default function Cnic() {
             uri={data.cnicFront}
             onPick={() => pickPhoto((uri) => set({ cnicFront: uri }))}
             art={<IdCardArt label="CNIC" />}
+            feedback={documentChecks.cnicFront}
           />
           <UploadCard
             title="CNIC (back side)"
             uri={data.cnicBack}
             onPick={() => pickPhoto((uri) => set({ cnicBack: uri }))}
             art={<IdCardArt label="CNIC" />}
+            feedback={documentChecks.cnicBack}
           />
           <Field
             label="CNIC number"
@@ -45,6 +47,13 @@ export default function Cnic() {
             placeholder="12345-1234567-1"
             keyboardType="number-pad"
             maxLength={15}
+          />
+          <DateField
+            label="CNIC expiry date"
+            optional
+            value={data.cnicExpiry}
+            onChange={(v) => set({ cnicExpiry: v })}
+            placeholder="Select a date"
           />
           <OnbButton
             label="Done"

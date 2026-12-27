@@ -355,30 +355,62 @@ export function UploadCard({
   uri,
   onPick,
   art,
+  feedback,
 }: {
   title?: string;
   uri: string | null;
   onPick: () => void;
   art?: ReactNode;
+  feedback?: UploadFeedback;
 }) {
   return (
     <View style={styles.uploadCard}>
       {title ? <Text style={styles.uploadTitle}>{title}</Text> : null}
       {uri ? <Image source={{ uri }} style={styles.preview} resizeMode="cover" /> : (art ?? <IdCardArt />)}
       <AddPhotoButton uri={uri} onPick={onPick} />
+      <UploadFeedbackText feedback={feedback} />
     </View>
   );
 }
 
 /** Round avatar picker. */
-export function PhotoCircle({ uri, onPick }: { uri: string | null; onPick: () => void }) {
+export function PhotoCircle({
+  uri,
+  onPick,
+  feedback,
+}: {
+  uri: string | null;
+  onPick: () => void;
+  feedback?: UploadFeedback;
+}) {
   return (
-    <Pressable onPress={onPick} style={styles.photoCircleWrap}>
-      <View style={styles.photoCircle}>
-        {uri ? <Image source={{ uri }} style={styles.photoCircleImg} /> : <Text style={styles.photoPlus}>＋</Text>}
-      </View>
-      <Text style={styles.addPhotoText}>{uri ? 'Change photo' : 'Add a photo'}</Text>
-    </Pressable>
+    <View style={styles.photoCircleWrap}>
+      <Pressable onPress={onPick}>
+        <View style={styles.photoCircle}>
+          {uri ? <Image source={{ uri }} style={styles.photoCircleImg} /> : <Text style={styles.photoPlus}>＋</Text>}
+        </View>
+        <Text style={styles.addPhotoText}>{uri ? 'Change photo' : 'Add a photo'}</Text>
+      </Pressable>
+      <UploadFeedbackText feedback={feedback} />
+    </View>
+  );
+}
+
+interface UploadFeedback {
+  status: 'checking' | 'clear' | 'attention' | 'unavailable';
+  message: string;
+}
+
+function UploadFeedbackText({ feedback }: { feedback?: UploadFeedback }) {
+  if (!feedback) return null;
+  const color =
+    feedback.status === 'clear' ? oc.greenDark
+      : feedback.status === 'checking' ? oc.sub
+        : '#8a5b00';
+  return (
+    <Text style={{ color, fontSize: 12, fontWeight: '600', lineHeight: 17, textAlign: 'center' }}>
+      {feedback.status === 'checking' ? 'Checking this upload…' : feedback.message}
+    </Text>
   );
 }
 

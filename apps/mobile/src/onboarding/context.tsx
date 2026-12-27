@@ -1,10 +1,10 @@
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAuth } from '../auth/AuthContext';
 import { useDriverProfile } from '../hooks/driver';
 import { uploadDriverDoc, type UploadResult } from '../lib/uploadDoc';
 import { isValidPkMobile, subscriberDigits } from '../lib/pkMobile';
-import { api } from '../api/client';
+import { api, type DriverDocumentPrecheckResult } from '../api/client';
 import type { RideType } from '../domain/types';
 
 /**
@@ -73,9 +73,38 @@ const EMPTY: OnboardingData = {
 
 const CNIC_RE = /^\d{5}-\d{7}-\d$/;
 
+const DRIVER_DOCUMENT_UPLOADS = [
+  { field: 'photo', kind: 'selfie', uploadKind: 'photo', pathField: 'photoDocPath', urlField: 'photoDocUrl' },
+  { field: 'licensePhoto', kind: 'license', uploadKind: 'license', pathField: 'licenseDocPath', urlField: 'licenseDocUrl', expiryField: 'licenseExpiry' },
+  { field: 'cnicFront', kind: 'cnicFront', uploadKind: 'cnic-front', pathField: 'cnicDocPath', urlField: 'cnicDocUrl', expiryField: 'cnicExpiry' },
+  { field: 'cnicBack', kind: 'cnicBack', uploadKind: 'cnic-back', pathField: 'cnicBackDocPath', urlField: 'cnicBackDocUrl' },
+  { field: 'vehicleDoc', kind: 'vehicleRegistration', uploadKind: 'vehicle', pathField: 'vehicleDocPath', urlField: 'vehicleDocUrl', expiryField: 'vehicleDocExpiry' },
+  { field: 'vehiclePhoto', kind: 'vehiclePhoto', uploadKind: 'vehicle-photo', pathField: 'vehiclePhotoDocPath', urlField: 'vehiclePhotoDocUrl' },
+] as const;
+
+type DocumentUploadField = (typeof DRIVER_DOCUMENT_UPLOADS)[number]['field'];
+type DocumentUploadConfig = (typeof DRIVER_DOCUMENT_UPLOADS)[number];
+
+interface DocumentUploadCheck {
+  uri: string;
+  status: 'checking' | DriverDocumentPrecheckResult['outcome'];
+  message: string;
+}
+
+function typedExpiryFor(config: DocumentUploadConfig, values: OnboardingData): string | undefined {
+  if (!('expiryField' in config)) return undefined;
+  return values[config.expiryField] || undefined;
+}
+
+function uploadedDocKey(uid: string, field: DocumentUploadField, uri: string): string {
+  return `${uid}:${field}:${uri}`;
+}
+
 interface OnboardingState {
   data: OnboardingData;
   set: (patch: Partial<OnboardingData>) => void;
+  documentChecks: Partial<Record<DocumentUploadField, DocumentUploadCheck>>;
+  prechecksComplete: boolean;
   complete: Record<SectionKey, boolean>;
   /** The four paper sections. What `submit()` needs, and all it needs. */
   documentsComplete: boolean;
@@ -103,6 +132,100 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
   const [data, setData] = useState<OnboardingData>(EMPTY);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [documentChecks, setDocumentChecks] = useState<
+    Partial<Record<DocumentUploadField, DocumentUploadCheck>>
+  >({});
+  const uploadedDocs = useRef(new Map<string, UploadResult>());
+  const checkGeneration = useRef(new Map<DocumentUploadField, number>());
+
+  const precheckDocument = useCallback(async (
+    config: DocumentUploadConfig,
+    uri: string,
+    savedPath?: string,
+    typedExpiry?: string,
+  ): Promise<void> => {
+    const uid = user?.uid;
+    const generation = (checkGeneration.current.get(config.field) ?? 0) + 1;
+    checkGeneration.current.set(config.field, generation);
+    setDocumentChecks((current) => ({
+      ...current,
+      [config.field]: {
+        uri,
+        status: uid ? 'checking' : 'unavailable',
+        message: uid
+          ? 'Uploading and checking this photo…'
+          : 'Sign in again to check this upload. The full review will run after submission.',
+      },
+    }));
+    if (!uid) return;
+
+    try {
+      const cacheKey = uploadedDocKey(uid, config.field, uri);
+      let upload = uploadedDocs.current.get(cacheKey);
+      if (!upload) {
+        upload = savedPath
+          ? { path: savedPath, url: uri }
+          : await uploadDriverDoc(uid, config.uploadKind, uri);
+        uploadedDocs.current.set(cacheKey, upload);
+      }
+      if (checkGeneration.current.get(config.field) !== generation) return;
+
+      const result = await api.precheckDriverDocument({
+        path: upload.path,
+        kind: config.kind,
+        ...(typedExpiry ? { typedExpiry } : {}),
+      });
+      if (checkGeneration.current.get(config.field) !== generation) return;
+      setDocumentChecks((current) => ({
+        ...current,
+        [config.field]: {
+          uri,
+          status: result.outcome,
+          message: result.message,
+        },
+      }));
+    } catch (e) {
+      if (checkGeneration.current.get(config.field) !== generation) return;
+      const message = e instanceof Error ? e.message : 'The photo could not be checked right now.';
+      setDocumentChecks((current) => ({
+        ...current,
+        [config.field]: {
+          uri,
+          status: 'unavailable',
+          message: `Could not check this upload: ${message}. The full review will run after submission.`,
+        },
+      }));
+    }
+  }, [user?.uid]);
+
+  function set(patch: Partial<OnboardingData>): void {
+    const nextData = { ...data, ...patch };
+    setData(nextData);
+
+    for (const config of DRIVER_DOCUMENT_UPLOADS) {
+      const photoChanged = Object.prototype.hasOwnProperty.call(patch, config.field);
+      const expiryChanged =
+        'expiryField' in config &&
+        Object.prototype.hasOwnProperty.call(patch, config.expiryField);
+      if (!photoChanged && !expiryChanged) continue;
+
+      const uri = nextData[config.field];
+      if (!uri) {
+        if (photoChanged) {
+          setDocumentChecks((current) => {
+            const next = { ...current };
+            delete next[config.field];
+            return next;
+          });
+        }
+        continue;
+      }
+
+      const savedUrl = profile?.[config.urlField];
+      const savedPath = savedUrl === uri ? profile?.[config.pathField] : undefined;
+      void precheckDocument(config, uri, savedPath, typedExpiryFor(config, nextData));
+    }
+  }
 
   // Re-fill the forms from the previously submitted application (pending or
   // rejected) so a rejection only costs the driver the rejected sections —
@@ -158,6 +281,13 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
     faceScan: profile?.faceScan?.status === 'passed',
   };
   const documentsComplete = complete.basic && complete.license && complete.cnic && complete.vehicle;
+  const prechecksComplete = DRIVER_DOCUMENT_UPLOADS.every((config) => {
+    const uri = data[config.field];
+    const check = documentChecks[config.field];
+    if (!uri) return false;
+    if (check?.uri === uri) return check.status !== 'checking';
+    return profile?.[config.urlField] === uri;
+  });
   const allComplete = documentsComplete && complete.faceScan;
 
   /**
@@ -173,7 +303,7 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
   }
 
   async function submit(): Promise<'face_scan' | 'submitted' | null> {
-    if (!user || !documentsComplete) return null;
+    if (!user || !documentsComplete || !prechecksComplete) return null;
     setSubmitting(true);
     setError(null);
     try {
@@ -181,18 +311,29 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
 
       // A URI that still equals the stored download URL is the file the driver
       // already submitted — reuse its storage path instead of re-uploading.
-      const uploadOrKeep = (kind: string, uri: string, path?: string, url?: string): Promise<UploadResult> =>
-        url && path && uri === url ? Promise.resolve({ path, url }) : uploadDriverDoc(uid, kind, uri);
+      const uploadOrKeep = (
+        field: DocumentUploadField,
+        kind: string,
+        uri: string,
+        path?: string,
+        url?: string,
+      ): Promise<UploadResult> => {
+        const cached = uploadedDocs.current.get(uploadedDocKey(uid, field, uri));
+        if (cached) return Promise.resolve(cached);
+        return url && path && uri === url
+          ? Promise.resolve({ path, url })
+          : uploadDriverDoc(uid, kind, uri);
+      };
 
       const p = profile;
       const [licenseResult, cnicResult, cnicBackResult, vehicleDocResult, photoResult, vehiclePhotoResult] =
         await Promise.all([
-          uploadOrKeep('license',       data.licensePhoto!,  p?.licenseDocPath,      p?.licenseDocUrl),
-          uploadOrKeep('cnic-front',    data.cnicFront!,     p?.cnicDocPath,         p?.cnicDocUrl),
-          uploadOrKeep('cnic-back',     data.cnicBack!,      p?.cnicBackDocPath,     p?.cnicBackDocUrl),
-          uploadOrKeep('vehicle',       data.vehicleDoc!,    p?.vehicleDocPath,      p?.vehicleDocUrl),
-          uploadOrKeep('photo',         data.photo!,         p?.photoDocPath,        p?.photoDocUrl),
-          uploadOrKeep('vehicle-photo', data.vehiclePhoto!,  p?.vehiclePhotoDocPath, p?.vehiclePhotoDocUrl),
+          uploadOrKeep('licensePhoto', 'license',       data.licensePhoto!,  p?.licenseDocPath,      p?.licenseDocUrl),
+          uploadOrKeep('cnicFront',    'cnic-front',    data.cnicFront!,     p?.cnicDocPath,         p?.cnicDocUrl),
+          uploadOrKeep('cnicBack',     'cnic-back',     data.cnicBack!,      p?.cnicBackDocPath,     p?.cnicBackDocUrl),
+          uploadOrKeep('vehicleDoc',   'vehicle',       data.vehicleDoc!,    p?.vehicleDocPath,      p?.vehicleDocUrl),
+          uploadOrKeep('photo',        'photo',         data.photo!,         p?.photoDocPath,        p?.photoDocUrl),
+          uploadOrKeep('vehiclePhoto', 'vehicle-photo', data.vehiclePhoto!,  p?.vehiclePhotoDocPath, p?.vehiclePhotoDocUrl),
         ]);
 
       const extraResults = await Promise.all(
@@ -252,7 +393,9 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
   const value = useMemo<OnboardingState>(
     () => ({
       data,
-      set: (patch) => setData((d) => ({ ...d, ...patch })),
+      set,
+      documentChecks,
+      prechecksComplete,
       complete,
       documentsComplete,
       allComplete,
@@ -262,7 +405,7 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
       saveWhatsApp,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, submitting, error, profile],
+    [data, submitting, error, profile, documentChecks, prechecksComplete, user?.uid],
   );
 
   return <OnboardingContext.Provider value={value}>{children}</OnboardingContext.Provider>;

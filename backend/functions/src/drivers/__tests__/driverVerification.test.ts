@@ -17,6 +17,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DATE_AGREEMENT_DAYS,
   LIFETIME,
+  assessDriverDocumentPrecheck,
   decideDriverVerification,
   namesAgree,
   normalizeCnic,
@@ -134,6 +135,52 @@ describe('resolveExpiry', () => {
   it('knows the difference between lifetime and unknown', () => {
     expect(resolveExpiry({ ...base, printed: 'Lifetime', typed: null }).state).toBe('lifetime');
     expect(resolveExpiry({ ...base, printed: null, typed: null }).state).toBe('unknown');
+  });
+});
+
+describe('assessDriverDocumentPrecheck', () => {
+  const base = {
+    kind: 'cnicFront' as const,
+    label: 'CNIC front',
+    matchesExpectedSlot: true,
+    legible: true,
+    printedExpiry: '23-11-2023',
+    issueDate: '23-11-2013',
+    now: NOW,
+    warnWithinDays: 7,
+  };
+
+  it('flags a printed CNIC expiry that conflicts with the date the applicant entered', () => {
+    const result = assessDriverDocumentPrecheck({
+      ...base,
+      typedExpiry: '2033-11-23',
+    });
+    expect(result.outcome).toBe('attention');
+    expect(result.expiry?.conflict).toBe(true);
+    expect(result.message).toContain('do not match');
+  });
+
+  it('asks for review when it cannot confirm an expiring document date', () => {
+    const result = assessDriverDocumentPrecheck({
+      ...base,
+      kind: 'vehicleRegistration',
+      label: 'vehicle registration',
+      printedExpiry: null,
+      issueDate: null,
+      typedExpiry: undefined,
+    });
+    expect(result.outcome).toBe('attention');
+    expect(result.expiry?.state).toBe('unknown');
+  });
+
+  it('clears a legible document when its printed and entered expiry agree', () => {
+    const result = assessDriverDocumentPrecheck({
+      ...base,
+      printedExpiry: '23-11-2033',
+      typedExpiry: '2033-11-23',
+    });
+    expect(result.outcome).toBe('clear');
+    expect(result.expiry?.conflict).toBe(false);
   });
 });
 
@@ -328,18 +375,22 @@ describe('decideDriverVerification — approving', () => {
   });
 });
 
-describe('decideDriverVerification — rejecting', () => {
-  it('rejects an expired licence and names it', () => {
+describe('decideDriverVerification — reviewing and rejecting', () => {
+  it('sends an OCR-read expired CNIC date to human review when the typed date disagrees', () => {
     const d = decide({
       report: cleanReport({
-        documents: [finding('license', { fields: { ...finding('license').fields, expiryDate: '30-06-2026' } })],
+        documents: [finding('cnicFront', { fields: { ...finding('cnicFront').fields, expiryDate: '23-11-2023' } })],
       }),
-      submitted: { licenseExpiry: '2026-06-30' },
+      submitted: { cnicExpiry: '2033-11-23' },
+      // A date-reading error must not become an automatic rejection, even if
+      // an administrator configures a very low risk threshold.
+      config: { autoRejectMinRisk: 1 },
     });
-    expect(d.status).toBe('rejected');
+    expect(d.status).toBe('review');
     expect(d.reasons.map((r) => r.code)).toContain('document_expired');
-    expect(d.rejectedSections).toContain('license');
-    expect(d.driverMessage).toMatch(/expired/i);
+    expect(d.reasons.map((r) => r.code)).toContain('expiry_conflict');
+    expect(d.rejectedSections).toEqual([]);
+    expect(d.driverMessage).toMatch(/review/i);
   });
 
   it('rejects the wrong kind of document in a slot', () => {

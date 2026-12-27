@@ -25,7 +25,7 @@ const DOB_INITIAL = new Date(now.getFullYear() - 25, now.getMonth(), now.getDate
 
 export default function BasicInfo() {
   const router = useRouter();
-  const { data, set } = useOnboarding();
+  const { data, documentChecks, set } = useOnboarding();
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
@@ -33,7 +33,11 @@ export default function BasicInfo() {
       <OnbKeyboardView>
         <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
           <View style={styles.photoCard}>
-            <PhotoCircle uri={data.photo} onPick={() => pickPhoto((uri) => set({ photo: uri }))} />
+            <PhotoCircle
+              uri={data.photo}
+              onPick={() => pickPhoto((uri) => set({ photo: uri }))}
+              feedback={documentChecks.photo}
+            />
             <View style={styles.bullets}>
               <Bullet>Clearly visible face</Bullet>
               <Bullet>Without sunglasses</Bullet>

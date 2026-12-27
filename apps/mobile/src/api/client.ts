@@ -173,6 +173,26 @@ export interface DriverOnboardingInput {
   withFaceScan?: boolean;
 }
 
+export interface DriverDocumentPrecheckInput {
+  path: string;
+  kind: 'selfie' | 'license' | 'cnicFront' | 'cnicBack' | 'vehicleRegistration' | 'vehiclePhoto';
+  typedExpiry?: string;
+}
+
+export interface DriverDocumentPrecheckResult {
+  outcome: 'clear' | 'attention' | 'unavailable';
+  message: string;
+  looksLike: string | null;
+  legible: boolean;
+  ocrConfidence: number | null;
+  expiry: {
+    state: string;
+    resolved: string | null;
+    conflict: boolean;
+    sequenceConflict: boolean;
+  } | null;
+}
+
 /** One car on the driver's account, as the backend hands it back. */
 export interface DriverVehicleDto {
   vehicleId: string;
@@ -705,6 +725,10 @@ export const api = {
    * a ride is still running or money is owed in either direction.
    */
   deleteMyAccount: callable<{ confirm: 'DELETE' }, { ok: boolean }>('deleteMyAccount'),
+  precheckDriverDocument: callable<
+    DriverDocumentPrecheckInput,
+    DriverDocumentPrecheckResult
+  >('precheckDriverDocument'),
   submitDriverOnboarding: callable<
     DriverOnboardingInput,
     {

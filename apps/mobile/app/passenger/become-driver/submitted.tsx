@@ -42,6 +42,9 @@ export default function ApplicationSubmitted() {
   if (role === 'driver') return <Redirect href="/driver/home" />;
 
   const rejected = status === 'rejected' || status === 'suspended';
+  const expiryNeedsManualReview = profile?.verification?.reasons?.some(({ code }) =>
+    ['document_expired', 'document_expiring', 'expiry_conflict', 'expiry_unknown'].includes(code),
+  ) ?? false;
   // The engine has the application in hand right now, as opposed to a human
   // having it. Seconds rather than hours, and worth saying so — a driver told
   // "under review" with no end in sight resubmits, and each resubmission costs
@@ -115,11 +118,12 @@ export default function ApplicationSubmitted() {
           </>
         ) : (
           <>
-            <Text style={styles.title}>Application submitted</Text>
+            <Text style={styles.title}>Driver registration received</Text>
             <Text style={styles.subtitle}>
-              Your documents have been checked and passed to our team for a final look. We will
-              notify you as soon as it is done, and this screen will take you straight to your
-              driver dashboard the moment you are approved.
+              {expiryNeedsManualReview
+                ? 'Your registration is saved. One or more document dates need a manual check, so our team is reviewing them. We will contact you in the app if anything needs updating.'
+                : 'Your application is with our team. We will let you know in the app when it is approved or if any document needs updating.'}
+              {' '}Driver features unlock after approval.
             </Text>
 
             <View style={styles.statusRow}>

@@ -34,7 +34,15 @@ export default function Checklist() {
   const router = useRouter();
   const { user } = useAuth();
   const profile = useDriverProfile(user?.uid);
-  const { complete, documentsComplete, submitting, error, submit, saveWhatsApp } = useOnboarding();
+  const {
+    complete,
+    documentsComplete,
+    prechecksComplete,
+    submitting,
+    error,
+    submit,
+    saveWhatsApp,
+  } = useOnboarding();
   const status = profile?.verificationStatus;
   const verifying = profile?.verification?.status === 'verifying';
   /**
@@ -46,6 +54,8 @@ export default function Checklist() {
    * six photographs to get back to where they were would be absurd.
    */
   const awaitingFaceScan = profile?.verification?.status === 'awaiting_face_scan';
+  const waitingForPrechecks =
+    documentsComplete && !prechecksComplete && !(awaitingFaceScan && !complete.faceScan);
 
   async function onSubmit() {
     // Already stored, only the scan outstanding: skip the upload entirely.
@@ -169,7 +179,9 @@ export default function Checklist() {
 
         <OnbButton
           label={
-            awaitingFaceScan && !complete.faceScan
+            waitingForPrechecks
+              ? 'Checking your uploads…'
+              : awaitingFaceScan && !complete.faceScan
               ? 'Finish face verification'
               : status === 'pending'
                 ? verifying
@@ -181,9 +193,15 @@ export default function Checklist() {
           loading={submitting}
           // The face scan is NOT a precondition of this button — it is where the
           // button goes. What it needs is the four paper sections.
-          disabled={!documentsComplete || (status === 'pending' && !awaitingFaceScan)}
+          disabled={
+            !documentsComplete ||
+            waitingForPrechecks ||
+            (status === 'pending' && !awaitingFaceScan)
+          }
           disabledHint={
-            status === 'pending' && !awaitingFaceScan
+            waitingForPrechecks
+              ? 'Wait for the upload checks to finish. If a check is unavailable, you can still submit for full review.'
+              : status === 'pending' && !awaitingFaceScan
               ? verifying
                 ? 'We are reading your documents now. This screen will update on its own.'
                 : 'Your application is already with our team — we will notify you once it is reviewed.'

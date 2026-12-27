@@ -72,6 +72,7 @@ export { submitDriverOnboarding, approveDriver, rejectDriver, adminCreateDriver,
 // function with it. See the note on the sweeper itself.
 export {
   sweepDriverVerificationJobs,
+  precheckDriverDocument,
   adminRerunDriverVerification,
   adminVerificationSettings,
 } from './drivers/verification';
