@@ -51,7 +51,6 @@ interface TMProfile {
   displayName: string;
   age?: number;
   gender: 'male' | 'female';
-  genderPref: 'male' | 'female' | 'any';
   bio?: string;
   interests?: string[];
   photoURL?: string | null;
@@ -235,7 +234,7 @@ export default function TravelMateHome() {
         .filter(p => !excludeSet.has(p.uid))
         // A Closed inbox can't be liked (the rules refuse it), so don't deal the card.
         .filter(p => p.inboxMode !== 'closed')
-        .filter(p => me.genderPref === 'any' || p.gender === me.genderPref);
+        .filter(p => p.gender === me.gender);
 
       // Radius preference: when set (and my location is known), only show
       // people whose saved location falls inside my chosen radius.

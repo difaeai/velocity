@@ -131,8 +131,8 @@ export async function uploadSpecialRidesDoc(
  * One ride dash cam clip. Lives at `dashcam/{driverUid}/{tripId}/{startedAt}.mp4`:
  * the name is the clip's start time, which is how the backend orders the clips
  * and decides which ones each rider may watch. Nothing reads it back through the
- * storage rules — getDashcamClips hands out the links — so unlike the uploads
- * above there is no download URL to fetch.
+ * storage rules block direct reads; only authorized company staff can request
+ * playback through the backend.
  *
  * Always `video/mp4`, which is what the rule accepts. iOS records a QuickTime
  * `.mov`, but it is the same H.264 in the same box format, and every player

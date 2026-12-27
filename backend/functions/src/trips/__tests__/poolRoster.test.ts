@@ -19,15 +19,18 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
 import { poolPerSeatFare } from '../../domain/fares';
-import { createTrip } from '../index';
+import { completeTrip, createTrip } from '../index';
 import { getPoolRiders } from '../enRoute';
 import { boardPoolRider, dropOffRider } from '../dropOff';
-import { joinPoolTrip } from '../poolShare';
+import { joinPoolTrip, joinPoolTripAsRider } from '../poolShare';
+import type { RiderStops } from '../poolPricing';
 import { isBoarded, rosterForTrip } from '../poolRoster';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 
 const HOST = 'roster-host';
 const RIDER = 'roster-rider';
+const RIDER2 = 'roster-rider-2';
+const RIDER3 = 'roster-rider-3';
 const DRIVER = 'roster-driver';
 const OUTSIDER = 'roster-outsider';
 
@@ -79,6 +82,22 @@ async function runningPool() {
   return tripId;
 }
 
+async function runningFourRiderPool() {
+  const res = await createTrip.run(makeReq(BASE_TRIP, HOST));
+  const { tripId } = res as { tripId: string };
+  const stops: RiderStops[] = [
+    { pickup: { lat: 33.686, lng: 73.049, address: 'F-7/1 Street 3' }, dropoff: { lat: 33.714, lng: 73.052, address: 'F-8/3' }, soloFare: 400 },
+    { pickup: { lat: 33.689, lng: 73.051, address: 'F-7/3 Street 8' }, dropoff: { lat: 33.718, lng: 73.048, address: 'F-10' }, soloFare: 400 },
+    { pickup: { lat: 33.680, lng: 73.044, address: 'F-6 Markaz' }, dropoff: { lat: 33.724, lng: 73.049, address: 'F-11 Markaz' }, soloFare: 400 },
+  ];
+  for (const [index, uid] of [RIDER, RIDER2, RIDER3].entries()) {
+    await joinPoolTripAsRider(uid, db().doc(`trips/${tripId}`), null, stops[index]!);
+  }
+  await confirmWithDriver(tripId);
+  await db().doc(`trips/${tripId}`).set({ status: 'in_progress' }, { merge: true });
+  return tripId;
+}
+
 beforeEach(async () => {
   await clearFirestore();
   // The gender here, not the one in the booking request, is what the pool is
@@ -89,14 +108,15 @@ beforeEach(async () => {
     gender: 'male',
     phoneNumber: '+923001111111',
   });
-  // She opted into mixed rides: the host is a man, and joining a man's pool
-  // now takes that consent like every other way into a shared car.
+  // Mixed-ride preferences do not override the same-gender passenger rule.
   await db().doc(`users/${RIDER}`).set({
     mixedRideOk: true,
-    name: 'Ayesha Malik',
-    gender: 'female',
+    name: 'Bilal Ahmed',
+    gender: 'male',
     phoneNumber: '+923002222222',
   });
+  await db().doc(`users/${RIDER2}`).set({ name: 'Omar Farooq', gender: 'male' });
+  await db().doc(`users/${RIDER3}`).set({ name: 'Hamza Ali', gender: 'male' });
   await db().doc(`users/${OUTSIDER}`).set({ name: 'Nobody' });
 });
 
@@ -148,8 +168,8 @@ describe('getPoolRiders on a destination pool', () => {
     const tripId = await runningPool();
     const res = await getPoolRiders.run(makeReq({ tripId }, RIDER));
     expect(res.riders).toHaveLength(2);
-    expect(res.riders.map((r: { name: string }) => r.name)).toEqual(['Usman', 'Ayesha']);
-    expect(res.riders[1].gender).toBe('female');
+    expect(res.riders.map((r: { name: string }) => r.name)).toEqual(['Usman', 'Bilal']);
+    expect(res.riders[1].gender).toBe('male');
   });
 
   it('gives the driver what they need to collect, and riders only their own', async () => {
@@ -159,7 +179,7 @@ describe('getPoolRiders on a destination pool', () => {
     const driverView = await getPoolRiders.run(makeReq({ tripId }, DRIVER));
     // Full names, a number to ring, every fare, and a stop to navigate to.
     expect(driverView.riders.map((r: { name: string }) => r.name))
-      .toEqual(['Usman Tariq', 'Ayesha Malik']);
+      .toEqual(['Usman Tariq', 'Bilal Ahmed']);
     expect(driverView.riders.map((r: { fare: number | null }) => r.fare)).toEqual([perSeat, perSeat]);
     expect(driverView.riders[0].phone).toBe('+923001111111');
     expect(driverView.riders[0].dropoffLat).toBe(DROPOFF.lat);
@@ -182,6 +202,42 @@ describe('getPoolRiders on a destination pool', () => {
 });
 
 describe('dropOffRider on a destination pool', () => {
+  it('drops off four same-gender riders at their own stops and settles the driver earnings', async () => {
+    const tripId = await runningFourRiderPool();
+    const riderIds = [HOST, RIDER, RIDER2, RIDER3];
+    const expectedPerRider = poolPerSeatFare(400, riderIds.length);
+    const paidFares: number[] = [];
+    const roster = (await db().doc(`trips/${tripId}`).get()).get('poolRoster') as
+      { uid: string; gender: string; pickupAddress: string; dropoffAddress: string }[];
+    expect(roster).toHaveLength(4);
+    expect(roster.every((r) => r.gender === 'male')).toBe(true);
+    expect(new Set(roster.map((r) => r.pickupAddress)).size).toBe(4);
+    expect(new Set(roster.map((r) => r.dropoffAddress)).size).toBe(4);
+
+    for (const [index, riderUid] of riderIds.entries()) {
+      await boardPoolRider.run(asDriver({ tripId, riderUid }));
+      const drop = await dropOffRider.run(asDriver({ tripId, riderUid })) as {
+        fare: number;
+        remaining: number;
+      };
+      paidFares.push(drop.fare);
+      expect(drop.remaining).toBe(riderIds.length - index - 1);
+    }
+
+    const settlement = (await completeTrip.run(asDriver({ tripId }))) as {
+      settlement: { grossFare: number; seats: number; commission: number; driverPayout: number };
+    };
+    expect(paidFares).toEqual(Array(riderIds.length).fill(expectedPerRider));
+    expect(settlement.settlement).toMatchObject({
+      grossFare: expectedPerRider * riderIds.length,
+      seats: riderIds.length,
+    });
+    expect(settlement.settlement.driverPayout + settlement.settlement.commission)
+      .toBe(settlement.settlement.grossFare);
+    expect(settlement.settlement.driverPayout).toBeGreaterThan(0);
+    expect((await db().doc(`trips/${tripId}`).get()).get('status')).toBe('completed');
+  });
+
   it('lets passengers out one at a time instead of ending everybody ride', async () => {
     const tripId = await runningPool();
     const perSeat = poolPerSeatFare(400, 2);

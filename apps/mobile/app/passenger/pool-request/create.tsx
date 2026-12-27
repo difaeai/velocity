@@ -27,7 +27,7 @@ function uuidv4() {
 }
 
 const GENDER_OPTIONS: { key: PoolGenderPref; label: string; icon: string; desc: string }[] = [
-  { key: 'any',         label: 'Open to all',  icon: '👥', desc: 'Any gender' },
+  { key: 'any',         label: 'Open to all',  icon: '👥', desc: 'First passenger sets the group gender' },
   { key: 'male_only',   label: 'Males only',   icon: '♂',  desc: 'Same gender (male)' },
   { key: 'female_only', label: 'Females only', icon: '♀',  desc: 'Same gender (female)' },
 ];

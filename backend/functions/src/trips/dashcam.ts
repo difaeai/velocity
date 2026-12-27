@@ -10,7 +10,7 @@
  *
  * Three things here decide what happens to them:
  *
- *   · getDashcamClips    who may watch, and which clips each of them sees;
+ *   · getDashcamClips    company staff playback access;
  *   · checkDashcamCabin  "I can't see any passenger": counts the faces in a
  *                        clip, so the phone can warn a driver whose camera is
  *                        pointed at the roof, the road or the inside of a door;
@@ -22,9 +22,8 @@
  * second copy of both, written by the driver's phone, and so one a patched
  * phone could lie in.
  *
- * Nobody reads a clip through the storage rules; they refuse every read. The
- * links handed out here carry the object's own download token and die with the
- * object, at the 24-hour mark.
+ * Nobody reads a clip through the storage rules; they refuse every read.
+ * Legacy Firebase bearer tokens are revoked by the hourly sweep.
  */
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
@@ -38,51 +37,22 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 
-import { db, storage } from '../lib/firebase';
-import { docId, invalid, requireAuth, requireRole } from '../lib/guards';
+import { db, FieldValue, storage } from '../lib/firebase';
+import { docId, invalid, requireRole } from '../lib/guards';
 import { rateLimit } from '../lib/ratelimit';
 import { countFaces } from '../lib/localVision';
 import { escapeArg, fontDir } from '../social/reel';
 import {
-  clipInWindow,
   clipStartedAt,
   dashcamExpiresAt,
-  viewerWindow,
-  type DashcamParties,
+  nextDashcamSweepBatch,
+  withoutDashcamDownloadToken,
 } from '../domain/dashcam';
 
 type Bucket = ReturnType<typeof storage.bucket>;
 type ClipFile = ReturnType<Bucket['file']>;
 
 const execFileAsync = promisify(execFile);
-
-/** Who may watch, read off the trip document. */
-function partiesOf(trip: FirebaseFirestore.DocumentSnapshot): DashcamParties {
-  type Stamp = { toMillis?: () => number } | null | undefined;
-  type Seat = { uid?: unknown; kind?: unknown; joinedAt?: Stamp; boardedAt?: Stamp; droppedAt?: Stamp };
-  const millis = (t: Stamp) => (typeof t?.toMillis === 'function' ? t.toMillis() : null);
-  // `poolRiders` first: when a car has both, that is the array a drop-off is
-  // written to (see trips/dropOff).
-  const seats = [
-    ...((trip.get('poolRiders') as Seat[] | undefined) ?? []),
-    ...((trip.get('poolRoster') as Seat[] | undefined) ?? []),
-  ];
-  return {
-    driverId: (trip.get('driverId') as string | null | undefined) ?? null,
-    passengerId: (trip.get('passengerId') as string | null | undefined) ?? null,
-    poolMembers: (trip.get('poolMembers') as string[] | undefined) ?? [],
-    seats: seats
-      .filter((s): s is Seat & { uid: string } => typeof s.uid === 'string')
-      .map((s) => ({
-        uid: s.uid,
-        kind: typeof s.kind === 'string' ? s.kind : undefined,
-        joinedAtMs: millis(s.joinedAt),
-        boardedAtMs: millis(s.boardedAt),
-        droppedAtMs: millis(s.droppedAt),
-      })),
-    noShows: (trip.get('poolNoShows') as string[] | undefined) ?? [],
-  };
-}
 
 function completedAtOf(trip: FirebaseFirestore.DocumentSnapshot): number | null {
   const at = trip.get('completedAt') as { toMillis?: () => number } | undefined;
@@ -106,13 +76,13 @@ async function playableUrl(bucket: Bucket, file: ClipFile): Promise<string> {
 const tripSchema = z.object({ tripId: docId });
 
 /**
- * The clips of one ride that the caller may watch, oldest first.
+ * The clips of one ride that authorized company staff may watch, oldest first.
  *
  * Answers while the ride is still running too: clips appear as the driver's
  * phone uploads them, a couple of minutes behind the road.
  */
 export const getDashcamClips = onCall(async (req) => {
-  const ctx = requireAuth(req);
+  const ctx = requireRole(req, 'admin');
   const parsed = tripSchema.safeParse(req.data);
   if (!parsed.success) invalid('Provide a valid tripId.');
   const { tripId } = parsed.data;
@@ -120,16 +90,12 @@ export const getDashcamClips = onCall(async (req) => {
   await rateLimit(ctx.uid, 'getDashcamClips', 60, 600);
 
   const trip = await db.doc(`trips/${tripId}`).get();
-  // One answer for "no such ride" and "not your ride", so the second cannot be
-  // used to discover the first.
-  const nothing = new HttpsError('not-found', 'There is no dash cam video for you on this ride.');
-  if (!trip.exists) throw nothing;
-  const parties = partiesOf(trip);
-  const window = viewerWindow(parties, ctx.uid);
-  if (!window || !parties.driverId) throw nothing;
+  if (!trip.exists) throw new HttpsError('not-found', 'There is no dash cam video for this ride.');
+  const driverId = trip.get('driverId') as string | undefined;
+  if (!driverId) throw new HttpsError('not-found', 'There is no dash cam video for this ride.');
 
   const bucket = storage.bucket();
-  const [files] = await bucket.getFiles({ prefix: `dashcam/${parties.driverId}/${tripId}/` });
+  const [files] = await bucket.getFiles({ prefix: `dashcam/${driverId}/${tripId}/` });
   const clips = files
     .map((file) => ({ file, startedAt: clipStartedAt(file.name) }))
     .filter((c): c is { file: ClipFile; startedAt: number } => c.startedAt !== null)
@@ -143,14 +109,13 @@ export const getDashcamClips = onCall(async (req) => {
     return { ok: true, live, expired: true, expiresAt, clips: [] };
   }
 
-  const visible = clips.filter((c) => clipInWindow(c.startedAt, window));
   return {
     ok: true,
     live,
     expired: false,
     expiresAt: live ? null : expiresAt,
     clips: await Promise.all(
-      visible.map(async (c) => ({
+      clips.map(async (c) => ({
         startedAt: c.startedAt,
         url: await playableUrl(bucket, c.file),
         sizeBytes: Number(c.file.metadata.size ?? 0),
@@ -313,10 +278,10 @@ async function burnProof(source: ClipFile, dest: ClipFile, startedAt: number, tr
  * A clip to keep, with Velocity's watermark burned in — the copy a rider saves
  * as proof. Made once per clip and kept beside it (`{startedAt}-proof.mp4`, a
  * name getDashcamClips does not list), so it goes with the ride at 24 hours.
- * Who may have it is exactly who may watch the clip.
+ * Company staff may retrieve this copy for the ride record.
  */
 export const getDashcamProof = onCall({ timeoutSeconds: 300, memory: '2GiB', cpu: 2 }, async (req) => {
-  const ctx = requireAuth(req);
+  const ctx = requireRole(req, 'admin');
   const parsed = cabinSchema.safeParse(req.data);
   if (!parsed.success) invalid('Provide a valid tripId and clip.');
   const { tripId, clip } = parsed.data;
@@ -324,19 +289,18 @@ export const getDashcamProof = onCall({ timeoutSeconds: 300, memory: '2GiB', cpu
   await rateLimit(ctx.uid, 'getDashcamProof', 30, 3600);
 
   const trip = await db.doc(`trips/${tripId}`).get();
-  const nothing = new HttpsError('not-found', 'There is no dash cam video for you on this ride.');
+  const nothing = new HttpsError('not-found', 'There is no dash cam video for this ride.');
   if (!trip.exists) throw nothing;
-  const parties = partiesOf(trip);
-  const window = viewerWindow(parties, ctx.uid);
+  const driverId = trip.get('driverId') as string | undefined;
   const startedAt = clipStartedAt(clip);
-  if (!window || !parties.driverId || startedAt === null || !clipInWindow(startedAt, window)) throw nothing;
+  if (!driverId || startedAt === null) throw nothing;
   const expiresAt = dashcamExpiresAt(completedAtOf(trip), startedAt);
   if (trip.get('status') !== 'in_progress' && expiresAt !== null && Date.now() >= expiresAt) {
     throw new HttpsError('not-found', 'This ride\'s video was deleted 24 hours after the ride ended.');
   }
 
   const bucket = storage.bucket();
-  const folder = `dashcam/${parties.driverId}/${tripId}`;
+  const folder = `dashcam/${driverId}/${tripId}`;
   const source = bucket.file(`${folder}/${clip}`);
   const proof = bucket.file(`${folder}/${startedAt}-proof.mp4`);
   const [made] = await proof.exists();
@@ -354,41 +318,66 @@ export const getDashcamProof = onCall({ timeoutSeconds: 300, memory: '2GiB', cpu
 const SWEEP_RIDES = 400;
 
 /**
- * Delete every ride's video a day after the ride ended.
+ * Revoke legacy download tokens and delete every ride's video a day after the ride ended.
  *
- * Hourly, so a clip outlives its promise by an hour at most — and nobody can
- * watch it in that hour, because getDashcamClips refuses at the 24-hour mark
- * itself. A clip filed under a ride its uploader did not drive was never
- * watchable by anybody, and goes on the first pass.
+ * Hourly. Tokens on extant clips are removed before the expiry check, including
+ * clips from live rides, so old bearer URLs stop working while staff access
+ * remains available through the admin-only callables.
  */
 export const sweepDashcamClips = onSchedule(
   { schedule: 'every 60 minutes', timeZone: 'Asia/Karachi', timeoutSeconds: 540 },
   async () => {
     const [files] = await storage.bucket().getFiles({ prefix: 'dashcam/' });
 
-    const rides = new Map<string, { driverId: string; tripId: string; files: ClipFile[]; newest: number }>();
+    const rides = new Map<string, { key: string; driverId: string; tripId: string; files: ClipFile[]; newest: number }>();
     for (const file of files) {
       const [, driverId, tripId] = file.name.split('/');
       if (!driverId || !tripId) continue;
       const key = `${driverId}/${tripId}`;
-      const ride = rides.get(key) ?? { driverId, tripId, files: [], newest: 0 };
+      const ride = rides.get(key) ?? { key, driverId, tripId, files: [], newest: 0 };
       ride.files.push(file);
       ride.newest = Math.max(ride.newest, clipStartedAt(file.name) ?? 0);
       rides.set(key, ride);
     }
 
-    // Oldest first, so the rides that are due are always inside the cap.
-    const due = [...rides.values()].sort((a, b) => a.newest - b.newest).slice(0, SWEEP_RIDES);
+    const cursorRef = db.doc('systemJobs/dashcamSweep');
+    const cursorSnap = await cursorRef.get();
+    const due = nextDashcamSweepBatch(
+      [...rides.values()],
+      (cursorSnap.get('lastRideKey') as string | undefined) ?? null,
+      SWEEP_RIDES,
+    );
     let deleted = 0;
+    let tokensRevoked = 0;
     for (const ride of due) {
       const trip = await db.doc(`trips/${ride.tripId}`).get();
       const theirs = trip.exists && trip.get('driverId') === ride.driverId;
       const expiresAt = dashcamExpiresAt(theirs ? completedAtOf(trip) : null, ride.newest || null);
+      const revoked = await Promise.all(ride.files.map(async (file) => {
+        const [metadata] = await file.getMetadata();
+        const original = metadata.metadata ?? {};
+        const stringMetadata: Record<string, string> = {};
+        for (const [key, value] of Object.entries(original)) {
+          if (typeof value === 'string') stringMetadata[key] = value;
+        }
+        const safe = withoutDashcamDownloadToken(stringMetadata);
+        if (safe.firebaseStorageDownloadTokens === stringMetadata.firebaseStorageDownloadTokens) return false;
+        await file.setMetadata({ metadata: safe });
+        return true;
+      }));
+      tokensRevoked += revoked.filter(Boolean).length;
       if (theirs && expiresAt !== null && Date.now() < expiresAt) continue;
       await Promise.all(ride.files.map((f) => f.delete({ ignoreNotFound: true })));
       deleted += ride.files.length;
     }
 
+    if (due.length > 0) {
+      await cursorRef.set({
+        lastRideKey: due[due.length - 1].key,
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+    }
     if (deleted > 0) logger.info('Dash cam: deleted expired clips', { deleted, rides: rides.size });
+    if (tokensRevoked > 0) logger.info('Dash cam: revoked legacy download tokens', { tokensRevoked });
   },
 );

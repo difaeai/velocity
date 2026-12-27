@@ -43,6 +43,9 @@ beforeEach(async () => {
   await seedProfile(SHARER);
   await seedProfile(PARTNER);
   await seedProfile(STRANGER);
+  await db().doc(`users/${SHARER}`).set({ gender: 'male' });
+  await db().doc(`users/${PARTNER}`).set({ gender: 'male' });
+  await db().doc(`users/${STRANGER}`).set({ gender: 'male' });
   await seedMatch(SHARER, PARTNER);
   await seedTrip('trip-1', SHARER);
 });
@@ -126,6 +129,30 @@ describe('getSharedTravelMateRide eligibility', () => {
     const res = await getSharedTravelMateRide.run(makeReq({ shareId }, STRANGER));
     expect(res.eligible).toBe(false);
   });
+
+  it('rejects a matched partner whose gender differs from the sharer', async () => {
+    await db().doc(`users/${PARTNER}`).update({ gender: 'female' });
+    const { shareId } = await shareTravelMateRide.run(makeReq({ tripId: 'trip-1' }, SHARER));
+
+    const preview = await getSharedTravelMateRide.run(makeReq({ shareId }, PARTNER));
+    expect(preview.eligible).toBe(false);
+    expect((preview as { reason: string }).reason).toBe('gender_mismatch');
+    await expect(bookSharedTravelMateRide.run(makeReq({ shareId }, PARTNER)))
+      .rejects.toMatchObject({
+        code: 'failed-precondition',
+        details: { reason: 'gender_mismatch' },
+      });
+  });
+
+  it('rejects a same-gender partner when the shared ride already includes another gender', async () => {
+    await seedTrip('trip-mixed', SHARER, { coRiders: [SHARER, STRANGER] });
+    await db().doc(`users/${STRANGER}`).update({ gender: 'female' });
+    const { shareId } = await shareTravelMateRide.run(makeReq({ tripId: 'trip-mixed' }, SHARER));
+
+    const preview = await getSharedTravelMateRide.run(makeReq({ shareId }, PARTNER));
+    expect(preview.eligible).toBe(false);
+    expect((preview as { reason: string }).reason).toBe('gender_mismatch');
+  });
 });
 
 describe('bookSharedTravelMateRide', () => {
@@ -206,6 +233,7 @@ describe('bookSharedTravelMateRide', () => {
       poolMembers: [SHARER],
       paymentMethod: 'cash',
     });
+
     const { shareId } = await shareTravelMateRide.run(makeReq({ tripId: 'trip-pool' }, SHARER));
 
     const res = await bookSharedTravelMateRide.run(makeReq({ shareId }, PARTNER));
@@ -217,6 +245,24 @@ describe('bookSharedTravelMateRide', () => {
     expect(trip.poolMembers).toEqual([SHARER, PARTNER]);
     const share = (await db().doc(`travelMateSharedRides/${shareId}`).get()).data()!;
     expect(share.coRiders).toEqual([SHARER, PARTNER]);
+  });
+
+  it('rejects a cross-gender partner from a pool shared ride', async () => {
+    await db().doc(`users/${PARTNER}`).update({ gender: 'female' });
+    await seedTrip('trip-pool-mismatch', SHARER, {
+      rideType: 'mini',
+      pool: true,
+      passengerGender: 'male',
+      poolMembers: [SHARER],
+      paymentMethod: 'cash',
+    });
+    const { shareId } = await shareTravelMateRide.run(makeReq({ tripId: 'trip-pool-mismatch' }, SHARER));
+
+    await expect(bookSharedTravelMateRide.run(makeReq({ shareId }, PARTNER)))
+      .rejects.toMatchObject({
+        code: 'failed-precondition',
+        details: { reason: 'gender_mismatch' },
+      });
   });
 
   it('rejects closed rides', async () => {

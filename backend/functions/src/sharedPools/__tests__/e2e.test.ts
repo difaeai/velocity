@@ -288,7 +288,7 @@ describe('4 · a driver who cancels hands the car back', () => {
   });
 });
 
-describe('5 · a shared ride is one gender, unless everybody in it asked otherwise', () => {
+describe('5 · every shared ride has same-gender passengers', () => {
   const all = async (uid: string) =>
     ((await getSharedPools.run(makeReq({ city: 'islamabad', all: true }, uid))) as { pools: PoolCard[] }).pools;
 
@@ -315,30 +315,27 @@ describe('5 · a shared ride is one gender, unless everybody in it asked otherwi
     await expect(joinSharedPool.run(makeReq({ poolId: his.poolId }, 'chand'))).rejects.toThrow(/men only/);
   });
 
-  /**
-   * The option the owner asked for (2026-11-13). It takes EVERYONE's agreement:
-   * the woman already in the car chose it under the same-gender rule, and a
-   * switch on somebody else's phone cannot answer for her.
-   */
-  it('a man joins a woman’s car when both of them asked to travel with other genders', async () => {
+  it('mixedRideOk cannot make a woman’s car visible or joinable to a man', async () => {
     const made = (await createSharedPool.run(makeReq({
       city: 'islamabad', rideType: 'mini', departTime: pktClock(2 * 3600_000), pickup: A_PICKUP, dropoff: A_DROPOFF,
     }, 'amna'))) as { poolId: string };
-    // Both opted in (the fixture sets mixedRideOk on every rider).
-    expect((await search('danish', A_PICKUP, A_DROPOFF)).pools.map((p) => p.id)).toEqual([made.poolId]);
-    await joinSharedPool.run(makeReq({ poolId: made.poolId }, 'danish'));
+    expect((await search('danish', A_PICKUP, A_DROPOFF)).pools.map((p) => p.id)).toEqual([]);
+    await expect(joinSharedPool.run(makeReq({ poolId: made.poolId }, 'danish'))).rejects.toThrow(/women only/);
     const bookings = (await db().doc(`sharedPools/${made.poolId}`).get()).get('bookings') as { gender: string }[];
-    expect(bookings.map((b) => b.gender).sort()).toEqual(['female', 'male']);
+    expect(bookings.map((booking) => booking.gender)).toEqual(['female']);
   });
 
-  it('and is shut out again the moment one rider in the car has not opted in', async () => {
+  it('same-gender passengers can still join when their mixedRideOk preference differs', async () => {
     const made = (await createSharedPool.run(makeReq({
       city: 'islamabad', rideType: 'mini', departTime: pktClock(2 * 3600_000), pickup: A_PICKUP, dropoff: A_DROPOFF,
     }, 'amna'))) as { poolId: string };
     await strictGenders('bushra');
     await joinSharedPool.run(makeReq({ poolId: made.poolId, ...BUSHRA }, 'bushra'));
+    await joinSharedPool.run(makeReq({ poolId: made.poolId, ...CHAND }, 'chand'));
     await expect(joinSharedPool.run(makeReq({ poolId: made.poolId }, 'danish'))).rejects.toThrow(/women only/);
     expect((await search('danish', A_PICKUP, A_DROPOFF)).pools).toEqual([]);
+    const bookings = (await db().doc(`sharedPools/${made.poolId}`).get()).get('bookings') as { gender: string }[];
+    expect(bookings.map((b) => b.gender)).toEqual(['female', 'female', 'female']);
   });
 });
 

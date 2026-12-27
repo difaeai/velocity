@@ -1,17 +1,5 @@
 /**
- * The owner's gender rule on ride sharing, and the option he asked for with it.
- * ----------------------------------------------------------------------------
- * "Men travel only with men and women only with women — and keep an option for
- * anybody who wants to travel with other genders" (owner, 2026-11-13).
- *
- * The first half was already enforced. The second half was not: `sameGenderGate`
- * ignored `mixedRideOk` entirely, so the switch existed in the app, saved to the
- * user document, and changed nothing on this screen. These tests pin both halves
- * and, above all, the thing that makes the option safe to grant: it takes
- * EVERYONE's agreement, not just the agreement of the person joining.
- *
- * Multi-user on purpose. A one-rider test cannot tell a mutual rule from a
- * one-sided one, which is exactly the bug being fixed.
+ * Same-gender passenger matching across the shared pool gates and discovery.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 
@@ -30,10 +18,10 @@ describe('sameGenderGate', () => {
   const openMan = { gender: 'male', mixedOk: true };
   const openWoman = { gender: 'female', mixedOk: true };
 
-  it('lets anybody into an empty car', () => {
+  it('lets only passengers with a known gender into an empty car', () => {
     expect(sameGenderGate([], 'male').allowed).toBe(true);
     expect(sameGenderGate([], 'female').allowed).toBe(true);
-    expect(sameGenderGate([], 'unspecified').allowed).toBe(true);
+    expect(sameGenderGate([], 'unspecified').allowed).toBe(false);
   });
 
   it('keeps a men’s car for men and a women’s car for women', () => {
@@ -56,30 +44,11 @@ describe('sameGenderGate', () => {
     expect(sameGenderGate([woman], 'unspecified').allowed).toBe(false);
   });
 
-  // ── The option the owner asked for ────────────────────────────────────────
-
-  it('lets a woman into a men’s car when SHE and EVERY man in it asked for mixed rides', () => {
-    expect(sameGenderGate([openMan, openMan], 'female', true).allowed).toBe(true);
-  });
-
-  it('refuses when the joiner wants mixed but somebody already in the car did not', () => {
-    // The reason the rule is mutual: the man who never opted in chose this car
-    // under the same-gender promise, and a setting on her phone cannot answer
-    // for him.
+  it('does not allow a mixed-ride preference to override the same-gender rule', () => {
+    expect(sameGenderGate([openMan, openMan], 'female', true).allowed).toBe(false);
     expect(sameGenderGate([openMan, man], 'female', true).allowed).toBe(false);
-  });
-
-  it('refuses when the car opted in but the joiner did not', () => {
     expect(sameGenderGate([openWoman], 'male', false).allowed).toBe(false);
-  });
-
-  it('treats a seat booked before the option existed as "has not opted in"', () => {
-    expect(sameGenderGate([{ gender: 'male' }], 'female', true).allowed).toBe(false);
-  });
-
-  it('lets an unknown-gender rider share only under the same mutual opt-in', () => {
-    expect(sameGenderGate([openMan], 'unspecified', true).allowed).toBe(true);
-    expect(sameGenderGate([openMan], 'unspecified', false).allowed).toBe(false);
+    expect(sameGenderGate([openMan], 'unspecified', true).allowed).toBe(false);
   });
 
   it('is unchanged for same-gender cars whatever the switches say', () => {
@@ -103,14 +72,6 @@ const create = (uid: string, extra: Record<string, unknown> = {}) =>
  * time keeps the pool GATHERING, which is the only way to inspect a booking.
  */
 const laterToday = () => new Date(Date.now() + 2 * 3600_000 + 5 * 3600_000).toISOString().slice(11, 16);
-
-/** The genders in the car a pool sent, in the order they got in. */
-async function ridersInCar(poolId: string): Promise<string[]> {
-  const tripId = (await db().doc(`sharedPools/${poolId}`).get()).get('tripId') as string | null;
-  if (!tripId) return [];
-  const roster = (await db().doc(`trips/${tripId}`).get()).get('poolRoster') as { gender: string }[] | undefined;
-  return (roster ?? []).map((r) => r.gender);
-}
 
 const search = async (uid: string): Promise<PoolCard[]> =>
   ((await getSharedPools.run(makeReq({
@@ -147,44 +108,26 @@ describe('two riders, one car — the rule as riders meet it', () => {
     expect((await search('g-man2')).some((p) => p.id === poolId)).toBe(true);
   });
 
-  it('an opted-in woman joins an opted-in man’s car — the option works end to end', async () => {
-    // No departure time, so the car goes out the moment she books: this proves
-    // the opt-in through the CAR door (joinPoolTripAsRider), not just the queue.
+  it('refuses an opposite-gender join even when both riders opted in', async () => {
     const { poolId } = await create('g-open-man');
-    const res = await joinSharedPool.run(makeReq({ poolId }, 'g-open-woman'));
-    expect((res as { status: string }).status).toBeTruthy();
-    expect([...await ridersInCar(poolId)].sort()).toEqual(['female', 'male']);
-  });
-
-  it('…and through the queue door too, on a pool that has not sent a car yet', async () => {
-    const { poolId } = await create('g-open-man', { departTime: laterToday() });
-    await joinSharedPool.run(makeReq({ poolId }, 'g-open-woman'));
-    const bookings = (await db().doc(`sharedPools/${poolId}`).get()).get('bookings') as { gender: string }[];
-    expect(bookings.map((b) => b.gender).sort()).toEqual(['female', 'male']);
-  });
-
-  it('…and it is offered to her, so she can find it in the first place', async () => {
-    const { poolId } = await create('g-open-man');
-    expect((await search('g-open-woman')).some((p) => p.id === poolId)).toBe(true);
-  });
-
-  it('one plain man in the car closes it again, even to an opted-in woman', async () => {
-    const { poolId } = await create('g-open-man', { departTime: laterToday() });
-    await joinSharedPool.run(makeReq({ poolId }, 'g-man2'));
     await expect(joinSharedPool.run(makeReq({ poolId }, 'g-open-woman'))).rejects.toThrow(/men only/i);
+  });
+
+  it('refuses an opposite-gender join through the queued booking door too', async () => {
+    const { poolId } = await create('g-open-man', { departTime: laterToday() });
+    await expect(joinSharedPool.run(makeReq({ poolId }, 'g-open-woman'))).rejects.toThrow(/men only/i);
+    const bookings = (await db().doc(`sharedPools/${poolId}`).get()).get('bookings') as { gender: string }[];
+    expect(bookings.map((booking) => booking.gender)).toEqual(['male']);
+  });
+
+  it('does not list a man’s pool to a woman, even when both opted in', async () => {
+    const { poolId } = await create('g-open-man', { departTime: laterToday() });
+    expect((await search('g-open-woman')).some((p) => p.id === poolId)).toBe(false);
   });
 
   it('a rider with no gender set gets an empty car, not somebody else’s', async () => {
     const { poolId } = await create('g-man');
     await expect(joinSharedPool.run(makeReq({ poolId }, 'g-none'))).rejects.toThrow();
-  });
-
-  it('records each rider’s own answer on the seat, not the car’s', async () => {
-    const { poolId } = await create('g-open-man', { departTime: laterToday() });
-    await joinSharedPool.run(makeReq({ poolId }, 'g-open-woman'));
-    const bookings = (await db().doc(`sharedPools/${poolId}`).get())
-      .get('bookings') as { uid: string; mixedOk?: boolean }[];
-    expect(bookings.every((b) => b.mixedOk === true)).toBe(true);
   });
 
   it('three riders racing for one car never seat more than its seats', async () => {

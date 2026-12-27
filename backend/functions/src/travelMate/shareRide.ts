@@ -26,6 +26,7 @@ import { z } from 'zod';
 
 import { sendToUser } from '../lib/fcm';
 import { joinPoolTripAsRider } from '../trips/poolShare';
+import { poolJoinGenderGate } from '../trips/enRoute';
 import { firstNameOf } from '../trips/poolRoster';
 import { docId } from '../lib/guards';
 
@@ -151,7 +152,29 @@ const ShareIdInput = z.object({ shareId: docId });
 
 type Eligibility =
   | { eligible: true; alreadyJoined: boolean }
-  | { eligible: false; reason: 'no_profile' | 'not_partner' };
+  | { eligible: false; reason: 'no_profile' | 'not_partner' | 'gender_mismatch' };
+
+async function sameGenderForRide(uid: string, ride: FirebaseFirestore.DocumentData): Promise<boolean> {
+  const tripId = ride.tripId as string | undefined;
+  if (!tripId) return false;
+  const tripSnap = await db.doc(`trips/${tripId}`).get();
+  const userSnap = await db.doc(`users/${uid}`).get();
+  if (!tripSnap.exists || !userSnap.exists) return false;
+  const gender = userSnap.get('gender');
+  if (gender !== 'male' && gender !== 'female') return false;
+  const trip = tripSnap.data()!;
+  if (trip.pool === true) return poolJoinGenderGate(trip, gender, false).allowed;
+
+  const members = [...new Set([
+    trip.passengerId as string | undefined,
+    ...((trip.poolMembers as string[] | undefined) ?? []),
+    ...((trip.coRiders as string[] | undefined) ?? []),
+    ...((ride.coRiders as string[] | undefined) ?? []),
+  ].filter((member): member is string => typeof member === 'string'))];
+  if (members.length === 0) return false;
+  const profiles = await db.getAll(...members.map((member) => db.doc(`users/${member}`)));
+  return profiles.every((profile) => profile.exists && profile.get('gender') === gender);
+}
 
 async function checkEligibility(
   uid: string,
@@ -163,11 +186,13 @@ async function checkEligibility(
   }
   const profSnap = await db.doc(`travelMateProfiles/${uid}`).get();
   if (!profSnap.exists) return { eligible: false, reason: 'no_profile' };
-  if (await areMatched(uid, ride.sharerUid)) return { eligible: true, alreadyJoined: false };
-  if (ride.groupId && (await isGroupMember(ride.groupId, uid))) {
-    return { eligible: true, alreadyJoined: false };
+  const partner = await areMatched(uid, ride.sharerUid) ||
+    (ride.groupId ? await isGroupMember(ride.groupId, uid) : false);
+  if (!partner) return { eligible: false, reason: 'not_partner' };
+  if (!await sameGenderForRide(uid, ride)) {
+    return { eligible: false, reason: 'gender_mismatch' };
   }
-  return { eligible: false, reason: 'not_partner' };
+  return { eligible: true, alreadyJoined: false };
 }
 
 export const getSharedTravelMateRide = onCall({ region: REGION }, async (req: CallableRequest) => {
@@ -226,6 +251,13 @@ export const bookSharedTravelMateRide = onCall({ region: REGION }, async (req: C
         { reason: 'no_profile' },
       );
     }
+    if (eligibility.reason === 'gender_mismatch') {
+      throw new HttpsError(
+        'failed-precondition',
+        'Shared rides are limited to passengers of the same gender.',
+        { reason: 'gender_mismatch' },
+      );
+    }
     throw new HttpsError(
       'permission-denied',
       `Only ${pre.sharerInfo?.displayName ?? 'the sharer'}'s travel partners can book this ride. Find them in Travel Partner and match first.`,
@@ -273,11 +305,34 @@ export const bookSharedTravelMateRide = onCall({ region: REGION }, async (req: C
   const capacity = RIDE_ALONG_CAPACITY[(tripSnap.get('rideType') as string) ?? 'mini'] ?? 4;
   const count = await db.runTransaction(async (tx) => {
     const snap = await tx.get(rideRef);
+    const liveTripSnap = await tx.get(tripRef);
     if (!snap.exists) throw new HttpsError('not-found', 'This ride link is invalid or expired.');
+    if (!liveTripSnap.exists) throw new HttpsError('failed-precondition', 'This ride is no longer active.');
     const ride = snap.data()!;
     if (ride.status !== 'open') throw new HttpsError('failed-precondition', 'This ride is no longer open.');
     const coRiders: string[] = ride.coRiders ?? [];
     if (coRiders.includes(uid)) return coRiders.length;
+    const members = [...new Set([
+      liveTripSnap.get('passengerId') as string | undefined,
+      ...((liveTripSnap.get('poolMembers') as string[] | undefined) ?? []),
+      ...((liveTripSnap.get('coRiders') as string[] | undefined) ?? []),
+      ...coRiders,
+      uid,
+    ].filter((member): member is string => typeof member === 'string'))];
+    const memberSnaps = await Promise.all(
+      members.map((member) => tx.get(db.doc(`users/${member}`))),
+    );
+    const genders = memberSnaps.map((member) => member.get('gender'));
+    if (
+      genders.some((gender) => gender !== 'male' && gender !== 'female') ||
+      genders.some((gender) => gender !== genders[0])
+    ) {
+      throw new HttpsError(
+        'failed-precondition',
+        'Shared rides are limited to passengers of the same gender.',
+        { reason: 'gender_mismatch' },
+      );
+    }
     if (coRiders.length >= Math.min(ride.maxCoRiders ?? 4, capacity)) {
       throw new HttpsError(
         'failed-precondition',

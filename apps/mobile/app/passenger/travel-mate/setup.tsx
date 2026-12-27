@@ -53,7 +53,6 @@ export default function TravelMateSetup() {
   const [displayName, setDisplayName] = useState('');
   const [age, setAge]             = useState('');
   const [gender, setGender]       = useState<'male' | 'female'>('male');
-  const [genderPref, setGenderPref] = useState<'male' | 'female' | 'any'>('any');
   const [bio, setBio]             = useState('');
   const [interests, setInterests] = useState<string[]>([]);
   const [searchRadiusKm, setSearchRadiusKm] = useState<number | null>(null);
@@ -80,7 +79,6 @@ export default function TravelMateSetup() {
           setDisplayName(d.displayName ?? '');
           setAge(d.age ? String(d.age) : '');
           setGender(d.gender ?? 'male');
-          setGenderPref(d.genderPref ?? 'any');
           setBio(d.bio ?? '');
           setInterests(d.interests ?? []);
           setActive(d.active !== false);
@@ -166,7 +164,8 @@ export default function TravelMateSetup() {
         displayNameLower: displayName.trim().toLowerCase(),
         age: ageNum,
         gender,
-        genderPref,
+        genderPref: gender,
+        genderPreference: gender,
         bio: bio.trim(),
         interests,
         photoURL: finalPhotoURL ?? null,
@@ -289,18 +288,7 @@ export default function TravelMateSetup() {
                 </Pressable>
               ))}
             </View>
-            <Text style={s.label}>Show me</Text>
-            <View style={s.pillRow}>
-              {[
-                { key: 'male' as const, label: 'Men' },
-                { key: 'female' as const, label: 'Women' },
-                { key: 'any' as const, label: 'Everyone' },
-              ].map(o => (
-                <Pressable key={o.key} style={[s.pill, genderPref === o.key && s.pillActive]} onPress={() => setGenderPref(o.key)}>
-                  <Text style={[s.pillText, genderPref === o.key && s.pillTextActive]}>{o.label}</Text>
-                </Pressable>
-              ))}
-            </View>
+            <Text style={s.hint}>Travel Partner matches passengers with the same gender.</Text>
           </View>
 
           {/* Interests */}

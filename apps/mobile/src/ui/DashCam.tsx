@@ -10,7 +10,7 @@
  * inside the car.
  *
  * The recording runs in two-minute clips that upload as they finish (the queue
- * is src/lib/dashcam.ts; who may watch them is the backend's trips/dashcam.ts).
+ * is src/lib/dashcam.ts; company-only access is enforced by trips/dashcam.ts).
  * A clip is the unit of loss: a crash, a flat battery or a phone thrown out of
  * a window costs the clip in progress, not the ride.
  *
@@ -213,8 +213,8 @@ export function DashCam({ tripId, uid }: { tripId: string; uid: string }) {
       {ride.cabin === 'not_seen' ? <Text style={styles.warn}>⚠️ {NO_PASSENGER_LINE}</Text> : null}
 
       <Text style={styles.note}>
-        Recorded for everyone&apos;s safety. You and your passengers can watch this ride for 24 hours
-        after it ends. Keep Velocity Rides open — the dash cam pauses while another app is in front.
+        Recorded for everyone&apos;s safety. Only authorized Velocity Rides staff can access the footage.
+        Keep Velocity Rides open — the dash cam pauses while another app is in front.
       </Text>
     </View>
   );

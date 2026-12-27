@@ -263,7 +263,7 @@ export function PassengerDrawer({
         key: 'routes',
         Icon: RouteMapIcon,
         label: 'Ride History',
-        blurb: 'Your rides, their dash cam video and your places',
+        blurb: 'Your ride history and saved places',
         tint: 'rgba(251,146,60,0.16)',
         onPress: () => onNavigate('/passenger/daily-routes'),
       },

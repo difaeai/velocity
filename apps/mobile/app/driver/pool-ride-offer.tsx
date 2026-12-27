@@ -31,7 +31,7 @@ type GenderPref = 'male_only' | 'female_only' | 'any';
 const GENDER_OPTIONS: { key: GenderPref; label: string; icon: string; desc: string }[] = [
   { key: 'male_only',   label: 'Males only',   icon: '♂', desc: 'Only male passengers' },
   { key: 'female_only', label: 'Females only', icon: '♀', desc: 'Only female passengers' },
-  { key: 'any',         label: 'Open to all',  icon: '👥', desc: 'Any gender welcome' },
+  { key: 'any',         label: 'Open to all',  icon: '👥', desc: 'First passenger sets the group gender' },
 ];
 
 const HOUR_OPTIONS = Array.from({ length: 24 }, (_, i) => i);

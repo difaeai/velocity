@@ -14,17 +14,11 @@ export function computeGenderAccess(
 ): GenderComposition {
   const total = maleSeats + femaleSeats;
   if (total >= maxSeats) return 'none';
+  if (maleSeats > 0 && femaleSeats > 0) return 'none';
   if (driverPref === 'male_only') return 'male';
   if (driverPref === 'female_only') return 'female';
-  if (maleSeats >= 1 && femaleSeats >= 1) {
-    if (total >= 3) return 'none';
-    return 'all';
-  }
-  if (maleSeats >= 2) return 'male';
-  if (maleSeats === 1) return 'all';
-  if (femaleSeats === 3) return 'all';
-  if (femaleSeats === 2) return 'female';
-  if (femaleSeats === 1) return 'all';
+  if (maleSeats > 0) return 'male';
+  if (femaleSeats > 0) return 'female';
   return 'all';
 }
 
@@ -33,34 +27,30 @@ export function canJoinPool(opts: {
   maleSeats: number;
   femaleSeats: number;
   joinerGender: string;
-  joinerMixedRideOk: boolean;
+  joinerMixedRideOk?: boolean;
 }): { allowed: true } | { allowed: false; reason: string } {
-  const { currentComposition, maleSeats, femaleSeats, joinerGender, joinerMixedRideOk } = opts;
+  const { currentComposition, maleSeats, femaleSeats, joinerGender } = opts;
 
+  if (joinerGender !== 'male' && joinerGender !== 'female') {
+    return { allowed: false, reason: 'Set your gender in your profile before joining a shared ride.' };
+  }
+  if (maleSeats > 0 && femaleSeats > 0) {
+    return { allowed: false, reason: 'This shared ride already has passengers of different genders and is closed to new riders.' };
+  }
   if (currentComposition === 'none') {
     return { allowed: false, reason: 'This ride is full or no longer accepting passengers.' };
+  }
+  if (maleSeats > 0 && joinerGender !== 'male') {
+    return { allowed: false, reason: 'This shared ride is for male passengers only.' };
+  }
+  if (femaleSeats > 0 && joinerGender !== 'female') {
+    return { allowed: false, reason: 'This shared ride is for female passengers only.' };
   }
   if (currentComposition === 'male' && joinerGender !== 'male') {
     return { allowed: false, reason: 'This pool is for male passengers only.' };
   }
   if (currentComposition === 'female' && joinerGender !== 'female') {
     return { allowed: false, reason: 'This pool is for female passengers only.' };
-  }
-
-  if (currentComposition === 'all') {
-    const newMale   = maleSeats   + (joinerGender === 'male'   ? 1 : 0);
-    const newFemale = femaleSeats + (joinerGender === 'female' ? 1 : 0);
-    const willBeMixed = newMale >= 1 && newFemale >= 1;
-    const is3FPlusMale = femaleSeats === 3 && joinerGender === 'male';
-
-    if (willBeMixed && !is3FPlusMale && !joinerMixedRideOk) {
-      return {
-        allowed: false,
-        reason:
-          'This ride would be shared with passengers of the opposite gender. ' +
-          'Enable "Open to mixed-gender rides" in your pool preferences to join.',
-      };
-    }
   }
 
   return { allowed: true };
@@ -78,7 +68,6 @@ export interface RideGenderFields {
 export function isRideVisibleToUser(
   ride: RideGenderFields,
   userGender: string,
-  mixedRideOk: boolean,
 ): boolean {
   const maleSeats   = ride.maleSeats   ?? 0;
   const femaleSeats = ride.femaleSeats ?? 0;
@@ -91,22 +80,13 @@ export function isRideVisibleToUser(
 
   if (composition === 'none') return false;
 
-  // Unspecified gender: only empty open pools (safest default).
-  if (userGender === 'unspecified') {
-    return (
-      composition === 'all' &&
-      maleSeats === 0 &&
-      femaleSeats === 0 &&
-      driverPref === 'any'
-    );
-  }
+  if (userGender !== 'male' && userGender !== 'female') return false;
 
   return canJoinPool({
     currentComposition: composition,
     maleSeats,
     femaleSeats,
     joinerGender: userGender,
-    joinerMixedRideOk: mixedRideOk,
   }).allowed;
 }
 
@@ -161,7 +141,7 @@ export function poolAudience(ride: {
 export const POOL_AUDIENCE_LABEL: Record<PoolAudience, string> = {
   female: '♀ Women’s rides',
   male: '♂ Men’s rides',
-  mixed: '♂♀ Mixed rides',
+  mixed: '♂♀ Mixed rides (closed to new riders)',
   open: '👥 Open — no one aboard yet',
 };
 
@@ -169,7 +149,7 @@ export const POOL_AUDIENCE_LABEL: Record<PoolAudience, string> = {
 export const POOL_AUDIENCE_CHIP: Record<PoolAudience, string> = {
   female: '♀ Women',
   male: '♂ Men',
-  mixed: '♂♀ Mixed',
+  mixed: '♂♀ Mixed (closed)',
   open: '👥 Open',
 };
 
@@ -177,7 +157,7 @@ export const POOL_AUDIENCE_CHIP: Record<PoolAudience, string> = {
 export const POOL_AUDIENCE_NOTE: Record<PoolAudience, string> = {
   female: 'Only women are aboard or allowed',
   male: 'Only men are aboard or allowed',
-  mixed: 'Men and women already sharing',
+  mixed: 'Existing mixed ride; no new passengers accepted',
   open: 'The first rider sets who can join',
 };
 
@@ -185,7 +165,7 @@ export const POOL_AUDIENCE_NOTE: Record<PoolAudience, string> = {
 export const POOL_AUDIENCE_FILTER: Record<PoolAudience, string> = {
   female: '♀ Women',
   male: '♂ Men',
-  mixed: '♂♀ Mixed',
+  mixed: '♂♀ Closed',
   open: '👥 Open',
 };
 

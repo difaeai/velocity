@@ -1,26 +1,9 @@
 /**
- * "Who will you share a car with?" — asked once, obeyed everywhere.
+ * The passenger's gender eligibility for shared rides.
  *
- * Every pooling surface in the app already enforced this rule, and every one of
- * them asked for it separately: a `mixedRideOk` switch buried on the nearby-rides
- * screen and another on the pool-ride browser. A rider who never opened either
- * screen had never answered the question — and because "no" and "never asked"
- * were the same stored value (`false`), the app quietly assumed same-gender-only
- * for them and filtered half the feed away without ever saying so.
- *
- * So the question moved to the home screen, where it is asked before a
- * destination is even typed, and the answer became a single piece of state this
- * module owns:
- *
- *   pref = 'same_gender' → share only with riders of your own gender
- *   pref = 'any_gender'  → any gender is fine
- *   pref = null          → not answered yet; home prompts for it
- *
- * `mixedRideOk` on the user doc is still the flag every gate reads — the rules
- * file, `canJoinPool`, `getSuggestedRides`, the en-route pickup gate — and it is
- * written in the same update as the new field, so one choice on home changes
- * what the whole app shows and allows. The new field exists only to tell "chose
- * same-gender" apart from "has not chosen", which `mixedRideOk` alone cannot.
+ * Shared rides are now always same-gender for passengers. Legacy any-gender
+ * preferences are treated as same-gender, and the old mixedRideOk field is
+ * cleared when this preference is saved.
  *
  * One Firestore listener is shared by every mounted consumer, so choosing on
  * home updates the pool browser behind it in the same frame, and the last known
@@ -33,7 +16,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { db } from '../firebase';
 
-export type SharedRideGenderPref = 'same_gender' | 'any_gender';
+export type SharedRideGenderPref = 'same_gender';
 
 /** The field on `users/{uid}` that records the explicit answer. */
 export const GENDER_PREF_FIELD = 'sharedRideGenderPref';
@@ -78,26 +61,17 @@ function read(uid: string): void {
     doc(db, 'users', uid),
     (snap) => {
       const d = (snap.data() ?? {}) as Record<string, unknown>;
-      const stored = d[GENDER_PREF_FIELD];
-      const mixedRideOk = d.mixedRideOk === true;
+      const gender = typeof d.gender === 'string' ? d.gender : 'unspecified';
+      const hasKnownGender = gender === 'male' || gender === 'female';
       publish({
         loaded: true,
-        gender: typeof d.gender === 'string' ? d.gender : 'unspecified',
-        mixedRideOk,
-        // Riders who opted into mixed rides on the old switch have answered the
-        // question already — re-asking them would be rude and would risk
-        // flipping a preference they set deliberately.
-        pref:
-          stored === 'same_gender' || stored === 'any_gender'
-            ? stored
-            : mixedRideOk
-              ? 'any_gender'
-              : null,
+        gender,
+        mixedRideOk: false,
+        pref: hasKnownGender ? 'same_gender' : null,
       });
     },
     // Offline, or a rules change we have not deployed yet. Mark it read rather
-    // than leaving a spinner in the home sheet forever; the safe default (no
-    // mixed rides) is already what `mixedRideOk: false` means.
+    // than leaving a spinner in the home sheet forever.
     () => publish({ loaded: true }),
   );
 }
@@ -167,7 +141,7 @@ export function useGenderPref(): GenderPrefApi {
   const choose = useCallback(
     async (pref: SharedRideGenderPref) => {
       if (!uid) return;
-      const mixedRideOk = pref === 'any_gender';
+      const mixedRideOk = false;
       // Optimistic: the chips must answer the tap now, not after a round trip
       // on a Pakistani mobile connection. The snapshot overwrites this with the
       // server's version a moment later, and the catch below puts it back if the
@@ -201,7 +175,6 @@ export function sameGenderLabel(gender: string): string {
 
 /** One line describing the standing choice, for rows that only report it. */
 export function genderPrefSummary(pref: SharedRideGenderPref | null, gender: string): string {
-  if (pref === 'any_gender') return 'Sharing with any gender';
   if (pref === 'same_gender') return `Sharing with ${sameGenderLabel(gender).replace(/^[♀♂]\s*/, '').toLowerCase()}`;
   return 'No preference chosen yet';
 }

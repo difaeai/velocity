@@ -7,7 +7,6 @@ import {
   Pressable,
   RefreshControl,
   StyleSheet,
-  Switch,
   View,
 } from 'react-native';
 import { Text, TextInput } from '../../../src/ui/Text';
@@ -20,7 +19,7 @@ import { usePlacesAutocomplete, fetchPlaceDetail, type PlacePrediction } from '.
 import { colors } from '../../../src/config';
 import { themed } from '../../../src/theme';
 import { isRideVisibleToUser } from '../../../src/lib/genderAccess';
-import { useGenderPref, type SharedRideGenderPref } from '../../../src/hooks/genderPref';
+import { useGenderPref } from '../../../src/hooks/genderPref';
 
 function haversineM(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371000;
@@ -125,18 +124,7 @@ export default function NearbyRidesScreen() {
   const [loading, setLoading]         = useState(true);
   const [refreshing, setRefreshing]   = useState(false);
   const [joining, setJoining]         = useState<string | null>(null);
-  /**
-   * The same preference the home screen asks for, out of the same store — this
-   * screen used to keep its own copy, read once with a `getDoc`, so a choice
-   * made on home did not reach it and a toggle here did not reach home. One
-   * answer, one writer. See hooks/genderPref.
-   */
-  const {
-    gender: userGender,
-    mixedRideOk,
-    saving: mixedRideSaving,
-    choose,
-  } = useGenderPref();
+  const { gender: userGender } = useGenderPref();
 
   // Drop-off picker for joining a pool request. Every joiner is dropped within
   // the pool's drop zone (dropRadiusM around the leader's destination).
@@ -153,29 +141,6 @@ export default function NearbyRidesScreen() {
     joinTarget ? dropQuery : '',
     sessionTokenRef.current,
   );
-
-  function promptMixedRideOk(value: boolean) {
-    if (!value) {
-      void persist('same_gender');
-      return;
-    }
-    Alert.alert(
-      'Mixed-gender pool rides',
-      'Enable this to see and join pools that may include opposite-gender passengers, following Pakistani cultural seating rules.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Enable', onPress: () => void persist('any_gender') },
-      ],
-    );
-  }
-
-  async function persist(next: SharedRideGenderPref) {
-    try {
-      await choose(next);
-    } catch {
-      Alert.alert('Could not save preference', 'Please try again.');
-    }
-  }
 
   const load = useCallback(async () => {
     // Rides are matched around the user's real position — querying at (0,0)
@@ -210,10 +175,9 @@ export default function NearbyRidesScreen() {
             genderPref: r.genderPref,
           },
           userGender,
-          mixedRideOk,
         ),
       ),
-    [rides, userGender, mixedRideOk],
+    [rides, userGender],
   );
 
   function joinRide(ride: NearbyActiveRide) {
@@ -307,21 +271,7 @@ export default function NearbyRidesScreen() {
       </View>
 
       <View style={styles.anonymousBanner}>
-        <Text style={styles.anonText}>Rides are shown anonymously. Gender-composition rules apply to what you can see and join.</Text>
-      </View>
-
-      <View style={styles.mixedRideRow}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.mixedRideLabel}>Open to mixed-gender rides</Text>
-          <Text style={styles.mixedRideSub}>Required for opposite-gender pool sharing</Text>
-        </View>
-        <Switch
-          value={mixedRideOk}
-          onValueChange={promptMixedRideOk}
-          disabled={mixedRideSaving}
-          trackColor={{ false: colors.border, true: colors.primary }}
-          thumbColor="#fff"
-        />
+        <Text style={styles.anonText}>Rides are shown anonymously. All passengers in a shared car must match gender.</Text>
       </View>
 
       {loading ? (
@@ -350,7 +300,7 @@ export default function NearbyRidesScreen() {
               <View style={styles.empty}>
                 <Text style={styles.emptyIcon}>🚗</Text>
                 <Text style={styles.emptyTitle}>No rides nearby</Text>
-                <Text style={styles.emptyText}>No pool rides match your gender preferences in your area right now. Try enabling mixed-gender rides or create your own request.</Text>
+                <Text style={styles.emptyText}>No same-gender pool rides are nearby right now. You can create your own ride request.</Text>
                 <Pressable style={styles.createBtn} onPress={() => router.push('/passenger/pool-request/create' as Parameters<typeof router.push>[0])}>
                   <Text style={styles.createBtnText}>Create a Ride Request</Text>
                 </Pressable>
@@ -456,22 +406,6 @@ const styles = themed(() => StyleSheet.create({
 
   anonymousBanner: { backgroundColor: colors.glassLime, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: `${colors.primary}20` },
   anonText:       { fontSize: 12, color: colors.primary, fontWeight: '600', textAlign: 'center' },
-
-  mixedRideRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginHorizontal: 16,
-    marginTop: 12,
-    marginBottom: 4,
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 14,
-  },
-  mixedRideLabel: { fontSize: 13, fontWeight: '800', color: colors.text },
-  mixedRideSub:   { fontSize: 11, color: colors.muted, marginTop: 2 },
 
   list:           { padding: 16, gap: 12 },
   empty:          { flex: 1, alignItems: 'center', paddingTop: 60, paddingHorizontal: 32, gap: 12 },

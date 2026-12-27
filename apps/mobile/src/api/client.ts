@@ -74,14 +74,6 @@ function stripUndefined(value: unknown): unknown {
   return value;
 }
 
-/** One ride dash cam clip, as getDashcamClips hands it out. `url` plays it, and dies with it. */
-export interface DashcamClipView {
-  /** When the clip started, by the driver's phone clock (ms). */
-  startedAt: number;
-  url: string;
-  sizeBytes: number;
-}
-
 /** Calls that run on their own (warm-ups, polls): a slow one is not something the person is waiting on. */
 const BACKGROUND = /^warm|^(registerFcmToken|getDriverQueueStatus|getSuggestedRides|getTrafficAlerts)$/;
 
@@ -1356,25 +1348,7 @@ export const api = {
   revokeTripWatchLink: callable<{ token: string }, { ok: boolean }>('revokeTripWatchLink'),
 
   // ── Ride dash cam ────────────────────────────────────────────────────────
-  /**
-   * The clips of a ride this person may watch, oldest first. The driver sees
-   * the whole ride; a rider sees their own time in the car. Answers while the
-   * ride is running too, and with nothing (`expired`) once 24 hours have
-   * passed since it ended.
-   */
-  getDashcamClips: callable<
-    { tripId: string },
-    { ok: boolean; live: boolean; expired: boolean; expiresAt: number | null; clips: DashcamClipView[] }
-  >('getDashcamClips'),
-  /**
-   * A copy of one clip to keep, with the travel-proof watermark burned in. The
-   * first ask makes it (ffmpeg on the server), so it gets longer than the
-   * default 70 s.
-   */
-  getDashcamProof: callable<{ tripId: string; clip: string }, { ok: boolean; url: string }>(
-    'getDashcamProof',
-    180_000,
-  ),
+  /** Company-only footage processing; this returns a face count, never a clip or playback URL. */
   /**
    * Can the dash cam see anybody in the car? Asked about an uploaded clip.
    * `faces` is null when the clip could not be read — which must never be
@@ -2818,7 +2792,7 @@ export interface SharedTravelMateRide {
 
 export type SharedTravelMateRideResult =
   | { ride: SharedTravelMateRide; eligible: true; alreadyJoined: boolean }
-  | { ride: SharedTravelMateRide; eligible: false; reason: 'no_profile' | 'not_partner' };
+  | { ride: SharedTravelMateRide; eligible: false; reason: 'no_profile' | 'not_partner' | 'gender_mismatch' };
 
 export interface TravelMateGroupPreview {
   group: {
@@ -2879,7 +2853,7 @@ export interface TMCommunity {
 export interface UpsertTravelMateInput {
   displayName: string;
   gender: 'male' | 'female';
-  genderPreference: 'male' | 'female' | 'any';
+  genderPreference: 'male' | 'female';
   bio?: string;
   home: { lat: number; lng: number; address?: string };
   destination: {

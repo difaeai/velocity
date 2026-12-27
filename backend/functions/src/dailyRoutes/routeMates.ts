@@ -10,8 +10,7 @@
  * route's own random document id, which names nobody.
  *
  * Two people are listed to each other only if they could actually sit in one
- * car: the same gender, or both have said any gender is fine (mixedRideOk) —
- * the rule every shared seat already goes through. Routes with alerts switched
+ * car: both have the same known gender. Routes with alerts switched
  * off (`notify: false`) are never listed or messaged.
  *
  * inviteRouteMates sends the chosen people (from that list, or by username) a
@@ -47,18 +46,16 @@ const km = (a: LatLng, b: LatLng) => haversineM(a.lat, a.lng, b.lat, b.lng) / 10
 
 export interface Person {
   gender: 'male' | 'female' | null;
-  mixedRideOk: boolean;
 }
 
-/** Could these two share a car? Same known gender, or both fine with any. */
+/** Could these two share a car? Only when both have the same known gender. */
 export function canShareWith(a: Person, b: Person): boolean {
-  if (a.gender && a.gender === b.gender) return true;
-  return a.mixedRideOk && b.mixedRideOk;
+  return a.gender !== null && a.gender === b.gender;
 }
 
 function personOf(snap: FirebaseFirestore.DocumentSnapshot): Person {
   const g = snap.get('gender');
-  return { gender: g === 'male' || g === 'female' ? g : null, mixedRideOk: snap.get('mixedRideOk') === true };
+  return { gender: g === 'male' || g === 'female' ? g : null };
 }
 
 interface RouteRow extends SavedRoute {

@@ -6,7 +6,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   View,
 } from 'react-native';
 import { Text, TextInput } from '../../src/ui/Text';
@@ -354,12 +353,7 @@ export default function PoolRideScreen() {
    * loaded with a single `getDoc`, which meant a choice made on home never
    * arrived here and a toggle here never reached home. See hooks/genderPref.
    */
-  const {
-    gender: userGender,
-    mixedRideOk,
-    saving: mixedRideSaving,
-    choose,
-  } = useGenderPref();
+  const { gender: userGender } = useGenderPref();
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [allRides, setAllRides]       = useState<PoolRide[]>([]);
   const [loadingRides, setLoadingRides] = useState(true);
@@ -373,7 +367,6 @@ export default function PoolRideScreen() {
   // drop zone (validated here for instant feedback, re-validated server-side).
   const [destCoordsForBooking, setDestCoordsForBooking] = useState<{ lat: number; lng: number } | null>(null);
   const [destPredictionsOpen, setDestPredictionsOpen]   = useState(false);
-  const [rulesAccepted, setRulesAccepted]   = useState(false);
   // Confirmed booking state — subscribe to real-time status updates
   const [bookingStatus, setBookingStatus] = useState<string>('confirmed');
   const [chatOpen, setChatOpen]           = useState(false);
@@ -419,32 +412,6 @@ export default function PoolRideScreen() {
       hasRealDropoff(selected) ? { lat: selected.dropoff.lat, lng: selected.dropoff.lng } : null,
     );
     setDestPredictionsOpen(false);
-  }
-
-  async function persistMixedRideOk(value: boolean) {
-    try {
-      await choose(value ? 'any_gender' : 'same_gender');
-      // Turning it off withdraws the consent the rules screen collected, so the
-      // acceptance has to be withdrawn with it.
-      if (!value) setRulesAccepted(false);
-    } catch {
-      Alert.alert('Could not save preference', 'Please try again.');
-    }
-  }
-
-  function promptMixedRideOk(value: boolean) {
-    if (!value) {
-      void persistMixedRideOk(false);
-      return;
-    }
-    Alert.alert(
-      'Mixed-gender pool rides',
-      'In Pakistan, sharing a car with the opposite gender requires both parties to opt in.\n\nBy enabling this you accept:\n• Only join pools where seating is culturally appropriate\n• 2+ male or 2+ female pools stay same-gender only\n• A 1M+1F pool closes when a third passenger joins\n• Misrepresenting your gender leads to a permanent pool ban\n\nDo you accept these rules?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'I Accept', onPress: () => void persistMixedRideOk(true) },
-      ],
-    );
   }
 
   // Co-riders on the selected ride (detail step). Read from the ride doc's
@@ -551,10 +518,10 @@ export default function PoolRideScreen() {
     }
 
     // Gender-composition filter (Pakistani cultural pool rules)
-    result = result.filter((r) => isRideVisibleToUser(r, userGender, mixedRideOk));
+    result = result.filter((r) => isRideVisibleToUser(r, userGender));
 
     return result;
-  }, [allRides, selectedCategory, userGender, mixedRideOk]);
+  }, [allRides, selectedCategory, userGender]);
 
   // ── Book seat ───────────────────────────────────────────────────────────────
 
@@ -622,23 +589,9 @@ export default function PoolRideScreen() {
       maleSeats,
       femaleSeats,
       joinerGender: userGender,
-      joinerMixedRideOk: mixedRideOk,
     });
     if (!check.allowed) {
       Alert.alert('Cannot join', check.reason);
-      return;
-    }
-
-    const newMale   = maleSeats   + (userGender === 'male'   ? 1 : 0);
-    const newFemale = femaleSeats + (userGender === 'female' ? 1 : 0);
-    const willBeMixed = newMale >= 1 && newFemale >= 1;
-    const is3FPlusMale = femaleSeats === 3 && userGender === 'male';
-
-    if (willBeMixed && !is3FPlusMale && !rulesAccepted) {
-      Alert.alert(
-        'Accept pool rules',
-        'This ride will include passengers of the opposite gender. Please confirm you accept the mixed-gender pool rules before booking.',
-      );
       return;
     }
 
@@ -787,15 +740,6 @@ export default function PoolRideScreen() {
     const meta    = GENDER_META[selected.genderPref] ?? GENDER_META.any;
     const avail   = selected.maxSeats - selected.takenSeats;
     const boarding = getBoardingStatus(selected);
-    const detailMale   = selected.maleSeats   ?? 0;
-    const detailFemale = selected.femaleSeats ?? 0;
-    const detailNewMale   = detailMale   + (userGender === 'male'   ? 1 : 0);
-    const detailNewFemale = detailFemale + (userGender === 'female' ? 1 : 0);
-    const detailWouldBeMixed =
-      detailNewMale >= 1 &&
-      detailNewFemale >= 1 &&
-      !(detailFemale === 3 && userGender === 'male');
-
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.header}>
@@ -965,20 +909,6 @@ export default function PoolRideScreen() {
             ))}
           </View>
 
-          {detailWouldBeMixed && (
-            <Pressable
-              style={styles.rulesRow}
-              onPress={() => setRulesAccepted((v) => !v)}
-            >
-              <View style={[styles.rulesCheck, rulesAccepted && styles.rulesCheckOn]}>
-                {rulesAccepted && <Text style={styles.rulesCheckMark}>✓</Text>}
-              </View>
-              <Text style={styles.rulesText}>
-                I accept the mixed-gender pool rules and confirm my registered gender is correct.
-              </Text>
-            </Pressable>
-          )}
-
           {joinQueued ? (
             <View style={styles.queuedCard}>
               <Text style={styles.queuedTitle}>⏳ Waiting to pair you</Text>
@@ -1002,9 +932,9 @@ export default function PoolRideScreen() {
             </View>
           ) : (
             <Pressable
-              style={[styles.primaryBtn, (booking || (detailWouldBeMixed && !rulesAccepted)) && { opacity: 0.6 }]}
+              style={[styles.primaryBtn, booking && { opacity: 0.6 }]}
               onPress={bookSeat}
-              disabled={booking || (detailWouldBeMixed && !rulesAccepted)}
+              disabled={booking}
             >
               {booking
                 ? <ActivityIndicator color="#000" />
@@ -1090,23 +1020,6 @@ export default function PoolRideScreen() {
                 </Pressable>
               ))}
             </ScrollView>
-
-            {/* Mixed-gender pool preference */}
-            <View style={styles.mixedRideRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.mixedRideLabel}>Open to mixed-gender rides</Text>
-                <Text style={styles.mixedRideSub}>
-                  Required to join pools with opposite-gender passengers
-                </Text>
-              </View>
-              <Switch
-                value={mixedRideOk}
-                onValueChange={promptMixedRideOk}
-                disabled={mixedRideSaving}
-                trackColor={{ false: colors.border, true: colors.primary }}
-                thumbColor="#fff"
-              />
-            </View>
 
             {/* Section header */}
             <View style={styles.sectionHeaderRow}>
@@ -1345,20 +1258,6 @@ const styles = themed(() => StyleSheet.create({
     marginHorizontal: 2,
   },
 
-  mixedRideRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 14,
-    marginTop: 10,
-  },
-  mixedRideLabel: { fontSize: 13, fontWeight: '800', color: colors.text },
-  mixedRideSub:   { fontSize: 11, color: colors.muted, marginTop: 2, lineHeight: 16 },
-
   poolPassengerHint: { fontSize: 11, color: colors.muted, lineHeight: 16 },
   poolPassengerRow: {
     flexDirection: 'row',
@@ -1401,30 +1300,6 @@ const styles = themed(() => StyleSheet.create({
     paddingVertical: 6,
   },
   reportBtnText: { fontSize: 11, fontWeight: '800', color: '#ef4444' },
-
-  rulesRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    backgroundColor: '#1a1200',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#f59e0b40',
-    padding: 14,
-  },
-  rulesCheck: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: colors.muted,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 1,
-  },
-  rulesCheckOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  rulesCheckMark: { fontSize: 13, fontWeight: '900', color: '#000' },
-  rulesText: { flex: 1, fontSize: 12, color: '#f5d384', lineHeight: 18 },
 
   // Section header
   sectionHeaderRow: {

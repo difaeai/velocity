@@ -1,24 +1,20 @@
 /**
- * Mock simulation — mixed-car gender batching on pool rides.
+ * Backend simulation of same-gender pooled ride booking.
  *
  * Scenario: driver Ali posts a pool route F-8 Markaz → Blue Area (Islamabad)
  * with his home-screen radius preference (pickup 500 m / drop 500 m) applied
  * to the ride. Four passengers request seats:
  *
- *   1. Ahmed  (M) → seated directly (empty car)
- *   2. Sara   (F) → seated directly (1M, she opted into mixed) → car is 1M+1F
- *   3. Bilal  (M) → QUEUED — mixed car, lone male; driver must NOT see it
- *   4. Usman  (M) → QUEUED — second male → pair complete, driver notified
- *
- * Driver accepts the male pair → Bilal + Usman seated together (back row
- * stays same-gender), ride full. Also verifies: single-request invisibility,
- * duplicate-join guard, full-ride rejection, and queued-request cancellation.
+ *   1. Four male passengers join from distinct pickup areas.
+ *   2. A female passenger is denied even though the fixture opts everyone into
+ *      mixed rides and the driver is female.
+ *   3. Legacy mixed rides reject further joins and queued batch acceptance.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import * as admin from 'firebase-admin';
 import { clearFirestore, confirmedCar, db } from '../../travelMate/__tests__/helpers';
-import { joinPoolRide, driverAcceptPoolBatch, cancelPoolJoinRequest } from '../index';
+import { joinPoolRide, driverAcceptPoolBatch } from '../index';
 
 function makeReq<T>(data: T, uid: string, role = 'passenger'): CallableRequest<T> {
   return {
@@ -38,6 +34,7 @@ const SARA   = 'passenger-sara';    // female
 const BILAL  = 'passenger-bilal';   // male
 const USMAN  = 'passenger-usman';   // male
 const NADIA  = 'passenger-nadia';   // female
+const FARAZ  = 'passenger-faraz';  // male
 
 const F8_MARKAZ  = { lat: 33.7086, lng: 73.0353, address: 'F-8 Markaz, Islamabad' };
 const BLUE_AREA  = { lat: 33.7167, lng: 73.0646, address: 'Blue Area, Islamabad' };
@@ -51,6 +48,7 @@ const PICKUPS: Record<string, { lat: number; lng: number; address: string }> = {
   [BILAL]: { lat: 33.7100, lng: 73.0345, address: 'F-8/2 Park gate (≈170m from Markaz)' },
   [USMAN]: { lat: 33.7070, lng: 73.0340, address: 'F-8/4 corner (≈210m from Markaz)' },
   [NADIA]: { lat: 33.7088, lng: 73.0356, address: 'F-8 Markaz plaza (≈30m from Markaz)' },
+  [FARAZ]: { lat: 33.7083, lng: 73.0346, address: 'F-8/1 Street 20 (≈80m from Markaz)' },
 };
 
 async function seedUser(uid: string, gender: 'male' | 'female', name: string) {
@@ -69,7 +67,7 @@ async function seedDriver(uid: string) {
     driverId: uid,
     verificationStatus: 'approved',
     online: true,
-    gender: 'male',
+    gender: 'female',
     vehicleLabel: 'Suzuki Cultus',
     plate: 'ISB-778',
     ...confirmedCar(),
@@ -129,9 +127,6 @@ const queuedRequests = async (gender: string) =>
       .where('userGender', '==', gender)
       .get()
   ).docs;
-const notificationsOf = async (uid: string) =>
-  (await db().collection(`notifications/${uid}/items`).get()).docs.map((d) => d.data());
-
 beforeEach(async () => {
   await clearFirestore();
   await Promise.all([
@@ -140,6 +135,7 @@ beforeEach(async () => {
     seedUser(BILAL, 'male', 'Bilal Sheikh'),
     seedUser(USMAN, 'male', 'Usman Tariq'),
     seedUser(NADIA, 'female', 'Nadia Hussain'),
+    seedUser(FARAZ, 'male', 'Faraz Khan'),
     // Both drivers have photographed the car they are driving. Without it every
     // batch accept is refused by the car-photo guard before it reaches the rule
     // the test is actually about — including the imposter's, whose refusal has
@@ -151,77 +147,22 @@ beforeEach(async () => {
 });
 
 describe('pool batching simulation — F-8 Markaz → Blue Area', () => {
-  it('runs the full 4-passenger scenario with the mixed-car pairing rule', async () => {
-    // ── 1. Ahmed (M) joins an empty car → seated immediately ────────────────
-    const r1 = await join(AHMED);
-    expect(r1.queued).toBe(false);
-    let snap = await ride();
-    expect(snap.takenSeats).toBe(1);
-    expect(snap.maleSeats).toBe(1);
-    expect(snap.ridersPublic).toHaveLength(1);
-    expect(snap.ridersPublic[0]).toMatchObject({
-      uid: AHMED,
-      name: 'Ahmed',
-      gender: 'male',
-      pickupArea: PICKUPS[AHMED].address,
+  it('seats four same-gender passengers with different pickup areas, independent of driver gender', async () => {
+    for (const uid of [AHMED, BILAL, USMAN, FARAZ]) {
+      const result = await join(uid);
+      expect(result.queued).toBe(false);
+    }
+
+    const snap = await ride();
+    expect(snap).toMatchObject({
+      takenSeats: 4,
+      maleSeats: 4,
+      femaleSeats: 0,
+      status: 'full',
     });
-
-    // ── 2. Sara (F) joins → seated; car becomes 1M + 1F ─────────────────────
-    const r2 = await join(SARA);
-    expect(r2.queued).toBe(false);
-    snap = await ride();
-    expect(snap.takenSeats).toBe(2);
-    expect(snap.maleSeats).toBe(1);
-    expect(snap.femaleSeats).toBe(1);
-    // Co-rider transparency: Sara's card shows who's aboard and from where
-    expect(snap.ridersPublic.map((r: { name: string }) => r.name)).toEqual(['Ahmed', 'Sara']);
-
-    // ── 3. Bilal (M) requests → QUEUED, not seated ───────────────────────────
-    const r3 = await join(BILAL);
-    expect(r3.queued).toBe(true);
-    expect(r3.waitingSameGender).toBe(1);
-    snap = await ride();
-    expect(snap.takenSeats).toBe(2);            // seat count unchanged
-    expect((await queuedRequests('male')).length).toBe(1);
-
-    // Rule: a single request is INVISIBLE to the driver — accepting must fail
-    await expect(
-      driverAcceptPoolBatch.run(driverReq({ rideId: RIDE_ID, gender: 'male' }, DRIVER)),
-    ).rejects.toThrow(/two waiting male riders/i);
-
-    // ── 4. Usman (M) requests → pair complete, driver notified ──────────────
-    const r4 = await join(USMAN);
-    expect(r4.queued).toBe(true);
-    expect(r4.waitingSameGender).toBe(2);
-    expect((await queuedRequests('male')).length).toBe(2);
-
-    const driverNotifs = await notificationsOf(DRIVER);
-    expect(driverNotifs.some((n) => String(n.title).includes('2 male riders'))).toBe(true);
-
-    // ── 5. Driver accepts the male pair → both seated atomically ────────────
-    const accept = await driverAcceptPoolBatch.run(
-      driverReq({ rideId: RIDE_ID, gender: 'male' }, DRIVER),
-    );
-    expect(accept.accepted).toBe(2);
-
-    snap = await ride();
-    expect(snap.takenSeats).toBe(4);
-    expect(snap.maleSeats).toBe(3);
-    expect(snap.femaleSeats).toBe(1);
-    expect(snap.status).toBe('full');
     expect(snap.ridersPublic).toHaveLength(4);
-
-    const bilalPass = await db().doc(`poolRides/${RIDE_ID}/passengers/${BILAL}`).get();
-    const usmanPass = await db().doc(`poolRides/${RIDE_ID}/passengers/${USMAN}`).get();
-    expect(bilalPass.get('status')).toBe('confirmed');
-    expect(usmanPass.get('status')).toBe('confirmed');
-    expect((await queuedRequests('male')).length).toBe(0);
-
-    const bilalNotifs = await notificationsOf(BILAL);
-    expect(bilalNotifs.some((n) => String(n.title).includes('Sharing ride seat confirmed'))).toBe(true);
-
-    // ── 6. Ride is full — a fifth passenger is rejected ──────────────────────
-    // (status flips to 'full', so the join is refused at the status gate)
+    expect(snap.ridersPublic.every((r: { gender: string }) => r.gender === 'male')).toBe(true);
+    expect(new Set(snap.ridersPublic.map((r: { pickupArea: string }) => r.pickupArea)).size).toBe(4);
     await expect(join(NADIA)).rejects.toThrow(/not accepting|full/i);
   });
 
@@ -230,32 +171,42 @@ describe('pool batching simulation — F-8 Markaz → Blue Area', () => {
     await expect(join(AHMED)).rejects.toThrow(/already have a seat/i);
   });
 
-  it('keeps a lone female request queued and lets her cancel it', async () => {
-    await join(AHMED); // M seated
-    await join(SARA);  // F seated → mixed 1M+1F
-
-    const r = await join(NADIA); // lone female → queued
-    expect(r.queued).toBe(true);
-    expect((await queuedRequests('female')).length).toBe(1);
-
-    // Single female request → invisible; accepting a female pair must fail
-    await expect(
-      driverAcceptPoolBatch.run(driverReq({ rideId: RIDE_ID, gender: 'female' }, DRIVER)),
-    ).rejects.toThrow(/two waiting female riders/i);
-
-    // She withdraws
-    await cancelPoolJoinRequest.run(makeReq({ rideId: RIDE_ID }, NADIA));
+  it('rejects opposite-gender passengers even when both opted into mixed rides', async () => {
+    await join(AHMED);
+    await expect(join(SARA)).rejects.toThrow(/male passengers only/i);
     expect((await queuedRequests('female')).length).toBe(0);
   });
 
   it('rejects a batch accept from a driver who does not own the ride', async () => {
-    await join(AHMED);
-    await join(SARA);
-    await join(BILAL);
-    await join(USMAN);
+    await seedRide({ takenSeats: 2, maleSeats: 1, femaleSeats: 1, status: 'collecting' });
+    for (const uid of [BILAL, USMAN]) {
+      await db().doc(`poolRides/${RIDE_ID}/joinRequests/${uid}`).set({
+        status: 'queued',
+        userGender: 'male',
+        userName: uid,
+        pickupAddress: PICKUPS[uid].address,
+      });
+    }
     await expect(
       driverAcceptPoolBatch.run(driverReq({ rideId: RIDE_ID, gender: 'male' }, 'driver-imposter')),
     ).rejects.toThrow(/not your pool ride/i);
+  });
+
+  it('does not accept legacy queued riders into a mixed-gender ride', async () => {
+    await seedRide({ takenSeats: 2, maleSeats: 1, femaleSeats: 1, status: 'collecting' });
+    for (const uid of [BILAL, USMAN]) {
+      await db().doc(`poolRides/${RIDE_ID}/joinRequests/${uid}`).set({
+        status: 'queued',
+        userGender: 'male',
+        userName: uid,
+        pickupAddress: PICKUPS[uid].address,
+      });
+    }
+
+    await expect(
+      driverAcceptPoolBatch.run(driverReq({ rideId: RIDE_ID, gender: 'male' }, DRIVER)),
+    ).rejects.toThrow(/different genders|not accepting|closed/i);
+    expect((await ride()).takenSeats).toBe(2);
   });
 
   it('never seats more riders than the car has when they all join at the same moment', async () => {

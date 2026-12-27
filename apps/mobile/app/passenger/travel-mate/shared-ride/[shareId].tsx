@@ -162,6 +162,14 @@ export default function SharedRideScreen() {
               disabled={booking || ride.status !== 'open' || ride.coRiderCount >= ride.maxCoRiders}
               onPress={book}
             />
+          ) : result && !result.eligible && result.reason === 'gender_mismatch' ? (
+            <Card>
+              <Text style={s.lockEmoji}>♀♂</Text>
+              <Text style={s.lockTitle}>Same-gender ride only</Text>
+              <Text style={s.lockSub}>
+                Shared rides are limited to passengers whose profile gender matches everyone already in the car.
+              </Text>
+            </Card>
           ) : result && !result.eligible && result.reason === 'no_profile' ? (
             <Card>
               <Text style={s.lockEmoji}>🔒</Text>

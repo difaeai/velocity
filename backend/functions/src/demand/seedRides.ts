@@ -112,20 +112,12 @@ function seedsOfBucket(bucket: number): Seed[] {
 /**
  * Which seeded rides this person may be shown.
  *
- * Deliberately the real rule rather than a copy of it: a seeded car of men is
- * offered to a man, to a woman only when she has opted into mixed rides, and to
- * somebody who has not set a gender only under that same opt-in — which is what
- * `sameGenderGate` decides for a real car. Nobody is ever shown a seeded ride
- * the real rules would refuse them, so the screen never teaches a rider to
- * expect a car they cannot have.
+ * A seeded car is offered only to a rider with a matching known gender.
+ * Legacy mixed-ride preferences do not change who may share the car.
  */
-function visibleTo(seeds: Seed[], gender: string, mixedOk: boolean): Seed[] {
-  if (gender === 'male' || gender === 'female') {
-    return mixedOk ? seeds : seeds.filter((s) => s.gender === gender);
-  }
-  // Gender not set: the real rule gives them an empty car only, so they are
-  // shown seeded rides only once they have opted into mixed ones.
-  return mixedOk ? seeds : [];
+function visibleTo(seeds: Seed[], gender: string): Seed[] {
+  if (gender !== 'male' && gender !== 'female') return [];
+  return seeds.filter((s) => s.gender === gender);
 }
 
 // ── Is this area still cold? ─────────────────────────────────────────────────
@@ -281,7 +273,7 @@ export function seedRides(args: SeedRideArgs): SeedRide[] {
   const { pickup, dropoff } = args;
   if (!pickup || !dropoff) return [];
   const bucket = Math.floor(args.nowMs / SEED_ROTATE_MS);
-  return visibleTo(seedsOfBucket(bucket), args.gender, args.mixedOk).map((s) => ({
+  return visibleTo(seedsOfBucket(bucket), args.gender).map((s) => ({
     id: s.id,
     seeded: true as const,
     gender: s.gender,

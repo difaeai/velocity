@@ -693,11 +693,9 @@ export default function SuggestedRidesScreen() {
       accessibilityLabel="Change who you will share a ride with"
     >
       <Text style={styles.prefNoteTxt}>
-        {pref === 'any_gender'
-          ? 'Showing shared rides of any gender, as you chose on the home screen.'
-          : pref === 'same_gender'
-            ? 'Showing only shared rides you can share with, as you chose on the home screen.'
-            : 'You have not chosen a gender preference yet — only same-gender rides are shown.'}
+        {pref === 'same_gender'
+          ? 'Showing rides whose passengers match your profile gender.'
+          : 'Add a male or female gender to your profile to see shared rides.'}
         {'  '}Change →
       </Text>
     </Pressable>

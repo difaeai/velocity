@@ -6,7 +6,7 @@
  * this function (Admin SDK). It applies every match rule server-side:
  *   - active === true, not self, not already swiped (and not in the client's
  *     current deck, via excludeUids)
- *   - MUTUAL gender compatibility (when enforceMutualGender)
+ *     - same known gender (gender preferences cannot override passenger safety)
  *   - route overlap: destination within discoveryRadiusKm (geohash proximity)
  *   - at least one overlapping commute day
  *   - ranked by closest departure time to the requester's
@@ -37,12 +37,8 @@ function toMinutes(hhmm: string): number {
   return h * 60 + m;
 }
 
-function genderCompatible(
-  myGender: string, myPref: string, candGender: string, candPref: string,
-): boolean {
-  const iWantThem = myPref === 'any' || myPref === candGender;
-  const theyWantMe = candPref === 'any' || candPref === myGender;
-  return iWantThem && theyWantMe;
+export function sameGenderOnly(myGender: string, candidateGender: string): boolean {
+  return (myGender === 'male' || myGender === 'female') && myGender === candidateGender;
 }
 
 export const getTravelMateFeed = onCall({ region: REGION }, async (req: CallableRequest) => {
@@ -66,7 +62,6 @@ export const getTravelMateFeed = onCall({ region: REGION }, async (req: Callable
   // 2) Settings.
   const settings = (await db.doc('config/travelMateSettings').get()).data() || {};
   const radiusKm: number = settings.discoveryRadiusKm ?? 3;
-  const enforceGender: boolean = settings.enforceMutualGender !== false;
   const radiusM = radiusKm * 1000;
   const center: [number, number] = [me.destination.lat, me.destination.lng];
 
@@ -108,11 +103,7 @@ export const getTravelMateFeed = onCall({ region: REGION }, async (req: Callable
       const distKm = distanceBetween([c.destination.lat, c.destination.lng], center);
       if (distKm * 1000 > radiusM) continue;
 
-      // Mutual gender.
-      if (enforceGender &&
-          !genderCompatible(me.gender, me.genderPreference, c.gender, c.genderPreference)) {
-        continue;
-      }
+      if (!sameGenderOnly(me.gender, c.gender)) continue;
 
       // Schedule overlap (at least one shared commute day).
       const candDays: string[] = c.schedule?.days ?? [];

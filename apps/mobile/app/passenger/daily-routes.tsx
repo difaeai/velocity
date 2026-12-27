@@ -18,58 +18,20 @@ import {
 
 import { db } from '../../src/firebase';
 import { useAuth } from '../../src/auth/AuthContext';
-import { usePassengerTrips, usePoolMemberTrips } from '../../src/hooks/passenger';
+import { usePassengerTrips } from '../../src/hooks/passenger';
 import { clockTime } from '../../src/lib/rideSearch';
 import { colors } from '../../src/config';
 import { themed } from '../../src/theme';
-import { RIDE_TYPE_LABELS, type Trip, type TripStatus } from '../../src/domain/types';
+import { RIDE_TYPE_LABELS, type TripStatus } from '../../src/domain/types';
 import { SkeletonRows } from '../../src/ui/states';
 
 type PlaceCategory = 'home' | 'work' | 'other';
-type Tab = 'history' | 'records' | 'places';
+type Tab = 'history' | 'places';
 
 const TABS: [Tab, string][] = [
   ['history', 'History'],
-  ['records', 'Records'],
   ['places', 'Places'],
 ];
-
-/** How long a ride's dash cam video is kept after it ends — backend domain/dashcam DASHCAM_KEEP_MS. */
-const RECORD_KEEP_MS = 24 * 60 * 60 * 1000;
-
-interface TravelRecord {
-  trip: Trip;
-  live: boolean;
-  /** This rider's own ride, not the car's: their start and their drop-off where those exist. */
-  fromMs: number | null;
-  toMs: number | null;
-  expiresMs: number | null;
-}
-
-/**
- * The rides of the last 24 hours that still have video — the rider's travel
- * record, there to look back at (or keep a marked copy of) after an emergency.
- */
-function travelRecords(trips: Trip[], uid: string | undefined, now: number): TravelRecord[] {
-  const ms = (t?: { seconds: number } | null) => (t?.seconds ? t.seconds * 1000 : null);
-  return trips
-    .filter((t) => !uid || !t.poolNoShows?.includes(uid))
-    .map((t) => {
-      const seats: { uid: string; boardedAt?: { seconds: number } | null; droppedAt?: { seconds: number } | null }[] =
-        t.poolRiders?.length ? t.poolRiders : t.poolRoster ?? [];
-      const seat = seats.find((s) => s.uid === uid);
-      const completedMs = ms(t.completedAt);
-      return {
-        trip: t,
-        live: t.status === 'in_progress',
-        fromMs: ms(seat?.boardedAt) ?? ms(t.startedAt),
-        toMs: ms(seat?.droppedAt) ?? completedMs,
-        expiresMs: completedMs ? completedMs + RECORD_KEEP_MS : null,
-      };
-    })
-    .filter((r) => r.live || (r.trip.status === 'completed' && r.expiresMs !== null && r.expiresMs > now))
-    .sort((a, b) => (b.toMs ?? Infinity) - (a.toMs ?? Infinity));
-}
 
 interface SavedPlace {
   id: string;
@@ -106,16 +68,7 @@ export default function DailyRoutesScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { trips, loading: tripsLoading } = usePassengerTrips(user?.uid);
-  // Somebody else's shared ride they rode in is part of their travel record too.
-  const memberTrips = usePoolMemberTrips(user?.uid);
-  const records = travelRecords(
-    [...trips, ...memberTrips.filter((m) => !trips.some((t) => t.id === m.id))],
-    user?.uid,
-    Date.now(),
-  );
-
-  // The screen is "Ride History": the rides, their dash cam video and the
-  // rider's saved addresses. It no longer edits routes at all (owner,
+  // The screen is "Ride History": rides and saved addresses. It no longer edits routes at all (owner,
   // 2026-12-05) — a route is saved in ONE place in this app, My Routes on
   // app/passenger/daily-travel.tsx, which is what home's tile opens. A `?tab=`
   // is read once as the initial value: a later param change must never move the
@@ -219,7 +172,7 @@ export default function DailyRoutesScreen() {
     );
   }
 
-  const isLoading = tab === 'history' || tab === 'records' ? tripsLoading : loading;
+  const isLoading = tab === 'history' ? tripsLoading : loading;
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -237,7 +190,7 @@ export default function DailyRoutesScreen() {
             <Text style={styles.addBtnTxt}>+ Add</Text>
           </Pressable>
         )}
-        {(tab === 'history' || tab === 'records') && <View style={{ width: 40 }} />}
+        {tab === 'history' && <View style={{ width: 40 }} />}
       </View>
 
       {/* Tab Navigation */}
@@ -296,62 +249,6 @@ export default function DailyRoutesScreen() {
                       </Pressable>
                     );
                   })}
-                </View>
-              )}
-            </>
-          )}
-
-          {tab === 'records' && (
-            <>
-              <Text style={styles.intro}>
-                The dash cam video of your own time in the car, from when your ride started to when it
-                ended. Each ride&apos;s video is kept for 24 hours — watch it, or download a copy marked
-                &quot;Velocity Rides Travel Proof&quot; to keep in case you ever need it.
-              </Text>
-
-              {records.length === 0 ? (
-                <View style={styles.emptyState}>
-                  <Text style={styles.emptyIcon}>🎥</Text>
-                  <Text style={styles.emptyTitle}>No records right now</Text>
-                  <Text style={styles.emptyDesc}>
-                    A ride&apos;s dash cam video shows here while it runs and for 24 hours after it ends.
-                  </Text>
-                </View>
-              ) : (
-                <View style={styles.tripsList}>
-                  {records.map((r) => (
-                    <Pressable
-                      key={r.trip.id}
-                      style={styles.tripCard}
-                      onPress={() => router.push(`/dashcam/${r.trip.id}`)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Dash cam record of your ${RIDE_TYPE_LABELS[r.trip.rideType]}. Watch or download.`}
-                    >
-                      <View style={styles.tripTop}>
-                        <Text style={styles.rideType}>{RIDE_TYPE_LABELS[r.trip.rideType]}</Text>
-                        <View style={[styles.statusPill, { borderColor: r.live ? colors.danger : colors.primary }]}>
-                          <Text style={[styles.statusText, { color: r.live ? colors.danger : colors.primary }]}>
-                            {r.live ? '● Recording' : `Kept until ${clockTime(r.expiresMs ?? 0)}`}
-                          </Text>
-                        </View>
-                      </View>
-                      <Text style={styles.recordSpan}>
-                        {r.fromMs ? clockTime(r.fromMs) : 'Start'} → {r.live ? 'now' : r.toMs ? clockTime(r.toMs) : 'end'}
-                        {r.fromMs ? ` · ${new Date(r.fromMs).toDateString()}` : ''}
-                      </Text>
-                      <View style={styles.routeRow}>
-                        <Text style={styles.routeDot}>👤</Text>
-                        <Text style={styles.routeText} numberOfLines={1}>{r.trip.pickup?.address ?? 'Pickup'}</Text>
-                      </View>
-                      <View style={styles.routeRow}>
-                        <Text style={styles.routeDot}>🏁</Text>
-                        <Text style={styles.routeText} numberOfLines={1}>{r.trip.dropoff?.address ?? 'Drop-off'}</Text>
-                      </View>
-                      <View style={styles.tripBottom}>
-                        <Text style={styles.fare}>Watch & download ›</Text>
-                      </View>
-                    </Pressable>
-                  ))}
                 </View>
               )}
             </>

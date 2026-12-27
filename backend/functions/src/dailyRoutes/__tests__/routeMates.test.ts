@@ -17,9 +17,9 @@ async function route(uid: string, id: string, pickup: object, dropoff: object, e
 
 beforeEach(async () => {
   await clearFirestore();
-  await db().doc('users/me').set({ name: 'Hassan Khan', gender: 'male' });
-  await db().doc('users/ali').set({ name: 'Ali Raza', gender: 'male', phoneNumber: '+923001234567' });
-  await db().doc('users/sana').set({ name: 'Sana Ali', gender: 'female' });
+  await db().doc('users/me').set({ name: 'Hassan Khan', gender: 'male', mixedRideOk: true });
+  await db().doc('users/ali').set({ name: 'Ali Raza', gender: 'male', mixedRideOk: true, phoneNumber: '+923001234567' });
+  await db().doc('users/sana').set({ name: 'Sana Ali', gender: 'female', mixedRideOk: true });
   await db().doc('users/quiet').set({ name: 'Usman Tariq', gender: 'male' });
   await db().doc('users/far').set({ name: 'Bilal', gender: 'male' });
   await route('ali', 'r-ali', HOME, NEAR_I8);
@@ -29,11 +29,11 @@ beforeEach(async () => {
 });
 
 describe('canShareWith', () => {
-  it('pairs the same gender, or two people fine with any', () => {
-    expect(canShareWith({ gender: 'male', mixedRideOk: false }, { gender: 'male', mixedRideOk: false })).toBe(true);
-    expect(canShareWith({ gender: 'male', mixedRideOk: true }, { gender: 'female', mixedRideOk: false })).toBe(false);
-    expect(canShareWith({ gender: 'male', mixedRideOk: true }, { gender: 'female', mixedRideOk: true })).toBe(true);
-    expect(canShareWith({ gender: null, mixedRideOk: false }, { gender: null, mixedRideOk: false })).toBe(false);
+  it('pairs only passengers with the same known gender', () => {
+    expect(canShareWith({ gender: 'male' }, { gender: 'male' })).toBe(true);
+    expect(canShareWith({ gender: 'female' }, { gender: 'female' })).toBe(true);
+    expect(canShareWith({ gender: 'male' }, { gender: 'female' })).toBe(false);
+    expect(canShareWith({ gender: null }, { gender: null })).toBe(false);
   });
 });
 
@@ -42,7 +42,7 @@ describe('getRouteMates', () => {
     const res = (await getRouteMates.run(makeReq({ from: HOME, to: I8 }, 'me'))) as {
       mates: Record<string, unknown>[];
     };
-    // Sana is a woman who has not said any gender is fine; Usman switched alerts off; Bilal goes elsewhere.
+    // Sana opted into mixed rides, but her gender still excludes her; Usman switched alerts off; Bilal goes elsewhere.
     expect(res.mates).toEqual([
       { id: 'r-ali', firstName: 'Ali', gender: 'male', fromArea: 'G-9', toArea: 'I-8', time: '08:30' },
     ]);

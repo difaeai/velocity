@@ -556,9 +556,9 @@ describe('visibility', () => {
 
 describe('gender tally', () => {
   it('seeds the host gender and increments as riders join', async () => {
-    // Host is female; a man who opted into mixed rides joins → 1F, 1M.
+    // Both passengers are women; the driver's gender is not part of this tally.
     await db().doc(`users/${HOST}`).set({ displayName: 'Host', gender: 'female' });
-    await db().doc(`users/${JOINER}`).set({ displayName: 'J1', gender: 'male', mixedRideOk: true });
+    await db().doc(`users/${JOINER}`).set({ displayName: 'J1', gender: 'female', mixedRideOk: true });
 
     // Gathering, not confirmed: he gets in on his own tap. The tally has to be
     // right at exactly this moment, because it is what the next rider looking
@@ -570,17 +570,16 @@ describe('gender tally', () => {
     await joinPoolTrip.run(makeReq({ code: shareCode! }, JOINER));
 
     trip = (await db().doc(`trips/${tripId}`).get()).data()!;
-    expect(trip.poolGenders).toEqual({ male: 1, female: 1 });
+    expect(trip.poolGenders).toEqual({ male: 0, female: 2 });
 
-    // A woman who is open to mixed rides sees the same counts, no names.
-    await db().doc(`users/${JOINER3}`).set({ displayName: 'J3', gender: 'female', mixedRideOk: true });
+    // A man sees no seat in the women's pool, even with mixed rides enabled.
+    await db().doc(`users/${JOINER3}`).set({ displayName: 'J3', gender: 'male', mixedRideOk: true });
     const res = await getNearbyPublicPoolTrips.run(
       makeReq({ lat: PICKUP.lat, lng: PICKUP.lng, radiusKm: 5 }, JOINER3),
     );
     const pool = (res.pools as { males: number; females: number; riders: number }[])[0];
-    expect(pool.males).toBe(1);
-    expect(pool.females).toBe(1);
-    expect(pool.riders).toBe(2);
+    expect(res.pools).toHaveLength(0);
+    expect(pool).toBeUndefined();
   });
 
   it('builds the tally from the profile, not from what the request claims', async () => {
@@ -645,29 +644,29 @@ describe('gender rules on booking pools', () => {
     expect(info.blockedReason).toMatch(/female passengers only/);
   });
 
-  it('asks a man for the mixed-ride opt-in before he joins a woman riding alone', async () => {
-    await db().doc(`users/${JOINER3}`).set({ displayName: 'Hamza', gender: 'male' });
+  it('refuses a man joining a woman riding alone even when both opted in', async () => {
+    await db().doc(`users/${JOINER3}`).set({ displayName: 'Hamza', gender: 'male', mixedRideOk: true });
     const { shareCode } = await createPool();
     await expect(joinPoolTrip.run(makeReq({ code: shareCode! }, JOINER3)))
-      .rejects.toThrow(/Open to mixed-gender rides/);
+      .rejects.toThrow(/female passengers only/);
   });
 
-  it('treats a rider whose gender is not set as needing that opt-in too', async () => {
+  it('refuses a rider whose gender is not set, even if they opted into mixed rides', async () => {
     await db().doc(`users/${LATE}`).set({ displayName: 'Kiran' }); // no gender on file
     const { shareCode } = await createPool();
     await expect(joinPoolTrip.run(makeReq({ code: shareCode! }, LATE)))
       .rejects.toThrow(/Set your gender/);
 
     await db().doc(`users/${LATE}`).set({ displayName: 'Kiran', mixedRideOk: true });
-    const ok = await joinPoolTrip.run(makeReq({ code: shareCode! }, LATE));
-    expect(ok.riders).toBe(2);
+    await expect(joinPoolTrip.run(makeReq({ code: shareCode! }, LATE)))
+      .rejects.toThrow(/Set your gender/);
   });
 
   it('checks the rules before a request ever reaches the driver', async () => {
-    await db().doc(`users/${JOINER3}`).set({ displayName: 'Hamza', gender: 'male' });
+    await db().doc(`users/${JOINER3}`).set({ displayName: 'Hamza', gender: 'male', mixedRideOk: true });
     const { shareCode, tripId } = await createConfirmedPool();
     await expect(joinPoolTrip.run(makeReq({ code: shareCode! }, JOINER3)))
-      .rejects.toThrow(/Open to mixed-gender rides/);
+      .rejects.toThrow(/female passengers only/);
     const request = await db().doc(`trips/${tripId}/joinRequests/${JOINER3}`).get();
     expect(request.exists).toBe(false);
   });

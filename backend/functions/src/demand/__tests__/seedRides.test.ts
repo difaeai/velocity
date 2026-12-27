@@ -101,18 +101,18 @@ describe('men’s rides and women’s rides are separate lists', () => {
     expect(seen.every((r) => r.gender === 'female')).toBe(true);
   });
 
-  it('shows both to somebody who asked to travel with other genders', () => {
+  it('keeps a woman on women’s rides despite a legacy mixed preference', () => {
     const seen = ridesFor('female', true);
-    expect(seen).toHaveLength(6);
-    expect(new Set(seen.map((r) => r.gender))).toEqual(new Set(['male', 'female']));
+    expect(seen).toHaveLength(3);
+    expect(seen.every((r) => r.gender === 'female')).toBe(true);
   });
 
   it('shows none to somebody who has not set a gender — the real rule gives them an empty car', () => {
     expect(ridesFor('unspecified')).toHaveLength(0);
   });
 
-  it('…unless they opted into mixed rides, which is the one thing that lets them share', () => {
-    expect(ridesFor('unspecified', true)).toHaveLength(6);
+  it('does not show seeded rides to an unknown-gender profile, regardless of preference', () => {
+    expect(ridesFor('unspecified', true)).toHaveLength(0);
   });
 
   it('never offers a woman a ride full of men she could not get into', () => {
@@ -276,8 +276,10 @@ describe('what a rider actually sees on the Corporate & Students screen', () => 
     expect((await search(RIDERS.woman)).filter((p) => p.seeded).every((p) => p.riderGender === 'female')).toBe(true);
   });
 
-  it('gives somebody who opted into mixed rides both lists', async () => {
-    expect((await search(RIDERS.open)).filter((p) => p.seeded)).toHaveLength(6);
+  it('keeps a legacy mixed-rides preference on the rider’s same-gender list', async () => {
+    const seeded = (await search(RIDERS.open)).filter((p) => p.seeded);
+    expect(seeded).toHaveLength(3);
+    expect(seeded.every((p) => p.riderGender === 'male')).toBe(true);
   });
 
   it('names them after the route the rider actually searched', async () => {

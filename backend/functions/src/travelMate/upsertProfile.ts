@@ -127,7 +127,7 @@ export const upsertTravelMateProfile = onCall({ region: REGION }, async (req: Ca
     uid,
     displayName: p.displayName,
     gender: p.gender,
-    genderPreference: p.genderPreference,
+    genderPreference: p.gender,
     bio: p.bio,
     home: {
       lat: p.home.lat, lng: p.home.lng, address: p.home.address,

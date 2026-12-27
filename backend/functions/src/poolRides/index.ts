@@ -444,11 +444,10 @@ const JoinRideSchema = z.object({
 /**
  * Atomically joins a driver-posted pool ride.
  *
- * Enforces Pakistani gender-composition rules:
+ * Enforces same-gender passenger composition:
  *   - Reads the ride's live maleSeats / femaleSeats counts inside a transaction.
- *   - Blocks the join when the resulting passenger mix would be uncomfortable
- *     (e.g. 2M+1F, 2F+1M, females in a 3-male pool, etc.).
- *   - Requires mixedRideOk opt-in from the user when joining a mixed-gender pool.
+ *   - Blocks a join unless every seated passenger and the joiner have the same
+ *     known gender. The driver's gender is not part of passenger composition.
  *   - Atomically updates maleSeats, femaleSeats, genderComposition, and takenSeats.
  *
  * Drop-zone rule: the joiner's drop-off must lie within the ride's drop radius
@@ -787,6 +786,16 @@ export const driverAcceptPoolBatch = onCall(async (req) => {
     const newMale     = maleSeats   + (gender === 'male'   ? 2 : 0);
     const newFemale   = femaleSeats + (gender === 'female' ? 2 : 0);
     const newTotal    = takenSeats + 2;
+    const batchGate = canJoinPool({
+      currentComposition: computeGenderAccess(maleSeats, femaleSeats, maxSeats, driverPref),
+      maleSeats,
+      femaleSeats,
+      joinerGender: gender,
+      otherSeats: Math.max(0, takenSeats - maleSeats - femaleSeats),
+    });
+    if (!batchGate.allowed) {
+      throw new HttpsError('failed-precondition', batchGate.reason);
+    }
 
     const riderEntries = queued.map((d) => ({
       uid:        d.id,

@@ -35,7 +35,6 @@ import { themed } from '../theme';
 import {
   sameGenderLabel,
   useGenderPref,
-  type SharedRideGenderPref,
 } from '../hooks/genderPref';
 import { Text } from './Text';
 
@@ -118,7 +117,7 @@ export function ShareGenderPill({ onPress }: { onPress: () => void }) {
           <>
             <View style={styles.pillDot} />
             <Text style={styles.pillLabel} numberOfLines={1}>
-              {pref === 'any_gender' ? '♂♀ Any gender' : sameGenderLabel(gender)}
+              {sameGenderLabel(gender)}
             </Text>
             <Text style={styles.pillSub} numberOfLines={1}>shared rides</Text>
             <Text style={styles.pillChevron}>›</Text>
@@ -179,15 +178,15 @@ export function ShareGenderSheet({
     }).start();
   }, [open, rise]);
 
-  async function pick(next: SharedRideGenderPref) {
+  async function pick() {
     // Same-gender only is meaningless until we know which gender that is, and
     // the server agrees — a rider with no gender (or "Other") is offered empty
     // open shared rides only.
-    if (next === 'same_gender' && unknownGender) {
+    if (unknownGender) {
       Alert.alert(
         'Set your gender first',
         'Same-gender sharing needs to know whether to seat you with men or with women. '
-          + 'Set it on your profile and this preference will apply to every shared ride.',
+          + 'Set it on your profile before booking a shared ride.',
         [
           { text: 'Later', style: 'cancel' },
           {
@@ -202,7 +201,7 @@ export function ShareGenderSheet({
       return;
     }
     try {
-      await choose(next);
+      await choose('same_gender');
       onClose(true);
       // After the sheet is dismissed, never before: pushing a route out from
       // under a Modal that is still mounted leaves the overlay on screen.
@@ -233,21 +232,14 @@ export function ShareGenderSheet({
                 label={sameGenderLabel(gender)}
                 detail={
                   gender === 'female'
-                    ? 'Only women in the car with you'
+                    ? 'All passengers in the car will be women'
                     : gender === 'male'
-                      ? 'Only men in the car with you'
-                      : 'Only riders of your own gender'
+                      ? 'All passengers in the car will be men'
+                      : 'Only riders with a matching male or female profile can share'
                 }
                 on={pref === 'same_gender'}
                 disabled={saving}
-                onPress={() => void pick('same_gender')}
-              />
-              <BigOption
-                label="♂♀ Any gender"
-                detail="Anyone can share the car — usually more rides to choose from"
-                on={pref === 'any_gender'}
-                disabled={saving}
-                onPress={() => void pick('any_gender')}
+                onPress={() => void pick()}
               />
             </View>
 
@@ -265,7 +257,7 @@ export function ShareGenderSheet({
               >
                 <Text style={styles.hint}>
                   {gender === 'other'
-                    ? 'Same-gender matching needs male or female — change it on your profile, or share with any gender →'
+                    ? 'Same-gender matching needs male or female — change it on your profile →'
                     : 'Your profile has no gender set — add it so same-gender rides can be matched →'}
                 </Text>
               </Pressable>

@@ -91,11 +91,10 @@ beforeEach(async () => {
   await db()
     .doc(`users/${HOST}`)
     .set({ name: 'Usman Tariq', gender: 'male', phoneNumber: '+923001111111' });
-  // Both joiners opted into mixed rides — the host is a man, and that consent
-  // is what every door into a shared car now asks for.
+  // Mixed-ride preferences do not override same-gender passenger matching.
   await db()
     .doc(`users/${RIDER}`)
-    .set({ name: 'Ayesha Malik', gender: 'female', mixedRideOk: true });
+    .set({ name: 'Bilal Ahmed', gender: 'male', mixedRideOk: true });
   await db()
     .doc(`users/${THIRD}`)
     .set({ name: 'Hamza Sheikh', gender: 'male', mixedRideOk: true });
@@ -108,7 +107,7 @@ describe('getCoRiderRatingTargets', () => {
 
     const forHost = await getCoRiderRatingTargets.run(makeReq({ tripId }, HOST));
     expect(forHost.targets.map((t) => t.uid).sort()).toEqual([RIDER, THIRD].sort());
-    expect(forHost.targets.map((t) => t.firstName).sort()).toEqual(['Ayesha', 'Hamza']);
+    expect(forHost.targets.map((t) => t.firstName).sort()).toEqual(['Bilal', 'Hamza']);
 
     const forRider = await getCoRiderRatingTargets.run(makeReq({ tripId }, RIDER));
     expect(forRider.targets.map((t) => t.uid).sort()).toEqual([HOST, THIRD].sort());
@@ -117,7 +116,7 @@ describe('getCoRiderRatingTargets', () => {
   it('carries first names only — the sheet is not a directory', async () => {
     const tripId = await completedPool([RIDER]);
     const res = await getCoRiderRatingTargets.run(makeReq({ tripId }, HOST));
-    expect(res.targets[0]!.firstName).toBe('Ayesha');
+    expect(res.targets[0]!.firstName).toBe('Bilal');
     expect(JSON.stringify(res.targets)).not.toContain('Malik');
   });
 

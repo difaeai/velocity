@@ -123,9 +123,12 @@ beforeEach(async () => {
   await db()
     .doc(`users/${HOST}`)
     .set({ name: 'Usman Tariq', gender: 'male', phoneNumber: '+923001111111' });
+  await db()
+    .doc(`users/${JOINER}`)
+    .set({ name: 'Bilal Ahmed', gender: 'male', phoneNumber: '+923002222222' });
   await db().doc(`users/${JOINER}`).set({
     name: 'Ayesha Malik',
-    gender: 'female',
+    gender: 'male',
     mixedRideOk: true,
     phoneNumber: '+923002222222',
     cnic: '61101-1234567-8',

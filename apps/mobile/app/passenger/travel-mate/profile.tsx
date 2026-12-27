@@ -27,7 +27,6 @@ interface TMProfile {
   displayName: string;
   age?: number;
   gender: 'male' | 'female';
-  genderPref: 'male' | 'female' | 'any';
   bio?: string;
   interests?: string[];
   photoURL?: string | null;
@@ -37,7 +36,6 @@ interface TMProfile {
 }
 
 const GENDER_LABEL: Record<string, string> = { male: 'Male', female: 'Female' };
-const PREF_LABEL: Record<string, string> = { male: 'Men', female: 'Women', any: 'Everyone' };
 
 export default function TravelMateProfile() {
   const { user } = useAuth();
@@ -247,8 +245,8 @@ export default function TravelMateProfile() {
         <View style={s.card}>
           <Text style={s.cardLabel}>Gender</Text>
           <Text style={s.cardValue}>{GENDER_LABEL[profile.gender] ?? profile.gender}</Text>
-          <Text style={[s.cardLabel, { marginTop: 10 }]}>Show me</Text>
-          <Text style={s.cardValue}>{PREF_LABEL[profile.genderPref] ?? profile.genderPref}</Text>
+          <Text style={[s.cardLabel, { marginTop: 10 }]}>Passenger matching</Text>
+          <Text style={s.cardValue}>Same gender only</Text>
         </View>
 
         {profile.interests && profile.interests.length > 0 && (

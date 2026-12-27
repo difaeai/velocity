@@ -118,8 +118,8 @@ export function useEnsureTMProfile(): 'loading' | 'ready' | 'under18' | 'missing
           displayNameLower: name.toLowerCase(),
           age,
           gender: u.gender,
-          // The shared-ride answer they already gave on the home map.
-          genderPref: u.sharedRideGenderPref === 'same_gender' ? u.gender : 'any',
+          genderPref: u.gender,
+          genderPreference: u.gender,
           bio: '',
           interests: [],
           photoURL: typeof u.photoURL === 'string' && u.photoURL ? u.photoURL : null,
