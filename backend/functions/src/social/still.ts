@@ -32,7 +32,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { stockQuery } from './stockSearch';
-import { escapeArg, ffmpegPath, fit, fontDir, INK, LIME, PAPER, runFfmpeg } from './reel';
+import { escapeArg, ffmpegPath, fit, fontDir, INK, LIME, onLine, PAPER, runFfmpeg } from './reel';
 import type { ContentFormat, PostScript } from './types';
 
 export type StillAspect = '4:5' | '9:16';
@@ -106,13 +106,15 @@ export function planStill(params: {
   counter?: string | null;
   scene?: string;
   query?: string;
+  /** The largest the headline may be set. */
+  size?: number;
 }): StillCard {
   const { width, height } = SIZES[params.aspect];
   const band = BAND[params.aspect];
   const layout = params.layout ?? 'bottom';
   const textWidth = width - SIDE * 2 - (layout === 'highlight' ? PAD * 2 : 0);
 
-  const head = fit(params.headline.trim(), { start: layout === 'highlight' ? 96 : 112, min: 58, width: textWidth, maxLines: 5 });
+  const head = fit(params.headline.trim(), { start: params.size ?? (layout === 'highlight' ? 96 : 112), min: 58, width: textWidth, maxLines: 5 });
   const bodyText = params.body?.trim() ?? '';
   const body = bodyText ? fit(bodyText, { start: 46, min: 34, width: textWidth - PAD * 2, maxLines: 3 }) : null;
 
@@ -233,17 +235,24 @@ export interface StillPaths {
 export function typeCard(card: StillCard): StillCard {
   const band = BAND[card.aspect];
   const textWidth = card.width - SIDE * 2 - (card.layout === 'highlight' ? PAD * 2 : 0);
-  // The lines are re-joined and re-wrapped: the words are the card's, the
-  // wrapping belonged to the old size.
-  const head = fit(card.headline.lines.join(' '), { start: 150, min: 72, width: textWidth, maxLines: 6 });
   const bodyText = card.body?.lines.join(' ') ?? '';
   const body = bodyText ? fit(bodyText, { start: 54, min: 40, width: textWidth - PAD * 2, maxLines: 3 }) : null;
-
-  const headLine = Math.round(head.size * 1.12) + (card.layout === 'highlight' ? PAD * 2 : 0);
   const bodyLine = body ? Math.round(body.size * 1.25) + PAD : 0;
-  const headHeight = headLine * head.lines.length;
   const gap = body ? 52 : 0;
   const bodyHeight = body ? bodyLine * body.lines.length + PAD : 0;
+
+  // The lines are re-joined and re-wrapped: the words are the card's, the
+  // wrapping belonged to the old size.
+  const set = (start: number) => {
+    const head = fit(card.headline.lines.join(' '), { start, min: 72, width: textWidth, maxLines: 6 });
+    const headLine = Math.round(head.size * 1.12) + (card.layout === 'highlight' ? PAD * 2 : 0);
+    return { head, headLine, headHeight: headLine * head.lines.length };
+  };
+  let start = 150;
+  let laid = set(start);
+  // The largest size ran five lines deep, and the ask under it lay on the brand's name at the foot.
+  while (laid.headHeight + gap + bodyHeight > band.bottom - band.top && start > 72) laid = set((start -= 6));
+  const { head, headLine, headHeight } = laid;
   const block = headHeight + gap + bodyHeight;
   const top = Math.max(band.top, Math.round(band.top + (band.bottom - band.top - block) / 2));
 
@@ -252,6 +261,23 @@ export function typeCard(card: StillCard): StillCard {
     headline: { lines: head.lines, size: head.size, y: top, lineHeight: headLine },
     body: body ? { lines: body.lines, size: body.size, y: top + headHeight + gap, lineHeight: bodyLine } : null,
   };
+}
+
+/**
+ * The same card over a photograph nobody took for it. A drawn picture was asked
+ * to leave a calm third for the words; in one from the stock library a face
+ * stands there as often as not, and nearly always in the upper half: the first
+ * live post had its headline across a student's eyes. So the words go to the
+ * foot, small enough to stay in the lower half. Pure.
+ */
+export function stockCard(card: StillCard): StillCard {
+  return planStill({
+    ...card,
+    headline: card.headline.lines.join(' '),
+    body: card.body?.lines.join(' '),
+    layout: card.layout === 'top' ? 'bottom' : card.layout,
+    size: 84,
+  });
 }
 
 /** Dark gradients a card falls back to, one per piece: never the same flat black. */
@@ -310,7 +336,7 @@ export function stillGraph(card: StillCard, paths: StillPaths): string {
         : `fontcolor=${PAPER}:${shadow}`;
     push(
       `drawtext=fontfile='${escapeArg(paths.displayFont)}':textfile='${escapeArg(paths.textFiles[i])}':` +
-        `${look}:fontsize=${head.size}:x=${SIDE + (card.layout === 'highlight' ? PAD : 0)}:y=${y}`,
+        `${look}:fontsize=${head.size}:x=${SIDE + (card.layout === 'highlight' ? PAD : 0)}:y=${y}${onLine(head.size)}`,
     );
   });
 
@@ -322,7 +348,7 @@ export function stillGraph(card: StillCard, paths: StillPaths): string {
       push(
         `drawtext=fontfile='${escapeArg(paths.bodyFont)}':textfile='${escapeArg(paths.textFiles[head.lines.length + i])}':` +
           `fontcolor=${INK}:box=1:boxcolor=${pill}:boxborderw=${PAD}:fontsize=${body.size}:` +
-          `x=${SIDE + PAD}:y=${body.y + PAD + i * body.lineHeight}`,
+          `x=${SIDE + PAD}:y=${body.y + PAD + i * body.lineHeight}${onLine(body.size)}`,
       );
     });
   }
@@ -349,11 +375,11 @@ export function stillGraph(card: StillCard, paths: StillPaths): string {
 /** Render one card to JPEG bytes — the only format Instagram publishes. */
 export async function renderStill(
   laid: StillCard,
-  opts: { ffmpeg?: string; wordmark?: string; photo?: string | null; accent?: string } = {},
+  opts: { ffmpeg?: string; wordmark?: string; photo?: string | null; stock?: boolean; accent?: string } = {},
 ): Promise<Buffer> {
-  // Whether a picture was found is only known here, after `pictureFor` has
+  // Whether a picture was found, and whose, is only known here, after `pictureFor` has
   // tried, so this is where a card without one becomes a typographic poster.
-  const card = opts.photo ? laid : typeCard(laid);
+  const card = !opts.photo ? typeCard(laid) : opts.stock ? stockCard(laid) : laid;
   const dir = await mkdtemp(path.join(tmpdir(), 'velocity-still-'));
   try {
     const lines = [...card.headline.lines, ...(card.body?.lines ?? [])];

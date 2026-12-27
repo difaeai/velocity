@@ -383,6 +383,7 @@ async function renderAdReel(plan: AdPlanSpec, stamp: string, dir: string, accent
     const still = await renderStill(planStill({ headline: plan.lines[0], body: plan.headline, aspect: '9:16', layout: 'top' }), {
       wordmark: wordmark(),
       photo: pic?.path,
+      stock: pic?.source === 'stock',
       accent,
     });
     return { video, still };
@@ -415,6 +416,7 @@ async function makeCreativeMedia(plan: AdPlanSpec, stamp: string): Promise<{ sti
     const still = await renderStill(planStill({ headline: plan.lines[0], body, aspect: '4:5', layout: 'bottom' }), {
       wordmark: wordmark(),
       photo: pic?.path,
+      stock: pic?.source === 'stock',
       accent,
     });
     return { still, video: null };
@@ -958,6 +960,7 @@ async function designAd(params: {
       model: settings.textModel,
       system: adsSystem(await adsPerson(), settings),
       what: 'The campaign design',
+      live: true,
       prompt: [
         `THE CONVERSATION SO FAR, oldest first:\n${chat.map((m) => `${m.from === 'you' ? 'OWNER' : 'YOU'}: ${m.text}`).join('\n')}`,
         params.draft ? `THE PLAN SO FAR:\n${JSON.stringify(draft.plan)}` : '',
@@ -2709,14 +2712,14 @@ export const adminAdAction = deskCall('ads', { timeoutSeconds: 540, memory: '2Gi
   const ctx = requireAuth(req);
   const parsed = z
     .object({
-      campaignId: z.string().regex(/^(?:(?:(?:yt|tt)-)?\d{5,40}|x-[a-zA-Z0-9]{1,40}|li-\d{1,30})$/),
+      campaignId: z.string().regex(/^(?:(?:(?:yt|tt)-)?\d{5,40}|x-[a-zA-Z0-9]{1,40}|(?:li|pn)-\d{1,30})$/),
       action: z.enum(['launch', 'pause', 'resume', 'budget', 'apply', 'end', 'trim']),
       dailyBudget: z.number().positive().max(10_000_000).optional(),
     })
     .safeParse(req.data);
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Invalid request.');
   const { campaignId, action } = parsed.data;
-  if (/^(yt|tt|x|li)-/.test(campaignId)) return videoAdAction(campaignId, action, ctx.uid);
+  if (/^(yt|tt|x|li|pn)-/.test(campaignId)) return videoAdAction(campaignId, action, ctx.uid);
 
   const { cfg, token } = await ready();
   const ref = campaignRef(campaignId);

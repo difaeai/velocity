@@ -13,7 +13,7 @@ import { requireAdmin } from '../lib/guards';
 import { seal, tokenVaultReady } from '../social/secrets';
 import { HOUSE } from '../social/scope';
 import { countPlanned, type MonthPlan } from '../social/strategy';
-import { DEFAULT_SETTINGS, type SocialSettings } from '../social/types';
+import { DEFAULT_GEMINI_MODEL, DEFAULT_SETTINGS, type SocialSettings } from '../social/types';
 import type { PlanId } from '../studio/plans';
 import {
   AI_CONFIG,
@@ -33,9 +33,11 @@ import {
 import { featureOf } from './usage';
 
 /**
- * One word from the cheapest model, which proves the key is real AND that its
- * project can pay — a key with spent prepaid credit lists models happily and
- * refuses the first real call, which is the failure this exists to catch.
+ * One word from the model the desk writes with, which proves the key is real
+ * AND that its project can pay — a key with spent prepaid credit lists models
+ * happily and refuses the first real call, which is the failure this exists to
+ * catch. The cheaper 2.5 Flash-Lite is closed to new projects: it would refuse
+ * a new key that is in perfect order.
  */
 async function proveKey(key: string): Promise<string | null> {
   try {
@@ -43,7 +45,7 @@ async function proveKey(key: string): Promise<string | null> {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
-        model: 'gemini-2.5-flash-lite',
+        model: DEFAULT_GEMINI_MODEL,
         input: 'Reply with the single word: ok',
         store: false,
         generation_config: { max_output_tokens: 8 },
@@ -169,14 +171,17 @@ export const adminAiOverview = onCall(async (req) => {
 export const adminAiSetKey = onCall({ timeoutSeconds: 60 }, async (req) => {
   const ctx = requireAdmin(req);
   const parsed = z
-    .object({ slot: slotSchema, key: z.string().trim().regex(/^[A-Za-z0-9_-]{20,200}$/) })
+    .object({ slot: slotSchema, key: z.string().trim().regex(/^[A-Za-z0-9._-]{20,400}$/) })
     .safeParse(req.data ?? {});
-  if (!parsed.success) throw new HttpsError('invalid-argument', 'Paste the whole Gemini API key (it starts with AIza).');
+  if (!parsed.success) throw new HttpsError('invalid-argument', 'Paste the whole Gemini API key (it starts with AQ. or AIza).');
   if (!tokenVaultReady()) throw new HttpsError('failed-precondition', 'Keys cannot be stored safely right now (SOCIAL_TOKEN_KEY is missing).');
   const { slot, key } = parsed.data;
 
   const refused = await proveKey(key);
-  if (refused) throw new HttpsError('failed-precondition', `Google refused that key: ${refused}`);
+  if (refused) {
+    const fresh = refused.startsWith('401') ? ' A key made just now starts working after about a minute: try it again then.' : '';
+    throw new HttpsError('failed-precondition', `Google refused that key: ${refused}${fresh}`);
+  }
 
   const now = Date.now();
   await db.doc(AI_SECRET).set({ [slot]: seal(key), updatedAt: FieldValue.serverTimestamp() }, { merge: true });

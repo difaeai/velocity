@@ -273,19 +273,22 @@ async function profile(id: string): Promise<void> {
 async function findAndProfile(kind: string, city: string, max: number): Promise<{ found: number; added: number; note: string }> {
   const settings = await getSocialSettings();
   const notes: string[] = [];
-  const map = await findOnMap(kind, city).catch((e) => {
-    notes.push(`map: ${(e as Error).message}`);
+  const failed = (words: string) => (e: Error) => {
+    logger.warn('sales: a search failed', { kind, city, words, error: e.message });
+    notes.push(words);
     return [] as FoundBusiness[];
-  });
-  const searched = await findBySearch(kind, city, settings.textModel).catch((e) => {
-    notes.push(`search: ${(e as Error).message}`);
-    return [] as FoundBusiness[];
-  });
+  };
+  const [map, searched] = await Promise.all([
+    findOnMap(kind, city).catch(failed('The map was too busy to answer.')),
+    findBySearch(kind, city, settings.textModel).catch(failed('The web could not be searched.')),
+  ]);
+  if (notes.length === 2) throw new HttpsError('unavailable', 'Neither the map nor the web could be searched just now. Try again in a few minutes.');
   // Reachable first: an address to write to beats a phone number.
   const all = [...searched, ...map].sort((a, b) => Number(Boolean(b.email || b.website)) - Number(Boolean(a.email || a.website)));
   const added = (await addLeads(all, city)).slice(0, max);
-  for (const id of added) await profile(id);
-  return { found: all.length, added: added.length, note: notes.join('; ') };
+  // Five at a time: one after the other, slow sites could take the whole call's time.
+  for (let i = 0; i < added.length; i += 5) await Promise.all(added.slice(i, i + 5).map(profile));
+  return { found: all.length, added: added.length, note: notes.join(' ') };
 }
 
 /** Write emails for leads that have none yet (and someone to send to, in mailbox mode). */
@@ -900,7 +903,7 @@ export const salesLeadAction = deskCall('sales', { timeoutSeconds: 120 }, async 
       const sent = await sendApproved();
       // It sends whatever was approved, and this one may not have been among them.
       const now = (await ref.get()).data() as { status: LeadStatus; error?: string | null };
-      return { ok: true, sent, ...(now.status === 'sent' ? {} : { note: now.error || 'Not sent yet: it goes out by itself when there is room under today’s limit.' }) };
+      return { ok: now.status === 'sent', sent, ...(now.status === 'sent' ? {} : { note: now.error || 'Not sent yet: it goes out by itself when there is room under today’s limit.' }) };
     }
     return { ok: true };
   }
@@ -1111,7 +1114,7 @@ export const salesSweep = onSchedule(
         const kind = s.kinds[new Date().getUTCDate() % s.kinds.length];
         const found = await findAndProfile(kind, s.city, 10).catch((e) => ({ found: 0, added: 0, note: (e as Error).message }));
         const written = await writeFor(null, 10).catch(() => 0);
-        notes.push(`Found ${found.added} new ${kind} in ${s.city}, wrote ${written}.`);
+        notes.push(`Found ${found.added} new ${kind} in ${s.city}, wrote ${written}.${found.note ? ` ${found.note}` : ''}`);
       }
       // Replies first: whoever answered must be off the follow-up list before it is read.
       const inbox = await checkInbox(s).catch((e) => {

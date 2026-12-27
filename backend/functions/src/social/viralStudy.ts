@@ -206,6 +206,8 @@ export function studyQuery(settings: SocialSettings): string {
  * Gemini cannot read is one lesson missed, not a failed run.
  */
 export async function studyViral(params: { settings: SocialSettings; query?: string; links?: string[]; clip?: Buffer }): Promise<{
+  /** False when there was something to learn and nothing was. */
+  ok: boolean;
   watched: number;
   looked: number;
   note: string;
@@ -239,9 +241,10 @@ export async function studyViral(params: { settings: SocialSettings; query?: str
   }
   if (!candidates.length) {
     return {
+      ok: false,
       watched: 0,
       looked: 0,
-      note: 'Nothing to watch. The desk finds viral reels on YouTube, which needs either the YouTube account connected on the Set up page or a YOUTUBE_API_KEY. Until one of those exists it can still study any reel you paste in yourself.',
+      note: 'Nothing to watch. To find viral reels by itself the desk needs your YouTube account, connected on the Connected accounts page. Until then it can study any reel you give it yourself.',
     };
   }
 
@@ -254,7 +257,7 @@ export async function studyViral(params: { settings: SocialSettings; query?: str
   if (!fresh.length) {
     // Handed over once more: it is the newest lesson again.
     if (handed.length) await Promise.all(candidates.map((c) => studyRef().doc(c.videoId).update({ atMs: Date.now() })));
-    return { watched: 0, looked: candidates.length, note: 'Every reel it found had already been studied.' };
+    return { ok: true, watched: 0, looked: candidates.length, note: 'Every reel it found had already been studied.' };
   }
 
   let watched = 0;
@@ -291,6 +294,7 @@ export async function studyViral(params: { settings: SocialSettings; query?: str
   for (const old of all.docs.slice(STUDY_KEEP)) await old.ref.delete().catch(() => undefined);
 
   return {
+    ok: watched > 0,
     watched,
     looked: candidates.length,
     note: watched
@@ -322,7 +326,8 @@ export const researchStudyViral = deskCall('research', { asks: 0.02, timeoutSeco
   }
   if (!geminiReady()) {
     return {
-      note: 'Watching a video needs Gemini, and GEMINI_KEY_RESEARCH is not set. What was learned before is below.',
+      ok: false,
+      note: 'Videos cannot be watched just now: the AI for it is not switched on. What was learned before is below.',
       ...(await learnedStyle()),
       studies: await recentStudies(),
     };
@@ -333,7 +338,7 @@ export const researchStudyViral = deskCall('research', { asks: 0.02, timeoutSeco
   const clip = ask.clip ? await takeCopy(ask.clip) : undefined;
   const run = await studyViral({ settings, query: ask.query, links: ask.links, clip });
   // The note first: Vexa in the browser reads the beginning of an answer.
-  return { note: run.note, ...(await learnedStyle()), studies: await recentStudies() };
+  return { ok: run.ok, note: run.note, ...(await learnedStyle()), studies: await recentStudies() };
 });
 
 /** Everything studied, for the screen: the numbers and the breakdown, newest first. */

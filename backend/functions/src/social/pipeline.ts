@@ -439,6 +439,8 @@ async function runTeam(params: {
         seo,
         recentHooks: hooks,
         feedback,
+        // Asked for a change, the writer works on the version they saw, not on a blank page.
+        current: script && feedback.length ? { script, caption: caption.replace(/\n\n#\S+(?: #\S+)*$/, '') } : null,
         // Their own voice is on file for these exact words: a line reused
         // verbatim is a reel narrated by the owner rather than by a model.
         recordedLines: await recordedVoiceLines().catch(() => []),
@@ -529,6 +531,7 @@ async function runTeam(params: {
           plan,
           seo,
           feedback,
+          current: feedback.length ? direction : null,
         });
         direction = result.direction;
         briefNote = result.note;
@@ -681,7 +684,9 @@ async function runTeam(params: {
           candidates: candidates.length ? candidates : connected,
           feedback,
         });
-        await patch(params.id, { captions: distribution.captions, targets: distribution.targets });
+        // Merged alone, a network left out this time would keep the words of the version before.
+        const captions = { ...Object.fromEntries(PLATFORMS.map((p) => [p, FieldValue.delete()])), ...distribution.captions };
+        await patch(params.id, { captions, targets: distribution.targets });
         await done(
           'distribute',
           manager,
@@ -963,7 +968,7 @@ async function reelArt(params: {
     const card = planStill({ headline: params.script.hook, aspect: '9:16', layout: 'top', scene });
     const stored = await storeFile({
       path: `${postFolder(params.id)}/cover.jpg`,
-      bytes: await renderStill(card, { wordmark: wordmark(), photo: pic?.path, accent: deskAccent() }),
+      bytes: await renderStill(card, { wordmark: wordmark(), photo: pic?.path, stock: pic?.source === 'stock', accent: deskAccent() }),
       contentType: 'image/jpeg',
     });
     const cover: MediaAsset = {
@@ -1033,7 +1038,7 @@ async function renderStillsAndAttach(params: {
       sources[pic?.source ?? 'gradient'] = (sources[pic?.source ?? 'gradient'] ?? 0) + 1;
       const stored = await storeFile({
         path: `${postFolder(params.id)}/slide-${slide}.jpg`,
-        bytes: await renderStill(card, { wordmark: wordmark(), photo: pic?.path, accent: deskAccent() }),
+        bytes: await renderStill(card, { wordmark: wordmark(), photo: pic?.path, stock: pic?.source === 'stock', accent: deskAccent() }),
         contentType: 'image/jpeg',
       });
       made.push({
@@ -1292,7 +1297,7 @@ export async function claimForPublish(id: string, only?: Platform[]): Promise<{ 
  * partial failure retries only the ones that refused — never a second copy on
  * the ones that worked.
  */
-async function publishPost(id: string, only?: Platform[]): Promise<{ published: number; failed: number }> {
+async function publishPost(id: string, only?: Platform[]): Promise<{ published: number; failed: number; note: string }> {
   const { post, targets } = await claimForPublish(id, only);
   const format = post.format ?? 'reel';
   const live = (p: Platform) => post.results?.[p]?.ok === true;
@@ -1311,7 +1316,7 @@ async function publishPost(id: string, only?: Platform[]): Promise<{ published: 
   const manager = assign(team, 'distribute')?.employee ?? null;
   const signed = { employeeId: manager?.id ?? null, name: manager?.name ?? 'The desk', role: manager?.role ?? null };
 
-  const results: Record<string, unknown> = {};
+  const results: SocialPost['results'] = {};
   let published = 0;
   let failed = 0;
 
@@ -1363,7 +1368,7 @@ async function publishPost(id: string, only?: Platform[]): Promise<{ published: 
 
   // Judged over every network the piece was meant for, counting the ones an
   // earlier attempt already got it onto.
-  const merged = { ...post.results, ...results } as SocialPost['results'];
+  const merged = { ...post.results, ...results };
   const meant = (post.targets ?? []).filter((p) => postsOnItsOwn(p) && supports(p, format));
   const liveNow = meant.filter((p) => merged[p]?.ok).length;
   const status: PostStatus = liveNow === 0 ? 'failed' : liveNow < meant.length ? 'partial' : 'published';
@@ -1381,8 +1386,14 @@ async function publishPost(id: string, only?: Platform[]): Promise<{ published: 
   });
   if (manager && published > 0) await creditWork(manager.id);
 
-  return { published, failed };
+  return { published, failed, note: refusals(results) };
 }
+
+/** Which networks turned a piece down, and what each of them said. Pure. */
+export const refusals = (results: SocialPost['results'] | undefined): string =>
+  Object.entries(results ?? {})
+    .flatMap(([on, r]) => (r.ok ? [] : [`Not on ${on}: ${r.error}`]))
+    .join('; ');
 
 // ── the trigger ─────────────────────────────────────────────────────────────
 
@@ -1999,6 +2010,20 @@ const SCOPE_STAGES: Record<RevisionScope, Stage[]> = {
   caption: [],
 };
 
+/** What a person's own reel says on YouTube: its caption, the first line of it as the title. */
+const ownYoutube = (caption: string) => ({
+  title: caption.split('\n')[0].slice(0, 90),
+  description: caption,
+  tags: [...caption.matchAll(/#([\p{L}\p{N}_]+)/gu)].map((m) => m[1]).slice(0, 20),
+});
+
+/** A new caption in place of the old one: what was written for each network from the old one would go out instead (`captionFor`). */
+const newCaption = (post: SocialPost, caption: string) => ({
+  caption,
+  captions: {},
+  ...(post.script ? {} : { search: { youtube: ownYoutube(caption), webAngle: '', note: '' } }),
+});
+
 /**
  * Ask for changes.
  *
@@ -2042,7 +2067,7 @@ export const adminRequestSocialChanges = deskCall('content',
     // A caption-only note never touches the media, and never re-briefs a stage.
     if (scope.length === 1 && scope[0] === 'caption') {
       const settings = await getSocialSettings();
-      if (!post.script) throw new HttpsError('failed-precondition', 'That piece has no script to rewrite.');
+      if (!post.script && !post.caption) throw new HttpsError('failed-precondition', 'That piece has no words to rewrite.');
       const writer = assign(await activeTeam(), 'script')?.employee;
       if (!writer) throw new HttpsError('failed-precondition', 'No content writer on the team to rewrite it.');
 
@@ -2056,13 +2081,14 @@ export const adminRequestSocialChanges = deskCall('content',
       const rewritten = await rewriteCaption({
         employee: writer,
         settings,
-        script: post.script,
+        // A person's own reel has a caption and no script.
+        script: post.script ?? { hook: post.caption.split('\n')[0], hookVariants: [], frames: [], voiceover: '', cta: '', rationale: '', viralHook: '' },
         currentCaption: post.caption,
         hashtags: post.hashtags ?? [],
         feedback: [...feedbackFrom(post), feedback],
       });
       await patch(postId, {
-        caption: `${rewritten.caption}\n\n${rewritten.hashtags.map((h) => `#${h}`).join(' ')}`.trim(),
+        ...newCaption(post, `${rewritten.caption}\n\n${rewritten.hashtags.map((h) => `#${h}`).join(' ')}`.trim()),
         hashtags: rewritten.hashtags,
         quality: rewritten.quality,
         status: 'awaiting_approval' as PostStatus,
@@ -2140,7 +2166,7 @@ export const adminReviewSocialPost = deskCall('content',
       publishQueuedAtMs: Date.now(),
       scheduled: ahead,
       error: null,
-      ...(caption !== undefined ? { caption } : {}),
+      ...(caption !== undefined && caption !== post.caption ? newCaption(post, caption) : {}),
       ...(targets ? { targets } : {}),
     });
 
@@ -2149,8 +2175,8 @@ export const adminReviewSocialPost = deskCall('content',
     }
     if (!publishNow) return { ok: true, status: 'ready' };
 
-    const { published, failed } = await publishPost(postId, targets);
-    return { ok: published > 0, published, failed };
+    const out = await publishPost(postId, targets);
+    return { ok: out.published > 0, ...out };
   },
 );
 
@@ -2194,7 +2220,7 @@ export const adminScheduleOwnReel = deskCall('content', { timeoutSeconds: 300, m
   if ((await postRef(id).get()).exists) throw taken();
   const media = [await keepUpload({ postId: id, format: 'reel', storagePath, kind: 'video', slide: 1, alt: '' })];
 
-  const tags = [...caption.matchAll(/#([\p{L}\p{N}_]+)/gu)].map((m) => m[1]).slice(0, 20);
+  const youtube = ownYoutube(caption);
   try {
     // create, not set: two presses for one minute must not overwrite each other.
     await postRef(id).create({
@@ -2209,11 +2235,11 @@ export const adminScheduleOwnReel = deskCall('content', { timeoutSeconds: 300, m
       script: null,
       caption,
       captions: {},
-      hashtags: tags,
+      hashtags: youtube.tags,
       facts: {},
       research: null,
       seo: null,
-      search: { youtube: { title: caption.split('\n')[0].slice(0, 90), description: caption, tags }, webAngle: '', note: '' },
+      search: { youtube, webAngle: '', note: '' },
       ads: null,
       direction: null,
       cut: null,
@@ -2251,8 +2277,8 @@ export const adminPublishSocialPost = deskCall('content',
       .safeParse(req.data);
     if (!parsed.success) throw new HttpsError('invalid-argument', 'Invalid request.');
 
-    const { published, failed } = await publishPost(parsed.data.postId, parsed.data.platforms);
-    return { ok: published > 0, published, failed };
+    const out = await publishPost(parsed.data.postId, parsed.data.platforms);
+    return { ok: out.published > 0, ...out };
   },
 );
 

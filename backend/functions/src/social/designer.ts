@@ -75,6 +75,8 @@ export async function directFrames(params: {
   /** Alt text the SEO desk already wrote, if they were round before us. */
   seo: SeoPack | null;
   feedback: string[];
+  /** The frames of the version a change was asked for. */
+  current?: { overlay: string }[] | null;
 }): Promise<DirectedFrame[]> {
   const spec = FORMAT_SPECS[params.format];
 
@@ -115,6 +117,9 @@ Reply with one JSON object and nothing else:
             .join('\n')}`
         : '',
       feedbackBlock(params.feedback),
+      params.current?.length
+        ? `THE WORDS ON IT NOW, frame by frame. Keep them as overlay unless the last point above changes them:\n${params.current.map((f, i) => `${i + 1}. ${f.overlay}`).join('\n')}`
+        : '',
     ]
       .filter(Boolean)
       .join('\n'),
@@ -182,6 +187,7 @@ export async function design(params: {
   plan: ContentPlan | null;
   seo: SeoPack | null;
   feedback: string[];
+  current?: { overlay: string }[] | null;
 }): Promise<DesignResult> {
   const spec = FORMAT_SPECS[params.format];
   const isVideo = spec.kind === 'video';
@@ -196,6 +202,7 @@ export async function design(params: {
     count,
     seo: params.seo,
     feedback: params.feedback,
+    current: params.current,
   });
 
   const direction = directed.map((frame, index) => ({

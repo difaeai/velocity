@@ -88,6 +88,20 @@ export class ModelError extends Error {
   }
 }
 
+const NO_ANSWER = 'My AI could not answer just now. Try again in a few minutes.';
+
+export const isEngineError = (e: unknown): e is Error => e instanceof Error && /^(Model|Claude|Gemini|FreeModel)Error$/.test(e.name);
+
+/**
+ * A failure as a customer may read it, on a post or in an answer. An engine's own words ("Your prepayment credits are
+ * depleted") are about our key and our billing: they stay in the log, and with the house, which can do something about them.
+ */
+export function forReader(e: unknown): unknown {
+  if (!isEngineError(e) || e instanceof ModelError || currentWorkspace() === HOUSE) return e;
+  logger.error('social: the AI gave a customer no answer', { wid: currentWorkspace(), error: e.message.slice(0, 300) });
+  return new ModelError(NO_ANSWER);
+}
+
 /**
  * Engines whose account refused for money or a spent quota, and until when.
  * Per instance on purpose: each instance pays one failed call to learn it, and
@@ -161,17 +175,18 @@ export async function generateText(req: TextRequest): Promise<TextResult> {
         case 'free':
           return await freeModelText(req);
         default:
-          // Reached only by a caller that skipped `modelReady()`. Every stage
-          // checks, so this is a programming error rather than a configuration
-          // one, and it says so.
-          throw new ModelError(
-            'No model is configured. Every stage is meant to check modelReady() and compose locally instead.',
-          );
+          // A stage checks `modelReady()` and composes it itself instead; what cannot be composed ends here.
+          throw new ModelError(NO_ANSWER);
       }
     } catch (e) {
       const message = (e as Error).message ?? '';
+      // Nobody behind Gemini can search, and a refused search says nothing about its writing: that stays with it.
+      if (req.grounded && engine === 'gemini' && (outOfCredit(message) || modelGone(message))) {
+        logger.warn('social: the web search was refused', { what: req.what, error: message.slice(0, 300) });
+        throw new ModelError('The web could not be searched just now. Try again in a few minutes.');
+      }
       const busy = Boolean(req.live) && BUSY.test(message) && !isDailyQuota(message);
-      if (engine === 'local' || !(busy || outOfCredit(message) || modelGone(message))) throw e;
+      if (engine === 'local' || !(busy || outOfCredit(message) || modelGone(message))) throw forReader(e);
       benchedUntil[engine] = Date.now() + (busy ? BUSY_MS : BENCH_MS);
       // `error`, not `message`: the logger's own message field overwrote the refusal, so nobody could read why.
       logger.warn('social: an engine refused; the next one answers', { engine, error: message.slice(0, 300) });
@@ -179,7 +194,7 @@ export async function generateText(req: TextRequest): Promise<TextResult> {
       if (activeEngine() === 'local') {
         // A busy moment is often over in seconds, so with nobody left the next question asks the busy ones again.
         for (const b of Object.keys(benchedUntil) as Engine[]) if (benchedUntil[b]! <= Date.now() + BUSY_MS) delete benchedUntil[b];
-        throw e;
+        throw forReader(e);
       }
     }
   }

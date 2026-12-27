@@ -608,7 +608,8 @@ export const runSeoAudit = accountCall(async (req) => {
     url: u.toString(),
     ranAt: FieldValue.serverTimestamp(),
     findings,
-    searchAds: searchAdsPlan({ url: u.toString(), html: page!.body }),
+    // The words of an error page are no plan for an ad.
+    searchAds: page!.status < 400 ? searchAdsPlan({ url: u.toString(), html: page!.body }) : null,
     counts: {
       critical: findings.filter((f) => f.severity === 'critical').length,
       important: findings.filter((f) => f.severity === 'important').length,
@@ -618,7 +619,8 @@ export const runSeoAudit = accountCall(async (req) => {
   await sdb.doc('socialConfig/seo').set(report, { merge: true });
 
   logger.info('SEO audit run', { url: u.toString(), findings: findings.length });
-  return { ok: true, ...report, ranAt: Date.now() };
+  // The page asks for `ranAtMs`, here as in `getSeoReport`: without it a finished check looks like none.
+  return { ok: true, ...report, ranAt: null, ranAtMs: Date.now() };
 });
 
 /** What the SEO page shows when it opens. */

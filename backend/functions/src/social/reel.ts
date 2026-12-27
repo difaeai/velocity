@@ -332,6 +332,12 @@ function riseExpr(baseY: number, start: number): string {
   return `${baseY}+${LIFT}*max(0,1-(t-${start})/${IN})`;
 }
 
+/**
+ * ffmpeg puts the top of a text's tallest letter at `y`, so "one" rose above "hot" by the height of an "h". Added to `y`, this
+ * stands every text of one size on the same line. 0.73 of the size is how high an "h" is in both our fonts.
+ */
+export const onLine = (size: number): string => `+${Math.round(size * 0.73)}-max_glyph_a`;
+
 export interface GraphPaths {
   /** One file per line of text, already written out. */
   textFiles: string[][];
@@ -545,7 +551,7 @@ export function filterGraph(plan: ReelPlan, paths: GraphPaths): string {
       const start = round(beat.start + li * 0.09);
       // A lower third stays still: words sliding up under a picture reads as a
       // bug, where in the middle of the frame it reads as the design.
-      const yExpr = first || style.place === 'lower' ? `${y}` : riseExpr(y, start);
+      const yExpr = (first || style.place === 'lower' ? `${y}` : riseExpr(y, start)) + onLine(size);
       const alpha = first
         ? `if(lt(t,${round(beat.end - 0.22)}),1,max(0,(${beat.end}-t)/0.22))`
         : alphaExpr(start, beat.end);

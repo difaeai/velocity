@@ -22,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { freeModelReady, freeModelText, resolveFreeModel, tokensOver } from '../freeModel';
 import { activeEngine, generateText, modelGone, modelReady, outOfCredit, resetEngineBench } from '../engine';
+import { scope } from '../scope';
 import { DEFAULT_FREE_MODEL } from '../types';
 
 const saved = {
@@ -119,6 +120,15 @@ describe('which engine answers', () => {
     expect(activeEngine()).toBe('free');
   });
 
+  it('leaves the writing with Gemini when only the web search was refused, and says so without our key and billing', async () => {
+    // Every refused search used to bench it for an hour: the whole day was then written by the free model.
+    process.env.GEMINI_KEY_RESEARCH = 'gem-test';
+    vi.stubGlobal('fetch', vi.fn(async () => failure(429, 'GenerateRequestsPerDay quota exceeded, check your plan and billing details')));
+
+    await expect(generateText({ model: '', system: 's', prompt: 'p', grounded: true })).rejects.toThrow(/^The web could not be searched just now/);
+    expect(activeEngine()).toBe('gemini');
+  });
+
   it('does not keep somebody waiting for a busy Gemini: the free model answers, and Gemini is soon asked again', async () => {
     vi.useFakeTimers();
     process.env.GEMINI_KEY_RESEARCH = 'gem-test';
@@ -149,6 +159,14 @@ describe('which engine answers', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(failure(400, 'Invalid argument: the prompt is empty')));
     await expect(generateText({ model: '', system: 's', prompt: 'p' })).rejects.toThrow(/400/);
     expect(activeEngine()).toBe('gemini');
+  });
+
+  it('writes nothing on a customer’s post of what was said about our key', async () => {
+    process.env.GEMINI_KEY_RESEARCH = 'gem-test';
+    vi.stubGlobal('fetch', vi.fn(async () => failure(403, 'Your API key was reported as leaked.')));
+    const asked = () => generateText({ model: '', system: 's', prompt: 'p' });
+    await expect(scope.run({ wid: 'shop-1', brand: null }, asked)).rejects.toThrow(/^My AI could not answer just now/);
+    await expect(asked()).rejects.toThrow(/leaked/);
   });
 
   it('benches the free model when its model id is gone, so the local writer takes over', async () => {

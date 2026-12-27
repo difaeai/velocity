@@ -7,7 +7,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { dayKey } from '../../analytics';
 import { clearFirestore, db } from '../../travelMate/__tests__/helpers';
-import { claimForPublish, goesOutAtMs, ownReelId, socialPublishSweep } from '../pipeline';
+import { captionFor } from '../manager';
+import { adminReviewSocialPost, claimForPublish, goesOutAtMs, ownReelId, socialPublishSweep } from '../pipeline';
+import type { SocialPost } from '../types';
 
 const video = { kind: 'video', provider: 'manual', storagePath: 'social/x/video.mp4', url: 'https://storage.example/v.mp4', urlExpiresAtMs: Date.now() + 86_400_000, slide: 1, alt: '' };
 
@@ -52,6 +54,24 @@ describe('a reel booked for its own minute', () => {
     const later = (await db().doc('socialPosts/later').get()).data()!;
     expect(later.status).toBe('ready');
     expect(later.results).toEqual({});
+  });
+
+  it('goes out with the words the person approved, on every network', async () => {
+    const approve = async (id: string, caption: string) => {
+      const request = { data: { postId: id, approve: true, caption }, auth: { uid: 'owner', token: { role: 'admin' } } };
+      await (adminReviewSocialPost as unknown as { run: (r: unknown) => Promise<unknown> }).run(request);
+      const post = (await db().doc(`socialPosts/${id}`).get()).data() as SocialPost;
+      return { instagram: captionFor('instagram', post.caption, post.captions), facebook: captionFor('facebook', post.caption, post.captions), youtube: post.search?.youtube?.title };
+    };
+    // Written by the team, each network with words of its own.
+    const captions = { instagram: 'Sasti ride #islamabad', facebook: 'Sasti ride, har roz' };
+    await seed('made', Date.now() + 10 * 60_000);
+    await db().doc('socialPosts/made').update({ script: { hook: 'Sasti ride' }, captions, search: { youtube: { title: 'A cheap ride' } } });
+    expect(await approve('made', 'Sasti ride')).toEqual({ ...captions, youtube: 'A cheap ride' });
+    expect(await approve('made', 'Akelay kyun jana?')).toEqual({ instagram: 'Akelay kyun jana?', facebook: 'Akelay kyun jana?', youtube: 'A cheap ride' });
+    // Their own video: YouTube has its caption too.
+    await seed('own', Date.now() + 10 * 60_000);
+    expect(await approve('own', 'Akelay kyun jana?\nSath jao')).toMatchObject({ instagram: 'Akelay kyun jana?\nSath jao', youtube: 'Akelay kyun jana?' });
   });
 
   it('carries the booking person’s approval to YouTube', async () => {

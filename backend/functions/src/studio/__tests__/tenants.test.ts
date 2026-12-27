@@ -9,13 +9,14 @@
  * content month, and the schedulers visiting only the customers a job is for.
  */
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import type { CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 
 import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
 import { CAP_RESERVE_USD, monthKey, overBudget, resetAiCache, usageId, warmAi } from '../../ai/config';
 import { recordAi } from '../../ai/usage';
-import { activeEngine, modelReady } from '../../social/engine';
-import { HOUSE, deskWorkspace, forEachWorkspace, inWorkspace, sdb } from '../../social/workspace';
+import { activeEngine, ModelError, modelReady } from '../../social/engine';
+import { GeminiError } from '../../social/gemini';
+import { HOUSE, deskCall, deskWorkspace, forEachWorkspace, inWorkspace, sdb } from '../../social/workspace';
 import { currentWorkspace } from '../../social/scope';
 import { PLANS, type Need, type PlanId, type Workspace } from '../plans';
 
@@ -107,6 +108,20 @@ describe('every plan gets exactly its parts', () => {
       await expect(reach('lapsed', need)).rejects.toThrow(/trial day is over/);
       await expect(reach('paused', need)).rejects.toThrow(/paused this workspace/);
     }
+  });
+
+  it('is told in words that the AI failed, without what Google wrote about our key and billing', async () => {
+    const wid = await customer('failing', 'content');
+    const job = (e: Error) => deskCall('content', async () => { throw e; });
+    const refusedWith = (e: Error) => job(e).run(asUser({}, `owner-${wid}`, { ws: wid }));
+    const empty = new GeminiError('402: Your prepayment credits are depleted.');
+    // Finding people on the web ended so on 27 December 2026: a bare "INTERNAL" after a minute's wait.
+    await expect(refusedWith(empty)).rejects.toMatchObject({ code: 'unavailable', message: expect.stringMatching(/^My AI could not answer/) });
+    // The house can do something about it, so it reads why.
+    await expect(job(empty).run(asUser({}, 'boss', { role: 'admin' }))).rejects.toMatchObject({ code: 'unavailable', message: empty.message });
+    // What we say ourselves stays as it is.
+    await expect(refusedWith(new ModelError('The web could not be searched just now.'))).rejects.toMatchObject({ code: 'unavailable', message: 'The web could not be searched just now.' });
+    await expect(refusedWith(new HttpsError('not-found', 'That post is gone.'))).rejects.toMatchObject({ code: 'not-found', message: 'That post is gone.' });
   });
 
   it('nobody reaches another customer’s desk, or the house, by claiming it', async () => {

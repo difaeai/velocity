@@ -19,6 +19,8 @@ describe('Vexa sessions', () => {
     expect(generateText).toHaveBeenCalledTimes(1);
     await run(vexaChatSend, request('owner', { ...input, requestId: 'request-b', text: 'Shorten it' }));
     expect(vi.mocked(generateText).mock.lastCall?.[0].prompt).toContain('Draft a launch post.');
+    // Somebody waits at the screen: a busy minute is not sat out.
+    expect(vi.mocked(generateText).mock.lastCall?.[0].live).toBe(true);
     await run(vexaChatSend, request('owner', { ...input, sessionId: 'session-b', text: 'New topic' }));
     expect(vi.mocked(generateText).mock.lastCall?.[0].prompt).not.toContain('Draft a launch post.');
     expect((await run(vexaChatHistory, request('owner', {}))).rows).toHaveLength(2);

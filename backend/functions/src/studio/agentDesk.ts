@@ -13,12 +13,13 @@ import { adsConfig, type AdDraftDoc, type AdsConfig, type DummyCampaign } from '
 import { AD_OBJECTIVES, peopleOf } from '../social/adsExpert';
 import type { BoosterHit } from '../social/booster';
 import type { CampaignIdeasDoc } from '../social/campaignIdeas';
-import { isAhead } from '../social/pipeline';
+import { captionFor } from '../social/manager';
+import { isAhead, refusals } from '../social/pipeline';
 import type { ProductHuntDoc } from '../social/productHunt';
 import { youtubeLink } from '../social/reference';
 import { getSocialSettings } from '../social/settings';
 import type { StoreDoc } from '../social/store';
-import { FORMATS, PLATFORMS, WORKING_STATUSES, type SocialAccount, type SocialComment, type SocialPost, type SocialSettings } from '../social/types';
+import { FORMATS, PLATFORMS, WORKING_STATUSES, type Platform, type SocialAccount, type SocialComment, type SocialPost, type SocialSettings } from '../social/types';
 import type { ViralStudy } from '../social/viralStudy';
 import { sdb } from '../social/workspace';
 
@@ -43,7 +44,7 @@ export interface Desk {
   adAccount: Pick<AdsConfig, 'adAccountId' | 'currency' | 'dailyCap' | 'maxDays' | 'goals'>;
   store: StoreDoc | null;
   /** What they taught the team ("Make me Learn" in the phone app), and how far it works by itself. */
-  team: Pick<SocialSettings, 'crewInstructions' | 'enabled' | 'autoPublish' | 'dailyStory'>;
+  team: Pick<SocialSettings, 'crewInstructions' | 'enabled' | 'autoPublish' | 'dailyStory' | 'engagementEnabled' | 'autoReply'>;
   /** Emails to buyers that wait for their yes: a first one, or the answer to somebody who wrote back. */
   leads: (LeadDoc & { id: string })[];
   /** `ready`: there is a mailbox to send them from. `direct`: they chose once that emails go out without a yes. */
@@ -117,9 +118,16 @@ const RULES_MAX = 4000;
 const list = (title: string, rows: string[]) => `${title}: ${rows.length ? `\n${rows.map((r, i) => `${i + 1}. ${r}`).join('\n')}` : 'none'}`;
 const short = (s: unknown, max = 120) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const titleOf = (p: SocialPost) => short(p.script?.hook || p.caption || p.angle, 90) || p.format;
+/** What will stand under it on each of these networks, said once where they get the same. */
+const wordsOn = (p: SocialPost, targets: Platform[]) => {
+  const words = targets.map((t) => captionFor(t, p.caption ?? '', p.captions));
+  return new Set(words).size < 2 ? (words[0] ?? '') : targets.map((t, i) => `${t}: ${words[i]}`).join('\n\n');
+};
 /** Booked for later: approving it now does not send it now. */
 const later = (p: SocialPost) => (p.publishAtMs ? p.publishAtMs > Date.now() : isAhead(p.date));
 const live = (c: Campaign) => (c.effectiveStatus ?? c.status) === 'ACTIVE';
+/** Every new comment gets its answer in public as soon as it is read. A new customer starts that way. */
+const answers = (d: Desk) => d.team.engagementEnabled && d.team.autoReply;
 
 /** A hunt as somebody deciding what to sell needs it: only what a page said, and what nobody could find out. */
 function huntText(h: ProductHuntDoc): string {
@@ -160,7 +168,8 @@ export function deskText(d: Desk, comments = true): string {
   const status = (p: SocialPost) =>
     p.status === 'awaiting_approval' ? 'ready, waits for their yes'
     : p.status === 'ready' ? (later(p) ? 'approved, goes out on its day' : 'approved, going out')
-    : p.status === 'failed' ? `failed: ${short(p.error, 80)}`
+    : p.status === 'failed' ? `failed: ${short(refusals(p.results) || p.error, 240)}`
+    : p.status === 'partial' ? `posted, but not everywhere: ${short(refusals(p.results), 240)}`
     : WORKING_STATUSES.includes(p.status) ? 'being made' : p.status.replace('_', ' ');
   const sales = d.store?.sales;
   const { adAccountId, currency, dailyCap, maxDays, goals } = d.adAccount;
@@ -176,7 +185,7 @@ export function deskText(d: Desk, comments = true): string {
       ? `STORE: ${d.store.url}${sales ? `, this week ${sales.week.orders} orders worth ${Math.round(sales.week.revenue)} ${sales.currency}, 30 days ${sales.month.orders} orders worth ${Math.round(sales.month.revenue)} ${sales.currency}` : ''}`
       : 'STORE: none connected',
     list('RULES for the team', rulesOf(d).slice(0, 15).map((r) => short(r, 160))),
-    `THE TEAM ${d.team.enabled ? `makes new posts every day${d.team.dailyStory ? ', with a story every day' : ''}` : 'makes posts only when asked'}; what it made ${d.team.autoPublish ? 'goes out without asking them' : 'waits for their yes'}`,
+    `THE TEAM ${d.team.enabled ? `makes new posts every day${d.team.dailyStory ? ', with a story every day' : ''}` : 'makes posts only when asked'}; what it made ${d.team.autoPublish ? 'goes out without asking them' : 'waits for their yes'}; it answers comments ${answers(d) ? 'without asking them' : 'only on their yes'}`,
     list(
       `EMAILS TO BUYERS that wait for their yes${d.mail.ready ? '' : ' (no mailbox is connected: none can be sent before they do that at https://velocityrides.app/dashboard/social/sales)'}`,
       d.leads.map((l) => `${short(l.name, 60)}${l.status === 'replied' ? ` wrote back "${short(l.reply?.text, 160)}"; the answer` : ''}: "${short(emailOf(l)?.subject, 80)}", ${short(emailOf(l)?.body, 160)}`),
@@ -196,7 +205,7 @@ const desk = z.literal('desk');
 /** A task as the model writes it: `n` is a number from `deskText`. */
 export const deskTask = z.discriminatedUnion('task', [
   z.object({ do: desk, task: z.literal('make'), kind: z.enum(FORMATS), text: z.string().trim().min(3).max(1500), like: video, on }),
-  z.object({ do: desk, task: z.literal('change'), n, text: z.string().trim().min(3).max(2000) }),
+  z.object({ do: desk, task: z.literal('change'), n, text: z.string().trim().min(3).max(2000), part: z.literal('caption').optional().catch(undefined) }),
   z.object({ do: desk, task: z.literal('publish'), n, on }),
   z.object({ do: desk, task: z.literal('turn_down'), n }),
   z.object({ do: desk, task: z.literal('delete'), n }),
@@ -240,7 +249,15 @@ export interface DeskCall {
 
 /** Turn a task into the callable that does it. `here` is the address of the page they have open. Pure. */
 export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk, here = ''): DeskCall {
-  const go = (call: string, data: DeskCall['data'], name: string, ask = false, words = ''): DeskCall => ({ do: 'desk', call, data, name, words, ask });
+  const go = (call: string, data: DeskCall['data'], name: string, ask = false, words = ''): DeskCall => ({
+    do: 'desk',
+    call,
+    // What nobody said is left out: on its way an empty value turns into a null, and the desk's functions refuse those.
+    data: Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined)),
+    name,
+    words,
+    ask,
+  });
   const no = (why: string) => go('', {}, why);
   /** `watch` is empty for YouTube, where our team can watch it by itself. */
   const video = (raw: string): { url: string; watch: { watch?: string }; youtube: boolean } | null => {
@@ -276,16 +293,20 @@ export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk, here = ''): De
       if (p.status === 'published') return no(`"${titleOf(p)}" is already posted`);
       if (t.task === 'publish' && !t.on && p.status === 'ready' && later(p)) return no(`"${titleOf(p)}" is approved already and goes out on ${p.date}`);
       if (t.task === 'change') {
-        return go('adminRequestSocialChanges', { postId: p.id, feedback: t.text, scope: ['script', 'caption'] }, `Change the ${p.format} "${titleOf(p)}": ${short(t.text, 200)}`);
+        // A video of their own was not written by the team: only its text can change.
+        const part = t.part ?? (p.script || p.status === 'failed' ? 'script' : 'caption');
+        return go('adminRequestSocialChanges', { postId: p.id, feedback: t.text, scope: [part] }, `Change the ${part === 'caption' ? 'text under the ' : ''}${p.format} "${titleOf(p)}": ${short(t.text, 200)}`);
       }
       if (t.task === 'turn_down') return go('adminReviewSocialPost', { postId: p.id, approve: false }, `Turn down the ${p.format} "${titleOf(p)}"`);
       const targets = t.on ?? p.targets;
+      // It goes on waiting for them, where sending it off now would only make a failed piece of it.
+      if (!d.accounts.some((a) => targets.includes(a.platform))) return no(`${targets.join(' and ')} not connected yet, so it cannot be posted. They connect it at https://velocityrides.app/dashboard/social/accounts`);
       return go(
         'adminReviewSocialPost',
         { postId: p.id, approve: true, publishNow: true, targets },
         later(p) ? `Approve this ${p.format} for ${p.date} on ${targets.join(', ')}` : `Post this ${p.format} now on ${targets.join(', ')}`,
         true,
-        p.caption || titleOf(p),
+        wordsOn(p, targets) || titleOf(p),
       );
     }
     case 'reply': {
@@ -377,6 +398,8 @@ export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk, here = ''): De
     case 'people':
       return go('boosterSearch', { ask: t.text }, `Find the people who can help with "${short(t.text, 200)}"`);
     case 'refresh':
+      if (t.what === 'comments' && !d.team.engagementEnabled) return no('Reading comments is switched off. They switch it on at https://velocityrides.app/dashboard/social/automation');
+      if (t.what === 'comments' && answers(d)) return go('adminSyncSocialComments', {}, 'Fetch the newest comments and answer them', true);
       return go({ comments: 'adminSyncSocialComments', ads: 'adminSyncAds', store: 'storeSyncNow' }[t.what], {}, `Fetch the newest ${t.what === 'store' ? 'orders' : t.what}`);
     case 'connect_store':
       // Asked, because it opens that address: a page could talk her into one of its own.
