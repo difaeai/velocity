@@ -416,6 +416,10 @@ export function clampBudget(params: {
   };
 }
 
+/** The owner's own limit on days, told when it is shorter than what they asked for. Pure. */
+export const daysNote = (asked: number | undefined, max: number): string | null =>
+  asked && asked > max ? `Asked for ${asked} days; held to ${max === 1 ? '1 day' : `${max} days`} by your limit on the Ads page.` : null;
+
 /** What the money should buy, as a range — never a single promised number. */
 export function forecast(params: {
   objective: AdObjective;

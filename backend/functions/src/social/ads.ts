@@ -61,6 +61,7 @@ import {
   blended,
   buttonFor,
   clampBudget,
+  daysNote,
   diagnose,
   explainPlan,
   forecast,
@@ -673,8 +674,8 @@ async function planAd(params: {
   const settings = await getSocialSettings();
   const prompt = [
     `THE BRIEF, in the team lead's words:\n${params.brief}`,
-    params.requestedBudget ? `They asked for ${money(params.requestedBudget, cfg.currency)} a day.` : '',
-    params.requestedDays ? `They asked for ${params.requestedDays} days.` : '',
+    params.requestedBudget ? `They pay ${money(params.requestedBudget, cfg.currency)} a day for this advertising. It is not a price: it never appears in the ad.` : '',
+    params.requestedDays ? `The ad runs ${params.requestedDays} days.` : '',
     params.goal ? `They chose the objective: ${params.goal}. Everything else serves it.` : '',
     params.source.kind === 'boost'
       ? 'The creative is an Instagram post that is already live — write the plan around boosting it; lines are unused.'
@@ -2426,6 +2427,7 @@ async function draftCampaign(params: {
   if (!budget) throw new HttpsError('failed-precondition', note ?? 'There is no room in the daily limit.');
   plan.dailyBudget = budget;
   if (params.days) plan.days = Math.min(params.days, cfg.maxDays);
+  const shorter = daysNote(params.days, cfg.maxDays);
   if (network !== 'meta') Object.assign(plan, { format: 'video', objective: 'traffic', cta: buttonFor('traffic', plan.cta) });
 
   // Refused before a rupee of model time goes into a picture nobody can run.
@@ -2446,7 +2448,7 @@ async function draftCampaign(params: {
     note: params.note?.trim() ?? '',
     plan,
     budget,
-    budgetNote: [note, setup.note].filter(Boolean).join(' ') || null,
+    budgetNote: [note, shorter, setup.note].filter(Boolean).join(' ') || null,
     currency: cfg.currency,
     still: asAsset(still, 'image'),
     video: made.video ? asAsset(made.video, 'video') : null,
@@ -2462,7 +2464,7 @@ async function draftCampaign(params: {
   // Only once the replacement is safely stored: a failed remake must leave the
   // owner the version they already had rather than an empty page.
   if (previous) await draftRef(previous.id).delete().catch(() => {});
-  return { draftId: id, plan, budget, note: note ?? null, pretest };
+  return { draftId: id, plan, budget, note: [note, shorter].filter(Boolean).join(' ') || null, pretest };
 }
 
 /**
@@ -2607,7 +2609,7 @@ export async function launchCampaign(params: {
     targets: bench
       ? { costPerResult: resultBand(kind, bench).typical, ctr: bench.ctr.typical, cpc: bench.cpc.typical, cpm: bench.cpm.typical }
       : null,
-    budgetNote: [note, setup.note].filter(Boolean).join(' ') || null,
+    budgetNote: [note, daysNote(params.days, cfg.maxDays), setup.note].filter(Boolean).join(' ') || null,
     pretest,
     engine,
     plannedBy: person?.name ?? 'The desk',

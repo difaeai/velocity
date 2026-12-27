@@ -8,11 +8,13 @@
  */
 import { z } from 'zod';
 
+import { dayKey } from '../analytics';
 import { getSales, mailboxPassword, SALES_LEADS, type LeadDoc } from '../sales';
 import { adsConfig, type AdDraftDoc, type AdsConfig, type DummyCampaign } from '../social/ads';
 import { AD_OBJECTIVES, peopleOf } from '../social/adsExpert';
 import type { BoosterHit } from '../social/booster';
 import type { CampaignIdeasDoc } from '../social/campaignIdeas';
+import { latestPageRead, type PageRead } from '../social/insights';
 import { captionFor } from '../social/manager';
 import { isAhead, refusals } from '../social/pipeline';
 import type { ProductHuntDoc } from '../social/productHunt';
@@ -37,6 +39,7 @@ type Campaign = {
 export interface Desk {
   accounts: Pick<SocialAccount, 'platform' | 'displayName' | 'status'>[];
   posts: SocialPost[];
+  measured: PageRead | null;
   comments: SocialComment[];
   ads: Campaign[];
   drafts: AdDraftDoc[];
@@ -65,7 +68,7 @@ export async function readDesk(): Promise<Desk> {
     const [doc] = await newest<T>(path, 'atMs', 1);
     return doc && doc.atMs > Date.now() - 7 * 86_400_000 ? doc : null;
   };
-  const [accounts, posts, comments, ads, drafts, adAccount, store, team, leads, sales, password, hunt, learned, test, ideas, people] = await Promise.all([
+  const [accounts, posts, comments, ads, drafts, adAccount, store, team, leads, sales, password, hunt, learned, test, ideas, people, measured] = await Promise.all([
     sdb.collection('socialAccounts').get(),
     newest<SocialPost>('socialPosts', 'date', 25),
     newest<SocialComment>('socialComments', 'createdAtMs', 15),
@@ -82,12 +85,14 @@ export async function readDesk(): Promise<Desk> {
     thisWeek<DummyCampaign>('researchTests'),
     thisWeek<CampaignIdeasDoc>('adCampaignIdeas'),
     thisWeek<NonNullable<Desk['people']>>('boosterSearches'),
+    latestPageRead(),
   ]);
   // What waits for the person first, as the phone app lists it.
   const rank = (p: SocialPost) => (p.status === 'awaiting_approval' ? 0 : p.status === 'published' ? 2 : 1);
   return {
     accounts: accounts.docs.map((d) => d.data() as SocialAccount).filter((a) => a.status !== 'disconnected'),
     posts: posts.sort((a, b) => rank(a) - rank(b)).slice(0, 12),
+    measured,
     comments: comments.filter((c) => c.status !== 'replied' && c.status !== 'ignored').slice(0, 8),
     ads: ads.docs.map((d) => ({ ...d.data(), id: d.id }) as Campaign).filter((c) => c.status !== 'ARCHIVED').slice(0, 8),
     drafts,
@@ -163,6 +168,15 @@ function found({ learned, test, ideas, people }: Desk): string[] {
   ].filter(Boolean);
 }
 
+/** Asked for the best post of the week without these, she named one that nobody had measured (27 Dec 2026). */
+const measuredText = (m: PageRead | null) =>
+  m?.best.length
+    ? list(
+        `HOW POSTS DID on Instagram, best first of the last ${m.sampled}, read ${m.date}; one usually reaches ${m.medianReach} people`,
+        m.best.slice(0, 5).map((p) => `"${short(p.hook, 80)}", posted ${dayKey(p.postedAtMs)}: reached ${p.reach}, sent on ${p.sends} times, saved ${p.saves} times, ${p.likes ?? 'unknown'} likes, ${p.comments} comments`),
+      )
+    : 'HOW POSTS DID: not known. "Read it now" at https://velocityrides.app/dashboard/social/performance measures them, once Instagram is connected and three posts are out';
+
 /** The desk in a few lines, with or without its comments. The numbers are what a task points at. Pure. */
 export function deskText(d: Desk, comments = true): string {
   const status = (p: SocialPost) =>
@@ -177,6 +191,7 @@ export function deskText(d: Desk, comments = true): string {
   return [
     `ACCOUNTS: ${d.accounts.map((a) => `${a.platform} (${short(a.displayName, 40)}${a.status === 'error' ? ', needs connecting again' : ''})`).join(', ') || 'none connected'}`,
     list(d.posts.some((p) => p.status === 'awaiting_approval') ? 'POSTS' : 'POSTS (none waits for their yes)', d.posts.map((p) => `${p.format}, ${p.date}, ${status(p)}: "${titleOf(p)}" for ${p.targets?.join(', ')}`)),
+    measuredText(d.measured),
     ...(comments ? [list('COMMENTS', d.comments.map((c) => `${short(c.authorName, 40)} on ${c.platform}: "${short(c.text, 200)}"${c.draftReply ? `; the team suggests "${short(c.draftReply, 160)}"` : ''}`))] : []),
     `AD ACCOUNT: ${adAccountId && dailyCap ? `connected; all ads together may spend ${dailyCap} ${currency} a day, one ad runs ${maxDays} days at most${lacking.length ? `. Goals that cannot run yet, and what they have to do first:${lacking.join('')}` : ''}` : 'not ready: no ad can be made until they connect it and set the most it may spend a day at https://velocityrides.app/dashboard/social/ads'}`,
     list('ADS', d.ads.map((c) => `"${short(c.name, 60)}", ${live(c) ? 'running' : 'paused'}, ${c.dailyBudget ?? 'no'} ${currency} a day, this week ${Math.round(c.week?.spend ?? 0)} ${currency} spent, ${c.week?.results ?? 0} results${c.verdict?.headline ? `; ${short(c.verdict.headline, 100)}` : ''}`)),
@@ -194,6 +209,24 @@ export function deskText(d: Desk, comments = true): string {
     ...found(d),
   ].join('\n');
 }
+
+/**
+ * What they pay for an ad is no price. Live on 27 Dec 2026 a budget of 500 a day came back in the brief as "commutes starting at
+ * Rs 500 a day", and the ad would have promised that to customers. Pure.
+ * shortcut: goods that really cost the same sum a day lose their price here; the owner can put it back in the draft.
+ */
+export const withoutBudget = (text: string, perDay?: number): string =>
+  perDay
+    ? text
+        .replace(
+          new RegExp(
+            `[,;]?\\s*(?:(?:starting|beginning|from|at|for|only|just|of|with|a|daily|budget)\\s+)*(?:(?:Rs\\.?|PKR|\\$)\\s*)?(?<![\\d.,])${String(perDay).replace(/\B(?=(\d{3})+$)/g, ',?')}\\s*(?:(?:Rs\\.?|PKR|rupees?)\\s*)?(?:(?:(?:a|per|each|every)\\s+|/\\s*)day|daily|roz(?:ana)?)\\b`,
+            'gi',
+          ),
+          '',
+        )
+        .trim()
+    : text;
 
 const n = z.coerce.number().int().min(1).max(99);
 const perDay = z.coerce.number().positive().max(10_000_000);
@@ -315,7 +348,7 @@ export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk, here = ''): De
       return go('adminReplySocialComment', { platform: c.platform, commentId: c.commentId, text: t.text }, `Reply to ${short(c.authorName, 40)} on ${c.platform}`, true, t.text);
     }
     case 'ad':
-      return go('adminDraftAd', { brief: t.text, goal: t.goal, dailyBudget: t.perDay, days: t.days }, `Plan an ad: "${short(t.text, 200)}"`);
+      return go('adminDraftAd', { brief: withoutBudget(t.text, t.perDay), goal: t.goal, dailyBudget: t.perDay, days: t.days }, `Plan an ad: "${short(withoutBudget(t.text, t.perDay), 200)}"`);
     case 'change_ad':
     case 'start_ad': {
       const a = d.drafts[t.n - 1];
@@ -323,7 +356,7 @@ export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk, here = ''): De
       if (t.task === 'change_ad') {
         return go(
           'adminDraftAd',
-          { brief: a.brief, note: t.text, dailyBudget: t.perDay ?? a.budget, days: t.days ?? a.plan.days, network: a.network, replaces: a.id },
+          { brief: a.brief, note: withoutBudget(t.text, t.perDay) || 'Only the money changes.', dailyBudget: t.perDay ?? a.budget, days: t.days ?? a.plan.days, network: a.network, replaces: a.id },
           `Change the ad "${short(a.plan.headline, 80)}": ${short(t.text, 200)}`,
         );
       }
@@ -349,7 +382,7 @@ export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk, here = ''): De
       return act('budget', `Give ${ad} ${t.perDay} ${d.adAccount.currency} a day`, true, { dailyBudget: t.perDay });
     }
     case 'test_ad':
-      return go('researchDummyCampaign', { brief: t.text, dailyBudget: t.perDay, days: t.days }, `Try out the ad "${short(t.text, 200)}", with nothing spent`);
+      return go('researchDummyCampaign', { brief: withoutBudget(t.text, t.perDay), dailyBudget: t.perDay, days: t.days }, `Try out the ad "${short(withoutBudget(t.text, t.perDay), 200)}", with nothing spent`);
     case 'ad_ideas': {
       const c = d.ads[t.n - 1];
       if (!c) return no(`There is no ad ${t.n} on the desk`);
