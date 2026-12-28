@@ -632,7 +632,7 @@ describe('gender rules on booking pools', () => {
     await joinPoolTrip.run(makeReq({ code: shareCode! }, JOINER)); // …and so is the second rider
 
     await expect(joinPoolTrip.run(makeReq({ code: shareCode! }, JOINER3)))
-      .rejects.toThrow(/female passengers only/);
+      .rejects.toThrow(/every passenger to opt in/);
 
     const feed = await getNearbyPublicPoolTrips.run(
       makeReq({ lat: PICKUP.lat, lng: PICKUP.lng, radiusKm: 5 }, JOINER3),
@@ -641,14 +641,14 @@ describe('gender rules on booking pools', () => {
 
     const info = await getPoolTripByCode.run(makeReq({ code: shareCode! }, JOINER3));
     expect(info.joinable).toBe(false);
-    expect(info.blockedReason).toMatch(/female passengers only/);
+    expect(info.blockedReason).toMatch(/every passenger to opt in/);
   });
 
   it('refuses a man joining a woman riding alone even when both opted in', async () => {
     await db().doc(`users/${JOINER3}`).set({ displayName: 'Hamza', gender: 'male', mixedRideOk: true });
     const { shareCode } = await createPool();
     await expect(joinPoolTrip.run(makeReq({ code: shareCode! }, JOINER3)))
-      .rejects.toThrow(/female passengers only/);
+      .rejects.toThrow(/every passenger to opt in/);
   });
 
   it('refuses a rider whose gender is not set, even if they opted into mixed rides', async () => {
@@ -666,7 +666,7 @@ describe('gender rules on booking pools', () => {
     await db().doc(`users/${JOINER3}`).set({ displayName: 'Hamza', gender: 'male', mixedRideOk: true });
     const { shareCode, tripId } = await createConfirmedPool();
     await expect(joinPoolTrip.run(makeReq({ code: shareCode! }, JOINER3)))
-      .rejects.toThrow(/female passengers only/);
+      .rejects.toThrow(/every passenger to opt in/);
     const request = await db().doc(`trips/${tripId}/joinRequests/${JOINER3}`).get();
     expect(request.exists).toBe(false);
   });

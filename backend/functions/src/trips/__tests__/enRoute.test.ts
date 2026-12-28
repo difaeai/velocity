@@ -293,6 +293,7 @@ describe('acceptEnRouteRider', () => {
     );
     const after = (await db().doc(`trips/${carrierId}`).get()).data()!;
     expect(after.poolGenders).toEqual({ male: 1, female: 2 });
+    expect((after.poolRoster as { mixedOk?: boolean }[]).every((rider) => rider.mixedOk === true)).toBe(true);
   });
 });
 

@@ -109,7 +109,7 @@ beforeEach(async () => {
   // A real fare table: every rider's own route is priced by its distance.
   await db().doc('fareConfig/islamabad_rawalpindi').set(DEFAULT_ISLAMABAD_RAWALPINDI);
   for (const [uid, gender] of Object.entries(RIDERS)) {
-    await db().doc(`users/${uid}`).set({ name: `${uid[0]!.toUpperCase()}${uid.slice(1)} Khan`, gender, mixedRideOk: true });
+    await db().doc(`users/${uid}`).set({ name: `${uid[0]!.toUpperCase()}${uid.slice(1)} Khan`, gender, mixedRideOk: false });
   }
   for (const [uid, name, plate] of [[D1, 'Imran', 'LEB-1001'], [D2, 'Sana', 'ISB-2002']] as const) {
     await db().doc(`users/${uid}`).set({ displayName: name, name, gender: 'male' });
@@ -297,7 +297,7 @@ describe('5 · every shared ride has same-gender passengers', () => {
     for (const uid of uids) await db().doc(`users/${uid}`).set({ mixedRideOk: false }, { merge: true });
   };
 
-  it('a man neither sees nor joins a women’s car, and a woman cannot join a man’s', async () => {
+  it('a rider without mutual consent neither sees nor joins an opposite-gender car', async () => {
     await strictGenders('amna', 'bushra', 'chand', 'danish');
     const made = (await createSharedPool.run(makeReq({
       city: 'islamabad', rideType: 'mini', departTime: pktClock(2 * 3600_000), pickup: A_PICKUP, dropoff: A_DROPOFF,
@@ -306,21 +306,26 @@ describe('5 · every shared ride has same-gender passengers', () => {
     // Not under "All" either; a woman sees it, marked as a women's car.
     expect(await all('danish')).toEqual([]);
     expect(await all('chand')).toMatchObject([{ id: made.poolId, riderGender: 'female' }]);
-    await expect(joinSharedPool.run(makeReq({ poolId: made.poolId }, 'danish'))).rejects.toThrow(/women only/);
+    await expect(joinSharedPool.run(makeReq({ poolId: made.poolId }, 'danish')))
+      .rejects.toThrow(/every passenger to opt in/);
     await joinSharedPool.run(makeReq({ poolId: made.poolId, ...BUSHRA }, 'bushra'));
 
     const his = (await createSharedPool.run(makeReq({
       city: 'islamabad', rideType: 'mini', departTime: pktClock(3 * 3600_000), pickup: A_PICKUP, dropoff: A_DROPOFF,
     }, 'danish'))) as { poolId: string };
-    await expect(joinSharedPool.run(makeReq({ poolId: his.poolId }, 'chand'))).rejects.toThrow(/men only/);
+    await expect(joinSharedPool.run(makeReq({ poolId: his.poolId }, 'chand')))
+      .rejects.toThrow(/every passenger to opt in/);
   });
 
-  it('mixedRideOk cannot make a woman’s car visible or joinable to a man', async () => {
+  it('a joiner’s opt-in alone cannot make a woman’s car visible or joinable to a man', async () => {
+    await strictGenders('amna');
+    await db().doc('users/danish').update({ mixedRideOk: true });
     const made = (await createSharedPool.run(makeReq({
       city: 'islamabad', rideType: 'mini', departTime: pktClock(2 * 3600_000), pickup: A_PICKUP, dropoff: A_DROPOFF,
     }, 'amna'))) as { poolId: string };
     expect((await search('danish', A_PICKUP, A_DROPOFF)).pools.map((p) => p.id)).toEqual([]);
-    await expect(joinSharedPool.run(makeReq({ poolId: made.poolId }, 'danish'))).rejects.toThrow(/women only/);
+    await expect(joinSharedPool.run(makeReq({ poolId: made.poolId }, 'danish')))
+      .rejects.toThrow(/every passenger to opt in/);
     const bookings = (await db().doc(`sharedPools/${made.poolId}`).get()).get('bookings') as { gender: string }[];
     expect(bookings.map((booking) => booking.gender)).toEqual(['female']);
   });
@@ -332,7 +337,8 @@ describe('5 · every shared ride has same-gender passengers', () => {
     await strictGenders('bushra');
     await joinSharedPool.run(makeReq({ poolId: made.poolId, ...BUSHRA }, 'bushra'));
     await joinSharedPool.run(makeReq({ poolId: made.poolId, ...CHAND }, 'chand'));
-    await expect(joinSharedPool.run(makeReq({ poolId: made.poolId }, 'danish'))).rejects.toThrow(/women only/);
+    await expect(joinSharedPool.run(makeReq({ poolId: made.poolId }, 'danish')))
+      .rejects.toThrow(/every passenger to opt in/);
     expect((await search('danish', A_PICKUP, A_DROPOFF)).pools).toEqual([]);
     const bookings = (await db().doc(`sharedPools/${made.poolId}`).get()).get('bookings') as { gender: string }[];
     expect(bookings.map((b) => b.gender)).toEqual(['female', 'female', 'female']);

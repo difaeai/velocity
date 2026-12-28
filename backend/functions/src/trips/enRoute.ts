@@ -1311,6 +1311,7 @@ export const acceptEnRouteRider = onCall(async (req) => {
             name: candidate.name,
             gender: candidate.gender,
             bookedForOther: candidate.bookedForOther,
+            mixedOk: candidate.mixedRideOk,
             // Free of charge: `userSnap` is already read above for the gate.
             coRiderRating: userSnap.get('coRiderRating') as number | undefined,
             coRiderRatingCount: userSnap.get('coRiderRatingCount') as number | undefined,
