@@ -6,9 +6,9 @@
  * to the ride. Four passengers request seats:
  *
  *   1. Four male passengers join from distinct pickup areas.
- *   2. A female passenger is denied even though the fixture opts everyone into
- *      mixed rides and the driver is female.
- *   3. Legacy mixed rides reject further joins and queued batch acceptance.
+ *   2. A female passenger joins only because every passenger opted into mixed
+ *      rides, regardless of the driver's gender.
+ *   3. Legacy mixed rides without recorded consent reject queued acceptance.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { CallableRequest } from 'firebase-functions/v2/https';
@@ -171,9 +171,16 @@ describe('pool batching simulation — F-8 Markaz → Blue Area', () => {
     await expect(join(AHMED)).rejects.toThrow(/already have a seat/i);
   });
 
-  it('rejects opposite-gender passengers even when both opted into mixed rides', async () => {
+  it('seats opposite-gender passengers when both opted into mixed rides', async () => {
     await join(AHMED);
-    await expect(join(SARA)).rejects.toThrow(/male passengers only/i);
+    const result = await join(SARA);
+    expect(result.queued).toBe(false);
+    expect(await ride()).toMatchObject({
+      takenSeats: 2,
+      maleSeats: 1,
+      femaleSeats: 1,
+      allPassengersMixedRideOk: true,
+    });
     expect((await queuedRequests('female')).length).toBe(0);
   });
 
@@ -205,7 +212,7 @@ describe('pool batching simulation — F-8 Markaz → Blue Area', () => {
 
     await expect(
       driverAcceptPoolBatch.run(driverReq({ rideId: RIDE_ID, gender: 'male' }, DRIVER)),
-    ).rejects.toThrow(/different genders|not accepting|closed/i);
+    ).rejects.toThrow(/every passenger to opt in/i);
     expect((await ride()).takenSeats).toBe(2);
   });
 

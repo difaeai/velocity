@@ -1,9 +1,8 @@
 /**
  * The passenger's gender eligibility for shared rides.
  *
- * Shared rides are now always same-gender for passengers. Legacy any-gender
- * preferences are treated as same-gender, and the old mixedRideOk field is
- * cleared when this preference is saved.
+ * The passenger's saved preference controls whether they personally consent to
+ * mixed-gender travel. A mixed ride still requires every passenger's consent.
  *
  * One Firestore listener is shared by every mounted consumer, so choosing on
  * home updates the pool browser behind it in the same frame, and the last known
@@ -16,7 +15,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { db } from '../firebase';
 
-export type SharedRideGenderPref = 'same_gender';
+export type SharedRideGenderPref = 'same_gender' | 'mixed_opt_in';
 
 /** The field on `users/{uid}` that records the explicit answer. */
 export const GENDER_PREF_FIELD = 'sharedRideGenderPref';
@@ -66,8 +65,12 @@ function read(uid: string): void {
       publish({
         loaded: true,
         gender,
-        mixedRideOk: false,
-        pref: hasKnownGender ? 'same_gender' : null,
+        mixedRideOk: d.mixedRideOk === true,
+        pref: d.sharedRideGenderPref === 'mixed_opt_in' || d.mixedRideOk === true
+          ? 'mixed_opt_in'
+          : hasKnownGender
+            ? 'same_gender'
+            : null,
       });
     },
     // Offline, or a rules change we have not deployed yet. Mark it read rather
@@ -141,7 +144,7 @@ export function useGenderPref(): GenderPrefApi {
   const choose = useCallback(
     async (pref: SharedRideGenderPref) => {
       if (!uid) return;
-      const mixedRideOk = false;
+      const mixedRideOk = pref === 'mixed_opt_in';
       // Optimistic: the chips must answer the tap now, not after a round trip
       // on a Pakistani mobile connection. The snapshot overwrites this with the
       // server's version a moment later, and the catch below puts it back if the
@@ -173,8 +176,13 @@ export function sameGenderLabel(gender: string): string {
   return 'Same gender only';
 }
 
+export function sharedRidePrefLabel(pref: SharedRideGenderPref | null, gender: string): string {
+  return pref === 'mixed_opt_in' ? 'Open to mixed-gender' : sameGenderLabel(gender);
+}
+
 /** One line describing the standing choice, for rows that only report it. */
 export function genderPrefSummary(pref: SharedRideGenderPref | null, gender: string): string {
+  if (pref === 'mixed_opt_in') return 'Open to mixed-gender rides';
   if (pref === 'same_gender') return `Sharing with ${sameGenderLabel(gender).replace(/^[♀♂]\s*/, '').toLowerCase()}`;
   return 'No preference chosen yet';
 }

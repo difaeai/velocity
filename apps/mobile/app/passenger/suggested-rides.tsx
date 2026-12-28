@@ -311,7 +311,7 @@ export default function SuggestedRidesScreen() {
   const { coords, address, request: requestLocation } = useCurrentLocation();
   // Read, not asked for, here: the choice is made on home and this screen only
   // reports it, so the rider understands why the list looks the way it does.
-  const { pref, gender } = useGenderPref();
+  const { pref, gender, mixedRideOk } = useGenderPref();
 
   const [rides, setRides] = useState<SuggestedRide[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -368,7 +368,7 @@ export default function SuggestedRidesScreen() {
     } finally {
       setLoading(false);
     }
-  }, [coords?.lat, coords?.lng, radiusKm, bookedFor]);
+  }, [coords?.lat, coords?.lng, radiusKm, bookedFor, mixedRideOk]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -681,10 +681,8 @@ export default function SuggestedRidesScreen() {
     </>
   );
 
-  /* Why the list is as short as it is. A rider on same-gender-only is seeing a
-     deliberately narrow slice, and without this the missing cars read as
-     "Velocity has nothing" rather than "I asked for this" — with a tap back to
-     home to change the answer. */
+  /* Why the list is as short as it is: show the standing consent beside the
+     returned rides so the rider can change it from home when needed. */
   const prefNote = (rides ?? []).length > 0 ? (
     <Pressable
       style={styles.prefNote}
@@ -693,9 +691,11 @@ export default function SuggestedRidesScreen() {
       accessibilityLabel="Change who you will share a ride with"
     >
       <Text style={styles.prefNoteTxt}>
-        {pref === 'same_gender'
-          ? 'Showing rides whose passengers match your profile gender.'
-          : 'Add a male or female gender to your profile to see shared rides.'}
+        {pref === 'mixed_opt_in'
+          ? 'Showing mixed rides only when every passenger has opted in.'
+          : pref === 'same_gender'
+            ? 'Showing rides whose passengers match your profile gender.'
+            : 'Add a male or female gender to your profile to see shared rides.'}
         {'  '}Change →
       </Text>
     </Pressable>

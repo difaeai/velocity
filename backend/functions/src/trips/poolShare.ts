@@ -327,7 +327,11 @@ async function seatRiderOnPool(
   // The same gender rules as every other way into a shared car. This door used
   // to skip them entirely — only the tally was bumped — so a man could be seated
   // straight into a car of two women before any driver was even involved.
-  const gate = poolJoinGenderGate(trip, joinerGender, userSnap.get('mixedRideOk') === true);
+  const gate = poolJoinGenderGate(
+    trip,
+    joinerGender,
+    userSnap.get('mixedRideOk') === true && !occupant.bookedForOther,
+  );
   if (!gate.allowed) throw new HttpsError('permission-denied', gate.reason);
 
   const newMembers  = [...members, riderUid];
@@ -675,7 +679,11 @@ export async function joinPoolTripAsRider(
     // The same goes for the car's gender rules: they are checked now, before
     // anybody waits on a driver for a seat the rules would refuse anyway.
     const joinerGender = seat.seatGender;
-    const gate = poolJoinGenderGate(trip, joinerGender, userSnap.get('mixedRideOk') === true);
+    const gate = poolJoinGenderGate(
+      trip,
+      joinerGender,
+      userSnap.get('mixedRideOk') === true && !seat.bookedForOther,
+    );
     if (!gate.allowed) throw new HttpsError('permission-denied', gate.reason);
 
     const riderName = firstNameOf(

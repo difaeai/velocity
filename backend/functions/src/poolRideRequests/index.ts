@@ -42,11 +42,6 @@ function distKm(lat1: number, lng1: number, lat2: number, lng2: number): number 
   return distanceBetween([lat1, lng1], [lat2, lng2]);
 }
 
-async function getUserMixedRideOk(uid: string): Promise<boolean> {
-  const snap = await db.doc(`users/${uid}`).get();
-  return snap.exists ? ((snap.data()!.mixedRideOk as boolean) ?? false) : false;
-}
-
 function genderAllowed(userGender: string, pref: GenderPref): boolean {
   if (pref === 'any') return true;
   if (pref === 'male_only' && userGender === 'male') return true;
@@ -120,6 +115,8 @@ export const createPoolRideRequest = onCall(async (req) => {
     // First names only, keyed by uid — what drivers browsing pools and
     // co-riders are allowed to see of each other.
     passengerNames:      { [ctx.uid]: leaderFirstName },
+    passengerMixedRideOk: { [ctx.uid]: leaderData.mixedRideOk === true },
+    allPassengersMixedRideOk: leaderData.mixedRideOk === true,
     dropRadiusM,
     passengerDropoffs:   {},
     genderPref:          d.genderPref,
@@ -393,6 +390,9 @@ export const joinPoolRideRequest = onCall(async (req) => {
       farePerSeat = (data.agreedFarePerSeat ?? data.proposedFarePerSeat) as number;
       return;
     }
+    const passengerProfile = await tx.get(db.doc(`users/${ctx.uid}`));
+    const passengerMixedRideOk =
+      passengerProfile.get('mixedRideOk') === true && !seat.bookedForOther;
     if (data.filledSlots >= data.totalSlots) {
       throw new HttpsError('failed-precondition', 'This ride is full.');
     }
@@ -433,14 +433,17 @@ export const joinPoolRideRequest = onCall(async (req) => {
       maleSeats, femaleSeats, data.totalSlots as number, data.genderPref as GenderPref,
     );
 
-    // Fetch mixedRideOk outside the transaction value already read.
-    const joinerMixedRideOk = await getUserMixedRideOk(ctx.uid);
     const check = canJoinPool({
       currentComposition,
       maleSeats,
       femaleSeats,
       joinerGender: passengerGender,
-      joinerMixedRideOk,
+      joinerMixedRideOk: passengerMixedRideOk,
+      aboardMixedRideOk: Object.values(
+        (data.passengerMixedRideOk as Record<string, boolean> | undefined) ?? {},
+      ),
+      maxSeats: data.totalSlots as number,
+      driverGenderPref: data.genderPref as GenderPref,
       otherSeats: Math.max(0, ((data.filledSlots as number) ?? 0) - maleSeats - femaleSeats),
     });
     if (!check.allowed) throw new HttpsError('permission-denied', check.reason);
@@ -479,6 +482,7 @@ export const joinPoolRideRequest = onCall(async (req) => {
           userSnap.exists ? (userSnap.data()!.displayName ?? userSnap.data()!.fullName) : null,
         ),
         riderGender: passengerGender,
+        mixedRideOk: passengerMixedRideOk,
         farePerSeat,
         dropoffLat:      dropoffLat ?? null,
         dropoffLng:      dropoffLng ?? null,
@@ -509,6 +513,13 @@ export const joinPoolRideRequest = onCall(async (req) => {
       [`passengerNames.${ctx.uid}`]: firstNameOf(
         userSnap.exists ? (userSnap.data()!.displayName ?? userSnap.data()!.fullName) : null,
       ),
+      [`passengerMixedRideOk.${ctx.uid}`]: passengerMixedRideOk,
+      allPassengersMixedRideOk:
+        Object.values((data.passengerMixedRideOk as Record<string, boolean> | undefined) ?? {})
+          .length === (data.filledSlots as number) &&
+        Object.values((data.passengerMixedRideOk as Record<string, boolean> | undefined) ?? {})
+          .every((optedIn) => optedIn) &&
+        passengerMixedRideOk,
       // Record where this joiner wants to be dropped (leader/driver can see
       // every stop stays inside the drop zone). Null coords = same destination.
       [`passengerDropoffs.${ctx.uid}`]: {
@@ -600,7 +611,12 @@ export const driverRespondToPoolRequestJoin = onCall(async (req) => {
       maleSeats,
       femaleSeats,
       joinerGender: riderGender,
-      joinerMixedRideOk: await getUserMixedRideOk(riderId),
+      joinerMixedRideOk: joinSnap.get('mixedRideOk') === true,
+      aboardMixedRideOk: Object.values(
+        (data.passengerMixedRideOk as Record<string, boolean> | undefined) ?? {},
+      ),
+      maxSeats: data.totalSlots as number,
+      driverGenderPref: data.genderPref as GenderPref,
       otherSeats: Math.max(0, ((data.filledSlots as number) ?? 0) - maleSeats - femaleSeats),
     });
     if (!check.allowed) throw new HttpsError('failed-precondition', check.reason);
@@ -620,6 +636,13 @@ export const driverRespondToPoolRequestJoin = onCall(async (req) => {
       ),
       status:            newFilled >= (data.totalSlots as number) ? 'full' : data.status,
       [`passengerNames.${riderId}`]: (joinSnap.get('riderName') as string | undefined) ?? 'Rider',
+      [`passengerMixedRideOk.${riderId}`]: joinSnap.get('mixedRideOk') === true,
+      allPassengersMixedRideOk:
+        Object.values((data.passengerMixedRideOk as Record<string, boolean> | undefined) ?? {})
+          .length === (data.filledSlots as number) &&
+        Object.values((data.passengerMixedRideOk as Record<string, boolean> | undefined) ?? {})
+          .every((optedIn) => optedIn) &&
+        joinSnap.get('mixedRideOk') === true,
       [`passengerDropoffs.${riderId}`]: {
         lat:      (joinSnap.get('dropoffLat') as number | null) ?? null,
         lng:      (joinSnap.get('dropoffLng') as number | null) ?? null,

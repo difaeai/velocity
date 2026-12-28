@@ -35,6 +35,7 @@ import {
   computeGenderAccess,
   genderLabel,
   isRideVisibleToUser,
+  poolGenderSummary,
   type GenderComposition,
 } from '../../src/lib/genderAccess';
 import { useGenderPref } from '../../src/hooks/genderPref';
@@ -55,6 +56,7 @@ interface PoolRide {
   genderPref: PoolGenderPref;
   maleSeats?: number;
   femaleSeats?: number;
+  allPassengersMixedRideOk?: boolean;
   genderComposition?: GenderComposition;
   rideCategory?: string;
   pickup: { lat: number; lng: number; address: string };
@@ -304,6 +306,12 @@ function PoolRideCard({ ride, onJoin }: { ride: PoolRide; onJoin: () => void }) 
               : `${avail} seat${avail !== 1 ? 's' : ''} available`}
           </Text>
         </View>
+        <Text style={styles.poolPassengerHint}>
+          Already booked: {poolGenderSummary(ride.maleSeats ?? 0, ride.femaleSeats ?? 0)}
+          {ride.takenSeats > (ride.maleSeats ?? 0) + (ride.femaleSeats ?? 0)
+            ? ` · ${ride.takenSeats - (ride.maleSeats ?? 0) - (ride.femaleSeats ?? 0)} gender not set`
+            : ''}
+        </Text>
 
         {/* Boarding note if active */}
         {isBoarding && (
@@ -353,7 +361,7 @@ export default function PoolRideScreen() {
    * loaded with a single `getDoc`, which meant a choice made on home never
    * arrived here and a toggle here never reached home. See hooks/genderPref.
    */
-  const { gender: userGender } = useGenderPref();
+  const { gender: userGender, mixedRideOk } = useGenderPref();
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [allRides, setAllRides]       = useState<PoolRide[]>([]);
   const [loadingRides, setLoadingRides] = useState(true);
@@ -518,10 +526,10 @@ export default function PoolRideScreen() {
     }
 
     // Gender-composition filter (Pakistani cultural pool rules)
-    result = result.filter((r) => isRideVisibleToUser(r, userGender));
+    result = result.filter((r) => isRideVisibleToUser(r, userGender, mixedRideOk));
 
     return result;
-  }, [allRides, selectedCategory, userGender]);
+  }, [allRides, selectedCategory, userGender, mixedRideOk]);
 
   // ── Book seat ───────────────────────────────────────────────────────────────
 
@@ -589,6 +597,14 @@ export default function PoolRideScreen() {
       maleSeats,
       femaleSeats,
       joinerGender: userGender,
+      joinerMixedRideOk: mixedRideOk,
+      aboardMixedRideOk: Array.from(
+        { length: maleSeats + femaleSeats },
+        () => selected.allPassengersMixedRideOk === true,
+      ),
+      maxSeats: selected.maxSeats,
+      driverGenderPref: selected.genderPref,
+      otherSeats: Math.max(0, selected.takenSeats - maleSeats - femaleSeats),
     });
     if (!check.allowed) {
       Alert.alert('Cannot join', check.reason);
@@ -816,6 +832,19 @@ export default function PoolRideScreen() {
                 <Text style={styles.infoCellSub}>{item.sub}</Text>
               </View>
             ))}
+          </View>
+
+          <View style={styles.sectionCard}>
+            <Text style={styles.sectionCardLabel}>PASSENGERS ALREADY BOOKED</Text>
+            <Text style={styles.poolPassengerHint}>
+              {poolGenderSummary(selected.maleSeats ?? 0, selected.femaleSeats ?? 0)}
+              {selected.takenSeats > (selected.maleSeats ?? 0) + (selected.femaleSeats ?? 0)
+                ? ` · ${selected.takenSeats - (selected.maleSeats ?? 0) - (selected.femaleSeats ?? 0)} gender not set`
+                : ''}
+            </Text>
+            <Text style={styles.poolPassengerHint}>
+              Mixed-gender travel is allowed only when everyone already booked and each new passenger opts in.
+            </Text>
           </View>
 
           {/* Passengers already in pool — who is riding and from where */}

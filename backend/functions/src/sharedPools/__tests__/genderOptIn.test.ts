@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 
 import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
 import { sameGenderGate } from '../../trips/enRoute';
+import { canJoinPool, computeGenderAccess } from '../../lib/genderAccess';
 import { createSharedPool, getSharedPools, joinSharedPool, type PoolCard } from '../index';
 
 const PICKUP = { lat: 33.6844, lng: 73.0479, address: 'F-7 Markaz, Islamabad' };
@@ -31,12 +32,12 @@ describe('sameGenderGate', () => {
     expect(sameGenderGate([woman], 'male').allowed).toBe(false);
   });
 
-  it('says which car it is, in words a rider can act on', () => {
+  it('explains why an opposite-gender join is blocked', () => {
     const r = sameGenderGate([woman, woman], 'male');
     expect(r.allowed).toBe(false);
-    expect((r as { reason: string }).reason).toContain('women only');
+    expect((r as { reason: string }).reason).toContain('every passenger to opt in');
     const r2 = sameGenderGate([man], 'female');
-    expect((r2 as { reason: string }).reason).toContain('men only');
+    expect((r2 as { reason: string }).reason).toContain('every passenger to opt in');
   });
 
   it('gives a rider with no gender set an empty car only', () => {
@@ -44,16 +45,55 @@ describe('sameGenderGate', () => {
     expect(sameGenderGate([woman], 'unspecified').allowed).toBe(false);
   });
 
-  it('does not allow a mixed-ride preference to override the same-gender rule', () => {
-    expect(sameGenderGate([openMan, openMan], 'female', true).allowed).toBe(false);
+  it('requires the joiner and every current passenger to opt in before mixing', () => {
+    expect(sameGenderGate([openMan, openMan], 'female', true).allowed).toBe(true);
     expect(sameGenderGate([openMan, man], 'female', true).allowed).toBe(false);
     expect(sameGenderGate([openWoman], 'male', false).allowed).toBe(false);
+    expect(sameGenderGate([{ ...openMan, bookedForOther: true }], 'female', true).allowed).toBe(false);
     expect(sameGenderGate([openMan], 'unspecified', true).allowed).toBe(false);
   });
 
   it('is unchanged for same-gender cars whatever the switches say', () => {
     expect(sameGenderGate([openMan], 'male', false).allowed).toBe(true);
     expect(sameGenderGate([man], 'male', true).allowed).toBe(true);
+  });
+});
+
+describe('canJoinPool', () => {
+  const currentComposition = computeGenderAccess(1, 0, 4, 'any');
+
+  it('requires consent from the joining rider and every occupied seat to create a mixed group', () => {
+    const base = {
+      currentComposition,
+      maleSeats: 1,
+      femaleSeats: 0,
+      joinerGender: 'female',
+      maxSeats: 4,
+      aboardMixedRideOk: [true],
+    };
+    expect(canJoinPool({ ...base, joinerMixedRideOk: true }).allowed).toBe(true);
+    expect(canJoinPool({ ...base, joinerMixedRideOk: true, aboardMixedRideOk: [false] }).allowed).toBe(false);
+    expect(canJoinPool({ ...base, joinerMixedRideOk: false }).allowed).toBe(false);
+  });
+
+  it('keeps same-gender joins independent of opt-in and honors hard driver preference', () => {
+    expect(canJoinPool({
+      currentComposition,
+      maleSeats: 1,
+      femaleSeats: 0,
+      joinerGender: 'male',
+      maxSeats: 4,
+    }).allowed).toBe(true);
+    expect(canJoinPool({
+      currentComposition,
+      maleSeats: 1,
+      femaleSeats: 0,
+      joinerGender: 'female',
+      joinerMixedRideOk: true,
+      aboardMixedRideOk: [true],
+      maxSeats: 4,
+      driverGenderPref: 'male_only',
+    }).allowed).toBe(false);
   });
 });
 
@@ -87,6 +127,7 @@ describe('two riders, one car — the rule as riders meet it', () => {
     await db().doc('users/g-man2').set({ name: 'Bilal', gender: 'male' });
     await db().doc('users/g-woman').set({ name: 'Sara', gender: 'female' });
     await db().doc('users/g-open-man').set({ name: 'Omar', gender: 'male', mixedRideOk: true });
+    await db().doc('users/g-open-man2').set({ name: 'Zain', gender: 'male', mixedRideOk: true });
     await db().doc('users/g-open-woman').set({ name: 'Hina', gender: 'female', mixedRideOk: true });
     await db().doc('users/g-none').set({ name: 'Nobody' });
   });
@@ -97,9 +138,9 @@ describe('two riders, one car — the rule as riders meet it', () => {
     expect((res as { status: string }).status).toBeTruthy();
   });
 
-  it('a woman is refused a men’s car, and told why', async () => {
+  it('a woman without opt-in is refused a mixed-gender join, and told why', async () => {
     const { poolId } = await create('g-man');
-    await expect(joinSharedPool.run(makeReq({ poolId }, 'g-woman'))).rejects.toThrow(/men only/i);
+    await expect(joinSharedPool.run(makeReq({ poolId }, 'g-woman'))).rejects.toThrow(/every passenger to opt in/i);
   });
 
   it('and the men’s car is not even offered to her — a Join that can only fail is no offer', async () => {
@@ -108,21 +149,24 @@ describe('two riders, one car — the rule as riders meet it', () => {
     expect((await search('g-man2')).some((p) => p.id === poolId)).toBe(true);
   });
 
-  it('refuses an opposite-gender join even when both riders opted in', async () => {
+  it('allows an opposite-gender join when both riders opted in', async () => {
     const { poolId } = await create('g-open-man');
-    await expect(joinSharedPool.run(makeReq({ poolId }, 'g-open-woman'))).rejects.toThrow(/men only/i);
+    const res = await joinSharedPool.run(makeReq({ poolId }, 'g-open-woman'));
+    expect((res as { status: string }).status).toBeTruthy();
   });
 
-  it('refuses an opposite-gender join through the queued booking door too', async () => {
+  it('requires opt-in from every passenger through the queued booking door too', async () => {
     const { poolId } = await create('g-open-man', { departTime: laterToday() });
-    await expect(joinSharedPool.run(makeReq({ poolId }, 'g-open-woman'))).rejects.toThrow(/men only/i);
+    await joinSharedPool.run(makeReq({ poolId }, 'g-open-woman'));
+    await expect(joinSharedPool.run(makeReq({ poolId }, 'g-man2'))).rejects.toThrow(/every passenger to opt in/i);
     const bookings = (await db().doc(`sharedPools/${poolId}`).get()).get('bookings') as { gender: string }[];
-    expect(bookings.map((booking) => booking.gender)).toEqual(['male']);
+    expect(bookings.map((booking) => booking.gender)).toEqual(['male', 'female']);
   });
 
-  it('does not list a man’s pool to a woman, even when both opted in', async () => {
+  it('lists an opted-in mixed pool to another opted-in passenger', async () => {
     const { poolId } = await create('g-open-man', { departTime: laterToday() });
-    expect((await search('g-open-woman')).some((p) => p.id === poolId)).toBe(false);
+    await joinSharedPool.run(makeReq({ poolId }, 'g-open-woman'));
+    expect((await search('g-open-man2')).some((p) => p.id === poolId)).toBe(true);
   });
 
   it('a rider with no gender set gets an empty car, not somebody else’s', async () => {

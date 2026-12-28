@@ -252,7 +252,47 @@ describe('acceptEnRouteRider', () => {
     expect(feed.matches.find((m) => m.tripId === manTrip.tripId)).toBeUndefined();
     await expect(
       acceptEnRouteRider.run(driverReq({ tripId: manTrip.tripId, driverLat: ORIGIN.lat, driverLng: ORIGIN.lng })),
-    ).rejects.toThrow(/female passengers only/);
+    ).rejects.toThrow(/every passenger to opt in/i);
+  });
+
+  it('allows an en-route mixed pickup only after every passenger opted in', async () => {
+    const carrier = (await db().doc(`trips/${carrierId}`).get()).data()!;
+    const roster = carrier.poolRoster as { uid: string; mixedOk?: boolean }[];
+    await db().doc(`trips/${carrierId}`).update({
+      poolRoster: roster.map((rider) => ({ ...rider, mixedOk: true })),
+    });
+    await db().doc(`users/${CAND}`).update({ mixedRideOk: true });
+    await acceptEnRouteRider.run(
+      driverReq({ tripId: candidateId, driverLat: ORIGIN.lat, driverLng: ORIGIN.lng }),
+    );
+
+    await db().doc('users/er-mixed-man').set({
+      name: 'Bilal Ahmed',
+      gender: 'male',
+      mixedRideOk: true,
+    });
+    const manTrip = (await createTrip.run(
+      makeReq({
+        rideType: 'mini' as const,
+        offeredFare: 400,
+        seats: 1,
+        passengerGender: 'male' as const,
+        pool: true,
+        paymentMethod: 'cash' as const,
+        pickup: CAND_PICKUP,
+        dropoff: CAND_DROPOFF,
+      }, 'er-mixed-man'),
+    )) as { tripId: string };
+    const feed = (await getEnRouteMatches.run(
+      driverReq({ driverLat: ORIGIN.lat, driverLng: ORIGIN.lng }),
+    )) as { matches: { tripId: string }[] };
+    expect(feed.matches.some((match) => match.tripId === manTrip.tripId)).toBe(true);
+
+    await acceptEnRouteRider.run(
+      driverReq({ tripId: manTrip.tripId, driverLat: ORIGIN.lat, driverLng: ORIGIN.lng }),
+    );
+    const after = (await db().doc(`trips/${carrierId}`).get()).data()!;
+    expect(after.poolGenders).toEqual({ male: 1, female: 2 });
   });
 });
 

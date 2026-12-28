@@ -183,7 +183,7 @@ export function hostRosterEntry(args: RosterArgs): PoolRosterEntry {
     firstName: firstNameOf(args.name),
     gender: typeof args.gender === 'string' ? args.gender : 'unspecified',
     bookedForOther: args.bookedForOther === true,
-    mixedOk: args.mixedOk === true,
+    mixedOk: args.bookedForOther !== true && args.mixedOk === true,
     kind: 'host',
     // Concrete values, never undefined: these entries go into an array field
     // and Firestore rejects undefined inside one.

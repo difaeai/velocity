@@ -6,8 +6,8 @@
  * SharedRideGenderStrip, which this replaces). As a card inside the booking
  * sheet it was correct and unread: it sat below the fold on a small handset,
  * it cost the sheet a whole block of height that the ride tiles wanted, and a
- * rider who never scrolled simply never answered — which the server reads as
- * "same gender only" and quietly halves their feed.
+ * rider who never scrolled simply never answered and could not choose to opt
+ * into a mixed-gender ride.
  *
  * So it is a pill on the map instead, in the space the "quiet around you" chip
  * used to take. On the map it costs the sheet nothing at all, it is visible
@@ -17,8 +17,7 @@
  *
  * ── The gate ────────────────────────────────────────────────────────────────
  * Unanswered, every shared-ride entry point opens this sheet instead of
- * navigating. Not a warning, not a disabled tile: the question is asked, the
- * answer is saved, and the tap the rider made carries on to where it was
+ * navigating. The passenger's choice is saved, and the tap the rider made carries on to where it was
  * going. One interruption, once per account, on the only path it affects — a
  * rider who only ever travels solo is never asked at all.
  *
@@ -34,6 +33,7 @@ import { useRouter } from 'expo-router';
 import { themed } from '../theme';
 import {
   sameGenderLabel,
+  sharedRidePrefLabel,
   useGenderPref,
 } from '../hooks/genderPref';
 import { Text } from './Text';
@@ -109,7 +109,7 @@ export function ShareGenderPill({ onPress }: { onPress: () => void }) {
         accessibilityRole="button"
         accessibilityLabel={
           chosen
-            ? `Sharing preference: ${sameGenderLabel(gender)}. Tap to change.`
+            ? `Sharing preference: ${sharedRidePrefLabel(pref, gender)}. Tap to change.`
             : 'Choose who you will share a ride with'
         }
       >
@@ -117,7 +117,7 @@ export function ShareGenderPill({ onPress }: { onPress: () => void }) {
           <>
             <View style={styles.pillDot} />
             <Text style={styles.pillLabel} numberOfLines={1}>
-              {sameGenderLabel(gender)}
+              {sharedRidePrefLabel(pref, gender)}
             </Text>
             <Text style={styles.pillSub} numberOfLines={1}>shared rides</Text>
             <Text style={styles.pillChevron}>›</Text>
@@ -178,14 +178,11 @@ export function ShareGenderSheet({
     }).start();
   }, [open, rise]);
 
-  async function pick() {
-    // Same-gender only is meaningless until we know which gender that is, and
-    // the server agrees — a rider with no gender (or "Other") is offered empty
-    // open shared rides only.
+  async function pick(choice: 'same_gender' | 'mixed_opt_in') {
     if (unknownGender) {
       Alert.alert(
         'Set your gender first',
-        'Same-gender sharing needs to know whether to seat you with men or with women. '
+        'Shared rides need to know whether to seat you with men or with women. '
           + 'Set it on your profile before booking a shared ride.',
         [
           { text: 'Later', style: 'cancel' },
@@ -201,7 +198,7 @@ export function ShareGenderSheet({
       return;
     }
     try {
-      await choose('same_gender');
+      await choose(choice);
       onClose(true);
       // After the sheet is dismissed, never before: pushing a route out from
       // under a Modal that is still mounted leaves the overlay on screen.
@@ -232,14 +229,21 @@ export function ShareGenderSheet({
                 label={sameGenderLabel(gender)}
                 detail={
                   gender === 'female'
-                    ? 'All passengers in the car will be women'
+                    ? 'Only women passengers'
                     : gender === 'male'
-                      ? 'All passengers in the car will be men'
+                      ? 'Only men passengers'
                       : 'Only riders with a matching male or female profile can share'
                 }
                 on={pref === 'same_gender'}
                 disabled={saving}
-                onPress={() => void pick()}
+                onPress={() => void pick('same_gender')}
+              />
+              <BigOption
+                label="Open to mixed-gender"
+                detail="Mixed rides are allowed only if every passenger already booked and each new rider opts in."
+                on={pref === 'mixed_opt_in'}
+                disabled={saving}
+                onPress={() => void pick('mixed_opt_in')}
               />
             </View>
 

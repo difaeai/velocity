@@ -136,6 +136,9 @@ export interface PoolRider {
   kind: 'host' | 'share' | 'enroute';
   /** The request document they came from, for en-route riders. */
   originTripId: string | null;
+  /** Private gate input, hydrated from the consent-bearing pool roster. */
+  mixedRideOk?: boolean;
+  bookedForOther?: boolean;
   /**
    * A plain Timestamp, never serverTimestamp(): these riders live in an ARRAY
    * on the trip, and Firestore rejects sentinel values inside arrays — which
@@ -357,7 +360,16 @@ export function ridersOnTrip(
   cfg: CityFareConfig,
 ): PoolRider[] {
   const stored = storedRiders(trip);
-  if (stored) return stored;
+  if (stored) {
+    const rosterByUid = new Map(rosterForTrip(trip).map((rider) => [rider.uid, rider] as const));
+    return stored.map((rider) => ({
+      ...rider,
+      bookedForOther: rosterByUid.get(rider.uid)?.bookedForOther === true,
+      mixedRideOk:
+        rosterByUid.get(rider.uid)?.bookedForOther !== true &&
+        rosterByUid.get(rider.uid)?.mixedOk === true,
+    }));
+  }
 
   const hostId = trip.passengerId as string;
   const members = (trip.poolMembers as string[] | undefined) ?? [hostId];
@@ -395,6 +407,10 @@ export function ridersOnTrip(
     billableKm: corridor.lengthM / 1000,
     kind: uid === hostId ? 'host' : 'share',
     originTripId: null,
+    bookedForOther: roster.get(uid)?.bookedForOther === true,
+    mixedRideOk:
+      roster.get(uid)?.bookedForOther !== true &&
+      roster.get(uid)?.mixedOk === true,
   }));
 }
 
@@ -910,13 +926,14 @@ export async function buildCandidate(
     billableKm: 0,
     kind: 'enroute',
     originTripId: tripId,
+    bookedForOther: d.bookedForOther === true,
     mixedRideOk: userSnap.get('mixedRideOk') === true,
   } as PoolRider & { mixedRideOk: boolean };
 }
 
 /**
- * The gender rule for every pool: all passengers must have a known, matching
- * gender. The driver is not included in the passenger composition.
+ * Every passenger needs a known gender. An opposite-gender join also requires
+ * opt-in from the joiner and every passenger already seated.
  */
 export function genderGate(
   existing: PoolRider[],
@@ -935,7 +952,11 @@ export function genderGate(
     maleSeats: male,
     femaleSeats: female,
     joinerGender: candidate.gender,
-    joinerMixedRideOk: candidate.mixedRideOk === true,
+    joinerMixedRideOk: candidate.bookedForOther !== true && candidate.mixedRideOk === true,
+    aboardMixedRideOk: existing.map(
+      (rider) => rider.bookedForOther !== true && rider.mixedRideOk === true,
+    ),
+    maxSeats: MAX_POOL_RIDERS,
     otherSeats: other,
   });
 }
@@ -947,16 +968,16 @@ export function genderGate(
  * same car now go through.
  */
 /** One seat's gender and that rider's own mixed-ride answer. */
-export type AboardSeat = { gender?: string | null; mixedOk?: boolean };
+export type AboardSeat = { gender?: string | null; mixedOk?: boolean; bookedForOther?: boolean };
 
 /**
- * Shared rides require known, matching passenger genders. The mixed-ride
- * preference remains stored for compatibility but cannot override this rule.
+ * Opposite-gender passengers may share only when every passenger explicitly
+ * opted in. Missing consent on an existing seat remains false.
  */
 export function sameGenderGate(
   aboard: readonly AboardSeat[],
   joinerGender: string,
-  _joinerMixedOk = false,
+  joinerMixedOk = false,
 ): { allowed: true } | { allowed: false; reason: string } {
   const genders = aboard.map((a) => a.gender);
   const known = joinerGender === 'male' || joinerGender === 'female';
@@ -964,14 +985,22 @@ export function sameGenderGate(
     return { allowed: false, reason: 'Set your gender in your profile before joining a shared ride.' };
   }
   if (aboard.length === 0 || genders.every((g) => g === joinerGender)) return { allowed: true };
-  return {
-    allowed: false,
-    reason: genders.every((g) => g === 'female')
-      ? 'This shared ride is for women only.'
-      : genders.every((g) => g === 'male')
-        ? 'This shared ride is for men only.'
-        : 'This shared ride is not open to you.',
-  };
+  if (genders.some((g) => g !== 'male' && g !== 'female')) {
+    return {
+      allowed: false,
+      reason: 'This ride has a passenger whose gender is unknown, so no additional seats can be matched safely.',
+    };
+  }
+  if (
+    !joinerMixedOk ||
+    aboard.some((rider) => rider.mixedOk !== true || rider.bookedForOther === true)
+  ) {
+    return {
+      allowed: false,
+      reason: 'A mixed-gender ride requires every passenger to opt in before joining.',
+    };
+  }
+  return { allowed: true };
 }
 
 export function poolJoinGenderGate(
@@ -982,10 +1011,25 @@ export function poolJoinGenderGate(
   const stored = trip.poolRiders as PoolRider[] | undefined;
   const roster = rosterForTrip(trip);
   const byUid = new Map(roster.map((r) => [r.uid, r] as const));
-  const aboard: { gender?: string | null; seats?: number; mixedOk?: boolean }[] =
+  const aboard: {
+    gender?: string | null;
+    seats?: number;
+    mixedOk?: boolean;
+    bookedForOther?: boolean;
+  }[] =
     Array.isArray(stored) && stored.length > 0
-      ? stored.map((r) => ({ ...r, mixedOk: byUid.get(r.uid)?.mixedOk === true }))
-      : roster.map((r) => ({ gender: r.gender, mixedOk: r.mixedOk === true }));
+      ? stored.map((r) => ({
+          ...r,
+          mixedOk:
+            byUid.get(r.uid)?.bookedForOther !== true &&
+            byUid.get(r.uid)?.mixedOk === true,
+          bookedForOther: byUid.get(r.uid)?.bookedForOther === true,
+        }))
+      : roster.map((r) => ({
+          gender: r.gender,
+          mixedOk: r.bookedForOther !== true && r.mixedOk === true,
+          bookedForOther: r.bookedForOther === true,
+        }));
   if (aboard.length === 0) {
     return joinerGender === 'male' || joinerGender === 'female'
       ? { allowed: true }
@@ -999,6 +1043,10 @@ export function poolJoinGenderGate(
     femaleSeats: female,
     joinerGender,
     joinerMixedRideOk,
+    aboardMixedRideOk: aboard.map(
+      (rider) => rider.mixedOk === true && rider.bookedForOther !== true,
+    ),
+    maxSeats: MAX_POOL_RIDERS,
     otherSeats: other,
   });
 }
@@ -1189,6 +1237,7 @@ export const acceptEnRouteRider = onCall(async (req) => {
       ),
       gender: (candidateSnap.get('passengerGender') as string) ?? 'unspecified',
       seats,
+      bookedForOther: candidateSnap.get('bookedForOther') === true,
       rideType,
       pickup,
       dropoff,
@@ -1261,6 +1310,7 @@ export const acceptEnRouteRider = onCall(async (req) => {
             uid: candidate.uid,
             name: candidate.name,
             gender: candidate.gender,
+            bookedForOther: candidate.bookedForOther,
             // Free of charge: `userSnap` is already read above for the gate.
             coRiderRating: userSnap.get('coRiderRating') as number | undefined,
             coRiderRatingCount: userSnap.get('coRiderRatingCount') as number | undefined,

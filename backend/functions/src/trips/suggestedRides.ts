@@ -152,7 +152,7 @@ export const getSuggestedRides = onCall(async (req) => {
    */
   const seat = resolveSeatOccupant(userSnap.get('gender'), parsed.data.bookedFor ?? null);
   const myGender = seat.seatGender;
-  const myMixedOk = userSnap.get('mixedRideOk') === true;
+  const myMixedOk = userSnap.get('mixedRideOk') === true && !seat.bookedForOther;
 
   /** The gender rules of a pool request or a driver's pool ride, for this caller. */
   const seatAllowed = (
@@ -161,6 +161,7 @@ export const getSuggestedRides = onCall(async (req) => {
     female: number,
     taken: number,
     total: number,
+    aboardMixedRideOk: readonly boolean[],
   ): boolean => {
     const genderPref = (pref === 'male_only' || pref === 'female_only' ? pref : 'any') as DriverGenderPref;
     if (genderPref === 'male_only' && myGender !== 'male') return false;
@@ -171,6 +172,9 @@ export const getSuggestedRides = onCall(async (req) => {
       femaleSeats: female,
       joinerGender: myGender,
       joinerMixedRideOk: myMixedOk,
+      aboardMixedRideOk,
+      maxSeats: total,
+      driverGenderPref: genderPref,
       otherSeats: Math.max(0, taken - male - female),
     }).allowed;
   };
@@ -294,6 +298,9 @@ export const getSuggestedRides = onCall(async (req) => {
           (d.femaleSeats as number) ?? 0,
           (d.filledSlots as number) ?? 0,
           d.totalSlots as number,
+          Object.values(
+            (d.passengerMixedRideOk as Record<string, boolean> | undefined) ?? {},
+          ),
         )) continue;
 
         const distanceKm = distanceBetween([lat, lng], [d.pickupLat as number, d.pickupLng as number]);
@@ -354,6 +361,10 @@ export const getSuggestedRides = onCall(async (req) => {
         (d.femaleSeats as number) ?? 0,
         (d.takenSeats as number) ?? 0,
         d.maxSeats as number,
+        Array.from(
+          { length: (d.takenSeats as number) ?? 0 },
+          () => d.allPassengersMixedRideOk === true,
+        ),
       )) continue;
 
       // The one source with a scheduled departure, so the one source that can

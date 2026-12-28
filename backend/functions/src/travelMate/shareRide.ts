@@ -97,6 +97,7 @@ export const shareTravelMateRide = onCall({ region: REGION }, async (req: Callab
 
   const settings = (await db.doc('config/travelMateSettings').get()).data() || {};
   const maxCoRiders: number = settings.maxGroupSize ?? 4;
+  const riderSnap = await db.doc(`users/${uid}`).get();
 
   const now = admin.firestore.FieldValue.serverTimestamp();
   const ref = db.collection('travelMateSharedRides').doc();
@@ -122,6 +123,8 @@ export const shareTravelMateRide = onCall({ region: REGION }, async (req: Callab
     fare: trip.fare ?? trip.offeredFare ?? null,
     coRiders: [uid],
     coRiderInfo: { [uid]: me },
+    coRiderGender: { [uid]: trip.passengerGender ?? riderSnap.get('gender') ?? 'unspecified' },
+    coRiderMixedRideOk: { [uid]: riderSnap.get('mixedRideOk') === true },
     maxCoRiders,
     status: 'open',
     createdAt: now,
@@ -162,8 +165,9 @@ async function sameGenderForRide(uid: string, ride: FirebaseFirestore.DocumentDa
   if (!tripSnap.exists || !userSnap.exists) return false;
   const gender = userSnap.get('gender');
   if (gender !== 'male' && gender !== 'female') return false;
+  const mixedRideOk = userSnap.get('mixedRideOk') === true;
   const trip = tripSnap.data()!;
-  if (trip.pool === true) return poolJoinGenderGate(trip, gender, false).allowed;
+  if (trip.pool === true) return poolJoinGenderGate(trip, gender, mixedRideOk).allowed;
 
   const members = [...new Set([
     trip.passengerId as string | undefined,
@@ -173,7 +177,53 @@ async function sameGenderForRide(uid: string, ride: FirebaseFirestore.DocumentDa
   ].filter((member): member is string => typeof member === 'string'))];
   if (members.length === 0) return false;
   const profiles = await db.getAll(...members.map((member) => db.doc(`users/${member}`)));
-  return profiles.every((profile) => profile.exists && profile.get('gender') === gender);
+  if (profiles.some((profile) => !profile.exists)) return false;
+  const seatGenders = (ride.coRiderGender ?? {}) as Record<string, string>;
+  const existingGenders = profiles.map((profile, index) =>
+    seatGenders[members[index]!] ?? profile.get('gender'),
+  );
+  if (existingGenders.some((existing) => existing !== 'male' && existing !== 'female')) return false;
+  if (existingGenders.every((existing) => existing === gender)) return true;
+  const consent = (ride.coRiderMixedRideOk ?? {}) as Record<string, boolean>;
+  return mixedRideOk && members.every((member) => consent[member] === true);
+}
+
+async function rideGenderCounts(ride: FirebaseFirestore.DocumentData): Promise<{
+  males: number;
+  females: number;
+  unknown: number;
+}> {
+  const tripId = ride.tripId as string | undefined;
+  const tripSnap = tripId ? await db.doc(`trips/${tripId}`).get() : null;
+  if (tripSnap?.exists && tripSnap.get('pool') === true) {
+    const roster = ((tripSnap.get('poolRoster') as { gender?: string; droppedAt?: unknown }[] | undefined) ?? [])
+      .filter((rider) => !rider.droppedAt);
+    if (roster.length === 0) {
+      const poolGenders = (tripSnap.get('poolGenders') as { male?: number; female?: number } | undefined) ?? {};
+      const males = poolGenders.male ?? 0;
+      const females = poolGenders.female ?? 0;
+      const seats = (tripSnap.get('seats') as number | undefined) ?? males + females;
+      return { males, females, unknown: Math.max(0, seats - males - females) };
+    }
+    return {
+      males: roster.filter((rider) => rider.gender === 'male').length,
+      females: roster.filter((rider) => rider.gender === 'female').length,
+      unknown: roster.filter((rider) => rider.gender !== 'male' && rider.gender !== 'female').length,
+    };
+  }
+  const riders = (ride.coRiders as string[] | undefined) ?? [];
+  const genders = (ride.coRiderGender as Record<string, string> | undefined) ?? {};
+  const missing = riders.filter((rider) => genders[rider] === undefined);
+  const profiles = missing.length
+    ? await db.getAll(...missing.map((rider) => db.doc(`users/${rider}`)))
+    : [];
+  const byUid = new Map(missing.map((rider, index) => [rider, profiles[index]?.get('gender') as string | undefined]));
+  const allGenders = riders.map((rider) => genders[rider] ?? byUid.get(rider));
+  return {
+    males: allGenders.filter((riderGender) => riderGender === 'male').length,
+    females: allGenders.filter((riderGender) => riderGender === 'female').length,
+    unknown: allGenders.filter((riderGender) => riderGender !== 'male' && riderGender !== 'female').length,
+  };
 }
 
 async function checkEligibility(
@@ -206,6 +256,7 @@ export const getSharedTravelMateRide = onCall({ region: REGION }, async (req: Ca
   const ride = snap.data()!;
 
   const eligibility = await checkEligibility(uid, ride);
+  const genders = await rideGenderCounts(ride);
 
   return {
     ride: {
@@ -220,6 +271,9 @@ export const getSharedTravelMateRide = onCall({ region: REGION }, async (req: Ca
       groupId: ride.groupId,
       coRiderCount: (ride.coRiders ?? []).length,
       maxCoRiders: ride.maxCoRiders ?? 4,
+      maleSeats: genders.males,
+      femaleSeats: genders.females,
+      unknownGenderSeats: genders.unknown,
       coRiderNames: Object.values(
         (ride.coRiderInfo ?? {}) as Record<string, MemberInfo>,
       ).map((m) => m.displayName),
@@ -254,7 +308,7 @@ export const bookSharedTravelMateRide = onCall({ region: REGION }, async (req: C
     if (eligibility.reason === 'gender_mismatch') {
       throw new HttpsError(
         'failed-precondition',
-        'Shared rides are limited to passengers of the same gender.',
+        'A mixed-gender ride requires every passenger to opt in before joining.',
         { reason: 'gender_mismatch' },
       );
     }
@@ -267,6 +321,7 @@ export const bookSharedTravelMateRide = onCall({ region: REGION }, async (req: C
   if (eligibility.alreadyJoined) return { booked: true, alreadyJoined: true, tripId: pre.tripId };
 
   const me = await requireProfile(uid);
+  const bookerUserSnap = await db.doc(`users/${uid}`).get();
 
   // The car the link points at. Booking used to write a name into this share
   // document and nothing else: the trip, its seats and its driver never learnt
@@ -288,6 +343,8 @@ export const bookSharedTravelMateRide = onCall({ region: REGION }, async (req: C
       await rideRef.update({
         coRiders: admin.firestore.FieldValue.arrayUnion(uid),
         [`coRiderInfo.${uid}`]: me,
+        [`coRiderGender.${uid}`]: bookerUserSnap.get('gender') ?? 'unspecified',
+        [`coRiderMixedRideOk.${uid}`]: bookerUserSnap.get('mixedRideOk') === true,
       });
     }
     return {
@@ -322,14 +379,21 @@ export const bookSharedTravelMateRide = onCall({ region: REGION }, async (req: C
     const memberSnaps = await Promise.all(
       members.map((member) => tx.get(db.doc(`users/${member}`))),
     );
-    const genders = memberSnaps.map((member) => member.get('gender'));
+    const joinerIndex = members.indexOf(uid);
+    const seatGenders = (ride.coRiderGender ?? {}) as Record<string, string>;
+    const genders = memberSnaps.map((member, index) =>
+      seatGenders[members[index]!] ?? member.get('gender'),
+    );
+    const existingConsents = (ride.coRiderMixedRideOk ?? {}) as Record<string, boolean>;
     if (
       genders.some((gender) => gender !== 'male' && gender !== 'female') ||
-      genders.some((gender) => gender !== genders[0])
+      (genders.some((gender) => gender !== genders[0]) &&
+        (memberSnaps[joinerIndex]?.get('mixedRideOk') !== true ||
+          members.filter((member) => member !== uid).some((member) => existingConsents[member] !== true)))
     ) {
       throw new HttpsError(
         'failed-precondition',
-        'Shared rides are limited to passengers of the same gender.',
+        'A mixed-gender ride requires every passenger to opt in before joining.',
         { reason: 'gender_mismatch' },
       );
     }
@@ -342,6 +406,8 @@ export const bookSharedTravelMateRide = onCall({ region: REGION }, async (req: C
     tx.update(rideRef, {
       coRiders: admin.firestore.FieldValue.arrayUnion(uid),
       [`coRiderInfo.${uid}`]: me,
+      [`coRiderGender.${uid}`]: genders[joinerIndex],
+      [`coRiderMixedRideOk.${uid}`]: memberSnaps[joinerIndex]?.get('mixedRideOk') === true,
     });
     return coRiders.length + 1;
   });

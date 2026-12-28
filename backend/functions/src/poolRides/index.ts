@@ -478,16 +478,11 @@ export const joinPoolRide = onCall(async (req) => {
   // that sibling matched, not themselves. See lib/seatGender.
   const seat            = resolveSeatOccupant(userData.gender, p.data.bookedFor ?? null);
   const joinerGender    = seat.seatGender;
-  const mixedRideOk     = (userData.mixedRideOk as boolean) ?? false;
   const joinerName      = (userData.name       as string)  ?? 'Passenger';
   const joinerPhone     = (userData.phone      as string | null) ?? null;
 
   const rideRef = db.doc(`poolRides/${rideId}`);
 
-  // Set when the car already has a mixed (1M+1F) load: the join is queued per
-  // gender instead of confirmed, and the driver is only told once two riders
-  // of the same gender are waiting (so the back row stays same-gender).
-  let queuedResult: { waitingSameGender: number; driverId: string } | null = null;
   /**
    * Set when the seat went to the driver to vet rather than being taken. Held
    * on an object rather than in a bare `let` so the assignment inside the
@@ -499,6 +494,9 @@ export const joinPoolRide = onCall(async (req) => {
     const rideSnap = await tx.get(rideRef);
     if (!rideSnap.exists) throw new HttpsError('not-found', 'Pool ride not found.');
     const ride = rideSnap.data()!;
+    const joinerProfile = await tx.get(db.doc(`users/${ctx.uid}`));
+    const passengerMixedRideOk =
+      joinerProfile.get('mixedRideOk') === true && !seat.bookedForOther;
 
     if (ride.driverId === ctx.uid) {
       throw new HttpsError('failed-precondition', 'You cannot join your own pool ride as a passenger.');
@@ -508,6 +506,9 @@ export const joinPoolRide = onCall(async (req) => {
     if (existingPass.exists) {
       throw new HttpsError('already-exists', 'You already have a seat on this ride.');
     }
+    const aboardSnap = await tx.get(
+      db.collection(`poolRides/${rideId}/passengers`).where('status', '==', 'confirmed'),
+    );
 
     if (!['open', 'collecting'].includes(ride.status as string)) {
       throw new HttpsError('failed-precondition', 'This ride is not accepting passengers right now.');
@@ -541,6 +542,9 @@ export const joinPoolRide = onCall(async (req) => {
     const maleSeats   = (ride.maleSeats   as number) ?? 0;
     const femaleSeats = (ride.femaleSeats as number) ?? 0;
     const driverPref  = (ride.genderPref  as 'male_only' | 'female_only' | 'any') ?? 'any';
+    const aboardMixedRideOk = aboardSnap.docs.map(
+      (passenger) => passenger.get('mixedRideOk') === true && passenger.get('bookedForOther') !== true,
+    );
 
     const currentComposition = computeGenderAccess(maleSeats, femaleSeats, ride.maxSeats as number, driverPref);
 
@@ -555,17 +559,19 @@ export const joinPoolRide = onCall(async (req) => {
       maleSeats,
       femaleSeats,
       joinerGender,
-      joinerMixedRideOk: mixedRideOk,
+      joinerMixedRideOk: passengerMixedRideOk,
+      aboardMixedRideOk,
+      maxSeats: ride.maxSeats as number,
+      driverGenderPref: driverPref,
       otherSeats: Math.max(0, ((ride.takenSeats as number) ?? 0) - maleSeats - femaleSeats),
     });
     if (!check.allowed) throw new HttpsError('permission-denied', check.reason);
 
     /**
      * A seat booked for somebody else never takes an instant place in a
-     * single-gender car. The composition rules would allow it — the derived
-     * gender fits — but the gender on this seat is the booker's word rather
-     * than a verified profile, and the people already in that car chose a
-     * single-gender ride. So the driver is asked, which is what they are for.
+     * same-gender car: its gender is the booker's claim, not the passenger's
+     * verified profile. Cross-gender consent is separately denied above because
+     * the booker's preference cannot stand in for the passenger's own opt-in.
      * See lib/seatGender.
      */
     if (requiresVettingToJoin(seat, aboardGenders)) {
@@ -579,6 +585,7 @@ export const joinPoolRide = onCall(async (req) => {
         userName:       joinerName,
         userPhone:      joinerPhone,
         userGender:     joinerGender,
+        mixedRideOk: passengerMixedRideOk,
         bookedForOther: true,
         vetReason:      'booked_for_other',
         pickupAddress,
@@ -592,54 +599,6 @@ export const joinPoolRide = onCall(async (req) => {
         createdAt:      FieldValue.serverTimestamp(),
       });
       vetting.result = { driverId: ride.driverId as string };
-      return;
-    }
-
-    // ── Mixed-car batching rule ────────────────────────────────────────────
-    // With one male and one female already seated, a lone joiner of either
-    // gender cannot be placed without risking a female sharing the back row
-    // with an unrelated male. Queue the request; the driver accepts riders
-    // in same-gender pairs via driverAcceptPoolBatch.
-    if (maleSeats >= 1 && femaleSeats >= 1) {
-      if (joinerGender !== 'male' && joinerGender !== 'female') {
-        throw new HttpsError(
-          'failed-precondition',
-          'Set your gender in your profile to join a mixed pool — riders are paired by gender for seating.',
-        );
-      }
-
-      const reqRef  = db.doc(`poolRides/${rideId}/joinRequests/${ctx.uid}`);
-      const reqSnap = await tx.get(reqRef);
-      if (reqSnap.exists && reqSnap.get('status') === 'queued') {
-        throw new HttpsError('already-exists', 'You already have a pending request for this ride.');
-      }
-
-      const queuedSnap = await tx.get(
-        db.collection(`poolRides/${rideId}/joinRequests`)
-          .where('status', '==', 'queued')
-          .where('userGender', '==', joinerGender),
-      );
-
-      tx.set(reqRef, {
-        userId:         ctx.uid,
-        userName:       joinerName,
-        userPhone:      joinerPhone,
-        userGender:     joinerGender,
-        pickupAddress,
-        pickupLat,
-        pickupLng,
-        dropoffAddress,
-        dropoffLat:     dropoffLat ?? null,
-        dropoffLng:     dropoffLng ?? null,
-        fare:           ride.perSeatFare,
-        status:         'queued',
-        createdAt:      FieldValue.serverTimestamp(),
-      });
-
-      queuedResult = {
-        waitingSameGender: queuedSnap.size + 1,
-        driverId: ride.driverId as string,
-      };
       return;
     }
 
@@ -664,6 +623,8 @@ export const joinPoolRide = onCall(async (req) => {
       dropoffLng:     dropoffLng ?? null,
       fare:           ride.perSeatFare,
       status:         'confirmed',
+      mixedRideOk: passengerMixedRideOk,
+      bookedForOther: seat.bookedForOther,
       joinedAt:       FieldValue.serverTimestamp(),
     });
 
@@ -672,6 +633,10 @@ export const joinPoolRide = onCall(async (req) => {
       maleSeats:         newMale,
       femaleSeats:       newFemale,
       genderComposition: newComposition,
+      allPassengersMixedRideOk:
+        aboardMixedRideOk.length === (ride.takenSeats as number) &&
+        aboardMixedRideOk.every((optedIn) => optedIn) &&
+        passengerMixedRideOk,
       status:            isFull ? 'full' : 'collecting',
       updatedAt:         FieldValue.serverTimestamp(),
       // Public co-rider info shown to passengers browsing this ride —
@@ -685,22 +650,6 @@ export const joinPoolRide = onCall(async (req) => {
       ...(isFirst ? { boardingStartedAt: FieldValue.serverTimestamp() } : {}),
     });
   });
-
-  if (queuedResult) {
-    const { waitingSameGender, driverId } = queuedResult;
-    const genderLabelTxt = joinerGender === 'female' ? 'female' : 'male';
-    if (waitingSameGender >= 2) {
-      // Pair complete — tell the driver there is a batch to accept.
-      await notifyUser(
-        driverId,
-        `${waitingSameGender} ${genderLabelTxt} riders waiting 🚗`,
-        'Two riders of the same gender want to join your sharing ride. Open your route to accept them together.',
-        'ride',
-      ).catch(() => {});
-    }
-    logger.info('Pool join queued (mixed car)', { rideId, uid: ctx.uid, gender: joinerGender, waitingSameGender });
-    return { ok: true, queued: true, waitingSameGender };
-  }
 
   if (vetting.result) {
     await notifyUser(
@@ -783,6 +732,12 @@ export const driverAcceptPoolBatch = onCall(async (req) => {
     const maleSeats   = (ride.maleSeats   as number) ?? 0;
     const femaleSeats = (ride.femaleSeats as number) ?? 0;
     const driverPref  = (ride.genderPref  as 'male_only' | 'female_only' | 'any') ?? 'any';
+    const aboardSnap = await tx.get(
+      db.collection(`poolRides/${rideId}/passengers`).where('status', '==', 'confirmed'),
+    );
+    const aboardMixedRideOk = aboardSnap.docs.map(
+      (passenger) => passenger.get('mixedRideOk') === true && passenger.get('bookedForOther') !== true,
+    );
     const newMale     = maleSeats   + (gender === 'male'   ? 2 : 0);
     const newFemale   = femaleSeats + (gender === 'female' ? 2 : 0);
     const newTotal    = takenSeats + 2;
@@ -791,10 +746,26 @@ export const driverAcceptPoolBatch = onCall(async (req) => {
       maleSeats,
       femaleSeats,
       joinerGender: gender,
+      joinerMixedRideOk: queued[0]?.get('mixedRideOk') === true,
+      aboardMixedRideOk,
+      maxSeats,
+      driverGenderPref: driverPref,
       otherSeats: Math.max(0, takenSeats - maleSeats - femaleSeats),
     });
     if (!batchGate.allowed) {
       throw new HttpsError('failed-precondition', batchGate.reason);
+    }
+    if (
+      queued.some((passenger) =>
+        passenger.get('mixedRideOk') !== true || passenger.get('bookedForOther') === true,
+      ) ||
+      aboardMixedRideOk.length !== takenSeats ||
+      aboardMixedRideOk.some((optedIn) => !optedIn)
+    ) {
+      throw new HttpsError(
+        'failed-precondition',
+        'A mixed-gender ride requires every passenger to opt in before joining.',
+      );
     }
 
     const riderEntries = queued.map((d) => ({
@@ -810,6 +781,8 @@ export const driverAcceptPoolBatch = onCall(async (req) => {
         userName:       d.get('userName') ?? 'Rider',
         userPhone:      d.get('userPhone') ?? null,
         userGender:     gender,
+        mixedRideOk:    d.get('mixedRideOk') === true,
+        bookedForOther: d.get('bookedForOther') === true,
         pickupAddress:  d.get('pickupAddress') ?? '',
         pickupLat:      d.get('pickupLat') ?? 0,
         pickupLng:      d.get('pickupLng') ?? 0,
@@ -829,6 +802,7 @@ export const driverAcceptPoolBatch = onCall(async (req) => {
       maleSeats:         newMale,
       femaleSeats:       newFemale,
       genderComposition: computeGenderAccess(newMale, newFemale, maxSeats, driverPref),
+      allPassengersMixedRideOk: true,
       status:            newTotal >= maxSeats ? 'full' : 'collecting',
       ridersPublic:      FieldValue.arrayUnion(...riderEntries),
       updatedAt:         FieldValue.serverTimestamp(),
@@ -902,6 +876,9 @@ async function removePassengerFromRide(
       tx.set(db.doc(`users/${passengerId}`), userBlock, { merge: true });
       return;
     }
+    const aboardSnap = await tx.get(
+      db.collection(`poolRides/${rideId}/passengers`).where('status', '==', 'confirmed'),
+    );
 
     const passGender = (passSnap.get('userGender') as string) ?? 'unspecified';
     const maleSeats   = (ride.maleSeats   as number) ?? 0;
@@ -927,6 +904,13 @@ async function removePassengerFromRide(
       maleSeats:         Math.max(0, newMale),
       femaleSeats:       Math.max(0, newFemale),
       genderComposition: newComposition,
+      allPassengersMixedRideOk:
+        aboardSnap.docs.filter((passenger) => passenger.id !== passengerId).length === newTaken &&
+        aboardSnap.docs
+          .filter((passenger) => passenger.id !== passengerId)
+          .every((passenger) =>
+            passenger.get('mixedRideOk') === true && passenger.get('bookedForOther') !== true,
+          ),
       ridersPublic,
       status:            newTaken === 0 ? 'open' : 'collecting',
       updatedAt:         FieldValue.serverTimestamp(),

@@ -2,9 +2,9 @@ export type GenderComposition = 'all' | 'male' | 'female' | 'none';
 export type DriverGenderPref  = 'male_only' | 'female_only' | 'any';
 
 /**
- * Derives which gender may still JOIN a pool. Once the first passenger boards,
- * every additional passenger must match that passenger's gender. The driver is
- * not counted as a passenger.
+ * Derives which gender may still JOIN a pool. The driver is not counted as a
+ * passenger; cross-gender joins are decided separately using each passenger's
+ * explicit opt-in.
  */
 export function computeGenderAccess(
   maleSeats:  number,
@@ -27,9 +27,9 @@ export function computeGenderAccess(
 }
 
 /**
- * Returns true only when the joining passenger has a known gender and matches
- * every passenger already seated. mixedRideOk is retained in the input shape
- * for older callers, but cannot override this safety rule.
+ * Returns true only when the joining passenger has a known gender. A join that
+ * makes the passenger group mixed needs opt-in from the joiner and every
+ * passenger already seated.
  *
  * Throws a descriptive reason string when blocked so callers can surface it.
  */
@@ -39,6 +39,9 @@ export function canJoinPool(opts: {
   femaleSeats: number;
   joinerGender: string;
   joinerMixedRideOk?: boolean;
+  aboardMixedRideOk?: readonly boolean[];
+  maxSeats?: number;
+  driverGenderPref?: DriverGenderPref;
   /**
    * Riders already aboard whose gender is not set. They are invisible to the
    * male/female counts above, so without this a woman could be seated next to
@@ -59,23 +62,34 @@ export function canJoinPool(opts: {
       reason: 'This ride has a passenger whose gender is unknown, so no additional seats can be matched safely.',
     };
   }
-  if (maleSeats > 0 && femaleSeats > 0) {
-    return { allowed: false, reason: 'This shared ride already has passengers of different genders and is closed to new riders.' };
-  }
-  if (currentComposition === 'none') {
+  const occupiedSeats = maleSeats + femaleSeats + otherSeats;
+  if (
+    currentComposition === 'none' &&
+    (opts.maxSeats === undefined || occupiedSeats >= opts.maxSeats)
+  ) {
     return { allowed: false, reason: 'This ride is full or no longer accepting passengers.' };
   }
-  if (maleSeats > 0 && joinerGender !== 'male') {
-    return { allowed: false, reason: 'This shared ride is for male passengers only.' };
+  if (opts.driverGenderPref === 'male_only' && joinerGender !== 'male') {
+    return { allowed: false, reason: 'This ride is for male passengers only.' };
   }
-  if (femaleSeats > 0 && joinerGender !== 'female') {
-    return { allowed: false, reason: 'This shared ride is for female passengers only.' };
+  if (opts.driverGenderPref === 'female_only' && joinerGender !== 'female') {
+    return { allowed: false, reason: 'This ride is for female passengers only.' };
   }
-  if (currentComposition === 'male' && joinerGender !== 'male') {
-    return { allowed: false, reason: 'This pool is for male passengers only.' };
-  }
-  if (currentComposition === 'female' && joinerGender !== 'female') {
-    return { allowed: false, reason: 'This pool is for female passengers only.' };
+
+  const becomesMixed =
+    (maleSeats > 0 && joinerGender === 'female') ||
+    (femaleSeats > 0 && joinerGender === 'male') ||
+    (maleSeats > 0 && femaleSeats > 0);
+  if (becomesMixed) {
+    const allAboardOptedIn =
+      opts.aboardMixedRideOk?.length === occupiedSeats &&
+      opts.aboardMixedRideOk.every((optedIn) => optedIn);
+    if (!opts.joinerMixedRideOk || !allAboardOptedIn) {
+      return {
+        allowed: false,
+        reason: 'A mixed-gender ride requires every passenger to opt in before joining.',
+      };
+    }
   }
 
   return { allowed: true };

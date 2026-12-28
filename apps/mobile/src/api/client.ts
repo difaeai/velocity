@@ -2786,6 +2786,9 @@ export interface SharedTravelMateRide {
   groupId: string | null;
   coRiderCount: number;
   maxCoRiders: number;
+  maleSeats: number;
+  femaleSeats: number;
+  unknownGenderSeats: number;
   coRiderNames: string[];
   tripId: string | null;
 }

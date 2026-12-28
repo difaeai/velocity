@@ -127,6 +127,18 @@ export default function SharedRideScreen() {
               <Text style={s.metaItem}>👥 {ride.coRiderCount}/{ride.maxCoRiders} riders</Text>
               {ride.status !== 'open' && <Text style={[s.metaItem, { color: colors.danger }]}>Closed</Text>}
             </View>
+            <Text style={s.coRiders}>
+              Already booked: {ride.maleSeats > 0 ? `♂ ${ride.maleSeats}` : ''}
+              {ride.maleSeats > 0 && ride.femaleSeats > 0 ? ' · ' : ''}
+              {ride.femaleSeats > 0 ? `♀ ${ride.femaleSeats}` : ''}
+              {ride.unknownGenderSeats > 0 ? ` · ${ride.unknownGenderSeats} gender not set` : ''}
+              {ride.maleSeats === 0 && ride.femaleSeats === 0 && ride.unknownGenderSeats === 0
+                ? 'No passengers yet'
+                : ''}
+            </Text>
+            <Text style={s.coRiders}>
+              Mixed-gender travel is available only when everyone already booked and each new passenger opts in.
+            </Text>
             {ride.coRiderNames.length > 0 && (
               <Text style={s.coRiders}>On this ride: {ride.coRiderNames.join(', ')}</Text>
             )}
@@ -167,7 +179,7 @@ export default function SharedRideScreen() {
               <Text style={s.lockEmoji}>♀♂</Text>
               <Text style={s.lockTitle}>Same-gender ride only</Text>
               <Text style={s.lockSub}>
-                Shared rides are limited to passengers whose profile gender matches everyone already in the car.
+                Everyone must match the current passengers, or every passenger (including you) must have opted in to mixed-gender travel.
               </Text>
             </Card>
           ) : result && !result.eligible && result.reason === 'no_profile' ? (
