@@ -11,6 +11,7 @@
 import { call, getDoc, queryDocs, type Account } from './api';
 import { forgetStoreAccount, syncOwnedOnce } from './iap';
 import { PLANS, type AnyPlanId } from './plans';
+import { forgetSession, keepSession } from './session';
 import { accessOf, clearStore, commit, db, type Payment, type Workspace } from './store';
 
 /* ───────────────────────────── the customer ───────────────────────────── */
@@ -44,6 +45,10 @@ export async function hydrate(a: Account): Promise<void> {
   if (db.account?.uid !== a.uid) clearStore();
   db.account = a;
   db.me.email = a.email;
+  // Every route into the app comes through here — the two sign-ins, a resumed
+  // launch, and each token a payment refreshed — so this is the one place that
+  // has to remember the account for the next launch.
+  keepSession(a);
 
   // `trialUsedAtMs` is the server's own one-free-day-ever marker.
   const user = await call<{ trialUsed: boolean; houseAdmin: boolean }>('vexaAccountStatus', {}, a).catch(() => null);
@@ -114,5 +119,6 @@ export async function refresh(): Promise<void> {
 /** Nobody is signed in any more: the app must know nothing about them. */
 export function forget(): void {
   forgetStoreAccount();
+  forgetSession();
   clearStore();
 }

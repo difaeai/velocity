@@ -9,7 +9,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
-    "check": "tsc --noEmit && node scripts/check-intent.mjs && node scripts/check-audio.mjs"
+    "check": "tsc --noEmit && node scripts/check-intent.mjs && node scripts/check-audio.mjs && node scripts/check-session.mjs"
   },
   "dependencies": {
     "@expo/metro-runtime": "~56.0.15",
