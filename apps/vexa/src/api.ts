@@ -230,9 +230,22 @@ export async function refresh(a: Account): Promise<Account> {
 /** An ID token is good for an hour. */
 export const tokenStale = (a: Account) => Date.now() - a.atMs > 55 * 60_000;
 
+/**
+ * The same account, with a token good for the next hour. The new values are
+ * copied **into** the object the caller holds — which is the one `store.ts`
+ * holds — so one exchange an hour serves every call. Returning a copy instead
+ * left `atMs` stale, so every single call after the first hour paid for its own
+ * refresh, and on a slow connection that reads as the session having ended.
+ */
+async function fresh(a: Account): Promise<Account> {
+  if (!tokenStale(a)) return a;
+  Object.assign(a, await refresh(a));
+  return a;
+}
+
 /** Call one of Velocity's callables as the signed-in customer. */
 export async function call<T>(name: string, data: unknown, a: Account): Promise<T> {
-  const signed = tokenStale(a) ? await refresh(a) : a;
+  const signed = await fresh(a);
   const timeout = name === 'vexaDraftFromChat' ? 915_000 : name === 'boosterSearch' ? 555_000 : name === 'vexaViralSubmit' ? 310_000 : name === 'vexaViralReview' ? 545_000 : name === 'vexaMeetingReply' || name === 'vexaChatSend' || name === 'studioDeleteAccount' ? 135_000 : TIMEOUT_MS;
   const json = await post(`https://${REGION}-${PROJECT}.cloudfunctions.net/${name}`, { data }, signed.idToken, timeout);
   return json.result as T;
@@ -256,7 +269,7 @@ export async function uploadFile(
   params: { storagePath: string; uri: string; contentType: string },
   a: Account,
 ): Promise<string> {
-  const signed = tokenStale(a) ? await refresh(a) : a;
+  const signed = await fresh(a);
   const read = await fetch(params.uri).catch(() => {
     throw new ApiError('That file could not be read from your phone.');
   });
@@ -285,7 +298,7 @@ export async function uploadFile(
 
 /** Remove one of our own files. The rules allow it for the workspace that owns the folder. */
 export async function deleteFile(storagePath: string, a: Account): Promise<void> {
-  const signed = tokenStale(a) ? await refresh(a) : a;
+  const signed = await fresh(a);
   const url = `https://firebasestorage.googleapis.com/v0/b/${BUCKET}/o/${encodeURIComponent(storagePath)}`;
   const res = await fetch(url, { method: 'DELETE', headers: { Authorization: `Bearer ${signed.idToken}` } }).catch(() => {
     throw new ApiError('That file could not be removed. Try again.');
@@ -341,7 +354,7 @@ export async function queryDocs<T>(
   const parts = collection.split('/');
   const collectionId = parts.pop()!;
   const parent = parts.length ? '/' + parts.map(encodeURIComponent).join('/') : '';
-  const signed = tokenStale(a) ? await refresh(a) : a;
+  const signed = await fresh(a);
   const json = await post(
     `${DOCS}${parent}:runQuery`,
     {

@@ -1050,15 +1050,25 @@ export function useToast(): [React.ReactNode, (text: string) => void] {
 /* ───────────────────────── page scaffold ───────────────────────── */
 
 /** The scroll body every feature screen sits in. */
+/**
+ * Every feature screen's scroller — and the one place the keyboard is kept off
+ * the field somebody is typing in. Expo SDK 56 draws Android edge-to-edge, so
+ * `softwareKeyboardLayoutMode: "resize"` in app.json is silently ignored and a
+ * box at the bottom of a screen (Ask Vexa's message, every desk form) sits
+ * behind the keyboard unless the scroller is wrapped like this.
+ */
 export function Page({ children, bottom = 26 }: { children: React.ReactNode; bottom?: number }) {
   return (
-    <ScrollView
-      contentContainerStyle={[st.page, { paddingBottom: bottom }]}
-      showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-    >
-      {children}
-    </ScrollView>
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+      <ScrollView
+        contentContainerStyle={[st.page, { paddingBottom: bottom }]}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+      >
+        {children}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 

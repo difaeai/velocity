@@ -135,7 +135,7 @@ export default function AuthScreen({ onDone }: { onDone: () => void }) {
 
           <Animated.View style={[st.body, body]}>
             <Btn label="Continue with Google" busy={google.busy} disabled={busy} onPress={withGoogle} full />
-            <Text style={st.or}>or with the email and password you already had</Text>
+            <Text style={st.or}>{joining ? 'or make one with an email and a password' : 'or with the email and password you already had'}</Text>
 
             <Field
               label="EMAIL"

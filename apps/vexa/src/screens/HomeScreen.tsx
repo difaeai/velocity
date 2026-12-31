@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Easing, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useEnter } from '../anim';
 import { GoogleMark, InstagramMark, LinkedinMark, MetaMark, TiktokMark, XMark, YoutubeMark } from '../components/BrandMarks';
 import Glass from '../components/Glass';
@@ -168,7 +168,16 @@ export default function HomeScreen({
   const goal = useEnter(620);
 
   return (
-    <ScrollView contentContainerStyle={st.scroll} showsVerticalScrollIndicator={false}>
+    // The goal box sits at the bottom of this screen: without this the
+    // keyboard covers the very box being typed into (Android is edge-to-edge
+    // on SDK 56, so app.json's "resize" does nothing).
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+    <ScrollView
+      contentContainerStyle={st.scroll}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
+    >
       <Tip
         id="home.explore"
         point="up-left"
@@ -317,6 +326,7 @@ export default function HomeScreen({
         />
       </View>
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
