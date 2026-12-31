@@ -11,7 +11,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { geohashForLocation } from 'geofire-common';
 
-import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { MAX_POOL_RIDERS, poolPerSeatFare } from '../../domain/fares';
 import {
   SEED_FARES,
@@ -237,10 +237,10 @@ describe('the examples stop once the area can stand on its own', () => {
 const RIDERS = { man: 'seed-m', man2: 'seed-m2', woman: 'seed-f', open: 'seed-open' };
 
 async function seedUsers() {
-  await db().doc(`users/${RIDERS.man}`).set({ name: 'Ali', gender: 'male' });
-  await db().doc(`users/${RIDERS.man2}`).set({ name: 'Bilal', gender: 'male' });
-  await db().doc(`users/${RIDERS.woman}`).set({ name: 'Sara', gender: 'female' });
-  await db().doc(`users/${RIDERS.open}`).set({ name: 'Omar', gender: 'male', mixedRideOk: true });
+  await db().doc(`users/${RIDERS.man}`).set({ ...verifiedCnic(), name: 'Ali', gender: 'male' });
+  await db().doc(`users/${RIDERS.man2}`).set({ ...verifiedCnic(), name: 'Bilal', gender: 'male' });
+  await db().doc(`users/${RIDERS.woman}`).set({ ...verifiedCnic(), name: 'Sara', gender: 'female' });
+  await db().doc(`users/${RIDERS.open}`).set({ ...verifiedCnic(), name: 'Omar', gender: 'male', mixedRideOk: true });
 }
 
 /** A search from a build that understands example rides. */
@@ -330,7 +330,7 @@ describe('what a rider actually sees on the Corporate & Students screen', () => 
      */
     let booked = 0;
     for (const host of ['h1', 'h2', 'h3']) {
-      await db().doc(`users/${host}`).set({ name: host, gender: 'male' });
+      await db().doc(`users/${host}`).set({ ...verifiedCnic(), name: host, gender: 'male' });
       const { poolId } = (await createSharedPool.run(makeReq({
         city: 'islamabad', label: `Real ${host}`, rideType: 'mini',
         pickup: ISB, dropoff: ISB_TO, departTime: laterToday(),
@@ -338,7 +338,7 @@ describe('what a rider actually sees on the Corporate & Students screen', () => 
       booked += 1;
       if (booked < SEED_UNTIL) {
         const mate = `${host}-mate`;
-        await db().doc(`users/${mate}`).set({ name: mate, gender: 'male' });
+        await db().doc(`users/${mate}`).set({ ...verifiedCnic(), name: mate, gender: 'male' });
         await joinSharedPool.run(makeReq({ poolId }, mate));
         booked += 1;
       }

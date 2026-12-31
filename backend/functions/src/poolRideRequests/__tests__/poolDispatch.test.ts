@@ -19,7 +19,7 @@ import type { CallableRequest } from 'firebase-functions/v2/https';
 import * as admin from 'firebase-admin';
 import { geohashForLocation } from 'geofire-common';
 
-import { clearFirestore, confirmedCar, db } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, confirmedCar, db, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { createPoolRideRequest, driverRespondToRequest, getNearbyPoolRequests } from '../index';
 import { advancePoolLadder, sweepLapsedPoolOffers } from '../dispatch';
 import { readDispatch } from '../dispatchLadder';
@@ -121,7 +121,7 @@ beforeEach(async () => {
   // touch that cache — so without this, one test switching the ladder off would
   // leak into every test that ran within the next minute.
   invalidatePricingCache();
-  await db().doc(`users/${LEADER}`).set({ gender: 'male', displayName: 'Leader' });
+  await db().doc(`users/${LEADER}`).set({ ...verifiedCnic(), gender: 'male', displayName: 'Leader' });
 });
 
 // ── One pool, one driver ────────────────────────────────────────────────────
@@ -342,7 +342,7 @@ describe('a refusal hands the ride to the next driver', () => {
 
 describe('drivers the ladder skips', () => {
   it('skips the wrong gender for a women-only pool', async () => {
-    await db().doc(`users/${LEADER}`).set({ gender: 'female', displayName: 'Leader' });
+    await db().doc(`users/${LEADER}`).set({ ...verifiedCnic(), gender: 'female', displayName: 'Leader' });
     await seedEligibleDriver('male-driver', { gender: 'male' });
     await seedEligibleDriver('female-driver', { gender: 'female' });
     await seedZoneQueue(['male-driver', 'female-driver']);

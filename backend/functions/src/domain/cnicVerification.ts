@@ -9,6 +9,32 @@
 import { resolveExpiry } from './driverVerification';
 
 /**
+ * Is there a card on this rider's file? Owner, 2026-12-31: no ride without one.
+ *
+ * `pending` counts. The rider's part is finished the moment the card is in and
+ * its date has checked out — what `pending` is still waiting for is an admin
+ * looking at the photographs, which is the courier gate's business, not a
+ * reason to refuse somebody a ride home. Requiring `verified` here would strand
+ * every rider in the country behind a review queue.
+ *
+ * `rejected` does not count: that is the expired card, and the rider has been
+ * told what is wrong with it.
+ */
+export function cnicOnFile(
+  verification: { status?: string } | null | undefined,
+): boolean {
+  return verification?.status === 'pending' || verification?.status === 'verified';
+}
+
+/**
+ * What a rider without a card is told when they try to book. One sentence, the
+ * reason, and what to do — the app turns it into the screen, but this has to
+ * stand on its own for the builds that only show the server's words.
+ */
+export const CNIC_REQUIRED_MESSAGE =
+  'Upload your CNIC before booking a ride. Velocity keeps every ride between known people — it takes a minute, and your card is never shown to your driver.';
+
+/**
  * The object's own name inside this rider's CNIC folder, or null if the path is
  * not theirs.
  *

@@ -34,7 +34,13 @@ import { db, FieldValue } from '../lib/firebase';
 import { docId, invalid, requireAdmin, requireAuth } from '../lib/guards';
 import { notifyUser } from '../lib/fcm';
 import { readDriverDocumentForPrecheck } from '../lib/driverVerificationLocal';
-import { cnicObjectName, expiredCnicReason } from '../domain/cnicVerification';
+import {
+  CNIC_REQUIRED_MESSAGE,
+  cnicObjectName,
+  cnicOnFile,
+  expiredCnicReason,
+} from '../domain/cnicVerification';
+import { HttpsError } from 'firebase-functions/v2/https';
 
 /** 13 digits, hyphenated: 12345-1234567-1 — the format printed on the card. */
 const CNIC_RE = /^\d{5}-\d{7}-\d$/;
@@ -98,6 +104,24 @@ async function refuseCard(uid: string, path: string): Promise<string | null> {
   const image = await readDriverDocumentForPrecheck('cnicFront', path);
   // No read at all is not a refusal: see expiredCnicReason.
   return image ? expiredCnicReason(image.dates.expiryDate) : null;
+}
+
+/**
+ * No ride without an identity card (owner, 2026-12-31).
+ *
+ * For the booking paths that do not already hold the rider's profile. Where one
+ * is in hand — assertRiderCanBook, joinPoolRide, joinPoolRideRequest — the
+ * predicate is applied inline instead, because this read would be a second one
+ * of a document the caller is already looking at.
+ *
+ * `pending` passes: see cnicOnFile. This gate asks for a card, not for an
+ * admin's verdict — that is requireCnicVerified, above, and couriers only.
+ */
+export async function requireCnicOnFile(uid: string): Promise<void> {
+  const snap = await db.collection('users').doc(uid).get();
+  if (!cnicOnFile(snap.data()?.cnicVerification)) {
+    throw new HttpsError('failed-precondition', CNIC_REQUIRED_MESSAGE);
+  }
 }
 
 export const submitCnicVerification = onCall(

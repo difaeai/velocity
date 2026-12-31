@@ -10,7 +10,7 @@
  */
 import { describe, it, expect } from 'vitest';
 
-import { cnicObjectName, expiredCnicReason } from '../../domain/cnicVerification';
+import { cnicObjectName, cnicOnFile, expiredCnicReason } from '../../domain/cnicVerification';
 
 const UID = 'cnic-rider';
 // Fixed so the cases do not change meaning with the calendar.
@@ -41,6 +41,30 @@ describe('expiredCnicReason', () => {
     expect(expiredCnicReason(null, NOW)).toBeNull();
     expect(expiredCnicReason('', NOW)).toBeNull();
     expect(expiredCnicReason('garbled', NOW)).toBeNull();
+  });
+});
+
+describe('cnicOnFile — the gate on booking a ride', () => {
+  it('lets a submitted card book, without waiting for an admin', () => {
+    // The whole point: requiring `verified` would park every rider in the
+    // country behind the review queue.
+    expect(cnicOnFile({ status: 'pending' })).toBe(true);
+    expect(cnicOnFile({ status: 'verified' })).toBe(true);
+  });
+
+  it('refuses a rider who has never submitted one', () => {
+    expect(cnicOnFile(null)).toBe(false);
+    expect(cnicOnFile(undefined)).toBe(false);
+    expect(cnicOnFile({})).toBe(false);
+  });
+
+  it('refuses the expired card the submit sent back', () => {
+    expect(cnicOnFile({ status: 'rejected' })).toBe(false);
+  });
+
+  it('refuses a status it does not recognise rather than waving it through', () => {
+    expect(cnicOnFile({ status: 'approved' })).toBe(false);
+    expect(cnicOnFile({ status: '' })).toBe(false);
   });
 });
 

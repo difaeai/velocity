@@ -2,7 +2,7 @@
  * Scheduled rides — due-check unit tests + callable CRUD against the emulator.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, db, makeReq, seedRider } from '../../travelMate/__tests__/helpers';
 import { upsertScheduledRide, deleteScheduledRide, isScheduleDue, karachiNow } from '../index';
 
 const RIDER = 'passenger-sana';
@@ -74,6 +74,8 @@ describe('karachiNow', () => {
 describe('upsert/delete scheduled rides', () => {
   beforeEach(async () => {
     await clearFirestore();
+    // Scheduling a ride needs a CNIC on file, like booking one. See verifiedCnic().
+    await seedRider(RIDER);
   });
 
   it('creates, updates, and deletes a schedule', async () => {

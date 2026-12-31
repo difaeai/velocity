@@ -8,12 +8,18 @@
  * rather than at the courier counter — where it used to live, and where most
  * riders never went (see app/passenger/verify-cnic.tsx and backend users/cnic.ts).
  *
- * ── What it does NOT do ────────────────────────────────────────────────────
- * It never stops anybody travelling. The dialog has a cross, the cross works,
- * and a rider who closes it can book a ride a second later. What they cannot do
- * is forget about it: the dialog leaves a red pill on the map and a red bar
- * over the "Where to?" screen, and both stay there until a card is in. A gate
- * that strands a rider at the roadside is not a safety feature.
+ * ── It stops the ride ──────────────────────────────────────────────────────
+ * Owner, 2026-12-31: "cnic k baghair ride nae honi chahiye". So no card, no
+ * booking — on the server, in assertRiderCanBook and the four booking paths
+ * that do not go through it. The dialog still has a cross, and the cross still
+ * works, because being refused a ride is a thing a rider should meet with the
+ * reason already on screen rather than as a dead button: closing it leaves a
+ * red pill on the map and a red bar over "Where to?", and from there every ride
+ * tile goes to the upload screen instead of to a fare they cannot pay.
+ *
+ * Everything the client does here is a courtesy — the gate is the server's. The
+ * app only spares the rider naming a destination, a fare and a payment method
+ * before being turned away at the end.
  *
  * ── When the red clears ────────────────────────────────────────────────────
  * The moment the card is accepted — not when an admin gets to it. The server
@@ -134,8 +140,9 @@ export function CnicDialog({
 
             <Text style={styles.title}>Please upload your CNIC</Text>
             <Text style={styles.body}>
-              Both sides — front and back. It is for your own security, and your details stay
-              private: your CNIC is never shown to your driver or to anyone you travel with.
+              Both sides — front and back. A ride cannot be booked without it. It is for your own
+              security, and your details stay private: your CNIC is never shown to your driver or
+              to anyone you travel with.
             </Text>
 
             {rejection ? (
@@ -268,7 +275,7 @@ export function CnicWarningBanner({ onPress }: { onPress: () => void }) {
       <View style={{ flex: 1 }}>
         <Text style={styles.bannerTitle}>Upload your CNIC first</Text>
         <Text style={styles.bannerBody} numberOfLines={2}>
-          {rejection ?? 'Front and back. It keeps every ride to known people — you can still book while it is pending.'}
+          {rejection ?? 'Front and back. We cannot book your ride without it — it is what keeps every ride between known people.'}
         </Text>
       </View>
       <Text style={styles.bannerChevron}>›</Text>

@@ -16,7 +16,7 @@
  *  SECURITY: a rider with an active trip cannot join a second pool
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { poolPerSeatFare } from '../../domain/fares';
 import { createTrip, raiseTripFare } from '../index';
 import {
@@ -94,7 +94,7 @@ async function createConfirmedPool(uid = HOST, overrides: Record<string, unknown
 beforeEach(async () => {
   await clearFirestore();
   for (const uid of [HOST, JOINER, JOINER2, JOINER3, LATE]) {
-    await db().doc(`users/${uid}`).set({ displayName: `User ${uid}`, gender: 'female' });
+    await db().doc(`users/${uid}`).set({ ...verifiedCnic(), displayName: `User ${uid}`, gender: 'female' });
   }
 });
 
@@ -301,7 +301,7 @@ describe('joinPoolTrip', () => {
   });
 
   it('writes the joiner onto the roster so everybody knows who is in the car', async () => {
-    await db().doc(`users/${JOINER}`).set({ name: 'Ayesha Malik', gender: 'female' });
+    await db().doc(`users/${JOINER}`).set({ ...verifiedCnic(), name: 'Ayesha Malik', gender: 'female' });
     const { tripId, shareCode } = await createPool();
     await joinPoolTrip.run(makeReq({ code: shareCode! }, JOINER));
 
@@ -488,9 +488,9 @@ describe('visibility', () => {
   });
 
   it('carries the driver and the people already aboard, so the rider picks a car', async () => {
-    await db().doc(`users/${HOST}`).set({ name: 'Usman Tariq', gender: 'male' });
+    await db().doc(`users/${HOST}`).set({ ...verifiedCnic(), name: 'Usman Tariq', gender: 'male' });
     // A man browsing a man's pool: the gender rules have nothing to hide here.
-    await db().doc(`users/${JOINER}`).set({ displayName: 'Joiner', gender: 'male' });
+    await db().doc(`users/${JOINER}`).set({ ...verifiedCnic(), displayName: 'Joiner', gender: 'male' });
     // The host's gender on the roster — and so the pool's whole tally — is the
     // one on their PROFILE. It used to be whatever the booking request claimed,
     // which meant the app's hardcoded 'unspecified' emptied the tally on every
@@ -557,8 +557,8 @@ describe('visibility', () => {
 describe('gender tally', () => {
   it('seeds the host gender and increments as riders join', async () => {
     // Both passengers are women; the driver's gender is not part of this tally.
-    await db().doc(`users/${HOST}`).set({ displayName: 'Host', gender: 'female' });
-    await db().doc(`users/${JOINER}`).set({ displayName: 'J1', gender: 'female', mixedRideOk: true });
+    await db().doc(`users/${HOST}`).set({ ...verifiedCnic(), displayName: 'Host', gender: 'female' });
+    await db().doc(`users/${JOINER}`).set({ ...verifiedCnic(), displayName: 'J1', gender: 'female', mixedRideOk: true });
 
     // Gathering, not confirmed: he gets in on his own tap. The tally has to be
     // right at exactly this moment, because it is what the next rider looking
@@ -573,7 +573,7 @@ describe('gender tally', () => {
     expect(trip.poolGenders).toEqual({ male: 0, female: 2 });
 
     // A man sees no seat in the women's pool, even with mixed rides enabled.
-    await db().doc(`users/${JOINER3}`).set({ displayName: 'J3', gender: 'male', mixedRideOk: true });
+    await db().doc(`users/${JOINER3}`).set({ ...verifiedCnic(), displayName: 'J3', gender: 'male', mixedRideOk: true });
     const res = await getNearbyPublicPoolTrips.run(
       makeReq({ lat: PICKUP.lat, lng: PICKUP.lng, radiusKm: 5 }, JOINER3),
     );
@@ -588,7 +588,7 @@ describe('gender tally', () => {
     // the feed said "no one aboard" for a car with a woman in it, and since an
     // unknown-gender passenger needs everybody else's mixed-ride consent, a
     // same-gender-only rider could not join any of them.
-    await db().doc(`users/${HOST}`).set({ displayName: 'Host', gender: 'female' });
+    await db().doc(`users/${HOST}`).set({ ...verifiedCnic(), displayName: 'Host', gender: 'female' });
 
     const { tripId } = await createPool(HOST, { passengerGender: 'unspecified' });
 
@@ -605,7 +605,7 @@ describe('gender tally', () => {
   it('refuses a request that claims a gender the profile does not have', async () => {
     // Being seated in a women's pool is exactly what a man would claim to be a
     // woman for, so the claim cannot be the thing we act on.
-    await db().doc(`users/${HOST}`).set({ displayName: 'Host', gender: 'male' });
+    await db().doc(`users/${HOST}`).set({ ...verifiedCnic(), displayName: 'Host', gender: 'male' });
 
     const { tripId } = await createPool(HOST, { passengerGender: 'female' });
 
@@ -615,7 +615,7 @@ describe('gender tally', () => {
   });
 
   it('falls back to unspecified when the profile has no gender at all', async () => {
-    await db().doc(`users/${HOST}`).set({ displayName: 'Host' });
+    await db().doc(`users/${HOST}`).set({ ...verifiedCnic(), displayName: 'Host' });
 
     const { tripId } = await createPool(HOST, { passengerGender: 'female' });
 
@@ -627,7 +627,7 @@ describe('gender tally', () => {
 
 describe('gender rules on booking pools', () => {
   it('refuses a man joining two women, and never offers him that car', async () => {
-    await db().doc(`users/${JOINER3}`).set({ displayName: 'Hamza', gender: 'male', mixedRideOk: true });
+    await db().doc(`users/${JOINER3}`).set({ ...verifiedCnic(), displayName: 'Hamza', gender: 'male', mixedRideOk: true });
     const { shareCode } = await createPool(); // the host is a woman
     await joinPoolTrip.run(makeReq({ code: shareCode! }, JOINER)); // …and so is the second rider
 
@@ -645,25 +645,25 @@ describe('gender rules on booking pools', () => {
   });
 
   it('refuses a man joining a woman riding alone even when both opted in', async () => {
-    await db().doc(`users/${JOINER3}`).set({ displayName: 'Hamza', gender: 'male', mixedRideOk: true });
+    await db().doc(`users/${JOINER3}`).set({ ...verifiedCnic(), displayName: 'Hamza', gender: 'male', mixedRideOk: true });
     const { shareCode } = await createPool();
     await expect(joinPoolTrip.run(makeReq({ code: shareCode! }, JOINER3)))
       .rejects.toThrow(/every passenger to opt in/);
   });
 
   it('refuses a rider whose gender is not set, even if they opted into mixed rides', async () => {
-    await db().doc(`users/${LATE}`).set({ displayName: 'Kiran' }); // no gender on file
+    await db().doc(`users/${LATE}`).set({ ...verifiedCnic(), displayName: 'Kiran' }); // no gender on file
     const { shareCode } = await createPool();
     await expect(joinPoolTrip.run(makeReq({ code: shareCode! }, LATE)))
       .rejects.toThrow(/Set your gender/);
 
-    await db().doc(`users/${LATE}`).set({ displayName: 'Kiran', mixedRideOk: true });
+    await db().doc(`users/${LATE}`).set({ ...verifiedCnic(), displayName: 'Kiran', mixedRideOk: true });
     await expect(joinPoolTrip.run(makeReq({ code: shareCode! }, LATE)))
       .rejects.toThrow(/Set your gender/);
   });
 
   it('checks the rules before a request ever reaches the driver', async () => {
-    await db().doc(`users/${JOINER3}`).set({ displayName: 'Hamza', gender: 'male', mixedRideOk: true });
+    await db().doc(`users/${JOINER3}`).set({ ...verifiedCnic(), displayName: 'Hamza', gender: 'male', mixedRideOk: true });
     const { shareCode, tripId } = await createConfirmedPool();
     await expect(joinPoolTrip.run(makeReq({ code: shareCode! }, JOINER3)))
       .rejects.toThrow(/every passenger to opt in/);

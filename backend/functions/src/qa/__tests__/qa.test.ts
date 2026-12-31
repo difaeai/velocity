@@ -19,7 +19,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import type * as admin from 'firebase-admin';
 
-import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { auth } from '../../lib/firebase';
 import { pktDayKey } from '../../domain/dailyTarget';
 import {
@@ -492,8 +492,8 @@ describe('the agent', () => {
 
   it('catches a rider locked out of booking by a ride that is over', async () => {
     await db().doc('trips/done-1').set({ status: 'completed', passengerId: 'rider-8' });
-    await db().doc('users/rider-8').set({ uid: 'rider-8', activeTripId: 'done-1' });
-    await db().doc('users/rider-7').set({ uid: 'rider-7', activeTripId: null });
+    await db().doc('users/rider-8').set({ ...verifiedCnic(), uid: 'rider-8', activeTripId: 'done-1' });
+    await db().doc('users/rider-7').set({ ...verifiedCnic(), uid: 'rider-7', activeTripId: null });
 
     const check = QA_CHECKS.find((c) => c.id === 'users.activeTrip.dangling')!;
     const finding = await check.run(new Date());

@@ -10,6 +10,7 @@ import { notifyUser } from '../lib/fcm';
 import { assertCommissionClear, getCommissionSettings } from '../domain/commission';
 import { pktDayKey } from '../domain/dailyTarget';
 import { assertVehicleConfirmed } from '../domain/vehicleCheck';
+import { CNIC_REQUIRED_MESSAGE, cnicOnFile } from '../domain/cnicVerification';
 import { assertFaceCheckedIn } from '../domain/faceCheckIn';
 import { distanceM, effectiveDropRadiusM, getAdminDropRadiusM } from '../lib/poolRadius';
 import { rideHasDeparted } from '../poolRides/lifecycle';
@@ -358,6 +359,11 @@ export const joinPoolRideRequest = onCall(async (req) => {
     p.data.bookedFor ?? null,
   );
   const passengerGender = seat.seatGender;
+  // No ride without an identity card (owner, 2026-12-31). Free here: the
+  // profile is already in hand. A missing profile has no card either.
+  if (!cnicOnFile(userSnap.exists ? userSnap.data()!.cnicVerification : null)) {
+    throw new HttpsError('failed-precondition', CNIC_REQUIRED_MESSAGE);
+  }
   if (userSnap.exists && userSnap.data()!.poolBookingBlocked === true) {
     throw new HttpsError(
       'permission-denied',

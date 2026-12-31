@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as admin from 'firebase-admin';
-import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { adminForceEndTrip, forceEndTrip, STUCK_AFTER_MS } from '../stuckTrips';
 
 const RIDER = 'stuck-rider';
@@ -27,8 +27,8 @@ async function seedTrip(startedAgoMs: number, status = 'in_progress') {
     walletHold: 300,
     startedAt: admin.firestore.Timestamp.fromMillis(Date.now() - startedAgoMs),
   });
-  await db().doc(`users/${RIDER}`).set({ activeTripId: TRIP });
-  await db().doc(`users/${CO_RIDER}`).set({ activeTripId: TRIP });
+  await db().doc(`users/${RIDER}`).set({ ...verifiedCnic(), activeTripId: TRIP });
+  await db().doc(`users/${CO_RIDER}`).set({ ...verifiedCnic(), activeTripId: TRIP });
   await db().doc(`drivers/${DRIVER}`).set({ activeTripId: TRIP });
   await db().doc(`wallets/${RIDER}`).set({ balance: 0 });
 }

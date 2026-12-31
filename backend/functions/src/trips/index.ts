@@ -42,6 +42,7 @@ import { applyRideToCycle } from '../drivers/cycle';
 import { ledgerCreditSpend } from '../drivers/commissionCredit';
 import { assertVehicleConfirmed } from '../domain/vehicleCheck';
 import { assertFaceCheckedIn } from '../domain/faceCheckIn';
+import { CNIC_REQUIRED_MESSAGE, cnicOnFile } from '../domain/cnicVerification';
 import {
   assertOutstandingClear,
   cancellationFee,
@@ -195,7 +196,8 @@ const createTripSchema = z.object({
 
 /**
  * What every way of booking a ride checks before it writes one: the account is
- * not banned, holds no other live trip, and owes no blocking cancellation fees.
+ * not banned, has a CNIC on file, holds no other live trip, and owes no
+ * blocking cancellation fees.
  */
 export async function assertRiderCanBook(
   tx: FirebaseFirestore.Transaction,
@@ -205,6 +207,11 @@ export async function assertRiderCanBook(
 ): Promise<void> {
   if (userSnap.get('banned') === true) {
     throw new HttpsError('permission-denied', 'This account cannot book rides. Contact support.');
+  }
+  // No ride without an identity card (owner, 2026-12-31). Free here: the user
+  // document is already in hand, so the gate costs no extra read.
+  if (!cnicOnFile(userSnap.get('cnicVerification'))) {
+    throw new HttpsError('failed-precondition', CNIC_REQUIRED_MESSAGE);
   }
   const activeTripId = userSnap.get('activeTripId') as string | undefined;
   if (activeTripId) {

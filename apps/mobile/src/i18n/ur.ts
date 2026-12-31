@@ -1034,8 +1034,8 @@ export const UR: Record<string, string> = {
   // Safety copy, so it is translated rather than left to the English fallback:
   // a rider who cannot read the promise has not been given it.
   "Please upload your CNIC": "براہِ کرم اپنا شناختی کارڈ اپ لوڈ کریں",
-  "Both sides — front and back. It is for your own security, and your details stay private: your CNIC is never shown to your driver or to anyone you travel with.":
-    "دونوں طرف سے — سامنے اور پیچھے۔ یہ آپ ہی کی حفاظت کے لیے ہے، اور آپ کی تفصیلات محفوظ رہتی ہیں: آپ کا شناختی کارڈ نہ آپ کے ڈرائیور کو دکھایا جاتا ہے اور نہ ہی ان لوگوں کو جن کے ساتھ آپ سفر کرتے ہیں۔",
+  "Both sides — front and back. A ride cannot be booked without it. It is for your own security, and your details stay private: your CNIC is never shown to your driver or to anyone you travel with.":
+    "دونوں طرف سے — سامنے اور پیچھے۔ اس کے بغیر سواری بک نہیں ہو سکتی۔ یہ آپ ہی کی حفاظت کے لیے ہے، اور آپ کی تفصیلات محفوظ رہتی ہیں: آپ کا شناختی کارڈ نہ آپ کے ڈرائیور کو دکھایا جاتا ہے اور نہ ہی ان لوگوں کو جن کے ساتھ آپ سفر کرتے ہیں۔",
   "Your ride is recorded for 24 hours": "آپ کی سواری 24 گھنٹے تک ریکارڈ رہتی ہے",
   "Every ride is recorded and kept for 24 hours, then deleted automatically.":
     "ہر سواری ریکارڈ کی جاتی ہے اور 24 گھنٹے تک محفوظ رہتی ہے، پھر خود بخود ختم کر دی جاتی ہے۔",
@@ -1050,8 +1050,8 @@ export const UR: Record<string, string> = {
   "UPLOAD": "اپ لوڈ",
   "Please submit clearer photos of your CNIC.": "براہِ کرم اپنے شناختی کارڈ کی زیادہ واضح تصاویر جمع کروائیں۔",
   "Upload your CNIC first": "پہلے اپنا شناختی کارڈ اپ لوڈ کریں",
-  "Front and back. It keeps every ride to known people — you can still book while it is pending.":
-    "سامنے اور پیچھے سے۔ اسی سے ہر سواری معلوم لوگوں تک محدود رہتی ہے — تصدیق مکمل ہونے تک بھی آپ بکنگ کر سکتے ہیں۔",
+  "Front and back. We cannot book your ride without it — it is what keeps every ride between known people.":
+    "سامنے اور پیچھے سے۔ اس کے بغیر ہم آپ کی سواری بک نہیں کر سکتے — یہی ہر سواری کو معلوم لوگوں تک محدود رکھتا ہے۔",
   "Everyone in a Velocity car is a known person. Your CNIC is how we keep it that way — it is a one-time check, it is never shown to your driver or to anyone you travel with, and it is what stops a stranger booking a ride under a false name.":
     "Velocity کی ہر گاڑی میں بیٹھا ہر شخص معلوم ہوتا ہے۔ آپ کا شناختی کارڈ اسی کو برقرار رکھتا ہے — یہ ایک ہی بار کی جانچ ہے، یہ نہ آپ کے ڈرائیور کو دکھایا جاتا ہے نہ آپ کے ہم سفروں کو، اور یہی کسی اجنبی کو جھوٹے نام پر سواری بک کرنے سے روکتا ہے۔",
   "CNIC received": "شناختی کارڈ موصول ہو گیا",
