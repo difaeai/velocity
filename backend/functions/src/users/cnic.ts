@@ -1,13 +1,23 @@
 /**
  * Velocity — passenger CNIC verification.
  * ----------------------------------------------------------------------------
- * Couriers move physical goods between strangers, so a passenger must prove who
- * they are before they can send or receive a parcel. Ordinary rides are
- * unaffected — this gate exists only for the courier flow (see couriers/).
+ * Every rider is asked for their CNIC now, not only the ones sending a parcel:
+ * knowing who is in the car is the safety promise the app is sold on. The app
+ * asks at sign-in and nags with a red marker until a card is in (see
+ * src/ui/CnicGate.tsx) — but it does not stop anybody travelling, so the gate
+ * below is still the courier flow's alone.
  *
- * Flow: submit (front + back photo + CNIC number) → `pending` → an admin
- * approves or rejects in the dashboard → `verified` / `rejected`. Only
+ * Flow: submit (front + back photo + CNIC number) → the expiry date is read off
+ * the card HERE, at submit, so an expired card comes straight back and the
+ * rider can fix it while they still have it in their hand → `pending` → an
+ * admin approves or rejects in the dashboard → `verified` / `rejected`. Only
  * `verified` opens the courier flow. A rejected user may resubmit.
+ *
+ * Why the machine does not approve: it reads dates, and the questions that
+ * matter for a courier — are these photographs legible, is the number on the
+ * card the number typed, is this person who they say — are the admin's. A card
+ * that is merely *not expired* is not a verified identity, and the two must not
+ * be confused.
  *
  * The status lives on users/{uid}.cnicVerification so any surface can read it
  * in one document get, and is mirrored into `cnicVerifications/{uid}` so the
@@ -23,6 +33,8 @@ import { z } from 'zod';
 import { db, FieldValue } from '../lib/firebase';
 import { docId, invalid, requireAdmin, requireAuth } from '../lib/guards';
 import { notifyUser } from '../lib/fcm';
+import { readDriverDocumentForPrecheck } from '../lib/driverVerificationLocal';
+import { cnicObjectName, expiredCnicReason } from '../domain/cnicVerification';
 
 /** 13 digits, hyphenated: 12345-1234567-1 — the format printed on the card. */
 const CNIC_RE = /^\d{5}-\d{7}-\d$/;
@@ -34,6 +46,13 @@ const submitSchema = z.object({
   fullName: z.string().trim().min(2).max(100),
   frontUrl: z.string().url().max(2048),
   backUrl: z.string().url().max(2048),
+  /**
+   * Storage object names, beside the download URLs. The engine reads bytes out
+   * of the bucket, not over HTTP, so it needs the path. Optional: an app build
+   * from before this existed still submits, it just skips the expiry read.
+   */
+  frontPath: z.string().trim().max(512).optional(),
+  backPath: z.string().trim().max(512).optional(),
 });
 
 const reviewSchema = z.object({
@@ -68,46 +87,72 @@ export async function requireCnicVerified(uid: string): Promise<void> {
   invalid('Verify your CNIC before sending or receiving a courier.');
 }
 
-export const submitCnicVerification = onCall(async (req) => {
-  const { uid } = requireAuth(req);
-  const input = submitSchema.safeParse(req.data);
-  if (!input.success) invalid(input.error.issues[0]?.message ?? 'Invalid CNIC details.');
-  const { cnicNumber, fullName, frontUrl, backUrl } = input.data!;
-
-  for (const url of [frontUrl, backUrl]) {
-    if (!isOwnStorageUrl(url)) invalid('CNIC photos must be uploaded to Velocity Rides storage.');
+/**
+ * Why the card in this photograph is refused, or null to let it through. The
+ * rules are in domain/cnicVerification.ts; this reads the date for them.
+ */
+async function refuseCard(uid: string, path: string): Promise<string | null> {
+  if (cnicObjectName(uid, path) === null) {
+    invalid('That CNIC photo does not belong to your account.');
   }
+  const image = await readDriverDocumentForPrecheck('cnicFront', path);
+  // No read at all is not a refusal: see expiredCnicReason.
+  return image ? expiredCnicReason(image.dates.expiryDate) : null;
+}
 
-  const userRef = db.collection('users').doc(uid);
-  const existing = (await userRef.get()).data()?.cnicVerification as
-    | { status?: CnicStatus }
-    | undefined;
+export const submitCnicVerification = onCall(
+  // The reader decodes an image and runs OCR in-process; same budget as the
+  // driver precheck, which runs the identical engine.
+  { timeoutSeconds: 120, memory: '2GiB' },
+  async (req) => {
+    const { uid } = requireAuth(req);
+    const input = submitSchema.safeParse(req.data);
+    if (!input.success) invalid(input.error.issues[0]?.message ?? 'Invalid CNIC details.');
+    const { cnicNumber, fullName, frontUrl, backUrl, frontPath, backPath } = input.data!;
 
-  // Already-verified users have nothing to do; a pending one must wait rather
-  // than resubmit and reset the admin's queue position.
-  if (existing?.status === 'verified') invalid('Your CNIC is already verified.');
-  if (existing?.status === 'pending') invalid('Your CNIC is already awaiting review.');
+    for (const url of [frontUrl, backUrl]) {
+      if (!isOwnStorageUrl(url)) invalid('CNIC photos must be uploaded to Velocity Rides storage.');
+    }
 
-  const record = {
-    status: 'pending' as CnicStatus,
-    cnicNumber,
-    fullName,
-    frontUrl,
-    backUrl,
-    submittedAt: FieldValue.serverTimestamp(),
-    reviewedAt: null,
-    reviewedBy: null,
-    rejectionReason: null,
-  };
+    const userRef = db.collection('users').doc(uid);
+    const existing = (await userRef.get()).data()?.cnicVerification as
+      | { status?: CnicStatus }
+      | undefined;
 
-  await Promise.all([
-    userRef.set({ cnicVerification: record }, { merge: true }),
-    // Review queue for the admin dashboard.
-    db.collection('cnicVerifications').doc(uid).set({ uid, ...record }),
-  ]);
+    // Already-verified users have nothing to do; a pending one must wait rather
+    // than resubmit and reset the admin's queue position.
+    if (existing?.status === 'verified') invalid('Your CNIC is already verified.');
+    if (existing?.status === 'pending') invalid('Your CNIC is already awaiting review.');
 
-  return { ok: true, status: 'pending' as CnicStatus };
-});
+    // The one check the machine makes, before anything is filed: a card that ran
+    // out is sent back now rather than after a day in the queue.
+    const rejectionReason = frontPath ? await refuseCard(uid, frontPath) : null;
+
+    const record = {
+      status: (rejectionReason ? 'rejected' : 'pending') as CnicStatus,
+      cnicNumber,
+      fullName,
+      frontUrl,
+      backUrl,
+      frontPath: frontPath ?? null,
+      backPath: backPath ?? null,
+      submittedAt: FieldValue.serverTimestamp(),
+      reviewedAt: rejectionReason ? FieldValue.serverTimestamp() : null,
+      // Marks the refusal as the machine's own, so the dashboard never reads it
+      // as an admin's decision.
+      reviewedBy: rejectionReason ? 'system' : null,
+      rejectionReason,
+    };
+
+    await Promise.all([
+      userRef.set({ cnicVerification: record }, { merge: true }),
+      // Review queue for the admin dashboard. An expired card never reaches it:
+      // the queue lists `pending`, and there is nothing for a human to decide.
+      db.collection('cnicVerifications').doc(uid).set({ uid, ...record }),
+    ]);
+
+    return { ok: true, status: record.status, rejectionReason };
+  });
 
 export const adminReviewCnicVerification = onCall(async (req) => {
   requireAdmin(req);

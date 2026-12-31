@@ -86,6 +86,7 @@ import { MarketCompare } from '../../src/ui/MarketCompare';
 import { useTrafficAlerts } from '../../src/hooks/trafficAlerts';
 import { useRouteInfo } from '../../src/hooks/directions';
 import { BookingForPicker } from '../../src/ui/BookingForPicker';
+import { CnicWarningBanner } from '../../src/ui/CnicGate';
 import { ShareGenderSheet, useNeedsShareGender } from '../../src/ui/ShareGenderSelector';
 import { PriceNotice } from '../../src/ui/PriceNotice';
 import { TrafficStrip } from '../../src/ui/TrafficStrip';
@@ -1145,6 +1146,11 @@ export default function Booking() {
             <Text style={styles.activeTripBannerGo}>→</Text>
           </Pressable>
         ) : null}
+
+        {/* The second place the CNIC ask appears: over the pickup and drop-off
+            boxes, while a rider is naming them. It warns, it does not block —
+            see src/ui/CnicGate.tsx. */}
+        <CnicWarningBanner onPress={() => router.push('/passenger/verify-cnic')} />
 
         {/* Route rail — pickup dot, dashed leg, destination pin */}
         <View style={styles.routeInputsCard}>

@@ -41,6 +41,7 @@ import {
   ShareGenderSheet,
   useNeedsShareGender,
 } from '../../src/ui/ShareGenderSelector';
+import { CnicDialog, CnicWarningPill, useCnicAskOnLogin } from '../../src/ui/CnicGate';
 import { TravelAreasPill, TravelAreasSheet } from '../../src/ui/TravelAreas';
 import { PassengerDrawer } from '../../src/ui/PassengerDrawer';
 import { TravelMateCard } from '../../src/ui/TravelMateCard';
@@ -202,6 +203,17 @@ export default function PassengerHome() {
     else open();
   }, [needsShareGender, router]);
 
+  /* ── The CNIC ask ───────────────────────────────────────────────────
+     Once per sign-in, and a red pill on the map for as long as it goes
+     unanswered. It gates nothing — see src/ui/CnicGate.tsx. ── */
+  const cnicAsk = useCnicAskOnLogin();
+  const openCnic = useCallback(() => {
+    cnicAsk.dismiss();
+    // After the dialog is off the screen, never before: pushing a route out
+    // from under a Modal that is still mounted leaves the overlay behind.
+    setTimeout(() => router.push('/passenger/verify-cnic'), 180);
+  }, [cnicAsk, router]);
+
   return (
     <View style={styles.container}>
       {/* 1. Full-screen live map (real Google map in the dev build) */}
@@ -311,6 +323,10 @@ export default function PassengerHome() {
             them still pans. */}
         <View style={styles.mapControls} pointerEvents="box-none">
           <View style={styles.mapControlsLeft} pointerEvents="box-none">
+            {/* What the dialog's cross leaves behind: red, and still here next
+                time the app opens. Absent entirely once a card is in. */}
+            <CnicWarningPill onPress={openCnic} />
+
             {/* Who this rider will share a car with — the question that used to
                 sit in a card at the bottom of the sheet, where it was below the
                 fold on a small handset and cost the ride tiles a block of
@@ -519,6 +535,10 @@ export default function PassengerHome() {
         onDriverMode={goDriverMode}
         onSignOut={doSignOut}
       />
+
+      {/* The CNIC ask, once per sign-in. Closing it is allowed and leaves the
+          red pill on the map above. */}
+      <CnicDialog open={cnicAsk.open} onClose={cnicAsk.dismiss} onUpload={openCnic} />
 
       {/* The sharing-preference chooser. Opened by the map pill, and by any
           shared-ride tap made before the question has been answered — in which
