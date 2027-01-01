@@ -17,7 +17,7 @@
  *  - a legacy pool with no roster still lists everybody rather than nobody
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { poolPerSeatFare } from '../../domain/fares';
 import { completeTrip, createTrip } from '../index';
 import { getPoolRiders } from '../enRoute';
@@ -103,21 +103,21 @@ beforeEach(async () => {
   // The gender here, not the one in the booking request, is what the pool is
   // built from — createTrip reads the profile. Without it this "man's pool"
   // would be a pool with nobody's gender known.
-  await db().doc(`users/${HOST}`).set({
+  await db().doc(`users/${HOST}`).set({ ...verifiedCnic(),
     name: 'Usman Tariq',
     gender: 'male',
     phoneNumber: '+923001111111',
   });
   // Mixed-ride preferences do not override the same-gender passenger rule.
-  await db().doc(`users/${RIDER}`).set({
+  await db().doc(`users/${RIDER}`).set({ ...verifiedCnic(),
     mixedRideOk: true,
     name: 'Bilal Ahmed',
     gender: 'male',
     phoneNumber: '+923002222222',
   });
-  await db().doc(`users/${RIDER2}`).set({ name: 'Omar Farooq', gender: 'male' });
-  await db().doc(`users/${RIDER3}`).set({ name: 'Hamza Ali', gender: 'male' });
-  await db().doc(`users/${OUTSIDER}`).set({ name: 'Nobody' });
+  await db().doc(`users/${RIDER2}`).set({ ...verifiedCnic(), name: 'Omar Farooq', gender: 'male' });
+  await db().doc(`users/${RIDER3}`).set({ ...verifiedCnic(), name: 'Hamza Ali', gender: 'male' });
+  await db().doc(`users/${OUTSIDER}`).set({ ...verifiedCnic(), name: 'Nobody' });
 });
 
 describe('rosterForTrip', () => {

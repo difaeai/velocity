@@ -13,7 +13,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as admin from 'firebase-admin';
 
-import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { sweepStaleSharedRides } from '../sweepStaleSharedRides';
 import { createPoolRideRequest } from '../../poolRideRequests';
 import {
@@ -77,8 +77,8 @@ async function seedSeat(rideId: string, uid: string, status = 'confirmed'): Prom
 
 beforeEach(async () => {
   await clearFirestore();
-  await db().doc('users/sw-leader').set({ displayName: 'Ayesha', gender: 'female' });
-  await db().doc('users/sw-rider').set({ displayName: 'Sana', gender: 'female' });
+  await db().doc('users/sw-leader').set({ ...verifiedCnic(), displayName: 'Ayesha', gender: 'female' });
+  await db().doc('users/sw-rider').set({ ...verifiedCnic(), displayName: 'Sana', gender: 'female' });
 });
 
 describe('driver-posted rides', () => {

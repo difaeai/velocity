@@ -11,6 +11,8 @@ import MyMedia from './MyMedia';
 import Billing from './Billing';
 import Booster from './Booster';
 import ConnectedAccounts from './ConnectedAccounts';
+import Guide from './Guide';
+import Scheduler from './Scheduler';
 import AskVexa from './AskVexa';
 import Meeting from './Meeting';
 import Viral from './Viral';
@@ -48,6 +50,8 @@ export function screenFor(title: string, ctx: Ctx): React.ReactNode {
       return <ContentDesk />;
     case 'Campaign ideas':
       return <CampaignIdeas />;
+    case 'Content Scheduler':
+      return <Scheduler onOpen={ctx.onOpen} />;
     case 'My media':
       return <MyMedia />;
     case 'Ads Expert':
@@ -61,6 +65,8 @@ export function screenFor(title: string, ctx: Ctx): React.ReactNode {
       return <ProductHunt />;
     case 'Connected Accounts':
       return <ConnectedAccounts />;
+    case 'How to use Vexa':
+      return <Guide onOpen={ctx.onOpen} />;
     case 'Make me Learn':
       return <TeachVexa />;
     case 'Usage':

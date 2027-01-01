@@ -1029,6 +1029,34 @@ export const UR: Record<string, string> = {
   "Verified": "تصدیق شدہ",
   "You&apos;re verified": "آپ تصدیق شدہ ہیں",
   "Your identity is confirmed. You can send and receive couriers.": "آپ کی شناخت تصدیق شدہ ہے۔ آپ کورئیر بھیج اور وصول کر سکتے ہیں۔",
+
+  // ── The CNIC ask every rider meets at sign-in (src/ui/CnicGate.tsx) ────────
+  // Safety copy, so it is translated rather than left to the English fallback:
+  // a rider who cannot read the promise has not been given it.
+  "Please upload your CNIC": "براہِ کرم اپنا شناختی کارڈ اپ لوڈ کریں",
+  "Both sides — front and back. A ride cannot be booked without it. It is for your own security, and your details stay private: your CNIC is never shown to your driver or to anyone you travel with.":
+    "دونوں طرف سے — سامنے اور پیچھے۔ اس کے بغیر سواری بک نہیں ہو سکتی۔ یہ آپ ہی کی حفاظت کے لیے ہے، اور آپ کی تفصیلات محفوظ رہتی ہیں: آپ کا شناختی کارڈ نہ آپ کے ڈرائیور کو دکھایا جاتا ہے اور نہ ہی ان لوگوں کو جن کے ساتھ آپ سفر کرتے ہیں۔",
+  "Your ride is recorded for 24 hours": "آپ کی سواری 24 گھنٹے تک ریکارڈ رہتی ہے",
+  "Every ride is recorded and kept for 24 hours, then deleted automatically.":
+    "ہر سواری ریکارڈ کی جاتی ہے اور 24 گھنٹے تک محفوظ رہتی ہے، پھر خود بخود ختم کر دی جاتی ہے۔",
+  "Nobody gets the footage — not you, not the driver": "ریکارڈنگ کسی کو نہیں ملتی — نہ آپ کو، نہ ڈرائیور کو",
+  "The recording cannot be opened by you or by your driver. It is only ever looked at by Velocity, and only to settle a complaint.":
+    "ریکارڈنگ نہ آپ کھول سکتے ہیں نہ آپ کا ڈرائیور۔ اسے صرف Velocity دیکھتی ہے، اور وہ بھی صرف کسی شکایت کو حل کرنے کے لیے۔",
+  "Report any problem within 24 hours": "کوئی بھی مسئلہ 24 گھنٹے کے اندر رپورٹ کریں",
+  "If anything at all goes wrong on a ride, file a complaint inside 24 hours so we can look at the recording and resolve it immediately. After 24 hours the recording is gone and we cannot.":
+    "سواری میں کسی بھی قسم کا مسئلہ ہو تو 24 گھنٹے کے اندر شکایت درج کروائیں تاکہ ہم ریکارڈنگ دیکھ کر اسے فوراً حل کر سکیں۔ 24 گھنٹے کے بعد ریکارڈنگ ختم ہو جاتی ہے اور پھر ہم ایسا نہیں کر سکتے۔",
+  "Upload CNIC": "شناختی کارڈ اپ لوڈ کریں",
+  "Upload your CNIC": "اپنا شناختی کارڈ اپ لوڈ کریں",
+  "UPLOAD": "اپ لوڈ",
+  "Please submit clearer photos of your CNIC.": "براہِ کرم اپنے شناختی کارڈ کی زیادہ واضح تصاویر جمع کروائیں۔",
+  "Upload your CNIC first": "پہلے اپنا شناختی کارڈ اپ لوڈ کریں",
+  "Front and back. We cannot book your ride without it — it is what keeps every ride between known people.":
+    "سامنے اور پیچھے سے۔ اس کے بغیر ہم آپ کی سواری بک نہیں کر سکتے — یہی ہر سواری کو معلوم لوگوں تک محدود رکھتا ہے۔",
+  "Everyone in a Velocity car is a known person. Your CNIC is how we keep it that way — it is a one-time check, it is never shown to your driver or to anyone you travel with, and it is what stops a stranger booking a ride under a false name.":
+    "Velocity کی ہر گاڑی میں بیٹھا ہر شخص معلوم ہوتا ہے۔ آپ کا شناختی کارڈ اسی کو برقرار رکھتا ہے — یہ ایک ہی بار کی جانچ ہے، یہ نہ آپ کے ڈرائیور کو دکھایا جاتا ہے نہ آپ کے ہم سفروں کو، اور یہی کسی اجنبی کو جھوٹے نام پر سواری بک کرنے سے روکتا ہے۔",
+  "CNIC received": "شناختی کارڈ موصول ہو گیا",
+  "The date on your card checked out, so you are done — book as normal. Our team reviews the photos as well, and you will get a notification once that is through; couriers unlock at the same time.":
+    "آپ کے کارڈ کی تاریخ درست نکلی، سو آپ کا کام مکمل ہوا — معمول کے مطابق بکنگ کریں۔ ہماری ٹیم تصاویر کا جائزہ بھی لیتی ہے، اور مکمل ہوتے ہی آپ کو اطلاع مل جائے گی؛ کورئیر اسی وقت کھل جائیں گے۔",
   "Report an Issue": "مسئلہ رپورٹ کریں",
   "Report request": "درخواست رپورٹ کریں",
   "Report an issue": "مسئلہ رپورٹ کریں",

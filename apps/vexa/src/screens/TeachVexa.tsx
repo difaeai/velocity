@@ -30,6 +30,7 @@ import {
   ToggleRow,
   useToast,
 } from '../components/kit';
+import { useKept } from '../kept';
 import { useDb } from '../store';
 import { C, R } from '../theme';
 
@@ -48,8 +49,8 @@ export default function TeachVexa() {
   const { account, me } = useDb();
   const can = Boolean(account && (account.wid || me.houseAdmin));
 
-  const [settings, setSettings] = useState<Settings | null>(null);
-  const [first, setFirst] = useState(true);
+  const [settings, setSettings, hadSettings] = useKept<Settings | null>('teach.settings', null);
+  const [first, setFirst] = useState(!hadSettings);
   const [error, setError] = useState('');
   const [rules, setRules] = useState('');
   const [avoid, setAvoid] = useState('');

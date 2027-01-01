@@ -19,6 +19,52 @@ interface PassengerRow {
   role?: string;
   banned?: boolean;
   createdAt?: { seconds: number };
+  /**
+   * The rider's identity card, written only by the server (backend users/cnic.ts).
+   * Every rider is asked for one at sign-in now, so it belongs in this list and
+   * not only in the review queue at /dashboard/cnic: this is where you look
+   * somebody up. `rejected` with no admin behind it is the automatic one — an
+   * expired card, refused at submit.
+   */
+  cnicVerification?: {
+    status?: 'pending' | 'verified' | 'rejected';
+    cnicNumber?: string;
+    fullName?: string;
+    frontUrl?: string;
+    backUrl?: string;
+    rejectionReason?: string | null;
+    reviewedBy?: string | null;
+  };
+}
+
+const CNIC_CHIP: Record<string, { label: string; tone: 'ok' | 'wait' | 'bad' }> = {
+  verified: { label: 'Verified', tone: 'ok' },
+  pending:  { label: 'Pending',  tone: 'wait' },
+  rejected: { label: 'Rejected', tone: 'bad' },
+};
+
+/** The card as the list shows it: the number, and where the check got to. */
+function CnicCell({ passenger }: { passenger: PassengerRow }) {
+  const v = passenger.cnicVerification;
+  if (!v?.status) {
+    return <span style={{ color: colors.danger, fontWeight: 700 }}>Not submitted</span>;
+  }
+  const chip = CNIC_CHIP[v.status] ?? { label: v.status, tone: 'wait' as const };
+  const tone =
+    chip.tone === 'ok' ? colors.primary : chip.tone === 'bad' ? colors.danger : colors.secondary;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+      <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+        {v.cnicNumber || '—'}
+      </span>
+      <span style={{
+        alignSelf: 'flex-start', padding: '1px 7px', borderRadius: 20, fontSize: 10,
+        fontWeight: 700, backgroundColor: `${tone}22`, color: tone,
+      }}>
+        {chip.label}
+      </span>
+    </div>
+  );
 }
 
 const GENDERS = ['male', 'female', 'other', 'unspecified'] as const;
@@ -196,6 +242,36 @@ function ViewModal({ passenger, onEdit, onDelete, onBan, busy, onClose }: {
       <DetailRow label="Gender" value={passenger.gender} />
       <DetailRow label="Role"   value={passenger.role} />
       <DetailRow label="Status" value={passenger.banned ? '🚫 Banned' : '✅ Active'} />
+      <DetailRow label="CNIC"   value={passenger.cnicVerification?.cnicNumber} />
+      <DetailRow
+        label="CNIC name"
+        value={passenger.cnicVerification?.fullName}
+      />
+      <DetailRow
+        label="CNIC check"
+        value={
+          passenger.cnicVerification?.status
+            ? `${CNIC_CHIP[passenger.cnicVerification.status]?.label ?? passenger.cnicVerification.status}`
+              + (passenger.cnicVerification.reviewedBy === 'system' ? ' (automatic)' : '')
+            : 'Not submitted'
+        }
+      />
+      {passenger.cnicVerification?.rejectionReason ? (
+        <DetailRow label="Reason" value={passenger.cnicVerification.rejectionReason} />
+      ) : null}
+      {passenger.cnicVerification?.frontUrl || passenger.cnicVerification?.backUrl ? (
+        <div style={{ display: 'flex', gap: 12, marginBottom: 8 }}>
+          <span style={{ color: colors.muted, minWidth: 72, fontSize: 13 }}>Card</span>
+          <span style={{ display: 'flex', gap: 10, fontSize: 13 }}>
+            {passenger.cnicVerification.frontUrl ? (
+              <a href={passenger.cnicVerification.frontUrl} target="_blank" rel="noreferrer" style={{ color: colors.primary, fontWeight: 700 }}>Front</a>
+            ) : null}
+            {passenger.cnicVerification.backUrl ? (
+              <a href={passenger.cnicVerification.backUrl} target="_blank" rel="noreferrer" style={{ color: colors.primary, fontWeight: 700 }}>Back</a>
+            ) : null}
+          </span>
+        </div>
+      ) : null}
       <DetailRow label="Joined" value={passenger.createdAt ? new Date(passenger.createdAt.seconds * 1000).toLocaleDateString('en-PK') : undefined} />
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 18 }}>
         <Button variant="secondary" onClick={onEdit}>✏️ Edit</Button>
@@ -274,7 +350,9 @@ export default function PassengersPage() {
     return (
       r.displayName?.toLowerCase().includes(q) ||
       r.email?.toLowerCase().includes(q) ||
-      r.phoneNumber?.includes(q)
+      r.phoneNumber?.includes(q) ||
+      // A CNIC number in hand is the other way an admin looks somebody up.
+      r.cnicVerification?.cnicNumber?.includes(q)
     );
   });
 
@@ -347,6 +425,7 @@ export default function PassengersPage() {
                 <th style={th}>Name</th>
                 <th style={th}>Email</th>
                 <th style={th}>Phone</th>
+                <th style={th}>CNIC</th>
                 <th style={th}>Gender</th>
                 <th style={th}>Role</th>
                 <th style={th}>Joined</th>
@@ -357,7 +436,7 @@ export default function PassengersPage() {
             <tbody>
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={8} style={{ padding: 16 }}>
+                  <td colSpan={9} style={{ padding: 16 }}>
                     {search.trim() ? (
                       <NoResults
                         query={search.trim()}
@@ -387,6 +466,7 @@ export default function PassengersPage() {
                   </td>
                   <td style={td}>{p.email || '—'}</td>
                   <td style={td}>{p.phoneNumber || '—'}</td>
+                  <td style={td}><CnicCell passenger={p} /></td>
                   <td style={td}>{p.gender || '—'}</td>
                   <td style={td}>
                     <span style={{

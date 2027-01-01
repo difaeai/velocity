@@ -261,6 +261,10 @@ describe('one Vexa in the browser and on the phone', () => {
     expect(prompt().desk).not.toContain('Price?');
     expect(prompt().desk).toContain('Eid shoes');
     expect(prompt().remember).toContain('scroll down to them');
+    expect(prompt().remember).not.toContain('never ask which');
+    answers({ lang: 'ur', heard: 'Post 1 ki tasveer badal do', say: 'Badalwa rahi hun.', actions: [] });
+    await ask({ ...input, desk: true, heard: { ur: 'پوسٹ 1 کی تصویر بدل دو', en: 'post 1 ki tasveer badal do' } }, shop);
+    expect(prompt().remember).toContain('never ask which');
     expect(commentsHere(video, { ur: '', en: 'is youtube video ke comments parho' })).toBe('below');
     expect(commentsHere(video, { ur: '', en: 'instagram ke comments ka jawab do' })).toBeNull();
     const profile = { url: 'https://www.instagram.com/gulshoes/', text: '[1] link "Brown shoes"' };
@@ -434,7 +438,7 @@ describe('one Vexa in the browser and on the phone', () => {
     expect(
       await answer([{ task: 'change', n: 1, text: 'Say the price' }, { task: 'turn_down', n: 1 }, { task: 'resume_ad', n: 1 }, { task: 'end_ad', n: 1 }, { task: 'budget', n: 1, perDay: 700 }, { task: 'pause_ad', n: 1 }]),
     ).toMatchObject([
-      { call: 'adminRequestSocialChanges', data: { postId: 'p1', feedback: 'Say the price', scope: ['script'] }, ask: false },
+      { call: 'adminRequestSocialChanges', data: { postId: 'p1', feedback: 'Say the price\n\nTheir own words, which count where the two differ: "Do it"', scope: ['script'] }, ask: false },
       { call: 'adminReviewSocialPost', data: { postId: 'p1', approve: false }, ask: false },
       { call: 'adminAdAction', data: { campaignId: '120001', action: 'resume' }, ask: true, name: 'Run the ad "Eid" again for 500 PKR a day' },
       { call: 'adminAdAction', data: { campaignId: '120001', action: 'end' }, ask: true, name: 'End the ad "Eid" for good' },

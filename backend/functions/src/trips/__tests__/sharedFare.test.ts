@@ -29,7 +29,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import * as admin from 'firebase-admin';
 
-import { clearFirestore, confirmedCar, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, confirmedCar, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { createTrip, placeBid, raiseTripFare } from '../index';
 import { sharedRideFare } from '../../fare/sharedRideFare';
 import { poolPerSeatFare } from '../../domain/fares';
@@ -88,8 +88,8 @@ const tripDoc = async (tripId: string) => (await db().doc(`trips/${tripId}`).get
 
 beforeEach(async () => {
   await clearFirestore();
-  await db().doc(`users/${HOST}`).set({ displayName: 'Ayesha', gender: 'female' });
-  await db().doc(`users/${DRIVER}`).set({ displayName: 'Bilal' });
+  await db().doc(`users/${HOST}`).set({ ...verifiedCnic(), displayName: 'Ayesha', gender: 'female' });
+  await db().doc(`users/${DRIVER}`).set({ ...verifiedCnic(), displayName: 'Bilal' });
 });
 
 describe('sharedRideFare', () => {

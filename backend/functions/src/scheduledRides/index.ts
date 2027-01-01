@@ -27,6 +27,7 @@ import { encodeGeohash } from '../lib/geohash';
 import { notifyUser } from '../lib/fcm';
 import { offeredFareBounds, broadcastTripToNearbyDrivers } from '../trips';
 import { PaymentMethod, PAYMENT_METHODS, settlementChannel } from '../domain/types';
+import { requireCnicOnFile } from '../users/cnic';
 
 const MAX_SCHEDULES_PER_USER = 5;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -95,6 +96,14 @@ export const upsertScheduledRide = onCall(async (req) => {
     }
     ref = db.collection('scheduledRides').doc();
   }
+
+  // No ride without an identity card (owner, 2026-12-31). Checked when the
+  // schedule is saved rather than when the sweep turns it into a trip: a ride
+  // that vanishes at 6am with nobody to tell is worse than a refusal now.
+  // It runs after the ownership check on purpose: a stranger editing your
+  // schedule must be refused the schedule, not asked for a card, which would
+  // confirm to them that the schedule exists.
+  await requireCnicOnFile(ctx.uid);
 
   await ref.set(
     {

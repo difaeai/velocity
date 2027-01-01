@@ -136,13 +136,16 @@ export default function AppShell({ onLogout }: { onLogout?: () => void }) {
       <Backdrop />
 
       <View style={st.header}>
+        {/* The grid on its own said nothing: every team Vexa has is behind it,
+            so it is labelled like the door it is. */}
         <Pressable
           testID="menu"
           onPress={() => setDrawerOpen(true)}
           hitSlop={12}
-          style={({ pressed }) => [pressed && st.pressed]}
+          style={({ pressed }) => [st.menu, pressed && st.pressed]}
         >
           <GridIcon size={24} />
+          <Text style={st.menuLabel}>Explore</Text>
         </Pressable>
 
         <View style={st.brandRow}>
@@ -219,6 +222,8 @@ const st = StyleSheet.create({
     paddingHorizontal: 18,
     paddingBottom: 10,
   },
+  menu: { alignItems: 'center', gap: 3 },
+  menuLabel: { color: C.lime, fontSize: 9.5, fontWeight: '800', letterSpacing: 0.9 },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   brand: { color: C.text, fontSize: 25, fontWeight: '900', letterSpacing: 3 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 14 },

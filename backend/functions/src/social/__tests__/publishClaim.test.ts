@@ -50,6 +50,12 @@ describe('claimForPublish', () => {
     expect(await status()).toBe('publishing');
   });
 
+  it('sends out nothing the rules refuse, whoever wrote it', async () => {
+    await seed({ caption: 'Eid sale', captions: { facebook: 'A nude picture of this actress' } });
+    await expect(claimForPublish(ID)).rejects.toMatchObject({ code: 'failed-precondition' });
+    expect(await status()).toBe('ready');
+  });
+
   it('turns away a second publisher while the first is posting', async () => {
     await seed();
     await claimForPublish(ID);

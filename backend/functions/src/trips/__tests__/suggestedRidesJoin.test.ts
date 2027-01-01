@@ -22,7 +22,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as admin from 'firebase-admin';
 
-import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { createTrip } from '../index';
 import { getPoolTripByCode, joinPoolTrip } from '../poolShare';
 import { getSuggestedRides, type SuggestedRide } from '../suggestedRides';
@@ -77,7 +77,7 @@ async function seedDriverRide(departureInMs: number, id = 'sj-ride'): Promise<st
 beforeEach(async () => {
   await clearFirestore();
   for (const uid of RIDERS) {
-    await db().doc(`users/${uid}`).set({ displayName: `Rider ${uid}`, name: `Rider ${uid}`, gender: 'female' });
+    await db().doc(`users/${uid}`).set({ ...verifiedCnic(), displayName: `Rider ${uid}`, name: `Rider ${uid}`, gender: 'female' });
   }
 });
 

@@ -3,7 +3,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 
-import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { sameGenderGate } from '../../trips/enRoute';
 import { canJoinPool, computeGenderAccess } from '../../lib/genderAccess';
 import { createSharedPool, getSharedPools, joinSharedPool, type PoolCard } from '../index';
@@ -123,13 +123,13 @@ const search = async (uid: string): Promise<PoolCard[]> =>
 describe('two riders, one car — the rule as riders meet it', () => {
   beforeEach(async () => {
     await clearFirestore();
-    await db().doc('users/g-man').set({ name: 'Ali', gender: 'male' });
-    await db().doc('users/g-man2').set({ name: 'Bilal', gender: 'male' });
-    await db().doc('users/g-woman').set({ name: 'Sara', gender: 'female' });
-    await db().doc('users/g-open-man').set({ name: 'Omar', gender: 'male', mixedRideOk: true });
-    await db().doc('users/g-open-man2').set({ name: 'Zain', gender: 'male', mixedRideOk: true });
-    await db().doc('users/g-open-woman').set({ name: 'Hina', gender: 'female', mixedRideOk: true });
-    await db().doc('users/g-none').set({ name: 'Nobody' });
+    await db().doc('users/g-man').set({ ...verifiedCnic(), name: 'Ali', gender: 'male' });
+    await db().doc('users/g-man2').set({ ...verifiedCnic(), name: 'Bilal', gender: 'male' });
+    await db().doc('users/g-woman').set({ ...verifiedCnic(), name: 'Sara', gender: 'female' });
+    await db().doc('users/g-open-man').set({ ...verifiedCnic(), name: 'Omar', gender: 'male', mixedRideOk: true });
+    await db().doc('users/g-open-man2').set({ ...verifiedCnic(), name: 'Zain', gender: 'male', mixedRideOk: true });
+    await db().doc('users/g-open-woman').set({ ...verifiedCnic(), name: 'Hina', gender: 'female', mixedRideOk: true });
+    await db().doc('users/g-none').set({ ...verifiedCnic(), name: 'Nobody' });
   });
 
   it('a second man joins the first man’s car', async () => {
@@ -177,7 +177,7 @@ describe('two riders, one car — the rule as riders meet it', () => {
   it('three riders racing for one car never seat more than its seats', async () => {
     const { poolId } = await create('g-man', { departTime: laterToday() });
     for (const uid of ['r1', 'r2', 'r3', 'r4']) {
-      await db().doc(`users/${uid}`).set({ name: uid, gender: 'male' });
+      await db().doc(`users/${uid}`).set({ ...verifiedCnic(), name: uid, gender: 'male' });
     }
     await Promise.allSettled(
       ['r1', 'r2', 'r3', 'r4'].map((uid) => joinSharedPool.run(makeReq({ poolId }, uid))),

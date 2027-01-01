@@ -18,7 +18,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import type * as admin from 'firebase-admin';
 
-import { clearFirestore, confirmedCar, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, confirmedCar, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { createTrip } from '../index';
 import { acceptEnRouteRider, getEnRouteMatches } from '../enRoute';
 
@@ -91,8 +91,8 @@ let candidateId = '';
 
 beforeEach(async () => {
   await clearFirestore();
-  await db().doc(`users/${HOST}`).set({ name: 'Ayesha Khan', gender: 'female' });
-  await db().doc(`users/${CAND}`).set({ name: 'Sana Malik', gender: 'female' });
+  await db().doc(`users/${HOST}`).set({ ...verifiedCnic(), name: 'Ayesha Khan', gender: 'female' });
+  await db().doc(`users/${CAND}`).set({ ...verifiedCnic(), name: 'Sana Malik', gender: 'female' });
   await db().doc(`drivers/${DRIVER}`).set({
     verificationStatus: 'approved',
     online: true,
@@ -143,8 +143,8 @@ describe('getEnRouteMatches', () => {
 describe('the driver chooses their own pickup radius', () => {
   /** A rider standing ~1.5 km off the road, and one ~3 km off it. */
   async function farRiders() {
-    await db().doc('users/er-far').set({ name: 'Hira Aslam', gender: 'female' });
-    await db().doc('users/er-farther').set({ name: 'Noor Ali', gender: 'female' });
+    await db().doc('users/er-far').set({ ...verifiedCnic(), name: 'Hira Aslam', gender: 'female' });
+    await db().doc('users/er-farther').set({ ...verifiedCnic(), name: 'Noor Ali', gender: 'female' });
     const far = await poolTrip('er-far', { lat: 33.64, lng: 73.0162, address: 'Race Course' }, CAND_DROPOFF, 400);
     const farther = await poolTrip('er-farther', { lat: 33.64, lng: 73.0324, address: 'Shadman' }, CAND_DROPOFF, 500);
     return { far, farther };
@@ -229,7 +229,7 @@ describe('acceptEnRouteRider', () => {
   it('keeps the gender rules: a man is not put into a car of two women', async () => {
     await acceptEnRouteRider.run(driverReq({ tripId: candidateId, driverLat: ORIGIN.lat, driverLng: ORIGIN.lng }));
 
-    await db().doc('users/er-man').set({ name: 'Bilal Ahmed', gender: 'male', mixedRideOk: true });
+    await db().doc('users/er-man').set({ ...verifiedCnic(), name: 'Bilal Ahmed', gender: 'male', mixedRideOk: true });
     const manTrip = (await createTrip.run(
       makeReq(
         {
@@ -267,6 +267,7 @@ describe('acceptEnRouteRider', () => {
     );
 
     await db().doc('users/er-mixed-man').set({
+      ...verifiedCnic(),
       name: 'Bilal Ahmed',
       gender: 'male',
       mixedRideOk: true,

@@ -19,7 +19,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import * as admin from 'firebase-admin';
-import { clearFirestore, confirmedCar, db } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, confirmedCar, db, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import {
   createPoolRideRequest,
   driverRespondToRequest,
@@ -55,7 +55,7 @@ const FEMALE   = 'female-uid';
 const INTRUDER = 'intruder-uid';
 
 async function seedUser(uid: string, gender: string) {
-  await db().doc(`users/${uid}`).set({ gender, displayName: uid });
+  await db().doc(`users/${uid}`).set({ ...verifiedCnic(), gender, displayName: uid });
 }
 async function seedDriver(uid: string, gender: string) {
   await db().doc(`drivers/${uid}`).set({

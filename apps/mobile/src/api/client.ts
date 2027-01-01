@@ -1979,10 +1979,20 @@ export const api = {
   >('adminCancelIntercityTrip'),
   seedIntercityTrips: callable<Record<string, never>, { ok: boolean; seeded: number }>('seedIntercityTrips'),
 
-  // ── CNIC verification — required before any courier order ─────────────────
+  // ── CNIC verification — asked of every rider, enforced before a courier ───
+  // The paths go with the URLs: the server reads the expiry off the front of
+  // the card out of Storage, and comes straight back `rejected` if it has run
+  // out. Anything else lands as `pending` for the admin queue.
   submitCnicVerification: callable<
-    { cnicNumber: string; fullName: string; frontUrl: string; backUrl: string },
-    { ok: boolean; status: CnicStatus }
+    {
+      cnicNumber: string;
+      fullName: string;
+      frontUrl: string;
+      backUrl: string;
+      frontPath?: string;
+      backPath?: string;
+    },
+    { ok: boolean; status: CnicStatus; rejectionReason?: string | null }
   >('submitCnicVerification'),
   adminReviewCnicVerification: callable<
     { uid: string; approve: boolean; reason?: string },

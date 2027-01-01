@@ -27,6 +27,7 @@ import { wake } from '../lib/jobSleep';
 import { canUse, refusal, type Needs, type Workspace } from '../studio/plans';
 import { creditDue, spendCreditDay } from '../studio/credits';
 import { forReader, isEngineError, modelReady } from './engine';
+import { refuseContent } from './safeContent';
 import { HOUSE, currentWorkspace, scope, type Asked } from './scope';
 
 export { HOUSE, currentWorkspace, isHouse, workspaceBrand } from './scope';
@@ -67,7 +68,9 @@ async function ownedDesk(req: CallableRequest): Promise<{ wid: string; ws?: Work
   const wid = ctx.token.ws;
   if (ctx.role === 'admin' && wid === undefined) return { wid: HOUSE };
   if (typeof wid !== 'string' || !isDocId(wid) || wid === HOUSE) {
-    throw new HttpsError('permission-denied', 'This account has no Vexa workspace. Sign up at /studio.');
+    // Read on a phone as much as in a browser: an app customer has no /studio
+    // to go to, and a reviewer who sees a URL here reads the app as broken.
+    throw new HttpsError('permission-denied', 'Your Vexa workspace is not open yet. Start your free day on the Subscription screen and this works straight away — nothing is charged and no card is asked for.');
   }
   const ws = (await workspaceRef(wid).get()).data() as Workspace | undefined;
   if (!ws || ws.deleting || ws.ownerUid !== ctx.uid) throw new HttpsError('permission-denied', 'This workspace is not yours.');
@@ -84,6 +87,7 @@ export function accountCall<T>(handler: Handler<T>, options: Pick<CallableOption
 
 export async function deskWorkspace(req: CallableRequest, need: Needs, asks = false): Promise<string> {
   const owned = await ownedDesk(req);
+  await refuseUnsafe(req);
   const { wid } = owned;
   if (wid === HOUSE) return wid;
   let ws = owned.ws!;
@@ -104,6 +108,31 @@ export async function deskWorkspace(req: CallableRequest, need: Needs, asks = fa
     );
   }
   return wid;
+}
+
+/** Not a request of theirs: the page she has before her and what she did on it, a file's name, a list they bring in, and what they want left out. */
+const NOT_ASKED = new Set(['page', 'steps', 'name', 'lines', 'rows', 'csv', 'avoid']);
+/** Every piece of text in there that a person, or Vexa, wrote. */
+export const wordsIn = (v: unknown): string[] =>
+  typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => (NOT_ASKED.has(k) ? [] : wordsIn(x))) : [];
+
+/**
+ * What Vexa must not write is refused before anything is thought about, kept or paid for, on every screen that takes their
+ * words. The request is on record.
+ * shortcut: the first 60,000 letters are read; raise it when a screen takes more than that.
+ */
+export async function refuseUnsafe(req: CallableRequest): Promise<void> {
+  const { uid } = requireAuth(req);
+  // Forty letters without a space are a key, a link or a file's address.
+  const text = wordsIn(req.data).join('\n').slice(0, 60_000).replace(/\S{40,}/g, ' ');
+  const no = refuseContent(text);
+  if (!no) return;
+  logger.warn('vexa: a prompt was refused', { uid, rule: no.rule });
+  const refusals = db.collection(`studioUsers/${uid}/refusals`);
+  // The phone sends a request again under the same id: one row, not two.
+  const id = (req.data as { requestId?: unknown }).requestId;
+  await (isDocId(id) ? refusals.doc(id) : refusals.doc()).set({ rule: no.rule, atMs: Date.now(), text: text.slice(0, 500), where: process.env.K_SERVICE ?? 'desk' });
+  throw new HttpsError('invalid-argument', no.told);
 }
 
 type Handler<T> = (req: CallableRequest) => Promise<T>;

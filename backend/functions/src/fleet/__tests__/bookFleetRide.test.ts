@@ -4,7 +4,7 @@
  * cancellation fees, could book a second car.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { bookFleetRide } from '../index';
 
 const HOST = 'fleet-host';
@@ -12,7 +12,7 @@ const ASK = 'fleet-ask-1';
 
 beforeEach(async () => {
   await clearFirestore();
-  await db().doc(`users/${HOST}`).set({ name: 'Host', gender: 'male' });
+  await db().doc(`users/${HOST}`).set({ ...verifiedCnic(), name: 'Host', gender: 'male' });
   await db().doc(`fleetAsks/${ASK}`).set({
     hostUid: HOST,
     status: 'open',
@@ -25,7 +25,7 @@ beforeEach(async () => {
 describe('bookFleetRide', () => {
   it('refuses a host who is already on a live trip', async () => {
     await db().doc('trips/live-1').set({ status: 'in_progress', passengerId: HOST });
-    await db().doc(`users/${HOST}`).set({ activeTripId: 'live-1' }, { merge: true });
+    await db().doc(`users/${HOST}`).set({ ...verifiedCnic(), activeTripId: 'live-1' }, { merge: true });
     await expect(bookFleetRide.run(makeReq({ askId: ASK }, HOST))).rejects.toThrow(/active trip/);
   });
 

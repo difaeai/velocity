@@ -33,6 +33,7 @@ import {
   Tag,
   useToast,
 } from '../components/kit';
+import { useKept } from '../kept';
 import { useDb } from '../store';
 import { C, R } from '../theme';
 
@@ -77,8 +78,8 @@ export default function ProductHunt() {
   const base = account?.wid ? `workspaces/${account.wid}` : '';
   const can = Boolean(account && (account.wid || me.houseAdmin));
 
-  const [hunts, setHunts] = useState<Hunt[]>([]);
-  const [first, setFirst] = useState(true);
+  const [hunts, setHunts, hadHunts] = useKept<Hunt[]>('hunt.rows', []);
+  const [first, setFirst] = useState(!hadHunts);
   const [error, setError] = useState('');
   const [category, setCategory] = useState<string>('');
   const [ask, setAsk] = useState('');

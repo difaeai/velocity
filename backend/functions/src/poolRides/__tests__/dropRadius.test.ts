@@ -13,7 +13,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import * as admin from 'firebase-admin';
-import { clearFirestore, confirmedCar, db } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, confirmedCar, db, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import {
   joinPoolRide,
   completePoolRide,
@@ -49,7 +49,7 @@ const SADDAR = { lat: 33.5969, lng: 73.0528 };
 const RIDE_ID = 'ride-drop-zone';
 
 async function seedUser(uid: string, gender: 'male' | 'female', name: string) {
-  await db().doc(`users/${uid}`).set({ gender, name, displayName: name, mixedRideOk: false });
+  await db().doc(`users/${uid}`).set({ ...verifiedCnic(), gender, name, displayName: name, mixedRideOk: false });
 }
 
 async function seedRide(overrides: Record<string, unknown> = {}) {

@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as admin from 'firebase-admin';
-import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { banPassenger } from '../index';
 import { createTrip } from '../../trips';
 
@@ -31,7 +31,7 @@ beforeEach(async () => {
   await clearFirestore();
   await admin.auth().deleteUser(RIDER).catch(() => undefined);
   await admin.auth().createUser({ uid: RIDER });
-  await db().doc(`users/${RIDER}`).set({ name: 'Rider' });
+  await db().doc(`users/${RIDER}`).set({ ...verifiedCnic(), name: 'Rider' });
 });
 
 describe('banPassenger', () => {

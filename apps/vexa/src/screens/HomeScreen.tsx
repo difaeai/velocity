@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Easing, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useEnter } from '../anim';
 import { GoogleMark, InstagramMark, LinkedinMark, MetaMark, TiktokMark, XMark, YoutubeMark } from '../components/BrandMarks';
 import Glass from '../components/Glass';
 import {
+  ActivityIcon,
   BarsIcon,
   BoltIcon,
   ChartUpIcon,
@@ -15,6 +16,7 @@ import {
   SparkleIcon,
   UsersIcon,
 } from '../components/Icons';
+import Tip from '../components/Tip';
 import VexaStage from '../components/VexaStage';
 import { useDb } from '../store';
 import { C, R } from '../theme';
@@ -166,7 +168,22 @@ export default function HomeScreen({
   const goal = useEnter(620);
 
   return (
-    <ScrollView contentContainerStyle={st.scroll} showsVerticalScrollIndicator={false}>
+    // The goal box sits at the bottom of this screen: without this the
+    // keyboard covers the very box being typed into (Android is edge-to-edge
+    // on SDK 56, so app.json's "resize" does nothing).
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+    <ScrollView
+      contentContainerStyle={st.scroll}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
+    >
+      <Tip
+        id="home.explore"
+        point="up-left"
+        text="Tap Explore, top left — every team Vexa has is behind it, and Connected Accounts is the first thing to do."
+      />
+
       <Animated.View style={welcome}>
         <Glass style={st.welcome} radius={R.lg} onPress={() => onOpen('Your business')}>
           <View style={st.welcomeInner}>
@@ -241,9 +258,18 @@ export default function HomeScreen({
         />
       </View>
 
-      <Pressable accessibilityRole="button" onPress={() => onOpen('Ask Vexa')} style={{ paddingVertical: 12 }}>
-        <Text style={{ color: C.lime, fontWeight: '700' }}>Open chat history</Text>
-      </Pressable>
+      <Glass style={st.history} radius={R.md} onPress={() => onOpen('Ask Vexa')}>
+        <View style={st.historyInner}>
+          <ActivityIcon size={18} color={C.lime} />
+          <Text style={st.historyText}>Everything you have asked her</Text>
+          <ChevronRight size={17} color={C.lime} />
+        </View>
+      </Glass>
+      <Tip
+        id="home.goal"
+        point="down"
+        text="Write here! A sentence in your own words is enough — “write to 50 shops in Karachi” works."
+      />
       <Animated.View style={goal}>
         <Glass style={st.goalCard} radius={R.xl} lit>
           <View style={st.goalInner}>
@@ -300,6 +326,7 @@ export default function HomeScreen({
         />
       </View>
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -359,6 +386,10 @@ const st = StyleSheet.create({
   orbInner: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
   orbRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   orbLabel: { color: C.text, fontSize: 10.5, fontWeight: '600', textAlign: 'center', lineHeight: 13, marginTop: 2 },
+
+  history: { marginTop: 14 },
+  historyInner: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 14 },
+  historyText: { color: C.text, flex: 1, fontSize: 13, fontWeight: '700' },
 
   goalCard: { marginTop: 10 },
   goalInner: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },

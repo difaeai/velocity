@@ -41,6 +41,7 @@ import {
   ShareGenderSheet,
   useNeedsShareGender,
 } from '../../src/ui/ShareGenderSelector';
+import { CnicDialog, CnicWarningPill, useCnicAskOnLogin, useNeedsCnic } from '../../src/ui/CnicGate';
 import { TravelAreasPill, TravelAreasSheet } from '../../src/ui/TravelAreas';
 import { PassengerDrawer } from '../../src/ui/PassengerDrawer';
 import { TravelMateCard } from '../../src/ui/TravelMateCard';
@@ -188,6 +189,32 @@ export default function PassengerHome() {
     signOut();
   }, [signOut]);
 
+  /* ── The CNIC gate ──────────────────────────────────────────────────
+     Asked once per sign-in, red on the map until it is answered, and since
+     2026-12-31 (owner) it stops a ride outright: no card, no booking. The
+     server refuses it too — see assertRiderCanBook — so this only saves the
+     rider the walk. See src/ui/CnicGate.tsx. ── */
+  const needsCnic = useNeedsCnic();
+  const cnicAsk = useCnicAskOnLogin();
+  const openCnic = useCallback(() => {
+    cnicAsk.dismiss();
+    // After the dialog is off the screen, never before: pushing a route out
+    // from under a Modal that is still mounted leaves the overlay behind.
+    setTimeout(() => router.push('/passenger/verify-cnic'), 180);
+  }, [cnicAsk, router]);
+
+  /**
+   * Every way into a ride from this screen. Without a card the tap goes to the
+   * upload screen instead.
+   *
+   * Not applied to the drawer, Travel Partner or Show Your Brand: none of those
+   * books a ride.
+   */
+  const goRide = useCallback((path: string) => {
+    if (needsCnic) { router.push('/passenger/verify-cnic'); return; }
+    router.push(path as Parameters<typeof router.push>[0]);
+  }, [needsCnic, router]);
+
   /* ── The sharing-preference gate ─────────────────────────────────
      Every way into a shared seat passes through here. With the question
      unanswered the tap opens the chooser instead of the screen, and the screen
@@ -197,10 +224,13 @@ export default function PassengerHome() {
   const needsShareGender = useNeedsShareGender();
   const [genderSheet, setGenderSheet] = useState<{ next: (() => void) | null } | null>(null);
   const goSharing = useCallback((path: string) => {
+    // The card comes first: it is the one that stops the ride outright, so
+    // asking the sharing question ahead of it would be asking for nothing.
+    if (needsCnic) { router.push('/passenger/verify-cnic'); return; }
     const open = () => router.push(path as Parameters<typeof router.push>[0]);
     if (needsShareGender) setGenderSheet({ next: open });
     else open();
-  }, [needsShareGender, router]);
+  }, [needsCnic, needsShareGender, router]);
 
   return (
     <View style={styles.container}>
@@ -231,7 +261,7 @@ export default function PassengerHome() {
           {/* Floating Pickup Pill on Map (from Image 5) */}
           <Pressable
             style={styles.pickupPillFloating}
-            onPress={() => (coords ? router.push('/passenger/booking') : requestLocation())}
+            onPress={() => (coords ? goRide('/passenger/booking') : requestLocation())}
           >
             <View style={styles.pickupMeta}>
               <Text style={styles.pickupPillTitle}>Pickup point</Text>
@@ -311,6 +341,10 @@ export default function PassengerHome() {
             them still pans. */}
         <View style={styles.mapControls} pointerEvents="box-none">
           <View style={styles.mapControlsLeft} pointerEvents="box-none">
+            {/* What the dialog's cross leaves behind: red, and still here next
+                time the app opens. Absent entirely once a card is in. */}
+            <CnicWarningPill onPress={openCnic} />
+
             {/* Who this rider will share a car with — the question that used to
                 sit in a card at the bottom of the sheet, where it was below the
                 fold on a small handset and cost the ride tiles a block of
@@ -381,7 +415,7 @@ export default function PassengerHome() {
             <GlassSheen radius={22} />
             <Pressable
               style={({ pressed }) => [styles.searchHeroTap, pressed && { opacity: 0.8 }]}
-              onPress={() => router.push('/passenger/booking')}
+              onPress={() => goRide('/passenger/booking')}
               accessibilityRole="button"
               accessibilityLabel="Where to? Set your destination"
             >
@@ -413,7 +447,7 @@ export default function PassengerHome() {
               would share a car with. */}
           <MyRoutesTile
             count={routes?.length ?? 0}
-            onPress={() => router.push('/passenger/daily-travel?mode=mine')}
+            onPress={() => goRide('/passenger/daily-travel?mode=mine')}
           />
         </View>
 
@@ -464,7 +498,7 @@ export default function PassengerHome() {
             {/* A bike ride, or a parcel on one — app/passenger/bike.tsx. */}
             <Pressable
               style={({ pressed }) => [styles.tile, pressed && styles.tilePressed]}
-              onPress={() => router.push('/passenger/bike')}
+              onPress={() => goRide('/passenger/bike')}
               accessibilityRole="button"
               accessibilityLabel="Bike — book a bike ride or send a parcel"
             >
@@ -519,6 +553,10 @@ export default function PassengerHome() {
         onDriverMode={goDriverMode}
         onSignOut={doSignOut}
       />
+
+      {/* The CNIC ask, once per sign-in. Closing it is allowed and leaves the
+          red pill on the map above. */}
+      <CnicDialog open={cnicAsk.open} onClose={cnicAsk.dismiss} onUpload={openCnic} />
 
       {/* The sharing-preference chooser. Opened by the map pill, and by any
           shared-ride tap made before the question has been answered — in which

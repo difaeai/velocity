@@ -16,7 +16,7 @@ import { planReel, renderReel } from '../social/reel';
 import { getSocialSettings } from '../social/settings';
 import { PLATFORMS, supports, type MediaAsset, type Platform } from '../social/types';
 import { storeVideo } from '../social/video';
-import { accountCall, currentWorkspace, HOUSE, inWorkspace, isHouse } from '../social/workspace';
+import { accountCall, currentWorkspace, HOUSE, inWorkspace, isHouse, refuseUnsafe } from '../social/workspace';
 import { VIRAL_PRICE } from './iap';
 
 const key = z.string().regex(/^[\w-]{1,128}$/);
@@ -130,6 +130,7 @@ async function readSource(url: string): Promise<string> {
 export const vexaViralSubmit = accountCall(
   async (req) => {
     const { uid } = requireAuth(req);
+    await refuseUnsafe(req);
     const input = z
       .object({ url: z.string().max(500), brief: z.string().trim().max(1600).default(''), requestId: key })
       .parse(req.data);

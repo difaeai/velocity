@@ -10,7 +10,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as admin from 'firebase-admin';
 
-import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { poolPerSeatFare } from '../../domain/fares';
 import {
   FULL_HOLD_MS,
@@ -39,7 +39,7 @@ beforeEach(async () => {
   await clearFirestore();
   // All women, so no gender rule ever explains a failed seat.
   for (const uid of RIDERS) {
-    await db().doc(`users/${uid}`).set({ name: `Rider ${uid}`, gender: 'female' });
+    await db().doc(`users/${uid}`).set({ ...verifiedCnic(), name: `Rider ${uid}`, gender: 'female' });
   }
 });
 

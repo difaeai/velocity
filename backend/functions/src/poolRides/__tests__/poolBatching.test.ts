@@ -13,7 +13,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import * as admin from 'firebase-admin';
-import { clearFirestore, confirmedCar, db } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, confirmedCar, db, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { joinPoolRide, driverAcceptPoolBatch } from '../index';
 
 function makeReq<T>(data: T, uid: string, role = 'passenger'): CallableRequest<T> {
@@ -52,7 +52,7 @@ const PICKUPS: Record<string, { lat: number; lng: number; address: string }> = {
 };
 
 async function seedUser(uid: string, gender: 'male' | 'female', name: string) {
-  await db().doc(`users/${uid}`).set({
+  await db().doc(`users/${uid}`).set({ ...verifiedCnic(),
     gender,
     name,
     displayName: name,

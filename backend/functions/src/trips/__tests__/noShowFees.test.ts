@@ -12,7 +12,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 
-import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { poolPerSeatFare } from '../../domain/fares';
 import { completeTrip, createTrip, updateTripStatus } from '../index';
 import { boardPoolRider, dropOffRider } from '../dropOff';
@@ -51,8 +51,8 @@ async function driverAtPickup(tripId: string) {
 async function seedRiders() {
   await clearFirestore();
   // createTrip and the join read gender from the profile, not the request.
-  await db().doc(`users/${HOST}`).set({ name: 'Usman Tariq', gender: 'male' });
-  await db().doc(`users/${RIDER}`).set({ name: 'Ali Raza', gender: 'male' });
+  await db().doc(`users/${HOST}`).set({ ...verifiedCnic(), name: 'Usman Tariq', gender: 'male' });
+  await db().doc(`users/${RIDER}`).set({ ...verifiedCnic(), name: 'Ali Raza', gender: 'male' });
 }
 
 async function twoRiderPool(): Promise<string> {
