@@ -72,10 +72,6 @@ export const upsertScheduledRide = onCall(async (req) => {
   const p = UpsertSchema.safeParse(req.data);
   if (!p.success) invalid(p.error.issues[0]?.message ?? 'Invalid schedule.');
   const d = p.data;
-  // No ride without an identity card (owner, 2026-12-31). Checked when the
-  // schedule is saved rather than when the sweep turns it into a trip: a ride
-  // that vanishes at 6am with nobody to tell is worse than a refusal now.
-  await requireCnicOnFile(ctx.uid);
   // A build that predates the multi-select sends only `paymentMethod`; fall
   // back to it rather than refusing that rider's schedule.
   const scheduleMethods: PaymentMethod[] = Array.from(
@@ -100,6 +96,14 @@ export const upsertScheduledRide = onCall(async (req) => {
     }
     ref = db.collection('scheduledRides').doc();
   }
+
+  // No ride without an identity card (owner, 2026-12-31). Checked when the
+  // schedule is saved rather than when the sweep turns it into a trip: a ride
+  // that vanishes at 6am with nobody to tell is worse than a refusal now.
+  // It runs after the ownership check on purpose: a stranger editing your
+  // schedule must be refused the schedule, not asked for a card, which would
+  // confirm to them that the schedule exists.
+  await requireCnicOnFile(ctx.uid);
 
   await ref.set(
     {

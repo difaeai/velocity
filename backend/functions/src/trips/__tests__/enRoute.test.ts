@@ -143,8 +143,8 @@ describe('getEnRouteMatches', () => {
 describe('the driver chooses their own pickup radius', () => {
   /** A rider standing ~1.5 km off the road, and one ~3 km off it. */
   async function farRiders() {
-    await db().doc('users/er-far').set({ name: 'Hira Aslam', gender: 'female' });
-    await db().doc('users/er-farther').set({ name: 'Noor Ali', gender: 'female' });
+    await db().doc('users/er-far').set({ ...verifiedCnic(), name: 'Hira Aslam', gender: 'female' });
+    await db().doc('users/er-farther').set({ ...verifiedCnic(), name: 'Noor Ali', gender: 'female' });
     const far = await poolTrip('er-far', { lat: 33.64, lng: 73.0162, address: 'Race Course' }, CAND_DROPOFF, 400);
     const farther = await poolTrip('er-farther', { lat: 33.64, lng: 73.0324, address: 'Shadman' }, CAND_DROPOFF, 500);
     return { far, farther };
@@ -229,7 +229,7 @@ describe('acceptEnRouteRider', () => {
   it('keeps the gender rules: a man is not put into a car of two women', async () => {
     await acceptEnRouteRider.run(driverReq({ tripId: candidateId, driverLat: ORIGIN.lat, driverLng: ORIGIN.lng }));
 
-    await db().doc('users/er-man').set({ name: 'Bilal Ahmed', gender: 'male', mixedRideOk: true });
+    await db().doc('users/er-man').set({ ...verifiedCnic(), name: 'Bilal Ahmed', gender: 'male', mixedRideOk: true });
     const manTrip = (await createTrip.run(
       makeReq(
         {
@@ -267,6 +267,7 @@ describe('acceptEnRouteRider', () => {
     );
 
     await db().doc('users/er-mixed-man').set({
+      ...verifiedCnic(),
       name: 'Bilal Ahmed',
       gender: 'male',
       mixedRideOk: true,
