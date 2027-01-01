@@ -10,15 +10,23 @@ Vexa is a social media assistant for small businesses. The same account works
 on our website (velocityrides.app/vexa).
 
 SIGNING IN
-No demo account is needed: tap "New to Vexa — create an account" on the sign-in
-screen and use any email address and password. Nothing is posted anywhere and
-no payment method is asked for.
+Please use the demo account below. It is already set up with an open workspace,
+so the whole product is available the moment you are in. Nothing is posted to
+any social network and no payment method is asked for.
+
+    Email:    <<< DEMO ACCOUNT EMAIL — FILL BEFORE SUBMITTING >>>
+    Password: <<< DEMO ACCOUNT PASSWORD — FILL BEFORE SUBMITTING >>>
+
+Enter them under "or with the email and password you already had" and tap
+Sign in. A new account is created with Google only, which is why we have
+supplied these credentials instead of asking you to register.
 
 THE FREE DAY
-After signing in, Profile or Subscription offers "Start my free day". It grants
-24 hours of the full product, takes no card and no payment method, and is given
-once per account. This is our own trial on our own servers, not an
-introductory offer on a product.
+Profile or Subscription offers "Start my free day". It grants 24 hours of the
+full product, takes no card and no payment method, and is given once per
+account. This is our own trial on our own servers, not an introductory offer on
+a product. The demo account above does not need it — its access is already
+open, so there is nothing you have to start before using the app.
 
 IN-APP PURCHASES
 All ten products are one-time purchases (six non-renewing subscriptions and
@@ -57,9 +65,13 @@ Go Viral uses the consumable product `vexa.viral.50` (US base price $50). A veri
 ## Play Console → App content → App access
 
 ```
-No credentials are needed. Tap "New to Vexa — create an account" on the sign-in
-screen and use any email address and password; the app is then fully usable.
-The first day of the full product is free and asks for no payment method.
+Credentials are required, because a new account is created with Google only.
+Sign in with the demo account below, under "or with the email and password you
+already had". Its workspace is already open, so the app is fully usable at
+once. The first day of the full product is free and asks for no payment method.
+
+    Email:    <<< DEMO ACCOUNT EMAIL — FILL BEFORE SUBMITTING >>>
+    Password: <<< DEMO ACCOUNT PASSWORD — FILL BEFORE SUBMITTING >>>
 ```
 
 ## If a reviewer asks about the connected accounts
