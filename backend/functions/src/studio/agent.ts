@@ -104,7 +104,12 @@ export function cleanReply(raw: unknown, desk: Desk | null = null, here = '', he
         actions.push({ do: 'desk', call: '', data: {}, name: 'They did not ask to post it. Do what they asked: delete, turn_down or change', words: '', ask: false });
         break;
       }
-      actions.push(deskCallFor(task.data, desk ?? NO_DESK, here));
+      const job = deskCallFor(task.data, desk ?? NO_DESK, here);
+      // For "shorten the text under it" the live model wrote a text of its own, knowing only the headline (31 Dec 2026). The
+      // team has the whole piece before it, so it gets what they said as well: in one line, or it would read a list twice.
+      const said = text(r.heard).replace(/\s+/g, ' ');
+      if (task.data.task === 'change' && job.call && said) job.data.feedback = `${task.data.text}\n\nTheir own words, which count where the two differ: "${said}"`.slice(0, 2000);
+      actions.push(job);
       // The rules are saved as one text: a second one, planned on the old text, would undo the first. The next look has the new one.
       if (task.data.task === 'rule' || task.data.task === 'drop_rule') break;
     } else {
@@ -307,6 +312,10 @@ export const emptyLibrary = (url: string) => /facebook\.com\/ads\/library/.test(
 /** Said again right beside the question: the live model lost these on the way from the top of a long instruction. */
 const remember = (reads: 'ur' | 'hi', comments: ReturnType<typeof commentsHere>, url: string, lang: 'ur' | 'en' | undefined, begun: boolean) => `${lang ? `They chose ${lang === 'ur' ? 'Urdu: lang is "ur" and say is in everyday Roman Urdu' : 'English: lang is "en" and say is in English'}, also when heard is in the other language. ` : ''}Begin with "now": what they asked for, which steps already did it, what the page shows of it, what is left. When steps did it and the page shows it, nothing is left: actions [] and say what came of it, with names and prices. Otherwise actions has the next move, and say tells ${begun ? 'what you are about to do' : 'how you understood the whole job, and what you do first and after that; the app asks them if you may start'}. When they only talk with you, talk with them. Nothing is done that no step shows. ${comments ? `Comments means the ones on this page${comments === 'shown' ? ', and they are on the screen now: work with those' : ': scroll down to them'}. ` : ''}${emptyLibrary(url) ? 'The Ad Library opened without the search: open its whole address, with q, once more. ' : ''}${/\/\/web\.whatsapp\.com/.test(url) ? 'A customer takes your word for it: that something is in stock, what it costs and when it comes you write only when business, desk, this page, steps or they themselves say so. Otherwise ask them first, with actions []. ' : ''}No ad is made before its goal, offer, people and money are settled with them: ask for one of these at a time, and name the answer you would choose. What neither page nor desk shows, you do not know: say so, or open the page that has it. voice only in ${LETTERS[reads].name} letters: "${LETTERS[reads].search}"`;
 
+/** "Post 1 ki tasveer achi nahi, koi aur lagao": the live model asked which one, instead of having the team find it. */
+const PICTURE = /picture|photo|image|\bpics?\b|tas[vw](ee|i)r|تصویر|فوٹو|پکچر/i;
+const ANOTHER = 'For {"do":"desk","task":"change"}: "another picture" is enough to go on, the team finds one; never ask which. ';
+
 /** Where a customer reads what she writes. Comments are found by their Reply buttons (commentsHere). */
 const TO_CUSTOMERS = /\/\/(web\.whatsapp\.com|mail\.google\.com|www\.messenger\.com|www\.instagram\.com\/direct|business\.facebook\.com\/.*inbox)/;
 
@@ -367,7 +376,7 @@ export const vexaAgentStep = deskCall('any', { asks: 0.002, invoker: 'public', t
         steps,
         heard,
         spoken: lang ? (lang === 'ur' ? 'Urdu' : 'English') : spokenIn(heard),
-        remember: first + remember(reads, comments, page.url, lang, steps.length > 0),
+        remember: first + (desk && PICTURE.test(`${heard.ur} ${heard.en}`) ? ANOTHER : '') + remember(reads, comments, page.url, lang, steps.length > 0),
       }),
     });
     let { data } = await think();
