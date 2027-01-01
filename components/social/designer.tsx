@@ -145,6 +145,9 @@ export function CampaignDesigner({
       setNote(res.note);
       setCurrency(res.currency);
     } catch (e) {
+      // Back into the box. Left in the talk, a sentence that was refused would go along with every next one.
+      setChat(chat);
+      setInput(said);
       onError(e instanceof Error ? e.message : 'The expert could not answer just now.');
     } finally {
       setThinking(false);

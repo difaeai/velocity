@@ -95,17 +95,6 @@ export const vexaChatSend = deskCall('any', { asks: 0.004, invoker: 'public', ti
   const parsed = z.object({ sessionId: chatId, requestId: chatId, text: z.string().trim().min(1).max(4000) }).safeParse(req.data);
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Write a message of up to 4,000 characters.');
   const { sessionId, requestId, text } = parsed.data;
-  // Before anything is generated. A refusal is not a turn: nothing is written
-  // to the chat, nothing is spent, and the reason is what the customer reads.
-  const refused = refuseContent(text);
-  if (refused) {
-    logger.warn('vexa: a prompt was refused', { uid, rule: refused.rule });
-    await db.doc(`studioUsers/${uid}/refusals/${requestId}`).set(
-      { rule: refused.rule, atMs: Date.now(), text: text.slice(0, 500), where: 'chat' },
-      { merge: true },
-    );
-    throw new HttpsError('invalid-argument', refused.told);
-  }
   const chat = sessions(uid, currentWorkspace()).doc(sessionId);
   const turn = chat.collection('turns').doc(requestId);
   await rateLimit(uid, 'vexaChat', 60, 3600);
@@ -156,7 +145,7 @@ export const vexaChatSend = deskCall('any', { asks: 0.004, invoker: 'public', ti
     });
     const answer = result.text.trim().slice(0, 12000);
     if (!answer) throw new HttpsError('unavailable', 'Vexa returned an empty reply. Try again.');
-    // And again on the way out: a model that answered around the prompt is
+    // Their message went through the same rules in `deskCall`. A model that answered around it is
     // stopped here, so nothing refusable is ever stored or shown.
     const inReply = refuseContent(answer);
     if (inReply) {

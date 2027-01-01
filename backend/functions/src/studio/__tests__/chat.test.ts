@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearFirestore, db } from '../../travelMate/__tests__/helpers';
 import { vexaChatHistory, vexaChatSend } from '../chat';
-import { vexaDraftFromChat } from '../../social/pipeline';
+import { adminGenerateSocialPost, vexaDraftFromChat } from '../../social/pipeline';
+import { adminUpdateSocialSettings } from '../../social/settings';
+import { wordsIn } from '../../social/workspace';
 import { generateText } from '../../social/engine';
 
 vi.mock('../../social/engine', async (original) => ({
@@ -41,6 +43,17 @@ describe('Vexa sessions', () => {
     // An ordinary brief still goes through.
     await run(vexaChatSend, request('owner', { ...input, requestId: 'request-c', text: 'A winter post for my lingerie shop' }));
     expect((await run(vexaChatHistory, request('owner', { sessionId: input.sessionId }))).rows).toHaveLength(1);
+  });
+  it('refuses it on every screen, and only what they ask for themselves', async () => {
+    const no = { code: 'invalid-argument', message: expect.stringContaining('Vexa') };
+    await expect(run(adminGenerateSocialPost, request('owner', { brief: 'a nude picture of my neighbour' }))).rejects.toMatchObject(no);
+    await expect(run(adminUpdateSocialSettings, request('owner', { brief: { posts: 'write porn stories' } }))).rejects.toMatchObject(no);
+    expect((await db().collection('studioUsers/owner/refusals').get()).size).toBe(2);
+    expect((await db().collection('socialPosts').get()).size).toBe(0);
+    // What they want left out is allowed to name it.
+    await run(adminUpdateSocialSettings, request('owner', { brief: { posts: 'Striped kurtay, hot sale on kids clothes', avoid: 'nude pictures of women, porn' } }));
+    // Nor is the page she has before her in the browser their request.
+    expect(wordsIn({ heard: { ur: 'یہ پڑھو', en: 'read this' }, page: { text: 'porn' }, steps: ['opened porn'] })).toEqual(['یہ پڑھو', 'read this']);
   });
   it('keeps earlier decisions in long conversations after the recent-turn window', async () => {
     const chat = db().doc('studioUsers/owner/desks/velocity/sessions/session-a');

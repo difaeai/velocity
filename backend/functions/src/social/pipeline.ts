@@ -48,7 +48,7 @@ import { db, FieldValue, SCHEDULE_REGION, storage } from '../lib/firebase';
 import { requireAuth } from '../lib/guards';
 import { rateLimit } from '../lib/ratelimit';
 import { TRIAL_DAYS_AHEAD, type Workspace } from '../studio/plans';
-import { deskCall, forEachWorkspace, sdb, workspaceRef, wsPath } from './workspace';
+import { deskCall, forEachWorkspace, sdb, wordsIn, workspaceRef, wsPath } from './workspace';
 import { dayKey } from '../analytics';
 import { flagIfDead, healAccounts, loadCredentials, publishableAccounts } from './accounts';
 import { postFolder, refreshAssetUrls, storeFile } from './assets';
@@ -71,6 +71,7 @@ import { accentFor, planStill, renderStill, stillCards } from './still';
 import { currentWorkspace, isHouse } from './scope';
 import { draftPost, gatherFacts, rewriteCaption } from './script';
 import { adPass, searchPass, seoPass } from './seo';
+import { refuseContent } from './safeContent';
 import { getSocialSettings, nextAngle, nextFormat, patchSettings, recordRun } from './settings';
 import { EMPTY_STYLE, learnedStyle, viralBlock } from './viralStudy';
 import { ensureMonthPlan, plannedSlots, type PlannedSlot } from './strategy';
@@ -1280,6 +1281,9 @@ export async function claimForPublish(id: string, only?: Platform[]): Promise<{ 
           : 'None of the selected networks can take this format.',
       );
     }
+    // A model wrote these words, and on a desk that posts by itself nobody has read them: the rules for what she is asked, once more.
+    const no = refuseContent(wordsIn([post.caption, post.captions, post.script?.frames, post.script?.voiceover]).join('\n'));
+    if (no) throw new HttpsError('failed-precondition', no.told);
 
     tx.set(
       postRef(id),

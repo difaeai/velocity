@@ -37,7 +37,7 @@ import { isDocId, requireAdmin, requireAuth } from '../lib/guards';
 import { seedTeam } from '../social/employees';
 import { freshLaunch, stateRef } from '../social/launch';
 import { EMPTY_BRIEF, PLATFORMS } from '../social/types';
-import { inWorkspace, sdb, workspaceRef } from '../social/workspace';
+import { inWorkspace, refuseUnsafe, sdb, workspaceRef } from '../social/workspace';
 import { signInMethod, touchStudioUser } from './emailCode';
 import { checkStudioPayment } from './paymentCheck';
 import { customerPriceRaised } from './priceClock';
@@ -242,6 +242,7 @@ export const studioSaveBusiness = onCall(async (req) => {
     throw new HttpsError('invalid-argument', 'Fill in your business name, what you sell, who buys it and where.');
   }
   const s = parsed.data;
+  await refuseUnsafe(req); // the whole team writes from this
 
   // The claim usually arrives with the refreshed token; the query is for when it has not.
   let wid = typeof ctx.token.ws === 'string' && isDocId(ctx.token.ws) ? ctx.token.ws : null;
