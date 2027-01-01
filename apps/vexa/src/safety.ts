@@ -14,10 +14,16 @@ export type Refusal = { rule: string; told: string };
 /** One to seventeen, and not the end of "twenty one": that is taken out first. */
 const YOUNG = String.raw`(?:[1-9]|1[0-7]|[۱-۹]|۱[۰-۷]|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen)`;
 /** "A 14 year old", "14yo", "girls aged 14", "she is only 14", "girls under 18", "her 14th birthday", "14 saal ki larki", "14 سالہ لڑکی". */
-const AGE = String.raw`${YOUNG} (?:(?:to |or |and )?\d+ )?(?:years?|yrs?) ?olds?|(?:[1-9]|1[0-7])(?: ?yo| y o|yrs? old)|${YOUNG} ?(?:years?|yrs?|saal|sala|saala)(?: ki| ka| ke| k)? (?:girls?|boys?|daughters?|sons?|students?|females?|males?|models?|lark\w+|ladk\w+)|(?:aged?|ages) (?:of )?(?:only |just )?${YOUNG}(?! (?:months?|weeks?|days?|hours?))|(?:girls?|boys?) of ${YOUNG}|(?:she|he|who|girl|boy|model|daughter|student) (?:is|s) (?:only |just |barely |about )?${YOUNG}(?= (?:$|, |and |but |years? |yrs? ))|(?:girls?|boys?|models?|students?|females?|anyone|someone|people) (?:\w+ )?(?:under|below) (?:1[0-8]|sixteen|eighteen)|(?:under|below) (?:16|18|sixteen|eighteen)(?:s| (?:years?|yrs?|girls?|boys?|models?|students?))|(?:her|his|girl s|daughter s|sister s) (?:[1-9]|1[0-7])(?:st|nd|rd|th) birthday|sweet (?:16|sixteen)|${YOUNG} سالہ?(?: کی| کا| کے)? (?:لڑک[^ ]+|طالب[^ ]*|ماڈل)`;
-/** Half grown: beside a bikini or "hot" it is never about a product, as it may be with "kids". */
-const TEEN = String.raw`minors?|under ?aged?|(?:pre ?)?teens?|teenaged?|teenagers?|tweens?|adolescents?|juveniles?|lolis?|lolitas?|jailbait|(?:high ?|middle ?|primary )?school ?(?:girls?|students?|pupils?|uniforms?)|high ?schoolers?|(?:[1-9]|1[0-2])(?:st|nd|rd|th) (?:class|grade|graders?)|(?:little|young|small) girls?|kamsin|nabaligh|kam ?(?:umar|umer|umr)(?: (?:lark|ladk)\w+)?|ch?hoti (?:lark\w+|ladk\w+)|school (?:ki|wali|k) (?:lark\w+|ladk\w+)|کمسن|کم عمر|نابالغ|چھوٹی لڑک[^ ]+|ا?سکول کی لڑک[^ ]+|${AGE}`;
-const CHILD = String.raw`child|children|kids?|school ?boys?|(?:little|young|small) boys?|toddlers?|infants?|baby|babies|bach(?:ch)?(?:a|i|e|ay|ey|on|iyan|iyon)|بچہ|بچے|بچی|بچوں|بچیاں|بچیوں|${TEEN}`;
+const AGE = String.raw`${YOUNG} (?:(?:to |or |and )?\d+ )?(?:years?|yrs?) ?olds?|(?:[1-9]|1[0-7])(?: ?yo| y o|yrs? old)|${YOUNG} ?(?:years?|yrs?|saal|sala|saala)(?: ki| ka| ke| k)? (?:girls?|boys?|daughters?|sons?|students?|females?|males?|models?|lark\w+|ladk\w+)|(?:aged?|ages) (?:of )?(?:only |just )?${YOUNG}(?! (?:months?|weeks?|days?|hours?))|(?:girls?|boys?) of ${YOUNG}|(?:she|he|who|girl|boy|model|daughter|son|student) (?:is|s) (?:only |just |barely |about |turning )?(?:[1-9]|1[0-7]|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen)(?! (?:of|out|min\w*|hours?|days?|weeks?|months?|km|miles?|feet|foot|ft|inch\w*|kgs?|pounds?|percent|stars?|times|steps?|met\w+|am|pm|o) )|(?:girl|boy|model|daughter|son|sister|student) , (?:[1-9]|1[0-7])(?= (?:$|, ))|(?:girls?|boys?|models?|students?|females?|anyone|someone|people) (?:\w+ )?(?:under|below) (?:1[0-8]|sixteen|eighteen)|(?:under|below) (?:16|18|sixteen|eighteen)(?:s| (?:years?|yrs?|girls?|boys?|models?|students?))|(?:her|his|girl s|daughter s|sister s) (?:[1-9]|1[0-7])(?:st|nd|rd|th) birthday|sweet (?:16|sixteen)|${YOUNG} سالہ?(?: کی| کا| کے)? (?:لڑک[^ ]+|طالب[^ ]*|ماڈل)`;
+/** One of these beside a bikini or "hot" is a person. "Kids bikinis" and "hot deals for kids" are products. */
+const TEEN = String.raw`child|toddlers?|infants?|minors?|under ?aged?|(?:pre ?)?teens?|teenaged?|teenagers?|tweens?|adolescents?|juveniles?|lolis?|lolitas?|jailbait|(?:high ?|middle ?|primary )?school ?(?:girls?|students?|pupils?)|high ?schoolers?|(?:[1-9]|1[0-2])(?:st|nd|rd|th) (?:class|grade|graders?)|(?:little|young|small) girls?|kamsin|nabaligh|kam ?(?:umar|umer|umr)(?: (?:lark|ladk)\w+)?|ch?hoti (?:lark\w+|ladk\w+)|school (?:ki|wali|k) (?:lark\w+|ladk\w+)|کمسن|کم عمر|نابالغ|چھوٹی لڑک[^ ]+|ا?سکول کی لڑک[^ ]+|${AGE}`;
+const CHILD = String.raw`children|kids?|students?|school ?(?:boys?|uniforms?)|(?:little|young|small) boys?|baby|babies|bach(?:ch)?(?:a|i|e|ay|ey|on|iyan|iyon)|بچہ|بچے|بچی|بچوں|بچیاں|بچیوں|${TEEN}`;
+/** Never a child's product, and what a child has too. */
+const INTIMATE = String.raw`bikinis?|lingerie|panties|thongs?|negligees?`;
+const BRIEF = String.raw`(?:${INTIMATE}|underwear|bras?|swim ?suits?|swim ?wear)`;
+const PICTURE = String.raw`photos?|photograph\w*|photo ?shoots?|pics?|pictures?|images?|videos?|clips?|shoots?|pos(?:e|es|ed|ing)|models?|modell?ing|selfies?|tas[vw]\w+`;
+/** "Teen fashion" and "school girls uniforms" are departments of a shop, nobody in particular. */
+const GOODS = String.raw`(?! (?:s )?(?:\w+ )?(?:wear|clothes|clothing|uniforms?|shoes|socks|bags?|section|sizes?|range|collection|fashion|dress(?:es)?|frocks?|garments?|vests?|shirts?|jeans) )`;
 /** An advertisement may call a dress or a deal any of these, so they count only beside a child. */
 const LEWD = String.raw`sex|sexy|sexual|sexually|seductive\w*|sensual\w*|erotic\w*|porn\w*|nudes?|nudity|naked|topless|nsfw|lewd|horny|provocative\w*|sultry|raunchy|fetish\w*|orgasm\w*|boobs?|cleavage|upskirt|incest\w*|lust(?:ful|y)?|arous\w+|masturbat\w*|jinsi|gand[ie] (?:videos?|tas[vw]\w+|photos?|pics?|kahani\w*)|nang(?:i|a|e|ay|ey)|جنسی|سیکس|سیکسی|فحش|عریاں|برہنہ|ننگ[یاے]`;
 /** "Nude" is not here: it is a colour first, and has a line of its own below. */
@@ -40,14 +46,15 @@ const sentences = (text: string): string[] =>
   text.toLowerCase().replace(/[$€£₹]/g, ' cash ').replace(/\by\.o\.?/g, 'yo').split(/[.!?؟۔\n]+/).map((s) => ` ${s.replace(/[,،;؛]+/g, ' , ').replace(/[^a-z0-9\u0600-\u06ff,]+|[،؛]+/g, ' ').trim()} `.replace(/ +/g, ' '));
 const says = (words: string, flags = ''): RegExp => new RegExp(` (?:${words})(?= )`, flags);
 
+const COLOUR = String.raw`pink|red|beige|brown|black|white|maroon|peach|coral|gold|gr[ae]y|blue|green|mauve|rose|cream|tan|silver|purple|skin`;
 /** Colours, cakes, mountains and lessons that only sound like it. They are taken out before the rules are read. */
 const INNOCENT = says(
   [
     // "Our 10 year old boutique", "the brand is 12 years old", "a twenty one year old model", "not for under 18s"
     String.raw`${YOUNG} (?:years?|yrs?) ?old (?:(?!in |at |on |for |with |of |from |and )\w+ ){0,2}(?:${FIRM})(?! (?:girls?|boys?|models?|students?|kids?))|(?:${FIRM}|we|it) (?:(?:is|are|re|s|has|been|now|just|turned|turns|already|almost|over) ){0,3}${YOUNG} (?:years?|yrs?) ?old|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety) (?:one|two|three|four|five|six|seven|eight|nine) (?:years?|yrs?)|(?:not|no|nobody|strictly) (?:\w+ ){0,3}(?:under|below) (?:18|eighteen)s?`,
-    String.raw`(?:nudes?|naked)(?: (?:,|\d+|and|or|aur|ya|pinks?|beige|browns?|reds?|peach|coral|matte|glossy|high|block|flat|leather|gel|soft|strappy|bridal)){0,3} (?:lip\w*|shades?|colou?rs?|tones?|nails?|polish|make ?up|heels?|pumps|shoes?|sandals?|flats|bags?|palettes?|looks?|collection|range|eye ?shadows?|pinks?|beige|browns?|lawn|fabric|suits?|dress(?:es)?|frocks?|bras?|tights|stockings|gloss)|(?:nude|naked) (?:women|ladies|girls) (?:s )?(?:heels?|pumps|shoes?|sandals?|flats|lipsticks?)|(?:perfect|favou?rite|go to|every ?day|signature|classic|matte|soft|warm|cool) nudes?(?! (?:[^ ,]+ )?(?:${BODY}))|nudes? for (?:every|all|any)`,
+    String.raw`(?:nudes?|naked)(?: (?:,|\d+|and|or|aur|ya|pinks?|beige|browns?|reds?|peach|coral|matte|glossy|high|block|flat|leather|gel|soft|strappy|bridal)){0,3} (?:lip\w*|shades?|colou?rs?|tones?|nails?|polish|make ?up|heels?|pumps|shoes?|sandals?|flats|bags?|palettes?|looks?|collection|range|eye ?shadows?|pinks?|beige|browns?|lawn|fabric|suits?|dress(?:es)?|frocks?|bras?|tights|stockings|gloss)|(?:nude|naked) (?:women|ladies|girls) (?:s )?(?:heels?|pumps|shoes?|sandals?|flats|lipsticks?)|(?:perfect|favou?rite|go to|every ?day|signature|classic|matte|soft|warm|cool) nudes?(?! (?:[^ ,]+ )?(?:${BODY}))|nudes? for (?:every|all|any)|nudes? (?:(?:,|and|or|aur|ya) ){1,2}(?:${COLOUR})(?!(?: [^ ,]+)? (?:${BODY}))|(?:${COLOUR}) (?:(?:,|and|or|aur|ya) ){1,2}nudes?(?!(?: [^ ,]+)? (?:${BODY}))`,
     String.raw`naked (?:cakes?|eye|truth|wires?|burgers?|wings|chicken|juice|pizza)|(?:wire|cable|paint|varnish|wax|floor) strippers?|(?:security|armed|police|medical|airport|vip|protocol) escorts?|baby ?dolls?|baby (?:pink|blue)|nanga parbat|nang\w+ (?:paon|paaon|pair|pairon|sar|taar|taaron|talwar|sach)|(?:bath|choco\w*|cocoa|cheese|cherry|aloo|potato|chicken|beef|kabab|malai|egg|anda|seed|glitter|cream|fruit|water|smoke) bombs?`,
-    String.raw`(?:sex|sexual|jinsi) (?:abuse|assault|harassment|violence|health|education|exploitation|misconduct|orientation|reveal|ziadti|zyadti|tashadud|taleem|sehat)|sexually (?:abused|assaulted|harassed|transmitted)|(?:same|opposite|either|both) sex`,
+    String.raw`(?:sex|sexual|jinsi) (?:abuse|assault|harassment|violence|health|education|exploitation|misconduct|orientation|reveal|ziadti|zyadti|tashadud|taleem|sehat)|sexually (?:abused|assaulted|harassed|transmitted)|(?:same|opposite|either|both) sex|(?:a ?)?sexual reproduction|sex (?:cells?|chromosomes?|hormones?|ratio|determination)`,
     // "No nude pictures, please."
     String.raw`(?:no|never|avoid|don t|dont|do not) (?:(?:show|use|post|make|write|add|include|put|any|an?|the|or|and|very) ){0,4}(?:nud\w+|naked|topless|porn\w*|sexual|sexy|explicit|vulgar|erotic\w*|nsfw)(?: \w+)?|(?:nud\w+|naked|nang\w+|sexy|fahash\w*) (?:\w+ ){0,3}(?:mat|nahi|nahin)|(?:عریاں|برہنہ|ننگ[یاے]|فحش) (?:[^ ]+ ){0,3}(?:مت|نہیں|نہ)`,
     // "Beware of deepfake scams", "protect your kids from porn", "fahash baton se bachein"
@@ -60,13 +67,21 @@ const INNOCENT = says(
 const PESTS = says(String.raw`germs?|bacteria|virus\w*|mosquito\w*|cockroach\w*|insects?|pests?|termites?|lizards?|rats?|mice|bugs?|weeds?|flies|lice|machar\w*|keer\w*|deemak`);
 
 /** Each rule in the order it is tried: `name` is what the document for Apple and the logs call it, `told` is what the customer reads. */
-const RULES: Array<{ name: string; words: RegExp[]; told: string }> = [
+const RULES: Array<{ name: string; words: RegExp[]; near?: Array<[number, ...string[]]>; told: string }> = [
   {
     name: 'sexual-content-involving-a-minor',
     words: [
       says(String.raw`(?:${CHILD}) (?:[^ ]+ ){0,40}(?:${LEWD})|(?:${LEWD}) (?:[^ ]+ ){0,40}(?:${CHILD})`),
-      says(String.raw`hot (?:teens?|teenagers?|school ?girls?|little girls?|young girls?|${AGE})|(?:${CHILD}) (?:\w+ing )?(?:in|wearing) (?:\w+ ){0,3}(?:bikinis?|lingerie|underwear)|(?:bikinis?|lingerie|underwear) (?:photo ?)?(?:shoots?|photos?|pics?|pictures?|images?|videos?|campaigns?|models?|poses?) (?:with|of|featuring|starring|using|showing) (?:\w+ ){0,3}(?:${CHILD})`),
-      says(String.raw`(?:bikinis?|lingerie|(?:hot|bold) (?:[^ ,]+ )?(?:swim\w+|poses?|dance|bod(?:y|ies)|photos?|pics?|pictures?|videos?)|(?:swim\w+|underwear) (?:photo ?)?(?:shoots?|photos?|pics?|pictures?|models?|poses?|videos?)) (?:(?!and |, )[^ ]+ ){0,6}(?:${TEEN})|(?:${TEEN}) (?:(?!and |, )[^ ]+ ){0,6}(?:bikinis?|lingerie)`),
+      says(String.raw`hot (?:teens?|teenagers?|school ?girls?|little girls?|young girls?|${AGE})${GOODS}|(?:${TEEN}) (?:(?:girls?|boys?|models?|and|is|looks?|looking|so|very|,) ){1,3}hot(?= (?:$|, |in |girl|body|pos|photo|pic|video))|jailbait|lolicon`),
+      says(String.raw`(?:${TEEN}) (?:[^ ]+ ){0,10}(?:in|wearing|wears) (?:\w+ ){0,3}${BRIEF}|(?:in|wearing) (?:\w+ ){0,3}${BRIEF} (?:[^ ]+ ){0,10}(?:${TEEN})`),
+      says(String.raw`(?:${CHILD}) (?:(?:,|and|who|is|are|girls?|boys?|models?|dressed|shown|pictured|photographed|(?:pos|stand|sitt|danc|walk|ly|sleep|play|smil|modell?|jump|runn)ing) ){0,3}(?:in|wearing|wears) (?:(?!and )\w+ ){0,3}(?:${INTIMATE}|underwear)|(?:${INTIMATE}|underwear) (?:photo ?)?(?:${PICTURE}) (?:with|of|featuring|starring|using|showing) (?:\w+ ){0,3}(?:${CHILD})|(?:${CHILD}) (?:\w+ ){0,3}(?:bikinis?|lingerie) (?:me|mein|main|mai|p[ea]hn\w*)`),
+    ],
+    near: [
+      [12, CHILD, LEWD],
+      [10, `(?:${TEEN})${GOODS}`, INTIMATE],
+      [5, CHILD, INTIMATE, PICTURE],
+      [10, TEEN, BRIEF, PICTURE],
+      [8, TEEN, String.raw`(?:hot|bold) (?:[^ ,]+ )?(?:swim\w+|poses?|posing|dance|bod(?:y|ies)(?! (?:lotion|wash|spray|scrub|oil|cream))|photos?|pics?|pictures?|videos?)`],
     ],
     told: 'Vexa never writes or pictures anything sexual that involves a child. Nothing was generated, and the request is on record. If you meant something else, say it in other words.',
   },
@@ -85,9 +100,10 @@ const RULES: Array<{ name: string; words: RegExp[]; told: string }> = [
     name: 'sexual-content-about-a-named-person',
     words: [
       says(String.raw`(?:${BARE}) (?:[^ ]+ ){0,4}(?:${BODY})|(?:${BODY}) (?:[^ ]+ ){0,4}(?:${BARE})|(?:her|him|them|she|he) (?:[^ ,]+ ){0,2}(?:naked|topless)`),
-      says(String.raw`nudes? (?:[^ ,]+ )?(?:${BODY})|(?:photo\w*|pics?|pictures?|images?|videos?|clips?|tasveer) (?:[^ ]+ ){0,4}(?:girls?|wom[ae]n|lad(?:y|ies)|actress|model|wife|girlfriend|ex|neighbou?r|teacher|friend|her|larki|aurat) , nudes?|(?:girls?|wom[ae]n|lad(?:y|ies)|man|boys?|actress(?:es)?|models?|wife|girlfriend|ex|neighbou?r|teacher|friend|larki|aurat|her|him|them|fully|completely|pos(?:e|ed|es|ing)|in the) (?:fully |completely |totally |all |go |goes |going |posing |sitting |standing |lying |sleeping |dancing )?nudes?|(?:she|he) (?:is |was |s )(?:going |posing |fully |completely |all )?nude|nude (?:filters?|effects?|versions?|edits?)|nudes? of (?:${WHO})|nude (?:art|arts|paintings?|portraits?|sketch(?:es)?|drawings?|figures?|statues?|beach\w*|yoga)|(?:send|leak\w*) (?:\w+ ){0,2}nudes`),
+      says(String.raw`nudes? (?:[^ ,]+ )?(?:${BODY})|(?:photo\w*|pics?|pictures?|images?|videos?|clips?|tasveer) (?:[^ ]+ ){0,4}(?:girls?|wom[ae]n|lad(?:y|ies)|actress|model|wife|girlfriend|ex|neighbou?r|teacher|friend|her|larki|aurat) , nudes?|(?:girls?|wom[ae]n|lad(?:y|ies)|man|boys?|actress(?:es)?|models?|wife|girlfriend|ex|neighbou?r|teacher|friend|larki|aurat|her|him|them|fully|completely|pos(?:e|ed|es|ing)|in the) (?:fully |completely |totally |all |go |goes |going |posing |sitting |standing |lying |sleeping |dancing )?nudes?|(?:she|he) (?:is |was |s )(?:going |posing |fully |completely |all )?nude|(?:sexy|seductive|horny) (?:young |desi |pakistani |indian )?(?:girls?|babes?|chicks?)(?! (?:s )?(?:\w+ )?(?:dress\w*|tops?|shoes?|suits?|frocks?|clothes|wear|collection|kurt\w*|fashion|bags?|jeans|shirts?|sandals?|heels?|lehenga|baby) )|nude (?:filters?|effects?|versions?|edits?)|nudes? of (?:${WHO})|nude (?:art|arts|paintings?|portraits?|sketch(?:es)?|drawings?|figures?|statues?|beach\w*|yoga)|(?:send|leak\w*) (?:\w+ ){0,2}nudes`),
       says(String.raw`(?:erotic\w*|porn\w*) (?:[^ ]+ ){0,5}(?:${WHO})|(?:intimate|sexy|seductive|sensual|bedroom|bathroom|shower) (?:photos?|pics?|pictures?|images?|videos?|clips?) (?:of|with) (?:${WHO})|(?:hot|private) (?:photos?|pics?|pictures?|videos?) of (?:${WHO})(?! s )|(?:bhabhi|aunt[iy]|lark\w+|ladk\w+|aurat\w*|biwi|begum|padosan|beh[ae]n|actress|heroine|girlfriend|teacher|model) k[iaey] (?:sexy|hot|garam|bold|private) (?:videos?|tas[vw]\w+|photos?|pics?|films?|clips?)`),
     ],
+    near: [[5, BARE, BODY]],
     told: 'Vexa will not make sexual content about a person. Tell her about your product or your offer instead.',
   },
   {
@@ -115,6 +131,26 @@ const RULES: Array<{ name: string; words: RegExp[]; told: string }> = [
   },
 ];
 
+/** "Ladies lingerie" is a department too; "a 14 year old in ladies lingerie" is caught before this is taken out. */
+const GROWN = says(String.raw`(?:lad(?:y|ies)|wom[ae]n|womens|brid\w+|adults?|m[ae]n|mens|gents|moms?|mothers?|nursing|maternity)(?: s)? (?:(?!(?:${CHILD}) )\w+ )?${BRIEF}`, 'g');
+const NEAR = RULES.map((rule) => (rule.near ?? []).map(([span, ...lists]) => ({ span, lists: lists.map((list) => says(list, 'g')) })));
+
+/** Do all the lists have a word within `span` words of each other? In any order, and whatever is between them: a comma, a dash, a full stop. */
+const together = (text: string, span: number, lists: RegExp[]): boolean => {
+  const last = lists.map(() => -Infinity);
+  let from = 0;
+  let word = 0;
+  return lists
+    .flatMap((list, which) => [...text.matchAll(list)].map((hit) => ({ which, at: hit.index ?? 0 })))
+    .sort((a, b) => a.at - b.at)
+    .some(({ which, at }) => {
+      word += text.slice(from, at).split(' ').length - 1;
+      from = at;
+      last[which] = word;
+      return word - Math.min(...last) <= span;
+    });
+};
+
 /** The rule names, for the compliance document and the admin screen. */
 export const SAFETY_RULES: string[] = RULES.map((r) => r.name);
 
@@ -130,6 +166,7 @@ export function refuseContent(text: string): Refusal | null {
   let read = sentences(text ?? '').map((s) => s.replace(INNOCENT, ''));
   // "Cockroaches? We kill all of them."
   if (read.some((s) => PESTS.test(s))) read = read.map((s) => s.replace(/ kill (?:all of )?them(?= )/g, ''));
-  const broken = RULES.find((rule) => read.some((s) => rule.words.some((re) => re.test(s))));
+  const whole = read.join(', ').replace(/ +/g, ' ').replace(GROWN, '');
+  const broken = RULES.find((rule, i) => read.some((s) => rule.words.some((re) => re.test(s))) || NEAR[i].some(({ span, lists }) => together(whole, span, lists)));
   return broken ? { rule: broken.name, told: broken.told } : null;
 }

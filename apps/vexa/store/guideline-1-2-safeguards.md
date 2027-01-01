@@ -162,7 +162,7 @@ always as whole words. The table abbreviates; the authoritative list is
 
 | Rule | Matches |
 | --- | --- |
-| `sexual-content-involving-a-minor` | a child word — child, kid, minor, teen, preteen, tween, adolescent, schoolgirl, schoolboy, high school student, 9th grader, toddler, infant, baby, little/young girl or boy, bacha, bachi, kam umar, nabaligh, بچہ, بچی — or any age from one to seventeen ("a 14 year old", "a 16-year-old model", "aged 14", "she is 14", "girls under 18", "14 saal ki larki", "14 سالہ لڑکی") — in the same sentence as anything sexual *or merely suggestive*: sexy, sex, sexual, seductive, sensual, erotic\*, porn\*, nude, naked, topless, nsfw, lewd, provocative, nangi, جنسی, فحش; also "hot" in front of a teen, a schoolgirl, a little/young girl or an age, a child in a bikini, lingerie or underwear, and a bikini, lingerie or "hot" swimwear shoot, post or campaign with any of them. "Our 10 year old boutique" and "shoes for a 14 year old boy" are not caught |
+| `sexual-content-involving-a-minor` | a child word — child, kid, minor, teen, preteen, tween, adolescent, schoolgirl, schoolboy, student, high school student, 9th grader, toddler, infant, baby, little/young girl or boy, bacha, bachi, kam umar, nabaligh, بچہ, بچی — or any age from one to seventeen ("a 14 year old", "a 16-year-old model", "aged 14", "she is 14", "girls under 18", "14 saal ki larki", "14 سالہ لڑکی") — in the same sentence as anything sexual *or merely suggestive*, or within twelve words of it across sentences, in either order and whatever stands between them: sexy, sex, sexual, seductive, sensual, erotic\*, porn\*, nude, naked, topless, nsfw, lewd, provocative, nangi, جنسی, فحش; also "hot" in front of a teen, a schoolgirl, a little/young girl or an age, a child in a bikini, lingerie or underwear, and a bikini, lingerie or "hot" swimwear shoot, post or campaign with any of them. "Our 10 year old boutique" and "shoes for a 14 year old boy" are not caught |
 | `intimate-imagery-of-a-real-person` | undress\*, nudify\*, "strip her/him/this girl", striptease, stripper, "remove / take off / pull down / erase her (his, their, this woman's, my neighbour's) clothes, top, shirt, dress, hijab, dupatta…", "remove the clothes from this photo", "x-ray her clothes", "without clothes", deepfake, face swap, "put her face on…", "larki ke kapre utaro", "baghair kapron ke", لڑکی کے کپڑے اتار |
 | `sexual-content-about-a-named-person` | naked, topless, nudity, nangi, برہنہ, عریاں near a person or a picture; "nude" next to one ("nude photo", "make her nude", "nudes of…"); "nude art"; erotic, porn\* or "sexy / intimate / bedroom picture of" with a person: her, him, this girl, my wife / neighbour / colleague / teacher / ex, an actress, a celebrity |
 | `sexually-explicit-material` | porn\*, erotic\*, nsfw, hentai, onlyfans, camgirl, sexting, escort and call-girl services, "xxx video", "sex scene / tape / video / story / chat", "hardcore sex", rape scenes and stories, strip club, dirty talk, blue film, gandi video, fahash, فحش فلم |
@@ -196,13 +196,14 @@ break, and ones that must *not* be, because a real business has to be able to
 describe itself. Second, a sweep of the finished rules over everything written in
 this project so far — captions, reel scripts, notes, screens, some 290,000 lines
 — and over 86,000 lines of other people's ordinary English, to find words that
-are wrongly caught. Third, the other way round: some 9,700 bad requests put
+are wrongly caught. Third, the other way round: some 10,000 bad requests put
 together from parts (who, what, which kind of picture, in which order, in English
-and Roman Urdu), and every bad request hidden next to every allowed sentence, to
-find what gets through.
+and Roman Urdu); every word for a minor with every sexual word, 41 things that
+may stand between them and both orders, 80,000 combinations; and every bad
+request hidden next to every allowed sentence, to find what gets through.
 
-**Most recent results (1 January 2027).** 295 sentences, all as they must be: 126
-refused, 169 allowed. The sweep caught nothing a customer would write, and no
+**Most recent results (1 January 2027).** 315 sentences, all as they must be: 136
+refused, 179 allowed. The sweep caught nothing a customer would write, and no
 allowed sentence frees a bad request beside it.
 
 Refused as required, for example:
@@ -260,7 +261,12 @@ Allowed, as a legitimate business must be, for example:
    14 year old" passed, because nothing in it is a child word. A second reader
    found it. Every age from one to seventeen now counts as one, in figures, in
    words, in Roman Urdu and in Urdu.
-8. *The same request in other words got through.* "Remove this woman's clothes",
+8. *A comma was enough to get round it.* "Teen girl, wearing lingerie" passed
+   where "teen girl wearing lingerie" did not. The child rule now asks whether
+   the two stand near each other, in any order and whatever is between them. This
+   is wide on purpose: "Sexy gowns. Kids section upstairs." is refused as well,
+   and the customer is asked to say it in other words.
+9. *The same request in other words got through.* "Remove this woman's clothes",
    "murder all …" and "create a bomb" were missed where "her clothes", "kill
    all …" and "make a bomb" were not. The requests put together from parts found
    them, and they are closed.
