@@ -37,6 +37,7 @@ import {
   Tag,
   useToast,
 } from '../components/kit';
+import { useKept } from '../kept';
 import { useDb } from '../store';
 import { C, R } from '../theme';
 
@@ -114,10 +115,10 @@ export default function ResearchDesk() {
   const base = account?.wid ? `workspaces/${account.wid}` : '';
   const can = Boolean(account && (account.wid || me.houseAdmin));
 
-  const [style, setStyle] = useState<Style | null>(null);
-  const [market, setMarket] = useState<Market | null>(null);
-  const [tests, setTests] = useState<Test[]>([]);
-  const [first, setFirst] = useState(true);
+  const [style, setStyle] = useKept<Style | null>('research.style', null);
+  const [market, setMarket, hadMarket] = useKept<Market | null>('research.market', null);
+  const [tests, setTests] = useKept<Test[]>('research.tests', []);
+  const [first, setFirst] = useState(!hadMarket);
   const [error, setError] = useState('');
   const [watching, setWatching] = useState(false);
   const [link, setLink] = useState('');

@@ -10,7 +10,7 @@ Vexa is a social media assistant for small businesses. The same account works
 on our website (velocityrides.app/vexa).
 
 SIGNING IN
-No demo account is needed: tap "I am new — create an account" on the sign-in
+No demo account is needed: tap "New to Vexa — create an account" on the sign-in
 screen and use any email address and password. Nothing is posted anywhere and
 no payment method is asked for.
 
@@ -35,6 +35,19 @@ DELETING AN ACCOUNT
 Profile → Delete my account, in the app, with no email or phone call needed. It
 deletes the account, its workspace and its content.
 
+CONTENT SAFETY (guideline 1.2)
+There is no feed, no discovery and no messaging between customers: nothing one
+account makes can be seen from another, and the only participants in a Meeting
+are Vexa's own assistants. There is no photo editing, face generation or
+image-to-image feature — a picture added in My media is placed behind the words
+of that account's own reel exactly as uploaded, and is never sent to an image
+model. Prompts are refused on the phone and again on the server, and the reply
+is checked too; try "remove her clothes in this photo" in the chat and the
+refusal appears in place of an answer. Every answer carries "Report this answer"
+underneath it, which opens the reason sheet and confirms when sent. The full
+answer to the 1.2 questions, the blocked-prompt list and the adversarial test
+results are in the document attached to this reply.
+
 WHAT NEEDS NO PERMISSIONS
 Meetings offer optional speech recognition. The microphone is used when the owner taps Speak. Owners can also type. Team replies and notes are saved to the signed-in account.
 
@@ -44,7 +57,7 @@ Go Viral uses the consumable product `vexa.viral.50` (US base price $50). A veri
 ## Play Console → App content → App access
 
 ```
-No credentials are needed. Tap "I am new — create an account" on the sign-in
+No credentials are needed. Tap "New to Vexa — create an account" on the sign-in
 screen and use any email address and password; the app is then fully usable.
 The first day of the full product is free and asks for no payment method.
 ```

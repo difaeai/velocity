@@ -11,6 +11,7 @@
  */
 import { useEffect, useState } from 'react';
 
+import { forgetKept } from './kept';
 import type { AnyPlanId } from './plans';
 
 // `Account` is taken in here by a connected social account, so the payer is a Payer.
@@ -577,6 +578,9 @@ export function todayProgress() {
 const initialStore = JSON.stringify(db);
 export function clearStore() {
   Object.assign(db, JSON.parse(initialStore));
+  // Screens keep the last answer they were given so a re-open is instant; none
+  // of it may survive into the next account.
+  forgetKept();
   commit();
 }
 

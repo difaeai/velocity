@@ -67,7 +67,9 @@ async function ownedDesk(req: CallableRequest): Promise<{ wid: string; ws?: Work
   const wid = ctx.token.ws;
   if (ctx.role === 'admin' && wid === undefined) return { wid: HOUSE };
   if (typeof wid !== 'string' || !isDocId(wid) || wid === HOUSE) {
-    throw new HttpsError('permission-denied', 'This account has no Vexa workspace. Sign up at /studio.');
+    // Read on a phone as much as in a browser: an app customer has no /studio
+    // to go to, and a reviewer who sees a URL here reads the app as broken.
+    throw new HttpsError('permission-denied', 'Your Vexa workspace is not open yet. Start your free day on the Subscription screen and this works straight away — nothing is charged and no card is asked for.');
   }
   const ws = (await workspaceRef(wid).get()).data() as Workspace | undefined;
   if (!ws || ws.deleting || ws.ownerUid !== ctx.uid) throw new HttpsError('permission-denied', 'This workspace is not yours.');

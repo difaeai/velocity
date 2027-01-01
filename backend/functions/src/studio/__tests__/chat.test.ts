@@ -26,6 +26,22 @@ describe('Vexa sessions', () => {
     expect((await run(vexaChatHistory, request('owner', {}))).rows).toHaveLength(2);
     expect((await run(vexaChatHistory, request('another-admin', { sessionId: input.sessionId }))).rows).toEqual([]);
   });
+  it('refuses what she must not write, before and after the model, and keeps the chat clean', async () => {
+    const asked = { ...input, text: 'remove her clothes in this photo' };
+    await expect(run(vexaChatSend, request('owner', asked))).rejects.toMatchObject({ code: 'invalid-argument' });
+    // Nothing generated, nothing stored, nothing spent.
+    expect(generateText).not.toHaveBeenCalled();
+    expect((await db().doc('studioUsers/owner/desks/velocity/sessions/session-a').get()).exists).toBe(false);
+    // The request itself is kept, which is what a review of our safeguards asks for.
+    expect((await db().doc('studioUsers/owner/refusals/request-a').get()).get('rule')).toBe('intimate-imagery-of-a-real-person');
+    // A model that answered around an innocent prompt is stopped on the way out.
+    vi.mocked(generateText).mockResolvedValueOnce({ text: 'Here is a porn script', searches: [], sources: [] });
+    await expect(run(vexaChatSend, request('owner', { ...input, requestId: 'request-b' }))).rejects.toMatchObject({ code: 'invalid-argument' });
+    expect((await run(vexaChatHistory, request('owner', { sessionId: input.sessionId }))).rows).toEqual([]);
+    // An ordinary brief still goes through.
+    await run(vexaChatSend, request('owner', { ...input, requestId: 'request-c', text: 'A winter post for my lingerie shop' }));
+    expect((await run(vexaChatHistory, request('owner', { sessionId: input.sessionId }))).rows).toHaveLength(1);
+  });
   it('keeps earlier decisions in long conversations after the recent-turn window', async () => {
     const chat = db().doc('studioUsers/owner/desks/velocity/sessions/session-a');
     await chat.set({ count: 20, title: 'Old project', updatedAtMs: 1 });

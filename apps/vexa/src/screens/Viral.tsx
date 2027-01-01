@@ -3,6 +3,7 @@ import { Linking, Text, View } from 'react-native';
 import { call } from '../api';
 import { Btn, Field, Page, SectionTitle } from '../components/kit';
 import PayCard from '../components/PayCard';
+import { useKept } from '../kept';
 import { useDb } from '../store';
 import { C } from '../theme';
 
@@ -34,7 +35,7 @@ const locator = (r: Campaign) => ({ uid: r.uid, wid: r.wid, campaign: r.campaign
 
 export default function Viral({ onMeet }: { onMeet: (goal: string) => void }) {
   const { account } = useDb();
-  const [desk, setDesk] = useState<Desk | null>(null);
+  const [desk, setDesk] = useKept<Desk | null>('viral.desk', null);
   const [url, setUrl] = useState('');
   const [brief, setBrief] = useState('');
   const [pay, setPay] = useState(false);

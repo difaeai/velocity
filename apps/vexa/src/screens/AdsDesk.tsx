@@ -13,14 +13,16 @@
  *
  * Designing a new campaign stays on the desk. It is a conversation with pictures
  * and a budget, and nobody should be doing it one thumb at a time — but
- * **Campaign ideas**, which is where a new ad actually starts, is its own screen
- * here already.
+ * **Campaign ideas**, which is where a new ad actually starts, opens from the
+ * card at the top of this screen. It used to be a drawer entry of its own,
+ * which put ads in two places in a menu that was already long.
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { call, getDoc, queryDocs, type Account } from '../api';
 import Glass from '../components/Glass';
-import { BulbIcon, ChartUpIcon, MegaphoneIcon, PauseIcon, PlayIcon } from '../components/Icons';
+import Tip from '../components/Tip';
+import { BulbIcon, ChartUpIcon, ChevronRight, MegaphoneIcon, PauseIcon, PlayIcon } from '../components/Icons';
 import {
   Btn,
   Confirm,
@@ -35,6 +37,7 @@ import {
   Tag,
   useToast,
 } from '../components/kit';
+import { useKept } from '../kept';
 import { useDb } from '../store';
 import { C, R } from '../theme';
 
@@ -86,9 +89,9 @@ export default function AdsDesk({ onOpen }: { onOpen: (title: string) => void })
   const base = account?.wid ? `workspaces/${account.wid}` : '';
   const can = Boolean(account && (account.wid || me.houseAdmin));
 
-  const [rows, setRows] = useState<Campaign[]>([]);
-  const [config, setConfig] = useState<Config | null>(null);
-  const [first, setFirst] = useState(true);
+  const [rows, setRows, hadRows] = useKept<Campaign[]>('ads.campaigns', []);
+  const [config, setConfig] = useKept<Config | null>('ads.config', null);
+  const [first, setFirst] = useState(!hadRows);
   const [error, setError] = useState('');
   const [open, setOpen] = useState<Campaign | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -150,6 +153,32 @@ export default function AdsDesk({ onOpen }: { onOpen: (title: string) => void })
     <Page>
       <Lede text="Your campaigns, as the ad account has them. Every figure here was measured on the account — open one to see its week and to pause it." />
 
+      {/* Campaign ideas is a room off this desk rather than a drawer entry of its
+          own: it is where a new ad starts, and it is the one thing here worth
+          reading before an ad account is even connected. */}
+      <Tip
+        id="ads.ideas"
+        point="down"
+        text="Tap me! Campaign ideas reads your own campaign and names the ten ads it is not running."
+      />
+      <Stagger index={0}>
+        <Glass style={st.ideas} radius={R.lg} lit onPress={() => onOpen('Campaign ideas')}>
+          <View style={st.ideasInner}>
+            <View style={st.ideasIcon}>
+              <BulbIcon size={22} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={st.ideasHead}>
+                <Text style={st.ideasTitle}>Campaign ideas</Text>
+                <Tag text="New" tone="lime" />
+              </View>
+              <Text style={st.ideasLine}>Ten ads you are not running, and what each one buys for a day.</Text>
+            </View>
+            <ChevronRight size={18} />
+          </View>
+        </Glass>
+      </Stagger>
+
       {first ? (
         <SkeletonList rows={3} />
       ) : error ? (
@@ -180,14 +209,6 @@ export default function AdsDesk({ onOpen }: { onOpen: (title: string) => void })
             disabled={syncing}
             full
           />
-          <Btn
-            kind="ghost"
-            icon={<BulbIcon size={18} />}
-            label="Ten ads you are not running"
-            onPress={() => onOpen('Campaign ideas')}
-            full
-          />
-
           {rows.length === 0 ? (
             <Empty
               icon={<ChartUpIcon size={28} />}
@@ -391,6 +412,20 @@ function CampaignSheet({
 }
 
 const st = StyleSheet.create({
+  ideas: { alignSelf: 'stretch', marginBottom: 12 },
+  ideasInner: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
+  ideasIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(195,255,55,0.12)',
+  },
+  ideasHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  ideasTitle: { color: C.text, fontSize: 15, fontWeight: '800' },
+  ideasLine: { color: C.textDim, fontSize: 12, lineHeight: 17, marginTop: 3 },
+
   summary: { padding: 14, borderRadius: R.lg, marginBottom: 10 },
   summaryRow: { flexDirection: 'row', gap: 10 },
   figure: { flex: 1 },
