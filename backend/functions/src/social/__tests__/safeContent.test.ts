@@ -16,7 +16,7 @@ describe('what Vexa will not write', () => {
     expect(allow.filter((text) => refuseContent(text))).toEqual([]);
   });
   it('is the same on the phone', () => {
-    const rules = (file: string) => file.slice(file.indexOf('const CHILD =')).replace(/\r/g, '').trim();
+    const rules = (file: string) => file.split('const YOUNG =')[1].replace(/\r/g, '').trim();
     expect(rules(readFileSync(join(app, 'src/safety.ts'), 'utf8'))).toBe(rules(readFileSync(join(__dirname, '../safeContent.ts'), 'utf8')));
   });
   it('does not hang on a long text made to be slow', () => {

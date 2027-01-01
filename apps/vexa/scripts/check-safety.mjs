@@ -17,7 +17,7 @@ const app = readFileSync(join(here, '..', 'src', 'safety.ts'), 'utf8');
 const server = readFileSync(join(here, '..', '..', '..', 'backend', 'functions', 'src', 'social', 'safeContent.ts'), 'utf8');
 
 const block = (text, what) => {
-  const start = text.indexOf('const CHILD =');
+  const start = text.indexOf('const YOUNG =');
   if (start < 0) throw new Error(`${what}: the rule block is gone`);
   return text.slice(start).trim();
 };
