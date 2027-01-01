@@ -56,6 +56,7 @@ export const studioDeleteAccount = onCall({ invoker: 'public', timeoutSeconds: 1
   await Promise.all([
     bucket.deleteFiles({ prefix: `studioSignup/${uid}/` }),
     removeMatching('socialOAuthStates', 'uid', uid),
+    removeMatching('contentReports', 'uid', uid),
     db.doc(`studioEmailCodes/${uid}`).delete(),
     db.doc(`studioPriceClocks/u_${uid}`).delete(),
     db.recursiveDelete(db.doc(`studioUsers/${uid}`)),

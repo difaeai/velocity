@@ -31,7 +31,7 @@ import {
  */
 
 /** The day these last changed. One date for all three, so a reader can tell at a glance. */
-export const VEXA_LEGAL_EFFECTIVE = '26 December 2026';
+export const VEXA_LEGAL_EFFECTIVE = '1 January 2027';
 
 export interface Clause {
   t: string;
@@ -122,6 +122,11 @@ export const VEXA_PRIVACY: Clause[] = [
     t: 'Your private chats',
     d: 'We store your questions, Vexa’s replies and the work you request from a chat so you can resume it. Recent messages in the selected chat and your business brief are used to answer follow-ups. Team meetings also save transcripts, replies and each agent’s notes so they can refer to earlier decisions. If you dictate a message, your device’s speech service transcribes it. For Go Viral campaigns, our distribution team can review the submitted public reel, brand brief and generated versions before posting. Vexa account deletion includes the private meeting and campaign records.',
   },
+  // refuseUnsafe in social/workspace.ts, and studio/report.ts.
+  {
+    t: 'What Vexa refuses, and what you report',
+    d: 'There are things Vexa does not write: anything sexual about a child, undressing a real person, sexual material, hatred, or help to hurt yourself or somebody else. What you type or say to her is checked for these first. When she refuses, we keep up to the first 500 characters of that request, which rule it broke, the time and the part of Vexa it came from. In Chrome that can be something her microphone only overheard. If you press Report this answer in the app, we get the answer, the reason you chose and what you wrote about it. We use both only to stop misuse and to make Vexa safer, and delete them when your account is deleted.',
+  },
   // Vexa in Chrome: apps/vexa/extension, and studio/agent.ts, agentDesk.ts and chat.ts on the server.
   {
     t: 'Vexa in Chrome: what she reads',
@@ -141,7 +146,7 @@ export const VEXA_PRIVACY: Clause[] = [
   },
   {
     t: 'Vexa in Chrome: what is kept',
-    d: 'Your question, her answer and what she did for it are kept with your Vexa chats, the same ones the phone app and our website show, until your account is deleted: the pages she opened, the buttons she pressed, what she wrote into boxes and the work she gave your team. So a name, an address or a phone number she typed for you stands there, and an answer can repeat something from the page. The page itself is not kept, and neither is anything she decides was not meant for her. If an answer from the AI arrives broken, up to 600 characters of it go into our error log. Our servers also note the time and internet address (IP) of requests, and count sign-in attempts from one address. You sign in on our website, with Google or with your email and password, so no password reaches the extension. The sign-in and the language you choose stay in Chrome on your computer until you press Sign out or remove the extension. Web pages cannot read it, but anybody using your Chrome can use Vexa as you, so sign out on a shared computer.',
+    d: 'Your question, her answer and what she did for it are kept with your Vexa chats, the same ones the phone app and our website show, until your account is deleted: the pages she opened, the buttons she pressed, what she wrote into boxes and the work she gave your team. So a name, an address or a phone number she typed for you stands there, and an answer can repeat something from the page. The page itself is not kept, and neither is anything she decides was not meant for her, unless it was something she refuses (see What Vexa refuses, and what you report). If an answer from the AI arrives broken, up to 600 characters of it go into our error log. Our servers also note the time and internet address (IP) of requests, and count sign-in attempts from one address. You sign in on our website, with Google or with your email and password, so no password reaches the extension. The sign-in and the language you choose stay in Chrome on your computer until you press Sign out or remove the extension. Web pages cannot read it, but anybody using your Chrome can use Vexa as you, so sign out on a shared computer.',
   },
   {
     t: 'Market analysis',
@@ -281,7 +286,7 @@ export const VEXA_DELETION: Clause[] = [
   },
   {
     t: 'What is deleted',
-    d: 'Your saved Vexa chat sessions and everything in the workspace: your business brief and market analysis, every planned, made and posted piece and how it did, the comments and replies drafted for you, the leads the sales agent found and the emails it wrote, your connected accounts’ names and pictures, any stored mailbox password, and your log-in. It is deleted within 30 days of the request, and anything that came from the YouTube API within 7 calendar days.',
+    d: 'Your saved Vexa chat sessions and everything in the workspace: your business brief and market analysis, every planned, made and posted piece and how it did, the comments and replies drafted for you, the leads the sales agent found and the emails it wrote, your connected accounts’ names and pictures, any stored mailbox password, the requests Vexa refused, the reports you sent, and your log-in. It is deleted within 30 days of the request, and anything that came from the YouTube API within 7 calendar days.',
   },
   {
     t: 'What stays, and why',
