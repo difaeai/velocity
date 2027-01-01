@@ -3,7 +3,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 
-import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { sameGenderGate } from '../../trips/enRoute';
 import { canJoinPool, computeGenderAccess } from '../../lib/genderAccess';
 import { createSharedPool, getSharedPools, joinSharedPool, type PoolCard } from '../index';
@@ -177,7 +177,7 @@ describe('two riders, one car — the rule as riders meet it', () => {
   it('three riders racing for one car never seat more than its seats', async () => {
     const { poolId } = await create('g-man', { departTime: laterToday() });
     for (const uid of ['r1', 'r2', 'r3', 'r4']) {
-      await db().doc(`users/${uid}`).set({ name: uid, gender: 'male' });
+      await db().doc(`users/${uid}`).set({ ...verifiedCnic(), name: uid, gender: 'male' });
     }
     await Promise.allSettled(
       ['r1', 'r2', 'r3', 'r4'].map((uid) => joinSharedPool.run(makeReq({ poolId }, uid))),

@@ -24,7 +24,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import * as admin from 'firebase-admin';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 
-import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { createTrip } from '../../trips/index';
 import { joinPoolTrip } from '../../trips/poolShare';
 import { submitCoRiderRating } from '../../ratings/coRiders';
@@ -122,11 +122,11 @@ beforeEach(async () => {
   await clearFirestore();
   await db()
     .doc(`users/${HOST}`)
-    .set({ name: 'Usman Tariq', gender: 'male', phoneNumber: '+923001111111' });
+    .set({ ...verifiedCnic(), name: 'Usman Tariq', gender: 'male', phoneNumber: '+923001111111' });
   await db()
     .doc(`users/${JOINER}`)
-    .set({ name: 'Bilal Ahmed', gender: 'male', phoneNumber: '+923002222222' });
-  await db().doc(`users/${JOINER}`).set({
+    .set({ ...verifiedCnic(), name: 'Bilal Ahmed', gender: 'male', phoneNumber: '+923002222222' });
+  await db().doc(`users/${JOINER}`).set({ ...verifiedCnic(),
     name: 'Ayesha Malik',
     gender: 'male',
     mixedRideOk: true,
@@ -135,7 +135,7 @@ beforeEach(async () => {
   });
   await db()
     .doc(`users/${DRIVER}`)
-    .set({ name: 'Bilal Khan', phoneNumber: '+923009999999', role: 'driver' });
+    .set({ ...verifiedCnic(), name: 'Bilal Khan', phoneNumber: '+923009999999', role: 'driver' });
   await db().doc(`drivers/${DRIVER}`).set({
     verificationStatus: 'approved',
     plate: 'ABC-123',
@@ -297,7 +297,7 @@ describe('adminGetRideDetail', () => {
     const tripId = await completedSharedRide();
     await db()
       .doc(`users/${JOINER}`)
-      .set({ rating: 4.9, ratingCount: 12 }, { merge: true });
+      .set({ ...verifiedCnic(), rating: 4.9, ratingCount: 12 }, { merge: true });
     await submitCoRiderRating.run(makeReq({ tripId, targetUid: JOINER, stars: 1 }, HOST));
 
     const d = await adminGetRideDetail.run(asAdmin({ tripId }));

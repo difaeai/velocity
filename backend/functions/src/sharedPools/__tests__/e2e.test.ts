@@ -36,7 +36,7 @@ import { geohashForLocation } from 'geofire-common';
 import * as admin from 'firebase-admin';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 
-import { clearFirestore, confirmedCar, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, confirmedCar, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { DEFAULT_ISLAMABAD_RAWALPINDI } from '../../fare/fareEngine';
 import { cancelTrip, completeTrip, placeBid, updateTripStatus } from '../../trips';
 import { boardPoolRider, dropOffRider } from '../../trips/dropOff';
@@ -109,10 +109,10 @@ beforeEach(async () => {
   // A real fare table: every rider's own route is priced by its distance.
   await db().doc('fareConfig/islamabad_rawalpindi').set(DEFAULT_ISLAMABAD_RAWALPINDI);
   for (const [uid, gender] of Object.entries(RIDERS)) {
-    await db().doc(`users/${uid}`).set({ name: `${uid[0]!.toUpperCase()}${uid.slice(1)} Khan`, gender, mixedRideOk: false });
+    await db().doc(`users/${uid}`).set({ ...verifiedCnic(), name: `${uid[0]!.toUpperCase()}${uid.slice(1)} Khan`, gender, mixedRideOk: false });
   }
   for (const [uid, name, plate] of [[D1, 'Imran', 'LEB-1001'], [D2, 'Sana', 'ISB-2002']] as const) {
-    await db().doc(`users/${uid}`).set({ displayName: name, name, gender: 'male' });
+    await db().doc(`users/${uid}`).set({ ...verifiedCnic(), displayName: name, name, gender: 'male' });
     await db().doc(`drivers/${uid}`).set({
       verificationStatus: 'approved',
       online: true,
@@ -294,7 +294,7 @@ describe('5 · every shared ride has same-gender passengers', () => {
 
   /** The default: nobody has asked to travel with other genders. */
   const strictGenders = async (...uids: string[]) => {
-    for (const uid of uids) await db().doc(`users/${uid}`).set({ mixedRideOk: false }, { merge: true });
+    for (const uid of uids) await db().doc(`users/${uid}`).set({ ...verifiedCnic(), mixedRideOk: false }, { merge: true });
   };
 
   it('a rider without mutual consent neither sees nor joins an opposite-gender car', async () => {

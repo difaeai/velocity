@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import * as admin from 'firebase-admin';
 
-import { clearFirestore, confirmedCar, db, makeReq } from '../travelMate/__tests__/helpers';
+import { clearFirestore, confirmedCar, db, makeReq, seedRider } from '../travelMate/__tests__/helpers';
 import { decideTopupProof, readReceipt } from '../domain/topupProof';
 import { reverseManualTopup } from '../payments/manualTopup';
 import { paymentWebhook } from '../payments';
@@ -108,6 +108,8 @@ describe('Attack 5: get one driver matched to two riders at once', () => {
       verificationStatus: 'approved', online: true, lastLocation: { lat: PICKUP.lat, lng: PICKUP.lng },
       vehicleLabel: 'Suzuki Alto', plate: 'ABC-123', rating: 5, ...confirmedCar(),
     });
+    // Booking needs a CNIC on file; neither attack is about the card.
+    await Promise.all([seedRider('riderA'), seedRider('riderB')]);
     const { tripId: a } = (await createTrip.run(makeReq(TRIP, 'riderA'))) as { tripId: string };
     const { tripId: b } = (await createTrip.run(makeReq(TRIP, 'riderB'))) as { tripId: string };
     // The driver counter-offers on both — which every driver does.
@@ -124,6 +126,8 @@ describe('Attack 5: get one driver matched to two riders at once', () => {
       verificationStatus: 'approved', online: true, lastLocation: { lat: PICKUP.lat, lng: PICKUP.lng },
       vehicleLabel: 'Suzuki Alto', plate: 'ABC-123', rating: 5, ...confirmedCar(),
     });
+    // Booking needs a CNIC on file; neither attack is about the card.
+    await Promise.all([seedRider('riderA'), seedRider('riderB')]);
     const { tripId: a } = (await createTrip.run(makeReq(TRIP, 'riderA'))) as { tripId: string };
     const { tripId: b } = (await createTrip.run(makeReq(TRIP, 'riderB'))) as { tripId: string };
 
@@ -145,6 +149,8 @@ describe('Attack 10: two riders accept the same driver at the same moment', () =
       verificationStatus: 'approved', online: true, lastLocation: { lat: PICKUP.lat, lng: PICKUP.lng },
       vehicleLabel: 'Suzuki Alto', plate: 'ABC-123', rating: 5, ...confirmedCar(),
     });
+    // Booking needs a CNIC on file; neither attack is about the card.
+    await Promise.all([seedRider('riderA'), seedRider('riderB')]);
     const { tripId: a } = (await createTrip.run(makeReq(TRIP, 'riderA'))) as { tripId: string };
     const { tripId: b } = (await createTrip.run(makeReq(TRIP, 'riderB'))) as { tripId: string };
     const { bidId: bidA } = (await placeBid.run(driverReq({ tripId: a, fare: 450 }, 'drv'))) as { bidId: string };

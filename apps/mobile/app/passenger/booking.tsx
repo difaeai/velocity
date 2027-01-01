@@ -86,6 +86,7 @@ import { MarketCompare } from '../../src/ui/MarketCompare';
 import { useTrafficAlerts } from '../../src/hooks/trafficAlerts';
 import { useRouteInfo } from '../../src/hooks/directions';
 import { BookingForPicker } from '../../src/ui/BookingForPicker';
+import { CnicWarningBanner, useNeedsCnic } from '../../src/ui/CnicGate';
 import { ShareGenderSheet, useNeedsShareGender } from '../../src/ui/ShareGenderSelector';
 import { PriceNotice } from '../../src/ui/PriceNotice';
 import { TrafficStrip } from '../../src/ui/TrafficStrip';
@@ -503,6 +504,23 @@ export default function Booking() {
    * see the effect below.
    */
   const needsShareGender = useNeedsShareGender();
+
+  /**
+   * No ride without an identity card (owner, 2026-12-31). The server refuses it
+   * too — see assertRiderCanBook — so this is here to spend nobody's time: a
+   * rider is sent to upload the card instead of naming a destination, a fare and
+   * a payment method first and being turned away at the end.
+   *
+   * Returns true when it took over. The red bar above the inputs has already
+   * said why, so this navigates rather than opening another dialogue on top.
+   */
+  const needsCnic = useNeedsCnic();
+  function divertToCnic(): boolean {
+    if (!needsCnic) return false;
+    router.push('/passenger/verify-cnic');
+    return true;
+  }
+
   const [genderGateOpen, setGenderGateOpen] = useState(false);
   // Voice booking can arrive with a passenger count already spoken ("do banday
   // hain"). The typed flow has no seat picker and never calls the setter.
@@ -856,6 +874,7 @@ export default function Booking() {
   }
 
   async function selectPrediction(pred: PlacePrediction) {
+    if (divertToCnic()) return;
     const seq = ++destSeq.current;
     setDropoff(pred.fullText);
     setDropoffCoords(null);
@@ -874,6 +893,7 @@ export default function Booking() {
   }
 
   function selectLocation(dest: RecentDestination | string) {
+    if (divertToCnic()) return;
     const seq = ++destSeq.current;
     const address = typeof dest === 'string' ? dest : dest.address;
     setDropoff(address);
@@ -1145,6 +1165,11 @@ export default function Booking() {
             <Text style={styles.activeTripBannerGo}>→</Text>
           </Pressable>
         ) : null}
+
+        {/* The second place the CNIC ask appears: over the pickup and drop-off
+            boxes, while a rider is naming them. It warns, it does not block —
+            see src/ui/CnicGate.tsx. */}
+        <CnicWarningBanner onPress={() => router.push('/passenger/verify-cnic')} />
 
         {/* Route rail — pickup dot, dashed leg, destination pin */}
         <View style={styles.routeInputsCard}>

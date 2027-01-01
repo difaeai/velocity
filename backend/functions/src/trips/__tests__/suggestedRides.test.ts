@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 
-import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { createTrip } from '../index';
 import { joinPoolTrip } from '../poolShare';
 import { getSuggestedRides } from '../suggestedRides';
@@ -39,10 +39,10 @@ const feedFor = async (uid: string) =>
 
 beforeEach(async () => {
   await clearFirestore();
-  await db().doc('users/sr-host').set({ displayName: 'Ayesha', gender: 'female' });
-  await db().doc('users/sr-second').set({ displayName: 'Sana', gender: 'female' });
-  await db().doc('users/sr-man').set({ displayName: 'Hamza', gender: 'male', mixedRideOk: true });
-  await db().doc('users/sr-woman').set({ displayName: 'Zara', gender: 'female' });
+  await db().doc('users/sr-host').set({ ...verifiedCnic(), displayName: 'Ayesha', gender: 'female' });
+  await db().doc('users/sr-second').set({ ...verifiedCnic(), displayName: 'Sana', gender: 'female' });
+  await db().doc('users/sr-man').set({ ...verifiedCnic(), displayName: 'Hamza', gender: 'male', mixedRideOk: true });
+  await db().doc('users/sr-woman').set({ ...verifiedCnic(), displayName: 'Zara', gender: 'female' });
 });
 
 describe('getSuggestedRides and the gender rules', () => {

@@ -49,8 +49,11 @@ export default function VerifyCnic() {
         fullName: fullName.trim(),
         frontUrl: frontDoc.url,
         backUrl: backDoc.url,
+        frontPath: frontDoc.path,
+        backPath: backDoc.path,
       });
-      // The live status listener flips this screen to the "under review" state.
+      // The live status listener flips this screen to its next state — "under
+      // review", or straight back to the form if the card read as expired.
     } catch (e: unknown) {
       Alert.alert('Could not submit', e instanceof Error ? e.message : 'Please try again.');
     } finally {
@@ -74,10 +77,11 @@ export default function VerifyCnic() {
         <StepHeader title="CNIC verification" />
         <View style={styles.statusWrap}>
           <Text style={styles.statusEmoji}>🕒</Text>
-          <Text style={styles.statusTitle}>Under review</Text>
+          <Text style={styles.statusTitle}>CNIC received</Text>
           <Text style={styles.statusBody}>
-            Our team is checking your CNIC. You&apos;ll get a notification as soon as it&apos;s
-            approved, and couriers will unlock straight away.
+            The date on your card checked out, so you are done — book as normal. Our team reviews
+            the photos as well, and you will get a notification once that is through; couriers
+            unlock at the same time.
           </Text>
           <OnbButton label="Done" onPress={() => router.back()} />
         </View>
@@ -119,9 +123,9 @@ export default function VerifyCnic() {
         <View style={styles.introBox}>
           <Text style={styles.introTitle}>Why we ask</Text>
           <Text style={styles.introBody}>
-            Couriers move real goods between people who&apos;ve never met. Verifying your CNIC keeps
-            senders, recipients and drivers safe. It&apos;s a one-time check — normal rides never
-            need it.
+            Everyone in a Velocity car is a known person. Your CNIC is how we keep it that way — it
+            is a one-time check, it is never shown to your driver or to anyone you travel with, and
+            it is what stops a stranger booking a ride under a false name.
           </Text>
         </View>
 

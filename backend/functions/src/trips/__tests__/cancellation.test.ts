@@ -17,7 +17,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import * as admin from 'firebase-admin';
 
-import { clearFirestore, confirmedCar, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, confirmedCar, db, makeReq, seedRider } from '../../travelMate/__tests__/helpers';
 import { createTrip, placeBid, cancelTrip } from '../index';
 
 const PASSENGER = 'cancel-passenger';
@@ -82,6 +82,10 @@ async function matchedTrip(overrides: Record<string, unknown> = {}): Promise<str
 beforeEach(async () => {
   await clearFirestore();
   await seedApprovedDriver();
+  // Booking now needs a CNIC on file — see verifiedCnic(). Nothing in this
+  // suite is about the card; without it every createTrip here is refused.
+  await seedRider(PASSENGER);
+  await seedRider(STRANGER);
 });
 
 describe('cancelTrip — before a driver accepts', () => {

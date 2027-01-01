@@ -27,6 +27,7 @@ import { encodeGeohash } from '../lib/geohash';
 import { notifyUser } from '../lib/fcm';
 import { offeredFareBounds, broadcastTripToNearbyDrivers } from '../trips';
 import { PaymentMethod, PAYMENT_METHODS, settlementChannel } from '../domain/types';
+import { requireCnicOnFile } from '../users/cnic';
 
 const MAX_SCHEDULES_PER_USER = 5;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -71,6 +72,10 @@ export const upsertScheduledRide = onCall(async (req) => {
   const p = UpsertSchema.safeParse(req.data);
   if (!p.success) invalid(p.error.issues[0]?.message ?? 'Invalid schedule.');
   const d = p.data;
+  // No ride without an identity card (owner, 2026-12-31). Checked when the
+  // schedule is saved rather than when the sweep turns it into a trip: a ride
+  // that vanishes at 6am with nobody to tell is worse than a refusal now.
+  await requireCnicOnFile(ctx.uid);
   // A build that predates the multi-select sends only `paymentMethod`; fall
   // back to it rather than refusing that rider's schedule.
   const scheduleMethods: PaymentMethod[] = Array.from(

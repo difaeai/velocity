@@ -49,6 +49,27 @@ export function confirmedCar(vehicleId = 'primary'): Record<string, unknown> {
   };
 }
 
+/**
+ * Spread into a rider's `users/` seed: "this rider has an identity card on file".
+ *
+ * Every way of booking a ride checks for one (owner, 2026-12-31 — see
+ * domain/cnicVerification.ts and assertRiderCanBook), so a rider seeded without
+ * it is refused. Correctly, but for a reason that has nothing to do with
+ * whatever the test is about. Same job as confirmedCar() above, for the rider
+ * side of the car.
+ */
+export function verifiedCnic(): Record<string, unknown> {
+  return { cnicVerification: { status: 'verified' } };
+}
+
+/** The `users/` document a rider needs before any of the booking gates let them through. */
+export async function seedRider(uid: string, overrides: Record<string, unknown> = {}) {
+  await db().doc(`users/${uid}`).set(
+    { name: `Rider ${uid}`, ...verifiedCnic(), ...overrides },
+    { merge: true },
+  );
+}
+
 /** Seed a travelMateProfile. */
 export async function seedProfile(uid: string, overrides: Record<string, unknown> = {}) {
   await db().doc(`travelMateProfiles/${uid}`).set({

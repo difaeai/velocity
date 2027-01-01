@@ -17,6 +17,7 @@ import {
 import { applyRideToCycle } from '../drivers/cycle';
 import { assertVehicleConfirmed } from '../domain/vehicleCheck';
 import { assertFaceCheckedIn } from '../domain/faceCheckIn';
+import { CNIC_REQUIRED_MESSAGE, cnicOnFile } from '../domain/cnicVerification';
 import { computeSettlement } from '../domain/fares';
 import { DEFAULT_FRANCHISE_RATE, franchiseCutFor, franchiseRateFor } from '../domain/franchise';
 import {
@@ -467,6 +468,11 @@ export const joinPoolRide = onCall(async (req) => {
   const userSnap = await db.doc(`users/${ctx.uid}`).get();
   if (!userSnap.exists) throw new HttpsError('not-found', 'User profile not found.');
   const userData        = userSnap.data()!;
+  // No ride without an identity card (owner, 2026-12-31). Free here: the
+  // profile is already in hand.
+  if (!cnicOnFile(userData.cnicVerification)) {
+    throw new HttpsError('failed-precondition', CNIC_REQUIRED_MESSAGE);
+  }
   if (userData.poolBookingBlocked === true) {
     throw new HttpsError(
       'permission-denied',

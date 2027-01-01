@@ -19,7 +19,7 @@
  *  - a solo ride offers nobody to rate rather than failing
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { createTrip } from '../../trips/index';
 import { joinPoolTrip } from '../../trips/poolShare';
 import { getCoRiderRatingTargets, submitCoRiderRating, RATINGS_BEFORE_SHOWN } from '../coRiders';
@@ -90,15 +90,15 @@ beforeEach(async () => {
   // these seeds are what make the pool joinable at all.
   await db()
     .doc(`users/${HOST}`)
-    .set({ name: 'Usman Tariq', gender: 'male', phoneNumber: '+923001111111' });
+    .set({ ...verifiedCnic(), name: 'Usman Tariq', gender: 'male', phoneNumber: '+923001111111' });
   // Mixed-ride preferences do not override same-gender passenger matching.
   await db()
     .doc(`users/${RIDER}`)
-    .set({ name: 'Bilal Ahmed', gender: 'male', mixedRideOk: true });
+    .set({ ...verifiedCnic(), name: 'Bilal Ahmed', gender: 'male', mixedRideOk: true });
   await db()
     .doc(`users/${THIRD}`)
-    .set({ name: 'Hamza Sheikh', gender: 'male', mixedRideOk: true });
-  await db().doc(`users/${OUTSIDER}`).set({ name: 'Nobody' });
+    .set({ ...verifiedCnic(), name: 'Hamza Sheikh', gender: 'male', mixedRideOk: true });
+  await db().doc(`users/${OUTSIDER}`).set({ ...verifiedCnic(), name: 'Nobody' });
 });
 
 describe('getCoRiderRatingTargets', () => {
@@ -194,7 +194,7 @@ describe('submitCoRiderRating', () => {
     // The whole reason the two averages are stored apart: a woman checking who
     // is already in a car wants to know what riders made of them, and that
     // number must not be diluted by a judgement she did not ask for.
-    await db().doc(`users/${RIDER}`).set({ rating: 5, ratingCount: 10 }, { merge: true });
+    await db().doc(`users/${RIDER}`).set({ ...verifiedCnic(), rating: 5, ratingCount: 10 }, { merge: true });
     const tripId = await completedPool([RIDER]);
     await submitCoRiderRating.run(makeReq({ tripId, targetUid: RIDER, stars: 1 }, HOST));
 
@@ -285,7 +285,7 @@ describe('the threshold before an average is shown', () => {
     // about how the ratings got there.
     await db()
       .doc(`users/${RIDER}`)
-      .set({ coRiderRating: 1.5, coRiderRatingCount: RATINGS_BEFORE_SHOWN - 1 }, { merge: true });
+      .set({ ...verifiedCnic(), coRiderRating: 1.5, coRiderRatingCount: RATINGS_BEFORE_SHOWN - 1 }, { merge: true });
 
     const tripId = await completedPool([RIDER]);
     const out = await getCoRiderRatingTargets.run(makeReq({ tripId }, HOST));
@@ -297,7 +297,7 @@ describe('the threshold before an average is shown', () => {
   it('shows it once the threshold is reached', async () => {
     await db()
       .doc(`users/${RIDER}`)
-      .set({ coRiderRating: 4.3, coRiderRatingCount: RATINGS_BEFORE_SHOWN }, { merge: true });
+      .set({ ...verifiedCnic(), coRiderRating: 4.3, coRiderRatingCount: RATINGS_BEFORE_SHOWN }, { merge: true });
 
     const tripId = await completedPool([RIDER]);
     const out = await getCoRiderRatingTargets.run(makeReq({ tripId }, HOST));

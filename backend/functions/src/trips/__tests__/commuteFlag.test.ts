@@ -5,7 +5,7 @@
  * booking carries no such field.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { createTrip } from '../index';
 
 const RIDER = 'commute-rider';
@@ -23,7 +23,7 @@ const TRIP = {
 
 beforeEach(async () => {
   await clearFirestore();
-  await db().doc(`users/${RIDER}`).set({ name: 'Sana Ali', gender: 'female' });
+  await db().doc(`users/${RIDER}`).set({ ...verifiedCnic(), name: 'Sana Ali', gender: 'female' });
 });
 
 describe('createTrip commute flag', () => {

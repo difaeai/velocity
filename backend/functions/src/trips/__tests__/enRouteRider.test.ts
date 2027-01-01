@@ -16,7 +16,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import type * as admin from 'firebase-admin';
 
-import { clearFirestore, confirmedCar, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, confirmedCar, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import { createTrip } from '../index';
 import { getEnRouteMatches } from '../enRoute';
 import { askDriverEnRoutePickup, getEnRouteSavings } from '../enRouteRider';
@@ -127,9 +127,9 @@ const cachedRoad = {
 
 beforeEach(async () => {
   await clearFirestore();
-  await db().doc(`users/${HOST}`).set({ name: 'Ayesha Khan', gender: 'female' });
-  await db().doc(`users/${CAND}`).set({ name: 'Sana Malik', gender: 'female' });
-  await db().doc(`users/${OTHER}`).set({ name: 'Imran Shah', gender: 'male' });
+  await db().doc(`users/${HOST}`).set({ ...verifiedCnic(), name: 'Ayesha Khan', gender: 'female' });
+  await db().doc(`users/${CAND}`).set({ ...verifiedCnic(), name: 'Sana Malik', gender: 'female' });
+  await db().doc(`users/${OTHER}`).set({ ...verifiedCnic(), name: 'Imran Shah', gender: 'male' });
   await db().doc(`drivers/${DRIVER}`).set({
     verificationStatus: 'approved',
     online: true,

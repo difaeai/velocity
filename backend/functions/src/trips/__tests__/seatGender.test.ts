@@ -16,7 +16,7 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 
-import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
+import { clearFirestore, db, makeReq, verifiedCnic } from '../../travelMate/__tests__/helpers';
 import {
   oppositeGender,
   requiresVettingToJoin,
@@ -56,9 +56,9 @@ async function createPool(uid: string, overrides: Record<string, unknown> = {}) 
 
 beforeEach(async () => {
   await clearFirestore();
-  await db().doc(`users/${WOMAN}`).set({ displayName: 'Ayesha Khan', gender: 'female' });
-  await db().doc(`users/${WOMAN2}`).set({ displayName: 'Sana Ali', gender: 'female' });
-  await db().doc(`users/${MAN}`).set({ displayName: 'Bilal Ahmed', gender: 'male' });
+  await db().doc(`users/${WOMAN}`).set({ ...verifiedCnic(), displayName: 'Ayesha Khan', gender: 'female' });
+  await db().doc(`users/${WOMAN2}`).set({ ...verifiedCnic(), displayName: 'Sana Ali', gender: 'female' });
+  await db().doc(`users/${MAN}`).set({ ...verifiedCnic(), displayName: 'Bilal Ahmed', gender: 'male' });
 });
 
 // ── Defence 1: the gender is derived, never dictated ────────────────────────
@@ -263,7 +263,7 @@ describe('coRiderObjectToPoolJoin', () => {
 
   it('SECURITY: only people actually in the car may refuse for it', async () => {
     const { tripId } = await twoWomenAndAnAsk();
-    await db().doc(`users/outsider`).set({ displayName: 'Nobody', gender: 'female' });
+    await db().doc(`users/outsider`).set({ ...verifiedCnic(), displayName: 'Nobody', gender: 'female' });
 
     await expect(coRiderObjectToPoolJoin.run(
       makeReq({ tripId, riderId: MAN }, 'outsider'),

@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { db, FieldValue } from '../lib/firebase';
 import { docId, invalid, requireAdmin, requireAuth } from '../lib/guards';
+import { requireCnicOnFile } from '../users/cnic';
 import { notifyUser } from '../lib/fcm';
 
 // ── Zod schemas ──────────────────────────────────────────────────────────────
@@ -72,6 +73,9 @@ export const createIntercityBooking = onCall(async (req) => {
   const parsed = createBookingSchema.safeParse(req.data);
   if (!parsed.success) invalid('Invalid booking data: ' + parsed.error.message);
   const { tripId, seatsBooked, paymentMethod } = parsed.data!;
+  // No ride without an identity card (owner, 2026-12-31). A seat between cities
+  // is a ride like any other.
+  await requireCnicOnFile(uid);
 
   const tripRef    = db.doc(`intercityTrips/${tripId}`);
   const bookingRef = db.collection('intercityBookings').doc();
