@@ -428,6 +428,19 @@ export function seoBrief(seo: SeoPack): string {
     .join('\n');
 }
 
+/**
+ * The pipeline sets the tags under the caption. A smaller model closes the
+ * caption on them too, signed or as bare words, and the piece showed both. Only
+ * lines made of `tags` alone go, never the first: a sentence keeps its words.
+ */
+export function withoutTags(caption: string, tags: string[]): string {
+  const known = new Set(tags.map((t) => t.toLowerCase()));
+  const lines = caption.split('\n');
+  const onlyTags = (line: string) => line.split(/[\s,]+/).filter(Boolean).every((w) => known.has(w.replace(/^#/, '').toLowerCase()));
+  while (lines.length > 1 && onlyTags(lines[lines.length - 1])) lines.pop();
+  return lines.join('\n');
+}
+
 function parseDraft(
   raw: Record<string, unknown>,
   format: ContentFormat,
@@ -471,8 +484,8 @@ function parseDraft(
     }
   }
 
-  const caption = str(raw.caption, 2000) || hook;
   const hashtags = list(raw.hashtags, 10, 40).map((t) => t.replace(/^#/, ''));
+  const caption = withoutTags(str(raw.caption, 2000), [...hashtags, ...(seo?.hashtags ?? [])]) || hook;
   const voiceover = spec.kind === 'video' ? str(raw.voiceover, 1200) : '';
 
   const script: PostScript = {

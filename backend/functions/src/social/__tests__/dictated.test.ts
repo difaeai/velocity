@@ -17,7 +17,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { generateJson } from '../engine';
-import { cleanOverlay, draftPost, onScreenLines } from '../script';
+import { cleanOverlay, draftPost, onScreenLines, withoutTags } from '../script';
 import { DEFAULT_SETTINGS, type Employee } from '../types';
 
 vi.mock('../engine', async (orig) => ({ ...(await orig<typeof import('../engine')>()), modelReady: () => true, generateJson: vi.fn() }));
@@ -38,6 +38,23 @@ describe('a list marker the writer left on a line', () => {
     expect(cleanOverlay('320 rupees, not 600')).toBe('320 rupees, not 600');
     expect(cleanOverlay('2026 is the year')).toBe('2026 is the year');
     expect(cleanOverlay('')).toBe('');
+  });
+});
+
+describe('tags the writer closed the caption on', () => {
+  const tags = ['islamabadride', 'Pakistan'];
+
+  it('go, signed or bare, because the pipeline sets them underneath', () => {
+    const said = 'Ek raasta, ek gaari.\n\nKharcha aadha.';
+    expect(withoutTags(`${said}\n\nislamabadride pakistan`, tags)).toBe(said);
+    expect(withoutTags(`${said}\n\n#islamabadride, #pakistan\n`, tags)).toBe(said);
+    expect(withoutTags(`${said}\nislamabadride\n\npakistan`, tags)).toBe(said);
+  });
+
+  it('never take a sentence, another tag or the first line with them', () => {
+    for (const kept of ['Share the ride in Pakistan', 'One.\n\nMade in Pakistan', 'One.\n\n#ourbrand #pakistan', 'Pakistan']) {
+      expect(withoutTags(kept, tags)).toBe(kept);
+    }
   });
 });
 
