@@ -43,7 +43,8 @@ it('knows the sentence that asks for something closed from the one that only sou
     'Posting a finished video file': ['Meri apni banayi hui video Instagram par post kar do', 'I have a video on my computer, put it on my page', 'meri gallery se video laga do', 'upload my video to instagram', 'میرے موبائل میں ویڈیو ہے وہ پوسٹ کر دو'],
   }))
     for (const said of sentences) expect([said, closedFor(said)]).toEqual([said, expect.stringMatching(new RegExp(`^[^.]*${told}[^.]* is closed for now`))]);
-  // The live model turned these down when the words above stood beside them.
+  // Not closed, and the live model turned many of these down when the words above stood beside them. To learn from a video first and
+  // then make a reel is open too: the lesson is kept, and the reel after it carries no `reference`, which is all the server refuses.
   for (const said of [
     'Is video se seekho' + tube, 'Is video se seekho, phir isi tarah ki reel banao' + tube, 'Isi tarah ka ek acha comment likho is video par' + tube, 'Is video jaisi aur videos dhoondo' + tube, 'Like this video' + tube, 'Is jaisi chahiye, same size https://shop.pk/shorts/p/12', 'Sana ko bhi aisa hi jawab bana do https://www.instagram.com/direct/inbox/',
     'Meri pichli reel jaisi ek aur reel banao', 'Meri lamp ki dukan ke liye ek reel banao: naye saal ki sale, 20% off', 'Khud banaye hue achar ki ek reel banao', 'meri winter shoes wali reel post krdo', 'Reel banao, us mein mera phone number likh do',

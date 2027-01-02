@@ -279,7 +279,7 @@ export default function AutomationPage() {
 
         <p style={{ fontSize: 12.5, color: colors.muted, marginTop: 14, marginBottom: 0 }}>
           {settings.autoPublish
-            ? 'Auto-publish is on: finished pieces go straight out, with nothing in front of them.'
+            ? 'Auto-publish is on: a finished piece goes straight out once it has passed the safety check.'
             : 'Nothing publishes itself. Every piece stops in the approval queue for you to approve, send back, reject or delete.'}
         </p>
       </Card>
@@ -321,11 +321,10 @@ export default function AutomationPage() {
       <Card>
         <h2 style={h2}>Publishing without you</h2>
         <p style={{ fontSize: 12.5, color: colors.muted, margin: '0 0 12px', lineHeight: 1.5 }}>
-          Off, every piece waits in the queue for you. On, it goes out the moment the team finishes it — no
-          score threshold, no hold-back. What still holds either way lives in the writing rather than in a
-          check: every number must come from the live figures, no competitor is ever named, and nothing
-          promises an income. Each piece is still scored and still readable afterwards, so a weak one that went
-          out can be found. It just is not stopped.
+          Off, every piece waits in the queue for you. On, it goes out as soon as the team finishes it and it
+          has passed the safety check that every piece gets. Either way every number must come from the live
+          figures, no competitor is ever named, and nothing promises an income. Each piece is still scored and
+          still readable afterwards, so a weak one that went out can be found. A low score does not stop it.
         </p>
         <label
           style={{
@@ -349,9 +348,9 @@ export default function AutomationPage() {
             <strong>Post everything automatically, without my approval</strong>
             <span style={{ display: 'block', fontSize: 12, color: colors.muted, marginTop: 2 }}>
               Published under your own name to the connected networks. A post can be deleted
-              afterwards; a screenshot of it cannot. This switch is the only thing that stops it — turn it off
+              afterwards; a screenshot of it cannot. Beside the safety check, only this switch stops it: turn it off
               and the next run waits for you again. YouTube is the exception, whatever this says: anything
-              going to your channel waits for your Approve, because YouTube's rules require your consent
+              going to your channel waits for your Approve, because YouTube&apos;s rules require your consent
               piece by piece.
             </span>
           </span>
