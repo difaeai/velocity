@@ -1084,12 +1084,19 @@ export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 /**
  * And the models a *grounded* call is put to, in this order, whatever the
- * console says. No single one answers every key: a free key may search on 2.5
- * Flash-Lite alone (500 a day) and is refused by everything newer, and a
- * project that never used a 2.5 model, which is any new one, has no 2.5 at all.
- * With only the retired 2.5 Flash here every search was refused all December.
+ * console says. No single one answers every key, so this is a list rather than
+ * one id.
+ *
+ * 2.5 Flash-Lite stood here as the fallback, because a free key could once
+ * search on it alone. Google retired that one too: a grounded call on
+ * 2027-01-01 came back with "404: This model models/gemini-2.5-flash-lite is
+ * no longer available to new users". Because it was LAST in this list, its 404
+ * was the only thing the log ever showed, and the real refusal from the model
+ * above it was swallowed by the fallback. A dead id here is worse than no
+ * fallback at all: it guarantees a 404 and hides the cause. Put a second id
+ * back only once it is known to answer THIS key.
  */
-export const GROUNDED_GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
+export const GROUNDED_GEMINI_MODELS = ['gemini-3.5-flash-lite'];
 
 /**
  * Where the free engine points when `FREE_MODEL_URL` says nothing: Groq's

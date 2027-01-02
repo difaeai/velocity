@@ -4,10 +4,18 @@
  * It sits between Claude and the OpenAI-compatible free model in `engine.ts`,
  * and it exists for the one hole the desk had: with no paid key there was no
  * market read at all. The free model cannot search and says so; the local
- * writer cannot either. Google's free tier can, and the number that matters is
- * on their own pricing page — grounding with Google Search is free of charge
- * up to 500 requests a day on `gemini-2.5-flash-lite`. The desk needs one read
- * a morning, which is 0.2% of that.
+ * writer cannot either. Google's free tier could: grounding with Google Search
+ * was free up to 500 requests a day on `gemini-2.5-flash-lite`, and the desk
+ * needs one read a morning.
+ *
+ * **That is no longer true, and no code here can make it true again.** Google
+ * retired 2.5 Flash-Lite, and the model that replaced it answers this key's
+ * grounded calls with "You exceeded your current quota, please check your plan
+ * and billing details" - a refusal of the plan, not of the rate. So a grounded
+ * read needs a PAID key, or another search provider; until there is one the
+ * market read fails and the desk writes without it, which it is built to do.
+ * What this file can do, and now does, is fail fast and say which model was
+ * refused and why, rather than sleeping on it and blaming a retired id.
  *
  * The secret is `GEMINI_KEY_RESEARCH`. The name says research because that is
  * the hole it was added to fill, but this is a whole engine rather than one
@@ -110,6 +118,19 @@ export function isDailyQuota(message: string): boolean {
   return /per ?day|daily|RPD|TPD/i.test(message);
 }
 
+/**
+ * A 429 that waiting cannot cure. Two kinds: a day's allowance is spent, or the
+ * plan does not cover this call at all -- "check your plan and billing details",
+ * which is what a free key is told when it asks for a grounded search. The
+ * second used not to matter, because a second model stood behind the first and
+ * a 429 was thrown at once when it did; with a single model the same refusal
+ * would instead be slept on for 68 seconds inside a run that has its own clock,
+ * and then fail anyway. Measured on the desk's own key, 27 December 2026.
+ */
+export function waitingCannotHelp(message: string): boolean {
+  return isDailyQuota(message) || /plan and billing|billing details/i.test(message);
+}
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 interface Annotation {
@@ -190,7 +211,7 @@ async function post(body: Record<string, unknown>, slot: KeySlot = textSlot(), p
     if (next && (res.status === 404 || res.status === 429)) throw new GeminiError(`${res.status}: ${message}`);
 
     const retryable = res.status === 429 || res.status >= 500;
-    if (retryable && attempt < pauses.length && !isDailyQuota(message)) {
+    if (retryable && attempt < pauses.length && !waitingCannotHelp(message)) {
       logger.info('social: Gemini is rate limiting, waiting', { attempt, status: res.status });
       await sleep(pauses[attempt]);
       continue;
@@ -287,6 +308,15 @@ export async function geminiText(req: TextRequest): Promise<TextResult> {
     data = await ask(model, models.length > 1);
   } catch (e) {
     if (models.length < 2 || !/^(404|429|5\d\d)\b/.test((e as Error).message)) throw e;
+    // Name the model that was refused, and why, before the fallback buries it.
+    // Without this the log carries only the LAST model's error: a retired
+    // fallback reported its own 404 for a month while the real refusal from the
+    // model above it went unrecorded, which is why nobody could see the cause.
+    logger.info('social: the first grounded model was refused, trying the next', {
+      refused: model,
+      next: models[1],
+      error: (e as Error).message,
+    });
     model = models[1];
     data = await ask(model);
   }

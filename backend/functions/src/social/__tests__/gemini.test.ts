@@ -153,17 +153,35 @@ describe('a grounded read', () => {
     ]);
   });
 
-  it('asks the other model at once when this key may not search on the first', async () => {
-    // What Google said to our free key on 27 December 2026. Waiting it out, as a minute's limit is, took 68 seconds and changed nothing.
+  it('gives up at once, and says why, when the plan does not cover a grounded search', async () => {
+    // What Google said to our free key on 27 December 2026. Waiting it out, as a
+    // minute's limit is, took 68 seconds and changed nothing. 2.5 Flash-Lite
+    // stood behind this model then and a 429 was thrown at once because of it;
+    // Google retired that one on 1 January 2027, so there is no second model to
+    // try and the refusal has to come back fast on its own account.
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(failure(429, 'You exceeded your current quota, please check your plan and billing details.'))
+      .mockResolvedValue(failure(429, 'You exceeded your current quota, please check your plan and billing details.'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(geminiText({ model: '', system: 's', prompt: 'p', grounded: true })).rejects.toThrow(/plan and billing/);
+    // Once. Not once per backoff pause.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(body(fetchMock).model).toBe(GROUNDED_GEMINI_MODELS[0]);
+    expect(body(fetchMock).tools).toEqual([{ type: 'google_search' }]);
+  });
+
+  it('still waits out a limit that waiting does cure', async () => {
+    // A plain minute's limit carries no plan or billing wording, so it is slept
+    // on and retried, which is the behaviour the desk depends on at 10am.
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(failure(429, 'Too many requests, please slow down.'))
       .mockResolvedValueOnce(reply([answer('found it')]));
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(geminiText({ model: '', system: 's', prompt: 'p', grounded: true })).resolves.toMatchObject({ text: 'found it' });
-    expect([body(fetchMock).model, body(fetchMock, 1).model]).toEqual(GROUNDED_GEMINI_MODELS);
-    expect(body(fetchMock, 1).tools).toEqual([{ type: 'google_search' }]);
+    await expect(geminiText({ model: '', system: 's', prompt: 'p', grounded: true, live: true })).resolves.toMatchObject({ text: 'found it' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('publishes the answer only — not a search result or a thought', async () => {
