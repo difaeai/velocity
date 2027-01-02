@@ -29,6 +29,7 @@ import { requireAuth } from '../lib/guards';
 import { rateLimit } from '../lib/ratelimit';
 import { CLIPS_FOLDER, PHOTOS_FOLDER, VOICE_FOLDER, voiceLinesRef, type VoiceLine } from './footage';
 import { deskCall, wsPath } from './workspace';
+import { assertTextSafe, inspectImage, inspectVideo, SAFETY_POLICY_VERSION } from './safety';
 
 /** A reel's voice-over is one short line; past this it is a podcast, not an ad. */
 const MAX_VOICE_SECONDS = 120;
@@ -49,23 +50,29 @@ function inLibrary(folder: string, storagePath: string): boolean {
   return storagePath.startsWith(base) && !storagePath.includes('..') && storagePath.length > base.length;
 }
 
-async function list(folder: string): Promise<OwnFile[]> {
+async function list(folder: string, safetyChecked = false): Promise<OwnFile[]> {
   const [files] = await storage.bucket().getFiles({ prefix: wsPath(folder) });
-  return files
-    .filter((f) => !f.name.endsWith('/'))
-    .map((f) => ({
-      name: f.name.slice(wsPath(folder).length),
-      size: Number(f.metadata.size ?? 0),
-      atMs: f.metadata.timeCreated ? Date.parse(f.metadata.timeCreated) : 0,
-    }))
-    .sort((a, b) => b.atMs - a.atMs);
+  const listed = await Promise.all(
+    files
+      .filter((f) => !f.name.endsWith('/'))
+      .map(async (file) => {
+        const [meta] = await file.getMetadata();
+        if (safetyChecked && meta.metadata?.vexaSafetyPolicyVersion !== String(SAFETY_POLICY_VERSION)) return null;
+        return {
+          name: file.name.slice(wsPath(folder).length),
+          size: Number(meta.size ?? 0),
+          atMs: meta.timeCreated ? Date.parse(meta.timeCreated) : 0,
+        };
+      }),
+  );
+  return listed.filter((file): file is OwnFile => file !== null).sort((a, b) => b.atMs - a.atMs);
 }
 
 /** Everything the owner has given the team, and what each kind is used for. */
 export const socialMyMedia = deskCall('content', { timeoutSeconds: 60 }, async () => {
   const [photos, clips, voiceFiles, voiceSnap] = await Promise.all([
-    list(PHOTOS_FOLDER),
-    list(CLIPS_FOLDER),
+    list(PHOTOS_FOLDER, true),
+    list(CLIPS_FOLDER, true),
     list(VOICE_FOLDER),
     voiceLinesRef().orderBy('atMs', 'desc').limit(60).get(),
   ]);
@@ -78,6 +85,78 @@ export const socialMyMedia = deskCall('content', { timeoutSeconds: 60 }, async (
     // the count that matters is the documents, not the files.
     strayVoiceFiles: Math.max(0, voiceFiles.length - voice.length),
   };
+});
+
+/**
+ * Screen owner-uploaded media before the renderer is allowed to use it.
+ *
+ * Only what passes carries the stamp, and `library()` in footage.ts hands the
+ * renderer nothing else — so an upload that fails here, or is never screened,
+ * simply cannot appear in a piece. A clip is held to the same check frame by
+ * frame: it is never published as it stands, only cut into a reel Vexa renders
+ * itself, which is the one place frame sampling is fair evidence.
+ */
+export const socialScreenOwnMedia = deskCall('content', { memory: '1GiB', timeoutSeconds: 300 }, async (req) => {
+  const uid = requireAuth(req).uid;
+  await rateLimit(uid, 'socialScreenOwnMedia', 30, 3600);
+  const parsed = z
+    .object({
+      kind: z.enum(['photo', 'clip']),
+      name: z.string().trim().min(1).max(120).regex(/^[\w.-]+$/),
+      consentConfirmed: z.literal(true),
+    })
+    .safeParse(req.data);
+  if (!parsed.success) throw new HttpsError('invalid-argument', 'Confirm you have the rights to this file, and choose one to screen.');
+
+  const clip = parsed.data.kind === 'clip';
+  const storagePath = `${wsPath(clip ? CLIPS_FOLDER : PHOTOS_FOLDER)}${parsed.data.name}`;
+  const file = storage.bucket().file(storagePath);
+  let meta: {
+    contentType?: string;
+    size?: string | number;
+    metadata?: Record<string, string | number | boolean | null>;
+    generation?: string | number;
+  };
+  try {
+    [meta] = await file.getMetadata();
+  } catch (error) {
+    const code = (error as { code?: number | string }).code;
+    if (code === 404 || code === 'storage/object-not-found') {
+      throw new HttpsError('not-found', `That uploaded ${clip ? 'video' : 'photo'} was not found.`);
+    }
+    throw new HttpsError('unavailable', `Vexa could not read the uploaded ${clip ? 'video' : 'photo'}. Try again.`);
+  }
+  if (!String(meta.contentType ?? '').startsWith(clip ? 'video/' : 'image/')) {
+    throw new HttpsError('invalid-argument', clip ? 'Only videos can be screened as clips.' : 'Only photos can be screened here.');
+  }
+  const cap = clip ? 60 : 25;
+  if (Number(meta.size ?? 0) > cap * 1024 * 1024) {
+    throw new HttpsError('invalid-argument', `That ${clip ? 'video' : 'photo'} is over ${cap} MB. Choose a smaller one.`);
+  }
+
+  try {
+    const [bytes] = await file.download();
+    if (clip) await inspectVideo(bytes);
+    else await inspectImage(bytes);
+  } catch (error) {
+    await file.delete();
+    throw error;
+  }
+
+  try {
+    await file.setMetadata({
+      metadata: {
+        ...(meta.metadata ?? {}),
+        vexaSafetyPolicyVersion: String(SAFETY_POLICY_VERSION),
+        vexaConsentConfirmedBy: uid,
+        vexaConsentConfirmedAtMs: String(Date.now()),
+      },
+    });
+  } catch {
+    await file.delete();
+    throw new HttpsError('unavailable', `Vexa could not save the safety check. Upload the ${clip ? 'video' : 'photo'} again.`);
+  }
+  return { ok: true };
 });
 
 /**
@@ -111,6 +190,12 @@ export const socialAddVoiceLine = deskCall('content', { timeoutSeconds: 60 }, as
   });
   if (!String(meta.contentType ?? '').startsWith('audio/')) {
     throw new HttpsError('invalid-argument', 'That file is not a recording.');
+  }
+  try {
+    await assertTextSafe(line, 'user-recorded voice line');
+  } catch (error) {
+    await file.delete();
+    throw error;
   }
   if ((await voiceLinesRef().count().get()).data().count >= MAX_FILES) {
     throw new HttpsError('resource-exhausted', `There are already ${MAX_FILES} recorded lines. Remove one first.`);

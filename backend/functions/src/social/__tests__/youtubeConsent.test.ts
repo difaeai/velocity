@@ -17,7 +17,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { clearFirestore, db } from '../../travelMate/__tests__/helpers';
-import { claimForPublish } from '../pipeline';
+import { claimForPublish, postSafetyFingerprint } from '../pipeline';
+import { SAFETY_POLICY_VERSION } from '../safety';
 
 const ID = '2026-11-30-reel';
 
@@ -35,10 +36,8 @@ const image = {
   alt: '',
 };
 
-const seed = (over: Record<string, unknown> = {}) =>
-  db()
-    .doc(`socialPosts/${ID}`)
-    .set({
+const seed = (over: Record<string, unknown> = {}) => {
+  const post: Record<string, unknown> = {
       id: ID,
       date: '2026-11-30',
       format: 'reel',
@@ -48,7 +47,15 @@ const seed = (over: Record<string, unknown> = {}) =>
       media: [image],
       approvedBy: null,
       ...over,
-    });
+  };
+  post.safety = {
+    status: 'approved',
+    policyVersion: SAFETY_POLICY_VERSION,
+    fingerprint: postSafetyFingerprint(post as never),
+    reviewedAtMs: 1,
+  };
+  return db().doc(`socialPosts/${ID}`).set(post);
+};
 
 describe('claimForPublish, the last gate before anything leaves', () => {
   beforeEach(clearFirestore);

@@ -12,7 +12,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import * as admin from 'firebase-admin';
 
 import { clearFirestore, db } from '../../travelMate/__tests__/helpers';
-import { claimForPublish, needsMedia, socialPublishSweep } from '../pipeline';
+import { claimForPublish, needsMedia, postSafetyFingerprint, socialPublishSweep } from '../pipeline';
+import { SAFETY_POLICY_VERSION } from '../safety';
 
 const ID = '2026-10-21-post';
 
@@ -33,9 +34,25 @@ const image = {
 const ok = { ok: true, id: '1789', url: 'https://www.instagram.com/p/x', error: null, atMs: 1 };
 
 async function seed(over: Record<string, unknown> = {}) {
-  await db()
-    .doc(`socialPosts/${ID}`)
-    .set({ id: ID, date: '2026-10-21', format: 'post', status: 'ready', targets: ['instagram', 'facebook'], results: {}, media: [image], ...over });
+  const post: Record<string, unknown> = {
+    id: ID,
+    date: '2026-10-21',
+    format: 'post',
+    status: 'ready',
+    targets: ['instagram', 'facebook'],
+    results: {},
+    media: [image],
+    ...over,
+  };
+  if (!Object.prototype.hasOwnProperty.call(over, 'safety')) {
+    post.safety = {
+      status: 'approved',
+      policyVersion: SAFETY_POLICY_VERSION,
+      fingerprint: postSafetyFingerprint(post as never),
+      reviewedAtMs: 1,
+    };
+  }
+  await db().doc(`socialPosts/${ID}`).set(post);
 }
 
 const status = async () => (await db().doc(`socialPosts/${ID}`).get()).get('status') as string;
@@ -82,6 +99,12 @@ describe('claimForPublish', () => {
   it('writes nothing when there is nothing to post', async () => {
     await seed({ media: [] });
     await expect(claimForPublish(ID)).rejects.toThrow(/nothing to publish/);
+    expect(await status()).toBe('ready');
+  });
+
+  it('refuses pieces without current approval under the safety policy', async () => {
+    await seed({ safety: null });
+    await expect(claimForPublish(ID)).rejects.toMatchObject({ code: 'failed-precondition' });
     expect(await status()).toBe('ready');
   });
 });

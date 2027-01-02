@@ -8,13 +8,14 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { dayKey } from '../../analytics';
 import { clearFirestore, db } from '../../travelMate/__tests__/helpers';
 import { captionFor } from '../manager';
-import { adminReviewSocialPost, claimForPublish, goesOutAtMs, ownReelId, socialPublishSweep } from '../pipeline';
+import { adminReviewSocialPost, claimForPublish, goesOutAtMs, ownReelId, postSafetyFingerprint, socialPublishSweep } from '../pipeline';
+import { SAFETY_POLICY_VERSION } from '../safety';
 import type { SocialPost } from '../types';
 
 const video = { kind: 'video', provider: 'manual', storagePath: 'social/x/video.mp4', url: 'https://storage.example/v.mp4', urlExpiresAtMs: Date.now() + 86_400_000, slide: 1, alt: '' };
 
-const seed = (id: string, publishAtMs: number) =>
-  db().doc(`socialPosts/${id}`).set({
+const seed = (id: string, publishAtMs: number) => {
+  const post = {
     id,
     date: dayKey(publishAtMs),
     format: 'reel',
@@ -28,7 +29,17 @@ const seed = (id: string, publishAtMs: number) =>
     publishQueuedAtMs: Date.now() - 3 * 86_400_000,
     publishAtMs,
     scheduled: true,
+  };
+  return db().doc(`socialPosts/${id}`).set({
+    ...post,
+    safety: {
+      status: 'approved',
+      policyVersion: SAFETY_POLICY_VERSION,
+      fingerprint: postSafetyFingerprint(post as never),
+      reviewedAtMs: 1,
+    },
   });
+};
 
 describe('a reel booked for its own minute', () => {
   beforeEach(clearFirestore);
@@ -50,7 +61,9 @@ describe('a reel booked for its own minute', () => {
 
     await socialPublishSweep.run({} as never);
 
-    expect((await db().doc('socialPosts/due').get()).get('status')).toBe('failed');
+    const due = (await db().doc('socialPosts/due').get()).data()!;
+    expect(due.status).toBe('awaiting_approval');
+    expect(due.error).toMatch(/unreviewed video uploads/i);
     const later = (await db().doc('socialPosts/later').get()).data()!;
     expect(later.status).toBe('ready');
     expect(later.results).toEqual({});
@@ -74,8 +87,8 @@ describe('a reel booked for its own minute', () => {
     expect(await approve('own', 'Akelay kyun jana?\nSath jao')).toMatchObject({ instagram: 'Akelay kyun jana?\nSath jao', youtube: 'Akelay kyun jana?' });
   });
 
-  it('carries the booking person’s approval to YouTube', async () => {
+  it('refuses to publish a manually uploaded reel even if it has an approval stamp', async () => {
     await seed('due', Date.now() - 60_000);
-    expect((await claimForPublish('due')).targets).toEqual(['facebook', 'threads', 'youtube']);
+    await expect(claimForPublish('due')).rejects.toMatchObject({ code: 'failed-precondition' });
   });
 });

@@ -106,8 +106,28 @@ export default function MyMediaScreen() {
     }
   }
 
-  /** Pictures or videos out of the camera roll, straight into the library. */
+  /**
+   * Pictures or videos out of the camera roll — and then screened, before the
+   * team is allowed to use any of them.
+   *
+   * The upload is only half of it: `socialScreenOwnMedia` reads the file back,
+   * checks it, and stamps it. Nothing without that stamp is ever handed to the
+   * renderer, so a file that fails is deleted and never appears in a piece.
+   */
   async function pick(kind: 'photo' | 'clip') {
+    const agreed = await new Promise<boolean>((resolve) => {
+      Alert.alert(
+        kind === 'photo' ? 'Before you add pictures' : 'Before you add a video',
+        `Add only ${kind === 'photo' ? 'pictures' : 'video'} you have the right to use — your products, your workplace, your team with their say-so. No identifiable person without their permission, and nothing private or intimate. Vexa checks ${kind === 'photo' ? 'every picture' : 'the video frame by frame'} before it can be used, and deletes what does not pass.`,
+        [
+          { text: 'Not now', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'I have the rights', onPress: () => resolve(true) },
+        ],
+        { cancelable: true, onDismiss: () => resolve(false) },
+      );
+    });
+    if (!agreed) return;
+
     const granted = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!granted.granted) {
       setError('Vexa needs permission to read your gallery. Allow photos for Vexa in your phone’s settings.');
@@ -130,16 +150,19 @@ export default function MyMediaScreen() {
         if ((asset.fileSize ?? 0) > cap) {
           throw new Error(`One of those is over ${cap / 1024 / 1024} MB. Pick a shorter one.`);
         }
+        // One name, used for the upload and for the screening that follows it.
+        const name = safeName(kind, asset.uri);
         await uploadFile(
           {
-            storagePath: at(folder, safeName(kind, asset.uri)),
+            storagePath: at(folder, name),
             uri: asset.uri,
             contentType: asset.mimeType || (kind === 'photo' ? 'image/jpeg' : 'video/mp4'),
           },
           account,
         );
+        await call('socialScreenOwnMedia', { kind, name, consentConfirmed: true }, account);
       }
-      say(kind === 'photo' ? 'Your pictures are with the team' : 'Your video is with the team');
+      say(kind === 'photo' ? 'Checked, and with the team' : 'Checked, and with the team');
     });
   }
 
@@ -226,14 +249,14 @@ export default function MyMediaScreen() {
   return (
     <>
       <Page>
-        <Lede text="Your own pictures, videos and voice. Give them once and every piece the team makes after that uses them — your videos open each reel, your pictures sit behind the words when there is no footage, and a line you have recorded is read in your voice instead of a machine's." />
+        <Lede text="Your own pictures, videos and voice. Give them once and every piece the team makes after that uses them — your videos open each reel, your pictures sit behind the words when there is no footage, and a line you have recorded is read in your voice instead of a machine’s. Everything you add is checked before the team can use it." />
 
         {!media ? (
           <SkeletonList rows={3} />
         ) : (
           <>
             <SectionTitle text="YOUR PICTURES" right={<Tag text={`${media.photos.length}`} tone="lime" />} />
-            <Lede text="Photographs of you, your work, your shop, your customers. They go behind the words of any piece that found no footage." />
+            <Lede text="Photographs of you, your work, your shop, your customers — with their say-so. Each one is checked when you add it, and goes behind the words of any piece that found no footage." />
             {media.photos.map((f) => (
               <FileRow
                 key={f.name}
@@ -254,7 +277,7 @@ export default function MyMediaScreen() {
             />
 
             <SectionTitle text="YOUR VIDEOS" right={<Tag text={`${media.clips.length}`} tone="lime" />} />
-            <Lede text="Clips from your phone — 5 to 15 seconds each work best, and a longer raw video is fine too. Every reel cuts to one clip per line, taking yours first, in the style your Research Team measured from the short videos actually travelling in your market." />
+            <Lede text="Clips from your phone — 5 to 15 seconds each work best, and a longer raw video is fine too. Every reel cuts to one clip per line, taking yours first, in the style your Research Team measured from the short videos actually travelling in your market. Each video is checked frame by frame when you add it, and is only ever cut into a reel Vexa makes — it is never posted as it stands." />
             {media.clips.map((f) => (
               <FileRow
                 key={f.name}

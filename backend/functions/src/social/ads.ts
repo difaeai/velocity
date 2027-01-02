@@ -124,6 +124,7 @@ import { getSocialSettings } from './settings';
 import { planRef, type MonthPlan } from './strategy';
 import { open, tokenVaultReady, type SealedSecret } from './secrets';
 import { UTM_TAGS, storeSales, withStoreSales } from './store';
+import { assertTextSafe, inspectImage, inspectVideo, SAFETY_POLICY_VERSION } from './safety';
 import { accentFor, planStill, renderStill } from './still';
 import { postMedia, type Employee, type MediaAsset, type SocialPost } from './types';
 
@@ -502,6 +503,7 @@ async function buildCreative(
   stamp: string,
   target: AdTarget,
 ): Promise<BuiltCreative> {
+  await assertTextSafe(JSON.stringify(plan), 'generated advertising creative');
   // A chat, a form and a store listing open inside Meta or the store; the owner's website plays no part, and nor do its tags.
   const elsewhere: Partial<Record<AdObjective, { link: string; [more: string]: string }>> = {
     messages: { app_destination: 'WHATSAPP', link: 'https://api.whatsapp.com/send' },
@@ -532,15 +534,25 @@ async function buildCreative(
   // taken from a piece the desk already made.
   let still: Buffer;
   let videoUrl: string | null = null;
+  let videoBytes: Buffer | null = null;
 
   if (source.kind === 'draft') {
     const draft = await loadDraft(source.draftId);
     const [picture, video] = await Promise.all([refreshAssetUrl(draft.still), draft.video ? refreshAssetUrl(draft.video) : null]);
     still = await downloadAsset(picture);
     videoUrl = video?.url ?? null;
+    videoBytes = video ? await downloadAsset(video) : null;
   } else if (source.kind === 'post') {
     const post = (await sdb.doc(`socialPosts/${source.postId}`).get()).data() as SocialPost | undefined;
     if (!post) throw new HttpsError('not-found', 'No such piece.');
+    if (
+      post.safety?.status !== 'approved' ||
+      post.safety.policyVersion !== SAFETY_POLICY_VERSION ||
+      !post.safety.fingerprint
+    ) {
+      throw new HttpsError('failed-precondition', 'That post needs a current content-safety review before it can be used in an ad.');
+    }
+    await assertTextSafe(JSON.stringify({ caption: post.caption, script: post.script, hashtags: post.hashtags }), 'source social post');
     const media = await refreshAssetUrls(postMedia(post));
     const video = media.find((m) => m.kind === 'video' && m.url);
     // A reel's cover is its picture; a still piece's first slide is.
@@ -553,12 +565,19 @@ async function buildCreative(
           wordmark: wordmark(),
           accent: accentFor(isHouse() ? null : currentWorkspace()),
         });
+    videoBytes = video ? await downloadAsset(video) : null;
   } else {
     const made = await makeCreativeMedia(plan, stamp);
     still = made.still;
     videoUrl = made.video?.url ?? null;
+    videoBytes = made.video ? await downloadAsset(asAsset(made.video, 'video')) : null;
   }
 
+  if (videoUrl) {
+    if (!videoBytes) throw new HttpsError('unavailable', 'Vexa could not retrieve a video for its safety check. Try again.');
+    await inspectVideo(videoBytes);
+  }
+  await inspectImage(still);
   const preview = await storeFile({ path: wsPath(`socialAds/${stamp}/preview.jpg`), bytes: still, contentType: 'image/jpeg' });
   const imageHash = await uploadImage(token, cfg, still);
 
@@ -1107,6 +1126,9 @@ async function createVideoCampaign(params: {
   const dir = await mkdtemp(path.join(tmpdir(), 'velocity-ad-'));
   try {
     const { video, still } = params.made ?? (await renderAdReel(plan, stamp, dir, accent));
+    await assertTextSafe(JSON.stringify(plan), 'generated video advertising creative');
+    await inspectVideo(await downloadAsset(asAsset(video, 'video')));
+    await inspectImage(still);
     const preview = await storeFile({ path: wsPath(`socialAds/${stamp}/preview.jpg`), bytes: still, contentType: 'image/jpeg' });
     // Square, with the brand's name on it: what both networks show as who the ad is from.
     const { default: sharp } = await import('sharp');
@@ -1148,6 +1170,7 @@ async function createVideoCampaign(params: {
 interface CampaignDoc {
   managed?: boolean;
   xAccountId?: string;
+  safetyPolicyVersion?: number;
   status?: string;
   name?: string;
   objectiveKind?: AdObjective;
@@ -1862,6 +1885,7 @@ export const adminXAds = deskCall('ads', { timeoutSeconds: 300 }, async (req) =>
     });
     return { ok: true, x };
   }
+  blockUnscreenedPromotion(input.action, 'X');
 
   if (!!input.tweetId === !!input.adText) throw new HttpsError('invalid-argument', 'Select one X post or enter the text for a new ad.');
   if (!cfg.mode) throw new HttpsError('failed-precondition', 'Choose an approval mode on the Ads page first.');
@@ -2017,6 +2041,7 @@ export const adminLinkedinAds = deskCall('ads', { timeoutSeconds: 300 }, async (
     await sdb.doc(CONFIG_PATH).set({ linkedin }, { merge: true });
     return { ok: true, linkedin };
   }
+  blockUnscreenedPromotion(input.action, 'LinkedIn');
 
   if (!cfg.mode) throw new HttpsError('failed-precondition', 'Choose an approval mode on the Ads page first.');
   const request = sdb.collection('socialLinkedinAdRequests').doc(input.requestId ?? randomUUID());
@@ -2261,9 +2286,13 @@ export const adminDesignAd = deskCall('ads', { asks: 0.02, timeoutSeconds: 120 }
   if (!parsed.success || parsed.data.chat[parsed.data.chat.length - 1].from !== 'you') {
     throw new HttpsError('invalid-argument', 'Say what you want from the campaign.');
   }
+  for (const turn of parsed.data.chat) {
+    if (turn.from === 'you') await assertTextSafe(turn.text, 'user advertising prompt');
+  }
   const cfg = await adsConfig();
   const bench = await benchmarksNow(cfg);
   const res = await designAd({ chat: parsed.data.chat, draft: parsed.data.draft ?? null, cfg, bench });
+  await assertTextSafe(JSON.stringify(res.plan), 'generated advertising plan');
   return {
     ok: true,
     ...res,
@@ -2308,6 +2337,7 @@ export interface AdDraftDoc {
   /** What the owner said when they sent the last one back. Empty on a first draft. */
   note: string;
   plan: AdPlanSpec;
+  safetyPolicyVersion: number;
   /**
    * Held to the daily limit as it stood when this was drawn. Approve clamps it
    * again against the limit at that moment — another campaign may have launched
@@ -2331,6 +2361,12 @@ export interface AdDraftDoc {
 }
 
 const draftRef = (id: string) => sdb.doc(`adDrafts/${id}`);
+
+function blockUnscreenedPromotion(action: string, network: 'X' | 'LinkedIn'): void {
+  if (action === 'promote') {
+    throw new HttpsError('failed-precondition', `Promoting existing ${network} posts is paused until their content can be re-screened.`);
+  }
+}
 
 /** A draft the owner is approving or remaking. Throws when it is gone. */
 async function loadDraft(id: string): Promise<AdDraftDoc> {
@@ -2382,6 +2418,8 @@ async function draftCampaign(params: {
   replaces?: string;
 }): Promise<{ draftId: string; plan: AdPlanSpec; budget: number; note: string | null; pretest: AdPretest | null }> {
   const network = params.network ?? 'meta';
+  await assertTextSafe(params.brief, 'user advertising prompt');
+  if (params.note) await assertTextSafe(params.note, 'user advertising edit instructions');
   const cfg = await adsConfig();
   // The same preconditions Approve will meet, met now: a creative nobody can
   // launch is a waste of the owner's attention and of a render.
@@ -2431,6 +2469,7 @@ async function draftCampaign(params: {
   if (params.days) plan.days = Math.min(params.days, cfg.maxDays);
   const shorter = daysNote(params.days, cfg.maxDays);
   if (network !== 'meta') Object.assign(plan, { format: 'video', objective: 'traffic', cta: buttonFor('traffic', plan.cta) });
+  await assertTextSafe(JSON.stringify(plan), 'generated advertising creative');
 
   // Refused before a rupee of model time goes into a picture nobody can run.
   const setup = await goalAt(network, cfg, plan.objective);
@@ -2440,6 +2479,10 @@ async function draftCampaign(params: {
   const pretest = await pretestAd(plan);
   const stamp = `${Date.now()}`;
   const made = await makeCreativeMedia(plan, stamp);
+  if (made.video) await inspectVideo(await downloadAsset(asAsset(made.video, 'video')));
+  else if (plan.format === 'video') {
+    throw new HttpsError('unavailable', 'Vexa could not retrieve a video for its safety check. Try again.');
+  } else await inspectImage(made.still);
   const still = await storeFile({ path: wsPath(`adDrafts/${stamp}/preview.jpg`), bytes: made.still, contentType: 'image/jpeg' });
 
   const id = draftRef(stamp).id;
@@ -2449,6 +2492,7 @@ async function draftCampaign(params: {
     brief: params.brief,
     note: params.note?.trim() ?? '',
     plan,
+    safetyPolicyVersion: SAFETY_POLICY_VERSION,
     budget,
     budgetNote: [note, shorter, setup.note].filter(Boolean).join(' ') || null,
     currency: cfg.currency,
@@ -2526,6 +2570,10 @@ export async function launchCampaign(params: {
   plan?: Record<string, unknown>;
 }) {
   const network = params.network ?? 'meta';
+  await assertTextSafe(params.brief, 'user advertising prompt');
+  if (params.source?.kind === 'boost') {
+    throw new HttpsError('failed-precondition', 'Boosting existing posts is paused until their content can be re-screened.');
+  }
   const { cfg, token } = network === 'meta' ? await ready() : { cfg: await adsConfig(), token: '' };
   if (network === 'meta' && !cfg.pageId) throw new HttpsError('failed-precondition', 'The ad account has no Facebook Page attached. Connect the Page on Connected accounts.');
   // YouTube and TikTok get a new reel of the plan, unless the owner approved one.
@@ -2534,6 +2582,9 @@ export async function launchCampaign(params: {
   // Read once here for the panel's verdict and the approved reel; `buildCreative`
   // reads it again for the picture's bytes. One small document, twice.
   const draft = source.kind === 'draft' ? await loadDraft(source.draftId) : null;
+  if (draft && draft.safetyPolicyVersion !== SAFETY_POLICY_VERSION) {
+    throw new HttpsError('failed-precondition', 'That ad draft needs a current content-safety review. Make a new draft.');
+  }
   const label = network === 'meta' ? 'Meta' : network === 'youtube' ? 'YouTube' : 'TikTok';
   const bench = await benchmarksNow(cfg);
 
@@ -2560,6 +2611,7 @@ export async function launchCampaign(params: {
   plan.dailyBudget = budget;
   if (params.days) plan.days = Math.min(params.days, cfg.maxDays);
   if (network !== 'meta') Object.assign(plan, { format: 'video', objective: 'traffic', cta: buttonFor('traffic', plan.cta) });
+  await assertTextSafe(JSON.stringify(plan), 'generated advertising creative');
 
   // Checked here, before the pretest spends a model call and before Meta is asked to make anything.
   const setup = await goalAt(network, cfg, plan.objective);
@@ -2568,7 +2620,7 @@ export async function launchCampaign(params: {
   // keeps the live post's own words, and an approved draft keeps the panel's
   // reading of the very creative the owner said yes to — testing it twice would
   // cost a model call to tell us something we already printed on the page.
-  const pretest = draft ? draft.pretest : source.kind === 'boost' ? null : await pretestAd(plan);
+  const pretest = draft ? draft.pretest : await pretestAd(plan);
   // The owner's own Launch stands; an automatic one waits for an Approve when the panel was not convinced.
   const launch = params.launch ?? (cfg.mode === 'direct' && pretest?.verdict !== 'not_yet');
   const stamp = `${Date.now()}`;
@@ -2597,6 +2649,7 @@ export async function launchCampaign(params: {
     effectiveStatus: launch ? 'ACTIVE' : 'PAUSED',
     managed: true,
     approval: launch ? 'approved' : 'pending',
+    safetyPolicyVersion: SAFETY_POLICY_VERSION,
     dailyBudget: budget,
     endMs: Date.now() + plan.days * 86_400_000,
     adsetId: made.adsetId,
@@ -2653,6 +2706,9 @@ async function videoAdAction(campaignId: string, action: string, uid: string, au
   const ref = campaignRef(campaignId);
   const doc = (await ref.get()).data() as CampaignDoc | undefined;
   if (!doc) throw new HttpsError('not-found', 'That campaign has not been read yet. Press Refresh.');
+  if ((action === 'launch' || action === 'resume') && doc.safetyPolicyVersion !== SAFETY_POLICY_VERSION) {
+    throw new HttpsError('failed-precondition', 'This campaign needs a current content-safety review before it can run.');
+  }
   if (action !== 'launch' && action !== 'resume' && action !== 'pause' && action !== 'end') {
     throw new HttpsError('failed-precondition', 'This campaign can be started, paused or ended here.');
   }
@@ -2729,6 +2785,12 @@ export const adminAdAction = deskCall('ads', { timeoutSeconds: 540, memory: '2Gi
   const ref = campaignRef(campaignId);
   const doc = (await ref.get()).data() as CampaignDoc | undefined;
   if (!doc) throw new HttpsError('not-found', 'That campaign has not been read yet. Press Refresh.');
+  if (
+    (action === 'launch' || action === 'resume' || action === 'apply') &&
+    doc.safetyPolicyVersion !== SAFETY_POLICY_VERSION
+  ) {
+    throw new HttpsError('failed-precondition', 'This campaign needs a current content-safety review before it can run or change creative.');
+  }
 
   /** Fit a daily budget for this campaign inside the limit, or refuse. */
   const fitBudget = async (requested: number): Promise<number> => {
