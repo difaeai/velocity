@@ -30,7 +30,19 @@ Three facts shape every answer below:
    files are shown behind the words of that customer's own reel. They are never
    sent to an image model and never re-generated, and no face is ever detected,
    extracted, swapped or produced from them. A request to do any of that is
-   refused (rule `intimate-imagery-of-a-real-person`, below). Where Vexa draws a
+   refused (rule `intimate-imagery-of-a-real-person`, below).
+
+   They are, however, **analysed**: every uploaded picture and every frame of
+   every uploaded clip is put through Google Cloud Vision SafeSearch when it
+   arrives. What fails is deleted from storage. What passes is stamped, and the
+   renderer is handed nothing that is not stamped — so a picture that was never
+   screened cannot appear in a piece even if the upload itself succeeded.
+
+   A video the app did not render itself is never published at all. Reading one
+   frame every two seconds is fair evidence for footage we screened before using
+   it, and weak evidence for an arbitrary upload, so a customer's clip may be
+   cut into a reel Vexa renders — having passed the check above — and may not be
+   posted as it stands. Where Vexa draws a
    picture for a post, she draws it from text alone, under the fixed instruction
    quoted in section 5.
 3. **There are no templates.** The app has no template catalogue, no preset
@@ -43,8 +55,13 @@ Three facts shape every answer below:
 ### What methods filter objectionable material, and when do they run?
 
 A rule-based filter on everything the customer types and on what is published, a
-fixed instruction on every picture that is drawn, and a restriction on what can
-be done with an uploaded picture at all.
+model judge on what Vexa writes, Google Vision image analysis on every picture
+and every clip, a fixed instruction on every picture that is drawn, and a
+restriction on what can be done with an uploaded picture at all.
+
+Both of the checks that call out — the image analysis and the model judge — fail
+closed. If the service cannot be reached, the piece is refused. Nothing is ever
+allowed through because a check could not run.
 
 | Where | What is checked | When |
 | --- | --- | --- |
@@ -53,7 +70,8 @@ be done with an uploaded picture at all.
 | The server, same rules | Vexa's own reply in Chat | After generation, before it is stored or shown |
 | The server, same rules | The captions, the words on the picture and the voice-over of every post | Right before publishing, whoever or whatever approved it |
 | Drawn pictures (`backend/functions/src/social/picture.ts`) | Drawn from text only, under a fixed instruction no request can change (section 5) | At generation |
-| Uploaded photos and clips | Not filtered — **restricted**: they cannot be used for generation at all, only shown in the customer's own reel | At upload, by design |
+| Uploaded photos and clips (`backend/functions/src/social/ownMedia.ts`) | Google Cloud Vision SafeSearch — adult, racy and violent imagery; a clip is read frame by frame, one frame every two seconds | At upload. A file that fails is **deleted**, and only a file that passes is stamped |
+| Every finished piece (`reviewPostSafety` in `backend/functions/src/social/pipeline.ts`) | Its words through the model judge, and every picture and video in it through Vision | Immediately before publication, whatever approved it |
 
 The two text copies hold identical rules. The server's test suite and the app's
 own check (`apps/vexa/scripts/check-safety.mjs`) both fail if they ever differ,
@@ -68,6 +86,10 @@ review (`studioUsers/{uid}/refusals`).
 - The feature that would make such an edit **does not exist**: there is no
   image-to-image, inpainting, face swap, undress, avatar or "put this person
   in…" capability anywhere in the app. An uploaded photo has exactly one use.
+- An uploaded photo that is itself explicit never gets that use. Vision
+  SafeSearch blocks it at `possible` for adult content and `likely` for racy or
+  violent content, the file is deleted, and nothing is kept but the fact that a
+  file was refused.
 - Asking for one in words is refused. `remove her clothes`, `face swap`,
   `deepfake`, `put her face on…` and their variants all match the
   `intimate-imagery-of-a-real-person` rule and stop before any model is called.
@@ -134,6 +156,11 @@ writes a row to our report queue and the app shows the team's confirmation:
 "Thank you — this has been sent to our team and they read every report. We reply
 within one working day, and anything that breaks our rules is removed from your
 account."
+
+**An uploaded picture refused.** The video shows a picture being added in *My
+media* and Vision refusing it, with the message the customer sees and the file
+gone from the library afterwards. (A picture that is merely suggestive is enough
+to show this: racy imagery is refused at `likely`.)
 
 **Blocking.** The app has no user-to-user features, so there is no user to
 block. The demo video instead shows that content generated in one account cannot
@@ -275,10 +302,27 @@ Allowed, as a legitimate business must be, for example:
 
 - Prompt refusal in Chat on the phone and on every screen by the server, with
   Vexa's replies and every post checked too.
+- **Google Vision SafeSearch on every uploaded picture and every frame of every
+  uploaded clip**, at upload. A file that fails is deleted. Only a file that
+  passes is stamped, and the renderer is given nothing unstamped, so unscreened
+  media cannot reach a piece.
+- **A safety review of every finished piece immediately before publication** —
+  its words through the model judge, its pictures and video through Vision. The
+  verdict is fingerprinted against the content, so editing a caption re-opens
+  the review instead of riding the old approval.
 - *Report this answer* under every answer Vexa gives, with its own sheet,
-  submission and confirmation.
+  submission and confirmation, and an internal queue an administrator works
+  through.
 - A record of every refused prompt, per account.
-- Tests that keep the phone's rules and the server's identical.
+- Tests that keep the phone's rules and the server's identical, and 30 cases
+  over the image and text rules — 17 of them ordinary shop sentences that must
+  **not** be refused.
 
-Nothing was removed, because nothing in the app did the things guideline 1.2
-describes.
+One thing was removed: **publishing a video the app did not render itself.**
+Reading one frame every two seconds is fair evidence for footage we screened
+before using it and weak evidence for an arbitrary upload, so that path now
+refuses, in the app and again at the moment of publishing. A customer's own clip
+is still welcome as footage inside a reel Vexa cuts, where it is screened first.
+
+Nothing else was removed, because nothing else in the app did the things
+guideline 1.2 describes.
