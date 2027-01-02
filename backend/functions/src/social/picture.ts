@@ -18,12 +18,13 @@
  * people anonymous: a picture the model made must never be passed off as a
  * real driver or a real customer.
  *
- * Fails soft at every step: a refused picture is a stock photo, a missing one is
- * a gradient, and neither ever fails the piece.
+ * Fails soft at every step: a refused picture is a stock photo, a refused stock
+ * photo is the next one, a missing one is a gradient, and none fails the piece.
  */
 import { readFile, writeFile } from 'node:fs/promises';
 
 import { logger } from 'firebase-functions';
+import type { HttpsError } from 'firebase-functions/v2/https';
 
 import { calendarSafe, overBudget } from '../ai/config';
 import { houseStyle } from './designer';
@@ -97,17 +98,23 @@ export async function pictureFor(params: {
       logger.warn('social: the picture could not be drawn; trying stock', { error: (e as Error).message });
     }
   }
-  try {
-    const path = await stockPhoto({
-      query: params.query,
-      orientation: params.aspect === '16:9' ? 'horizontal' : 'vertical',
-      out: params.out,
-      skip: params.skip,
-    });
-    if (path) await inspectImage(await readFile(path));
-    return path ? { path, source: 'stock' } : null;
-  } catch (e) {
-    logger.warn('social: no stock photo either; the card gets the gradient', { error: (e as Error).message });
-    return null;
+  // About every second first hit shows a face, which the check refuses. Four tries found a clean one in every search looked at on 2 Jan 2027.
+  const skip = params.skip ?? new Set<number>();
+  for (let tries = 1; ; tries++) {
+    try {
+      const path = await stockPhoto({
+        query: params.query,
+        orientation: params.aspect === '16:9' ? 'horizontal' : 'vertical',
+        out: params.out,
+        skip,
+      });
+      if (path) await inspectImage(await readFile(path));
+      return path ? { path, source: 'stock' } : null;
+    } catch (e) {
+      // Only a refused photo has a next one; a library or a check that is down stays down.
+      if (tries < 4 && (e as HttpsError).code === 'permission-denied') continue;
+      logger.warn('social: no stock photo either; the card gets the gradient', { error: (e as Error).message });
+      return null;
+    }
   }
 }

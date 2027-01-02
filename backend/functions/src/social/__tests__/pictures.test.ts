@@ -11,6 +11,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { HttpsError } from 'firebase-functions/v2/https';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { stockPhoto, inspectImage } = vi.hoisted(() => ({ stockPhoto: vi.fn(), inspectImage: vi.fn() }));
@@ -115,6 +116,33 @@ describe('pictureFor', () => {
     delete process.env.GEMINI_KEY_RESEARCH;
     stockPhoto.mockRejectedValueOnce(new Error('Pixabay said 500'));
     await expect(pictureFor({ scene: 's', query: 'q', aspect: '4:5', out: path.join(dir, 'c.jpg') })).resolves.toBeNull();
+  });
+
+  it('takes the next stock photo when the check refuses one, four at most, and stops when nobody can look', async () => {
+    const out = path.join(dir, 'd.jpg');
+    const ask = () => pictureFor({ scene: '', query: 'university students', aspect: '4:5', out });
+    stockPhoto.mockImplementation(async () => {
+      await writeFile(out, 'stock');
+      return out;
+    });
+    const face = new HttpsError('permission-denied', 'Vexa cannot use photos showing identifiable people.');
+
+    inspectImage.mockRejectedValueOnce(face);
+    await expect(ask()).resolves.toEqual({ path: out, source: 'stock' });
+    expect(stockPhoto).toHaveBeenCalledTimes(2);
+    // One list of used photos for all tries, or the same face comes back.
+    expect(stockPhoto.mock.calls[1][0].skip).toBeInstanceOf(Set);
+    expect(stockPhoto.mock.calls[1][0].skip).toBe(stockPhoto.mock.calls[0][0].skip);
+
+    stockPhoto.mockClear();
+    inspectImage.mockRejectedValue(face);
+    await expect(ask()).resolves.toBeNull();
+    expect(stockPhoto).toHaveBeenCalledTimes(4);
+
+    stockPhoto.mockClear();
+    inspectImage.mockRejectedValue(new HttpsError('unavailable', 'Vexa image safety checks are not available.'));
+    await expect(ask()).resolves.toBeNull();
+    expect(stockPhoto).toHaveBeenCalledTimes(1);
   });
 });
 

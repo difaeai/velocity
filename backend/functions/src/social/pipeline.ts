@@ -70,7 +70,7 @@ import { assertSocialPostTextSafe, assertTextSafe, inspectImage, inspectVideo, S
 import { runResearch } from './research';
 import { accentFor, planStill, renderStill, stillCards } from './still';
 import { currentWorkspace, isHouse } from './scope';
-import { draftPost, gatherFacts, rewriteCaption } from './script';
+import { draftPost, gatherFacts, rewriteCaption, withoutTags } from './script';
 import { adPass, searchPass, seoPass } from './seo';
 import { refuseContent } from './safeContent';
 import { getSocialSettings, nextAngle, nextFormat, patchSettings, recordRun } from './settings';
@@ -2196,7 +2196,7 @@ export const adminRequestSocialChanges = deskCall('content',
         feedback: [...feedbackFrom(post), feedback],
       });
       await patch(postId, {
-        ...newCaption(post, `${rewritten.caption}\n\n${rewritten.hashtags.map((h) => `#${h}`).join(' ')}`.trim()),
+        ...newCaption(post, `${withoutTags(rewritten.caption, rewritten.hashtags)}\n\n${rewritten.hashtags.map((h) => `#${h}`).join(' ')}`.trim()),
         hashtags: rewritten.hashtags,
         quality: rewritten.quality,
         status: 'awaiting_approval' as PostStatus,
