@@ -113,8 +113,8 @@ describe('trimReply', () => {
 
 describe('toNumber and findNumber', () => {
   it('reads a Pakistani number however it was typed', () => {
-    for (const raw of ['03175812623', '0317 581 2623', '+92 317 581 2623', '0092 317 5812623', '3175812623']) {
-      expect(toNumber(raw)).toBe('923175812623');
+    for (const raw of ['03123456789', '0312 345 6789', '+92 312 345 6789', '0092 312 3456789', '3123456789']) {
+      expect(toNumber(raw)).toBe('923123456789');
     }
   });
 
@@ -131,8 +131,8 @@ describe('toNumber and findNumber', () => {
   });
 
   it('pulls the number out of a sentence somebody typed it into', () => {
-    expect(findNumber('mera number 0317 581 2623 hai, message kardo')).toBe('923175812623');
-    expect(findNumber('call me on +92-317-5812623 please')).toBe('923175812623');
+    expect(findNumber('mera number 0312 345 6789 hai, message kardo')).toBe('923123456789');
+    expect(findNumber('call me on +92-312-3456789 please')).toBe('923123456789');
     expect(findNumber('no number here, sorry')).toBeNull();
   });
 
@@ -191,18 +191,18 @@ describe('the service window and the ration', () => {
 
 describe('parseSheet', () => {
   it('takes a column of numbers however they were pasted', () => {
-    const rows = parseSheet('0317 581 2623\n+923001234567\n0300-9876543');
-    expect(rows.map((r) => r.number)).toEqual(['923175812623', '923001234567', '923009876543']);
+    const rows = parseSheet('0312 345 6789\n+923001234567\n0300-9876543');
+    expect(rows.map((r) => r.number)).toEqual(['923123456789', '923001234567', '923009876543']);
   });
 
   it('finds the number in whichever column it is in, and keeps the name', () => {
-    const rows = parseSheet('Ali,03175812623,wants a 5 marla\nSana;03009876543;called last week');
-    expect(rows[0]).toEqual({ number: '923175812623', name: 'Ali', note: 'wants a 5 marla' });
+    const rows = parseSheet('Ali,03123456789,wants a 5 marla\nSana;03009876543;called last week');
+    expect(rows[0]).toEqual({ number: '923123456789', name: 'Ali', note: 'wants a 5 marla' });
     expect(rows[1].name).toBe('Sana');
   });
 
   it('drops rubbish rows and duplicates', () => {
-    const rows = parseSheet('not a number\n03175812623\n0317 5812623\n\n042 111 222');
+    const rows = parseSheet('not a number\n03123456789\n0312 3456789\n\n042 111 222');
     expect(rows).toHaveLength(1);
   });
 
@@ -214,7 +214,7 @@ describe('parseSheet', () => {
 
 describe('the chat record', () => {
   it('starts a lead off with nothing assumed', () => {
-    const chat = newChat({ waId: '923175812623', source: 'whatsapp', nowMs: NOW });
+    const chat = newChat({ waId: '923123456789', source: 'whatsapp', nowMs: NOW });
     expect(chat.stage).toBe('new');
     expect(chat.blocked).toBe(false);
     expect(chat.handover).toBe(false);
@@ -223,7 +223,7 @@ describe('the chat record', () => {
 
   it('renders the conversation for the prompt, oldest first', () => {
     const chat: SalesChat = {
-      ...newChat({ waId: '923175812623', source: 'whatsapp', nowMs: NOW }),
+      ...newChat({ waId: '923123456789', source: 'whatsapp', nowMs: NOW }),
       messages: [
         { from: 'them', text: 'rate kya hai', atMs: NOW },
         { from: 'us', text: '2500 se shuru', atMs: NOW + 1 },
@@ -250,21 +250,21 @@ describe('the chat record', () => {
 
 describe('a lead comment may carry our own number, and only ours', () => {
   it('no longer holds a reply for carrying the business’s own WhatsApp', () => {
-    const reply = 'Rate 2500 se shuru hota hai. WhatsApp us on +92 317 581 2623.';
-    expect(holdReason(reply, '+92 317 581 2623')).toBeNull();
-    expect(holdReason(reply, '923175812623')).toBeNull();
+    const reply = 'Rate 2500 se shuru hota hai. WhatsApp us on +92 312 345 6789.';
+    expect(holdReason(reply, '+92 312 345 6789')).toBeNull();
+    expect(holdReason(reply, '923123456789')).toBeNull();
   });
 
   it('still holds a reply carrying somebody else’s number', () => {
-    expect(holdReason('Call 0300 111 2233 instead.', '923175812623')).toBe('it carries a phone number');
+    expect(holdReason('Call 0300 111 2233 instead.', '923123456789')).toBe('it carries a phone number');
   });
 
   it('still holds a number when no number is connected at all', () => {
-    expect(holdReason('WhatsApp us on 0317 581 2623.')).toBe('it carries a phone number');
+    expect(holdReason('WhatsApp us on 0312 345 6789.')).toBe('it carries a phone number');
   });
 
   it('still holds a link, whatever number is connected', () => {
-    expect(holdReason('See example.com for prices', '923175812623')).toBe('it carries a link');
+    expect(holdReason('See example.com for prices', '923123456789')).toBe('it carries a link');
   });
 });
 

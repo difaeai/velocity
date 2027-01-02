@@ -108,11 +108,11 @@ import { activeTeam, employeeIntro } from './employees';
 import { activeEngine, generateJson, modelReady } from './engine';
 import { personas, planningResearch, topObjections, verdictFor, type AudienceTest, type Persona } from './market';
 import { AD_NUMBERS } from './playbook';
-import { underlay } from './footage';
+import { renderChecked, underlay } from './footage';
 import { stockQuery } from './stockSearch';
 import { latestPageRead } from './insights';
 import { pictureFor } from './picture';
-import { planReel, renderReel } from './reel';
+import { planReel } from './reel';
 import { googleAdsSpend } from './googleAds';
 import { loadCredentials } from './accounts';
 import { publishTo, youtubeProcessed } from './platforms';
@@ -371,17 +371,15 @@ async function renderAdReel(plan: AdPlanSpec, stamp: string, dir: string, accent
   });
   const pic = await pictureFor({ scene, query: stockQuery(scene), aspect: '9:16', layout: 'top', out: path.join(dir, 'picture.jpg') });
   try {
-    const video = await storeFile({
-      path: wsPath(`socialAds/${stamp}/video.mp4`),
-      bytes: await renderReel(reel, {
-        wordmark: wordmark(),
-        localClips: under.clips,
-        localImages: under.clips.length || !pic ? [] : [pic.path],
-        music: under.music,
-        voice: under.voice,
-      }),
-      contentType: 'video/mp4',
+    // Not passed is not stopped here: whoever uses the film looks at it again, and says so.
+    const { bytes } = await renderChecked(reel, {
+      wordmark: wordmark(),
+      localClips: under.clips,
+      localImages: pic ? [pic.path] : [],
+      music: under.music,
+      voice: under.voice,
     });
+    const video = await storeFile({ path: wsPath(`socialAds/${stamp}/video.mp4`), bytes, contentType: 'video/mp4' });
     const still = await renderStill(planStill({ headline: plan.lines[0], body: plan.headline, aspect: '9:16', layout: 'top' }), {
       wordmark: wordmark(),
       photo: pic?.path,
@@ -2290,9 +2288,9 @@ export const adminDesignAd = deskCall('ads', { asks: 0.02, timeoutSeconds: 120 }
   if (!parsed.success || parsed.data.chat[parsed.data.chat.length - 1].from !== 'you') {
     throw new HttpsError('invalid-argument', 'Say what you want from the campaign.');
   }
-  for (const turn of parsed.data.chat) {
-    if (turn.from === 'you') await assertTextSafe(turn.text, 'user advertising prompt');
-  }
+  // All their turns in one question: the whole chat comes back with every message, and one each was a minute's allowance by the tenth.
+  const said = parsed.data.chat.filter((turn) => turn.from === 'you').map((turn) => turn.text);
+  await assertTextSafe(said.join('\n'), 'user advertising prompt');
   const cfg = await adsConfig();
   const bench = await benchmarksNow(cfg);
   const res = await designAd({ chat: parsed.data.chat, draft: parsed.data.draft ?? null, cfg, bench });

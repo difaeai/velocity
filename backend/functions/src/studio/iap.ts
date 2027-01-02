@@ -15,7 +15,7 @@
  *           is Google's, not the app's.
  *
  * Nothing here auto-renews, because nothing in Studio does: a payment buys one
- * month or one year and then stops. So all ten products are one-time
+ * day, one month or one year and then stops. So all eleven products are one-time
  * purchases — Apple non-renewing subscriptions and Play one-time products,
  * consumed after they are granted so the same customer can buy the next month
  * — and there are no renewals to be told about and no subscription state to
@@ -28,9 +28,9 @@
  * the *store* named, never the one the client asked for.
  *
  * What the owner must create before any of this can answer:
- *   • App Store Connect — six non-renewing subscriptions and three
- *     consumables, with the ids `productIdFor`/`creditsProductId` build.
- *   • Play Console — the same ten products, and the Google Play Android
+ *   • App Store Connect — seven non-renewing subscriptions and four
+ *     consumables, with the ids in `IAP_PRODUCT_IDS`.
+ *   • Play Console — the same eleven products, and the Google Play Android
  *     Developer API linked to this GCP project with the functions' service
  *     account invited as a user with "View financial data".
  * Until then `studioIapConfirm` refuses every purchase, and refuses it loudly.
@@ -49,7 +49,7 @@ import { z } from 'zod';
 import { db, FieldValue } from '../lib/firebase';
 import { isDocId, requireAuth } from '../lib/guards';
 import { decideStudioPayment } from './index';
-import { CREDIT_PACKS, PLAN_IDS, priceUsd, type Billing, type PlanId } from './plans';
+import { CREDIT_PACKS, PLAN_IDS, TRIAL_USD, priceUsd, type Billing, type PlanId } from './plans';
 
 /** The one app id, on both stores. Registered; never change it. */
 export const APP_ID = 'com.vexavelocity.com';
@@ -86,13 +86,16 @@ export const creditsProductId = (days: number): string => `vexa.credits.${days}`
 /** Every id the app may ask the stores about, and the only ones we honour. */
 export const VIRAL_PRODUCT = 'vexa.viral.50';
 export const VIRAL_PRICE = 50;
+/** The first day, as the website sells it for a dollar. The app offers it once a store lists it, and the free day until then. */
+export const TRIAL_PRODUCT = 'vexa.trial.day';
 export const IAP_PRODUCT_IDS: string[] = [
   VIRAL_PRODUCT,
+  TRIAL_PRODUCT,
   ...PLAN_IDS.flatMap((plan) => (['month', 'year'] as Billing[]).map((billing) => productIdFor(plan, billing))),
   ...CREDIT_PACKS.map(creditsProductId),
 ];
 
-export type Sold = { kind: 'viral' } | { kind: 'plan'; plan: PlanId; billing: Billing } | { kind: 'credits'; credits: number };
+export type Sold = { kind: 'viral' } | { kind: 'trial' } | { kind: 'plan'; plan: PlanId; billing: Billing } | { kind: 'credits'; credits: number };
 
 /**
  * What a store product sells, read off its id rather than a table that could
@@ -100,6 +103,7 @@ export type Sold = { kind: 'viral' } | { kind: 'plan'; plan: PlanId; billing: Bi
  */
 export function sold(productId: string): Sold | null {
   if (productId === VIRAL_PRODUCT) return { kind: 'viral' };
+  if (productId === TRIAL_PRODUCT) return { kind: 'trial' };
   const credits = /^vexa\.credits\.(\d+)$/.exec(productId);
   if (credits) {
     const days = Number(credits[1]);
@@ -291,8 +295,9 @@ async function grant(
   const now = Date.now();
   // Credit days sit on top of whatever plan the workspace has; the row still
   // needs a plan, and `decideStudioPayment` reads `kind` rather than this one.
-  const plan: PlanId = what.kind === 'credits' ? 'all' : what.plan;
-  const billing: Billing = what.kind === 'credits' ? 'month' : what.billing;
+  // The first day is a day of the whole team.
+  const plan: PlanId = what.kind === 'plan' ? what.plan : 'all';
+  const billing: Billing = what.kind === 'plan' ? what.billing : 'month';
   const wid = await workspaceOf(uid);
   await db.runTransaction(async (tx) => {
     if ((await tx.get(payRef)).exists) return;
@@ -304,8 +309,9 @@ async function grant(
       plan,
       billing,
       // What the store charged is the store's business; ours is what was bought.
-      amountUsd: what.kind === 'credits' ? what.credits : priceUsd(plan, billing),
+      amountUsd: what.kind === 'credits' ? what.credits : what.kind === 'trial' ? TRIAL_USD : priceUsd(plan, billing),
       ...(what.kind === 'credits' ? { kind: 'credits', credits: what.credits } : {}),
+      ...(what.kind === 'trial' ? { kind: 'trial' } : {}),
       txnId: id,
       txnKey: null,
       screenshotPath: null,
@@ -399,26 +405,30 @@ export const studioIapConfirm = onCall(async (req) => {
 });
 
 /**
- * The first day, free, in the app.
+ * The first day, free, in the app, for as long as the stores do not list
+ * `TRIAL_PRODUCT`, and for the copies of the app that do not know it.
  *
- * On the web the day costs a dollar, which proves the customer is real. In
- * the app there is no card to charge — the stores allow no payment but their
- * own, and neither sells a one-day trial — so the day is given on the account
- * alone: once ever, kept by `trialUsedAtMs`, and never to somebody who has
- * already paid or already has a workspace running.
+ * On the web the day costs a dollar, which proves the customer is real. Here it
+ * is given on the account alone: once ever, kept by `trialUsedAtMs`, and never
+ * to somebody who already has a workspace.
+ *
+ * shortcut: an older app, or a phone whose store does not answer, still gets
+ * the day free after it is on sale. Refuse it here once those copies are gone.
  */
 export const studioAppTrial = onCall(async (req) => {
   const ctx = requireAuth(req);
   const now = Date.now();
   const id = `trial_${ctx.uid}`;
-  await db.runTransaction(async (tx) => {
+  const given = await db.runTransaction(async (tx) => {
     const userRef = db.doc(`studioUsers/${ctx.uid}`);
     const user = (await tx.get(userRef)).data() ?? {};
+    // Paid on the website, or given before, and never opened: there is nothing to give and nothing to refuse. The app
+    // opens the workspace next, and it starts on what waits. Refused here, they stayed outside with it (1 Jan 2027).
+    if (user.prepaid) return false;
     if (user.trialUsedAtMs) throw new HttpsError('failed-precondition', 'You have already had your free day.');
-    if (user.prepaid) throw new HttpsError('failed-precondition', 'You have already paid — your plan is waiting, not a trial.');
     // `workspaceId` is what sign-up writes; `wid` only ever comes from the admin comp path.
     if (user.workspaceId ?? user.wid) throw new HttpsError('failed-precondition', 'Your workspace is already running.');
-    if ((await tx.get(db.doc(`studioPayments/${id}`))).exists) return;
+    if ((await tx.get(db.doc(`studioPayments/${id}`))).exists) return true;
     tx.create(db.doc(`studioPayments/${id}`), {
       wid: null,
       uid: ctx.uid,
@@ -442,8 +452,9 @@ export const studioAppTrial = onCall(async (req) => {
       note: null,
     });
     tx.set(userRef, { trialUsedAtMs: now }, { merge: true });
+    return true;
   });
 
-  await decideStudioPayment(id, true, 'app', 'One day free in the app — nothing charged');
+  if (given) await decideStudioPayment(id, true, 'app', 'One day free in the app — nothing charged');
   return { ok: true, hours: 24 };
 });

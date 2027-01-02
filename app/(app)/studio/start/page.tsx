@@ -178,7 +178,7 @@ function Start() {
   const prepay = (payments ?? []).filter((p) => p.wid === null).sort((x, y) => y.createdAtMs - x.createdAtMs)[0] ?? null;
   const paid = prepay?.status === 'approved' ? prepay : null;
   /** A customer already: a payment of theirs has its workspace. No $1 day and no pay step for them, even while this device's token does not know it yet. */
-  const customer = (payments ?? []).some((p) => p.wid !== null && p.status === 'approved');
+  const customer = (payments ?? []).some((p) => !!p.wid && p.status === 'approved');
 
   /**
    * Paid for, so the workspace is opened now rather than at the end of sign-up

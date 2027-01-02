@@ -298,9 +298,9 @@ export function toNumber(raw: string | null | undefined): string | null {
   return /^[1-9]\d{7,14}$/.test(d) ? d : null;
 }
 
-/** The number somebody typed into a sentence ("mera number 0317 581 2623 hai"). Pure. */
+/** The number somebody typed into a sentence ("mera number 0312 345 6789 hai"). Pure. */
 export function findNumber(text: string): string | null {
-  // Longest digit runs first: "0317 5812623" is one number, not two.
+  // Longest digit runs first: "0312 3456789" is one number, not two.
   const runs = (text.match(/[+]?[\d][\d\s\-()]{7,20}\d/g) ?? []).sort((a, b) => b.replace(/\D/g, '').length - a.replace(/\D/g, '').length);
   for (const run of runs) {
     const n = toNumber(run);

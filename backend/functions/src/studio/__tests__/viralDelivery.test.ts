@@ -24,6 +24,13 @@ vi.mock('../../social/footage', async (orig) => ({
   ...(await orig<typeof import('../../social/footage')>()),
   underlay: async () => ({ clips: [], music: null, voice: null, cleanup: async () => {} }),
 }));
+/** The look at the film is tested in `safetyRun.test.ts`; here only what becomes of its answer. */
+const { inspectVideo } = vi.hoisted(() => ({ inspectVideo: vi.fn(async () => undefined) }));
+vi.mock('../../social/safety', async (orig) => ({
+  ...(await orig<typeof import('../../social/safety')>()),
+  assertTextSafe: async () => undefined,
+  inspectVideo,
+}));
 vi.mock('../../social/video', async (orig) => ({
   ...(await orig<typeof import('../../social/video')>()),
   storeVideo: vi.fn(async () => ({
@@ -50,32 +57,43 @@ beforeEach(async () => {
   await clearFirestore();
   vi.clearAllMocks();
 });
+/** One reel of a paid campaign, waiting to be drawn. */
+async function queued() {
+  await db()
+    .doc('workspaces/shop')
+    .set({ ownerUid: 'customer', brand: { name: 'Test collection', what: 'Summer clothing' } });
+  const parent = ref(),
+    variant = parent.collection('variants').doc(args.variant);
+  const before = await variant.get();
+  await parent.set({
+    uid: 'customer',
+    wid: 'shop',
+    at: 1,
+    brief: 'Our summer cotton collection',
+    url: 'https://www.instagram.com/reel/Source123/',
+    sandbox: false,
+    results: { [args.variant]: { platform: 'instagram', name: 'Alternate profile', state: 'queued' } },
+  });
+  await variant.set({
+    platform: 'instagram',
+    name: 'Alternate profile',
+    externalId: 'account-two',
+    state: 'queued',
+    index: 0,
+    attempt: 1,
+  });
+  return { parent, variant, event: { data: { before, after: await variant.get() }, params: args } };
+}
 describe('Viral distribution', () => {
+  it('keeps a reel the safety check refused out of the queue', async () => {
+    const { variant, event } = await queued();
+    inspectVideo.mockRejectedValueOnce(new Error('refused'));
+    await (vexaViralRender as unknown as { run: (event: unknown) => Promise<void> }).run(event);
+    expect((await variant.get()).get('state')).toBe('failed');
+    expect(storeVideo).not.toHaveBeenCalled();
+  }, 90000);
   it('renders a real MP4, previews the saved output, publishes once to the pinned profile, and reads reported reach', async () => {
-    await db()
-      .doc('workspaces/shop')
-      .set({ ownerUid: 'customer', brand: { name: 'Test collection', what: 'Summer clothing' } });
-    const parent = ref(),
-      variant = parent.collection('variants').doc(args.variant);
-    const before = await variant.get();
-    await parent.set({
-      uid: 'customer',
-      wid: 'shop',
-      at: 1,
-      brief: 'Our summer cotton collection',
-      url: 'https://www.instagram.com/reel/Source123/',
-      sandbox: false,
-      results: { [args.variant]: { platform: 'instagram', name: 'Alternate profile', state: 'queued' } },
-    });
-    await variant.set({
-      platform: 'instagram',
-      name: 'Alternate profile',
-      externalId: 'account-two',
-      state: 'queued',
-      index: 0,
-      attempt: 1,
-    });
-    const event = { data: { before, after: await variant.get() }, params: args };
+    const { parent, variant, event } = await queued();
     await (vexaViralRender as unknown as { run: (event: unknown) => Promise<void> }).run(event);
     expect((await variant.get()).get('state')).toBe('ready');
     const mp4 = vi.mocked(storeVideo).mock.calls[0][1];

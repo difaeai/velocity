@@ -24,6 +24,7 @@ import {
   CAPTION_STYLES,
   SOCIAL_FORMATS,
   SOCIAL_PLATFORMS,
+  myMediaApi,
   platformTakes,
   socialApi,
   type CaptionStyleId,
@@ -33,6 +34,7 @@ import {
   type SocialSettings,
 } from '@/lib/api';
 import { Button, Card } from '@/components/ui';
+import { haveRights } from '@/components/social/ownMedia';
 import { FORMAT_META, PLATFORM_META, PlatformBadge, Readiness } from '@/components/social/shared';
 import { SkeletonRows, ErrorState } from '@/components/states';
 
@@ -302,6 +304,7 @@ export default function AutomationPage() {
 
       <Library
         folder={path('socialClips')}
+        clips
         title="Our clips"
         accept="video/*"
         maxMb={60}
@@ -482,6 +485,7 @@ function Library({
   maxMb,
   icon,
   blurb,
+  clips,
 }: {
   folder: string;
   title: string;
@@ -489,6 +493,8 @@ function Library({
   maxMb: number;
   icon: string;
   blurb: React.ReactNode;
+  /** Footage is checked before a reel may use it. Music is not. */
+  clips?: boolean;
 }) {
   const [items, setItems] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -511,23 +517,26 @@ function Library({
     setError(null);
     try {
       await work();
-      await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That did not work.');
     } finally {
+      // After a refusal too: the files before it are in.
+      await load();
       setBusy(false);
     }
   }
 
   const add = (files: File[]) =>
+    (!clips || haveRights('clip')) &&
     run(async () => {
       for (const file of files) {
         // storage.rules refuses anything bigger, with an error nobody could read.
         if (file.size > maxMb * 1024 * 1024) throw new Error(`${file.name} is over ${maxMb} MB.`);
-        const name = file.name.replace(/[^\w.-]/g, '') || `${folder}-${Date.now()}`;
+        const name = file.name.replace(/[^\w.-]/g, '').slice(-100) || `${Date.now()}`;
         await uploadBytes(ref(storage, `${folder}/${name}`), file, {
           contentType: file.type || (accept.startsWith('audio') ? 'audio/mpeg' : 'video/mp4'),
         });
+        if (clips) await myMediaApi.screen({ kind: 'clip', name, consentConfirmed: true });
       }
     });
 

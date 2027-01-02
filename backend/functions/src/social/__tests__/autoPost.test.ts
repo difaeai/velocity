@@ -3,12 +3,27 @@
  * calendar day, as one finished in that mode would be — and leaves to a person
  * only what a person has to decide.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// The check itself is run in safetyRun.test.ts; here it only has to be asked. Nothing is drawn by a model or kept in a bucket.
+const { inspectImage } = vi.hoisted(() => ({ inspectImage: vi.fn(async () => undefined) }));
+vi.mock('../safety', async (load) => ({
+  ...(await load<typeof import('../safety')>()),
+  assertSocialPostTextSafe: async () => undefined,
+  inspectImage,
+}));
+vi.mock('../picture', async (load) => ({ ...(await load<typeof import('../picture')>()), pictureFor: async () => null }));
+vi.mock('../assets', async (load) => ({
+  ...(await load<typeof import('../assets')>()),
+  storeFile: async ({ path }: { path: string }) => ({ path, url: `https://storage.example/${path}`, expiresAtMs: Date.now() + 86_400_000 }),
+}));
 
 import { clearFirestore, db } from '../../travelMate/__tests__/helpers';
 import { dayKey } from '../../analytics';
-import { postSafetyFingerprint, scheduleWaiting } from '../pipeline';
+import { storage } from '../../lib/firebase';
+import { postSafetyFingerprint, scheduleWaiting, socialPublishSweep } from '../pipeline';
 import { SAFETY_POLICY_VERSION } from '../safety';
+import { patchSettings } from '../settings';
 import { DEFAULT_SETTINGS } from '../types';
 
 const image = {
@@ -83,5 +98,19 @@ describe('scheduleWaiting', () => {
     for (const id of ['past', 'red', 'empty', 'held', 'local']) {
       expect((await read(id)).status).toBe('awaiting_approval');
     }
+  });
+
+  it('reviews a picture made after the run, so the piece still joins the calendar', async () => {
+    vi.spyOn(storage, 'bucket').mockReturnValue({ file: () => ({ download: async () => [Buffer.from('jpeg')] }) } as never);
+    await patchSettings({ autoPublish: true });
+    await seed('late', { media: [], script: { hook: 'Late again?', frames: ['Share the ride'], cta: 'Book now' } });
+
+    await socialPublishSweep.run({} as never);
+
+    expect(inspectImage).toHaveBeenCalledOnce();
+    const late = await read('late');
+    expect(late).toMatchObject({ status: 'ready', scheduled: true, error: null });
+    expect(late.media).toHaveLength(1);
+    expect(late.safety.fingerprint).toBe(postSafetyFingerprint(late as never));
   });
 });

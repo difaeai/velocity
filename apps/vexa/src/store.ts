@@ -363,12 +363,14 @@ export const db = {
     /** The plan the workspace is on. Null until one has been paid for. */
     plan: null as AnyPlanId | null,
     yearly: false,
-    /** What is running: nothing, the free day, or a month that was paid for. */
+    /** What is running: nothing, the first day, or a month that was paid for. */
     access: 'none' as Access,
     /** When what is running runs out. 0 when nothing is. */
     renews: 0,
-    /** Server-side: `studioUsers/{uid}.trialUsedAtMs`. One free day per account, ever. */
+    /** Server-side: no first day left for this account. One each, on the website or here, ever. */
     trialUsed: false,
+    /** A day or a plan of theirs was paid for, here or on the website: there is a workspace, or one to open. */
+    paid: false,
     houseAdmin: false,
     /* ── settings with no home on the server yet; this device remembers them ── */
     notify: { posts: true, leads: true, ads: true, weekly: false },

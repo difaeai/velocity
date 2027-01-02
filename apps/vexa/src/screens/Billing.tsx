@@ -60,18 +60,18 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
                 <CrownIcon size={22} />
                 <View style={{ flex: 1 }}>
                   <Text style={st.planName}>
-                    {data.me.access === 'none' ? 'No plan running' : data.me.access === 'trial' ? 'Free day' : PLANS[plan!].short}
+                    {data.me.access === 'none' ? 'No plan running' : data.me.access === 'trial' ? 'First day' : PLANS[plan!].short}
                   </Text>
                   <Text style={st.planSub}>
                     {data.me.access === 'none'
                       ? 'Nothing is being billed'
                       : data.me.access === 'trial'
-                        ? 'The whole team · nothing charged'
+                        ? 'The whole team for 24 hours'
                         : `${usd(PLANS[plan!].usd)} a month`}
                   </Text>
                 </View>
                 <Tag
-                  text={data.me.access === 'none' ? 'None' : data.me.access === 'trial' ? 'Free day' : 'Running'}
+                  text={data.me.access === 'none' ? 'None' : data.me.access === 'trial' ? 'First day' : 'Running'}
                   tone={data.me.access === 'none' ? 'dim' : data.me.access === 'trial' ? 'lime' : 'green'}
                 />
               </View>
@@ -79,7 +79,7 @@ export default function Billing({ onOpen }: { onOpen?: (title: string) => void }
                 {data.me.access === 'none'
                   ? 'Choose a plan and Vexa starts the moment the store confirms it.'
                   : data.me.access === 'trial'
-                    ? `Your free day ends ${date(data.me.renews)}. Nothing is charged when it does — pay for a month to carry on.`
+                    ? `Your first day ends ${date(data.me.renews)}. Nothing is charged when it does — pay for a month to carry on.`
                     : `Paid to ${date(data.me.renews)}. Nothing renews by itself: pay again whenever you want another month.`}
               </Text>
               <Btn

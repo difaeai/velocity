@@ -87,7 +87,7 @@ export default function UsageScreen({ onOpen }: { onOpen?: (title: string) => vo
           <Empty
             icon={<ActivityIcon size={24} />}
             title="Nothing to count yet"
-            line="Your workspace starts with your first plan or your free day."
+            line="Your workspace starts with your first day or your first plan."
             cta="See the plans"
             onCta={() => onOpen?.('Subscription')}
           />

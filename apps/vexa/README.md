@@ -230,7 +230,7 @@ the desk — works as it will in a build. `npx expo start` is still the cheapest
 way to see the app.
 
 Still owed before a store will take it: an EAS project (`eas init`), an App
-Store Connect app record and a Play Console listing, the ten in-app products
+Store Connect app record and a Play Console listing, the eleven in-app products
 (see *Before the first real rupee*), and the privacy policy URL both stores
 ask for.
 
@@ -241,8 +241,8 @@ console's own accounts); the email code that proves an address
 (`studioSendEmailCode` / `studioVerifyEmailCode`); the three plans and their
 prices, mirrored in `src/plans.ts` from the server (the website's price clock
 stays out: the stores sell at fixed prices); buying a plan, a year or a pack of credit
-days through the app stores (`src/iap.ts` -> `studioIapConfirm`); the free
-first day (`studioAppTrial`); the workspace a first payment opens
+days through the app stores (`src/iap.ts` -> `studioIapConfirm`); the first
+day (`studioAppTrial`, or `vexa.trial.day` once a store sells it); the workspace a first payment opens
 (`studioCreateWorkspace`); the brief Vexa works from (`studioSaveBusiness`);
 the payment history, read back from `studioPayments`; and this month's work as
 a share of the allowance (`studioUsage`).
@@ -289,7 +289,7 @@ another month, by Plans to take a plan and by Usage to buy credit days. It
 signs the customer in if needed, then hands over to `src/iap.ts`.
 
 **Nothing auto-renews**, because nothing in Studio does: each purchase buys one
-month, one year, or a pack of days, and then stops. So all ten products are
+day, one month, one year, or a pack of days, and then stops. So all eleven are
 one-time purchases — Apple non-renewing subscriptions and Play one-time
 products — consumed once granted so the next month can be bought the same way.
 That also means there is no store subscription to keep in step with, no renewal
@@ -302,6 +302,7 @@ The ids are built in `src/plans.ts` and mirrored in
 |---|---|
 | A plan, monthly | `vexa.research.month`, `vexa.content.month`, `vexa.all.month` |
 | A plan, yearly | `vexa.research.year`, `vexa.content.year`, `vexa.all.year` |
+| The first day | `vexa.trial.day` |
 | Credit days | `vexa.credits.5`, `vexa.credits.10`, `vexa.credits.20` |
 | One reel campaign ($50 credit) | `vexa.viral.50` |
 
@@ -331,23 +332,27 @@ store rather than the app:
 
 A bank transfer still sits beside all this on the web, as it always did.
 
-### The free day
+### The first day
 
-The first day is free, and now asks for **nothing at all**: no card, no payment
-method, nothing to cancel. The stores sell no one-day trial (Apple's shortest
-introductory offer is three days), and taking a card for a trial would be the
-very thing they refuse — so the day is given on the account.
-`studioAppTrial` grants 24 hours of the whole team, once per account ever, kept
-by `trialUsedAtMs` written in the same transaction as the record of it, and
-refused to anyone who has already paid or already has a workspace running. The
-web keeps its own card-checked trial.
+24 hours of the whole team, once per account ever, wherever it was taken. The
+website sells it for a dollar. In the app **the store decides**: while neither
+lists `vexa.trial.day` the day is free and asks for nothing at all
+(`studioAppTrial`), and from the moment one sells it, that store's own price is
+asked for there. Taking the product off sale makes the day free again.
+
+The two never meet twice. Before a day or a plan is sold, `beforePaying`
+(`src/money.ts`) asks the server to open whatever this account has already paid
+for, on the website or here, so nobody is charged for what they have. It also
+proves the address first, because a workspace opens only on a proved one. And
+should two payments meet before there is a workspace, the dearer one opens it
+and the other becomes credits (`addPrepaid`, `studio/plans.ts`).
 
 ## Before the first real rupee
 
-1. **App Store Connect** — the six non-renewing subscriptions and three
+1. **App Store Connect** — the seven non-renewing subscriptions and four
    consumables above, under `com.vexavelocity.com`, submitted with the first
    build. A product that is not approved cannot be bought, and review will try.
-2. **Play Console** — the same ten as one-time products, plus Setup, API
+2. **Play Console** — the same eleven as one-time products, plus Setup, API
    access: link this GCP project and invite the functions' runtime service
    account with *View financial data*. Until that is done `studioIapConfirm`
    refuses with "We cannot reach Google Play" and logs why — it never tells a

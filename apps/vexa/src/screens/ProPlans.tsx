@@ -19,7 +19,7 @@ import { Btn, Lede, Page, SectionTitle, Segment, Sheet, Stagger, Tag, useToast }
 import { storeName, storePrices } from '../iap';
 import { refresh } from '../money';
 import { useWork } from '../net';
-import { IAP_PRODUCT_IDS, PLANS, PLAN_IDS, pkr, planPrice, productIdFor, usd, type PlanId } from '../plans';
+import { IAP_PRODUCT_IDS, PLANS, PLAN_IDS, TRIAL_PRODUCT, TRIAL_USD, pkr, planPrice, productIdFor, usd, type PlanId } from '../plans';
 import { useDb } from '../store';
 import { C, R } from '../theme';
 
@@ -43,8 +43,8 @@ export default function ProPlans() {
   const [yearly, setYearly] = useState(false);
   const [buying, setBuying] = useState<Exclude<Buying, { kind: 'viral' }> | null>(null);
   const [why, setWhy] = useState<PlanId | null>(null);
-  /** What the stores say these cost, by product id. Empty until they answer. */
-  const [listed, setListed] = useState<Record<string, string>>({});
+  /** What the stores say these cost, by product id. Null until they answer, and empty where there is no store. */
+  const [listed, setListed] = useState<Record<string, string> | null>(null);
 
   const billing = yearly ? 'year' : 'month';
 
@@ -61,6 +61,11 @@ export default function ProPlans() {
 
   const live = data.me.access !== 'none';
   const bought = buying?.kind === 'plan' ? planPrice(buying.plan, buying.billing) : null;
+  // The first day costs what the store says, and nothing where none sells it. Until the store answers the card names no
+  // price, so that "free" never turns into a figure in front of them.
+  // shortcut: pressed before the answer, or with no store in reach, the day is free. `studioAppTrial` can refuse it later.
+  const dayPrice = listed?.[TRIAL_PRODUCT];
+  const dayFree = listed !== null && !dayPrice;
 
   return (
     <>
@@ -73,14 +78,14 @@ export default function ProPlans() {
               <View style={st.free}>
                 <View style={st.freeHead}>
                   <SparkleIcon size={20} color={C.lime} />
-                  <Text style={st.freeTitle}>Your first day is free</Text>
-                  <Tag text="No charge" tone="green" />
+                  <Text style={st.freeTitle}>{dayFree ? 'Your first day is free' : 'Your first day'}</Text>
+                  {dayFree ? <Tag text="No charge" tone="green" /> : dayPrice ? <Tag text={dayPrice} tone="lime" /> : null}
                 </View>
                 <Text style={st.freeLine}>
-                  The whole team for 24 hours. No card, no payment method, nothing to cancel — when the day is over
-                  Vexa simply stops until you choose a plan. One free day per account.
+                  The whole team for 24 hours. {dayFree ? 'No card, no payment method, nothing to cancel' : 'Nothing renews by itself'} —
+                  when the day is over Vexa simply stops until you choose a plan. One first day per account.
                 </Text>
-                <Btn label="Start my free day" onPress={() => setBuying({ kind: 'trial' })} full />
+                <Btn label="Start my first day" onPress={() => setBuying({ kind: dayPrice ? 'day' : 'trial' })} full />
               </View>
             </Glass>
           </Stagger>
@@ -95,19 +100,21 @@ export default function ProPlans() {
                   {data.me.access === 'none'
                     ? 'No plan running'
                     : data.me.access === 'trial'
-                      ? 'Your free day is running'
+                      ? 'Your first day is running'
                       : `You are on ${PLANS[data.me.plan!].short}`}
                 </Text>
                 <Text style={st.nowSub}>
                   {data.me.access === 'none'
-                    ? 'Pick one below, or start with the free day.'
+                    ? data.me.trialUsed
+                      ? 'Pick one below to start.'
+                      : 'Pick one below, or start with your first day.'
                     : data.me.access === 'trial'
-                      ? `The whole team until ${ends(data.me.renews)} · nothing charged`
+                      ? `The whole team until ${ends(data.me.renews)} · nothing renews by itself`
                       : `Paid to ${ends(data.me.renews)} · nothing renews by itself`}
                 </Text>
               </View>
               <Tag
-                text={data.me.access === 'none' ? 'None' : data.me.access === 'trial' ? 'Free day' : 'Running'}
+                text={data.me.access === 'none' ? 'None' : data.me.access === 'trial' ? 'First day' : 'Running'}
                 tone={data.me.access === 'none' ? 'dim' : data.me.access === 'trial' ? 'lime' : 'green'}
               />
             </View>
@@ -148,7 +155,7 @@ export default function ProPlans() {
                     {yearly ? <Tag text={`billed ${usd(price.charged)} a year`} /> : null}
                   </View>
                   <Text style={st.pkr}>
-                    {listed[productIdFor(id, billing)]
+                    {listed?.[productIdFor(id, billing)]
                       ? `${listed[productIdFor(id, billing)]} charged by ${storeName()}`
                       : `PKR ${pkr(price.charged).toLocaleString('en-US')} in Pakistan`}
                   </Text>
@@ -201,15 +208,17 @@ export default function ProPlans() {
           what={
             buying.kind === 'trial'
               ? 'One day free — the whole team'
-              : buying.kind === 'plan'
-                ? `${PLANS[buying.plan].short} — ${buying.billing === 'year' ? 'one year' : '30 days'}`
-                : `${buying.days} credits`
+              : buying.kind === 'day'
+                ? 'One day — the whole team'
+                : buying.kind === 'plan'
+                  ? `${PLANS[buying.plan].short} — ${buying.billing === 'year' ? 'one year' : '30 days'}`
+                  : `${buying.days} credits`
           }
-          amount={bought?.charged ?? 0}
+          amount={buying.kind === 'day' ? TRIAL_USD : (bought?.charged ?? 0)}
           onClose={() => setBuying(null)}
           onPaid={() => {
             void work.run(refresh);
-            say(buying.kind === 'trial' ? 'Your free day has started' : 'Paid — Vexa is on');
+            say(data.me.access === 'trial' ? 'Your first day has started' : 'Paid — Vexa is on');
             setBuying(null);
           }}
         />

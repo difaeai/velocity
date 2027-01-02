@@ -30,13 +30,15 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { logger } from 'firebase-functions';
+import type { HttpsError } from 'firebase-functions/v2/https';
 
 import { overBudget } from '../ai/config';
 import { db, storage } from '../lib/firebase';
 import { geminiReady, geminiSpeech } from './gemini';
+import { renderReel, type ReelPlan } from './reel';
 import { stockQuery } from './stockSearch';
 import { sdb, workspaceBrand, wsPath } from './workspace';
-import { SAFETY_POLICY_VERSION } from './safety';
+import { inspectVideo, SAFETY_POLICY_VERSION } from './safety';
 
 /** Where the admin's libraries live in the bucket. */
 export const MUSIC_FOLDER = 'socialMusic/';
@@ -476,4 +478,37 @@ export async function underlay(params: {
     note: notes.filter(Boolean).join(', '),
     cleanup,
   };
+}
+
+/**
+ * The reel, drawn and past the look every finished film gets.
+ *
+ * Google takes a close hand or a parked car for something it is not in about
+ * one reel of four, and one such clip used to cost the whole piece. The clip it
+ * stops at makes way for another of the same reel, and when that is refused too
+ * the words stand on `localImages`. The limits are never touched. `passed` is
+ * false when even that was refused or nobody could look: the caller decides.
+ */
+export async function renderChecked(
+  plan: ReelPlan,
+  opts: NonNullable<Parameters<typeof renderReel>[1]>,
+): Promise<{ bytes: Buffer; clips: string[]; passed: boolean }> {
+  let clips = opts.localClips ?? [];
+  for (let again = false; ; again = true) {
+    const bytes = await renderReel(plan, { ...opts, localClips: clips });
+    try {
+      await inspectVideo(bytes, { readText: false });
+      return { bytes, clips, passed: true };
+    } catch (e) {
+      // Only a refused picture has a second; a look that could not be done is not helped by another film.
+      const second = ((e as HttpsError).details as { second?: number } | undefined)?.second;
+      if (!second || !clips.length) return { bytes, clips, passed: false };
+      const bad = clips[(plan.beats.filter((b) => b.start < second).length - 1) % clips.length];
+      const rest = clips.filter((c) => c !== bad);
+      // One clip a beat, so the others stay under their own words.
+      const laid = plan.beats.map((_, i) => clips[i % clips.length]);
+      clips = again || !rest.length ? [] : laid.map((c, i) => (c === bad ? rest[(i + 1) % rest.length] : c));
+      logger.info('social: the safety check stopped at a clip; drawing the reel again', { second, clips: clips.length });
+    }
+  }
 }

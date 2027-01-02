@@ -23,7 +23,7 @@ on:
       - 'firestore.indexes.json'
       - 'storage.rules'
       - 'firebase.json'
-      - 'docs/**'
+      - 'hosting/**'
 
 # One deploy at a time, project-wide.
 #

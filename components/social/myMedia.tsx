@@ -19,8 +19,9 @@
  *   words it does not say.
  *
  * The files go straight to the bucket, which `storage.rules` guards by
- * workspace. Only a recording needs a call, because the words it says are a
- * document the renderer reads.
+ * workspace. A picture or clip is then checked, and the team never uses one that
+ * was not; a recording is registered, because the words it says are a document
+ * the renderer reads.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -31,6 +32,7 @@ import { storage } from '@/lib/firebase';
 import { useWorkspace } from '@/lib/workspace';
 import { Button, Card } from '@/components/ui';
 import { colors } from '@/lib/config';
+import { haveRights } from './ownMedia';
 
 const MAX_PICTURE_MB = 25;
 const MAX_CLIP_MB = 60;
@@ -53,7 +55,7 @@ export function MyMedia() {
         title="Your pictures"
         accept="image/*"
         maxMb={MAX_PICTURE_MB}
-        blurb="Photographs of you, your shop, your work, your customers. They sit behind the words of any piece that found no footage, instead of a picture a model drew."
+        blurb="Photographs of your products, your shop and where you work. A picture with a face in it is refused. They sit behind the words of any piece that found no footage, instead of a picture a model drew."
       />
       <Files
         kind="clip"
@@ -107,21 +109,24 @@ function Files({
     setError(null);
     try {
       await work();
-      await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That did not work.');
     } finally {
+      // After a refusal too: the files before it are in.
+      await load();
       setBusy(false);
     }
   }
 
   const add = (files: File[]) =>
+    haveRights(kind) &&
     run(async () => {
       for (const file of files) {
         // storage.rules refuses a bigger one with an error nobody could read.
         if (file.size > maxMb * 1024 * 1024) throw new Error(`${file.name} is over ${maxMb} MB.`);
         const name = `${Date.now()}-${file.name.replace(/[^\w.-]/g, '').slice(-60) || `${kind}.bin`}`;
         await uploadBytes(ref(storage, `${at}/${name}`), file, { contentType: file.type || undefined });
+        await myMediaApi.screen({ kind, name, consentConfirmed: true });
       }
     });
 
@@ -159,7 +164,7 @@ function Files({
           if (files.length) void add(files);
         }}
       />
-      {busy ? <span style={{ fontSize: 12.5, color: colors.muted, marginLeft: 8 }}>Uploading…</span> : null}
+      {busy ? <span style={{ fontSize: 12.5, color: colors.muted, marginLeft: 8 }}>Uploading and checking…</span> : null}
       {error ? <p style={{ fontSize: 12.5, color: colors.danger, margin: '8px 0 0' }}>{error}</p> : null}
     </section>
   );

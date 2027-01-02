@@ -19,7 +19,7 @@
  * words — Roman Urdu, English, or both in one line — and it does the thing and
  * says what it did:
  *
- *   "03441563032 ko drivers mein add karo"   → recruit + invite that number
+ *   "03123456789 ko drivers mein add karo"   → recruit + invite that number
  *   "F-7 mein sab drivers ko demand bhejo"   → alert the drivers around F-7
  *   "status"                                  → what the channel is doing
  *   "alerts on" / "alerts off"                → the master switch
@@ -138,7 +138,7 @@ export function normaliseArea(raw: string): string {
  * The first Pakistani mobile in a sentence, however it was typed.
  *
  * Reads digit runs rather than one shape, because the same number arrives as
- * `03441563032`, `0344 1563032`, `+92 344 156 3032` and `92-344-1563032`
+ * `03123456789`, `0312 3456789`, `+92 312 345 6789` and `92-312-3456789`
  * depending on whose contact card it was copied from. `toWhatsAppNumber` is the
  * judge of what is actually a mobile, so "20 km" and "F-7" cannot become one.
  */
@@ -236,7 +236,7 @@ export function deskAdmins(): string[] {
     .filter((n): n is string => n !== null);
 }
 
-/** `923441563032` → `+92 344 1563032`, how a number is read back to a person. */
+/** `923123456789` → `+92 312 3456789`, how a number is read back to a person. */
 function pretty(phone: string): string {
   return `+${phone.slice(0, 2)} ${phone.slice(2, 5)} ${phone.slice(5)}`;
 }

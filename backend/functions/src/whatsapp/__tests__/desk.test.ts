@@ -14,22 +14,22 @@ import { findPhone, normaliseArea, readDeskCommand } from '../desk';
 
 describe('readDeskCommand — adding a driver', () => {
   it.each([
-    '03441563032 isko drivers main add kro',
-    '0344 1563032 ko drivers mein add karo',
-    '+92 344 1563032 add karo',
-    '92-344-1563032 driver banao',
-    '03441563032',
+    '03123456789 isko drivers main add kro',
+    '0312 3456789 ko drivers mein add karo',
+    '+92 312 3456789 add karo',
+    '92-312-3456789 driver banao',
+    '03123456789',
   ])('reads "%s" as an add', (text) => {
-    expect(readDeskCommand(text)).toEqual({ kind: 'add', phone: '923441563032' });
+    expect(readDeskCommand(text)).toEqual({ kind: 'add', phone: '923123456789' });
   });
 
   it.each([
-    '03441563032 hatao',
-    'band karo 03441563032',
-    '03441563032 ko remove kar do',
-    '03441563032 block',
+    '03123456789 hatao',
+    'band karo 03123456789',
+    '03123456789 ko remove kar do',
+    '03123456789 block',
   ])('reads "%s" as a removal', (text) => {
-    expect(readDeskCommand(text)).toEqual({ kind: 'remove', phone: '923441563032' });
+    expect(readDeskCommand(text)).toEqual({ kind: 'remove', phone: '923123456789' });
   });
 });
 

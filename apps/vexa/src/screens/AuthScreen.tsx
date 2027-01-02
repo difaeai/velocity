@@ -191,13 +191,13 @@ export default function AuthScreen({ onDone }: { onDone: () => void }) {
               </Text>
             </Pressable>
 
-            {/* Somebody who already has an account is not being sold a free day;
+            {/* Somebody who already has an account is not being sold a first day;
                 they are being let back in. The box only belongs to signing up. */}
             {joining ? (
               <Glass style={{ alignSelf: 'stretch', marginTop: 18 }} radius={R.md}>
                 <Text style={st.note}>
-                  This is the same account as the Vexa web console. Your first day is free — you pick a plan after you
-                  are in.
+                  This is the same account as the Vexa web console. You start with one day of the whole team, and pick a
+                  plan after you are in.
                 </Text>
               </Glass>
             ) : null}

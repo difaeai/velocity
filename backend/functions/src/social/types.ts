@@ -525,6 +525,8 @@ export interface MediaAsset {
   slide: number;
   /** Alt text, for the networks that take it. */
   alt: string;
+  /** The safety policy a film of ours was looked at under as it was made; the review at the end does not look again. */
+  looked?: number | null;
 }
 
 export interface PublishResult {
