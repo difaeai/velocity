@@ -68,6 +68,7 @@
         }
       ],
       "expo-iap",
+      "./plugins/withLocalOnnxRuntimePod",
       "expo-video",
       "expo-asset"
     ],

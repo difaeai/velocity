@@ -100,7 +100,7 @@ describe('a card payment Stripe has proved', () => {
 
     const pay = (await db().doc('studioPayments/cs_test_a0HeNkmnCQnUkgYJW96VvqGWJ6FfQYsmZetDSzqMeQt4U1U1J3sOh3FMv6').get()).data();
     expect(pay).toMatchObject({ kind: 'trial', plan: 'all', amountUsd: 1, method: 'card', status: 'approved', decidedBy: 'stripe' });
-    // `startTerms` reads this and gives 24 hours instead of a month.
+    // `startTerms` reads this and gives 24 paid hours instead of a month.
     expect((await db().doc(`studioUsers/${UID}`).get()).get('prepaid')).toMatchObject({ plan: 'all', trial: true });
   });
 
