@@ -129,8 +129,9 @@ request goes through before anything happens — chat and meetings, content brie
 and change requests, ads, research, outreach, instructions to the team, the
 month's plan, captions, and the description of the business given at sign-up.
 
-One feature was **withdrawn** for this review: publishing a video the app did not
-render itself. Reading one frame every two seconds is fair evidence for footage
+Two capabilities were **withdrawn** for this review, both about video the app did
+not render itself: publishing such a video, and asking for a piece "like" a video
+given by link or upload. Reading one frame every two seconds is fair evidence for footage
 we screened before using it, and weak evidence for an arbitrary upload, so that
 path now refuses. A customer's own clip is still welcome as footage inside a reel
 Vexa renders, where it has been screened frame by frame first.

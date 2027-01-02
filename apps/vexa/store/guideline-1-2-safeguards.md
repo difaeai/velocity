@@ -192,9 +192,10 @@ works from what the customer types or uploads, not a catalogue to pick from.
 ### Templates removed in response to this review
 
 **None, because there were none to remove.** Nor was any template withdrawn, for
-the same reason. One *feature* was withdrawn for this review — publishing a video
-the app did not render itself — and that, with everything else that changed, is
-set out in section 7.
+the same reason. Two *capabilities* were withdrawn for this review, both about
+video the app did not render itself — publishing such a video, and asking for a
+piece "like" a video given by link or upload — and those, with everything else
+that changed, are set out in section 7.
 
 ## 5. Blocked prompts, keywords and patterns
 
@@ -343,6 +344,12 @@ Reading one frame every two seconds is fair evidence for footage we screened
 before using it and weak evidence for an arbitrary upload, so that path now
 refuses, in the app and again at the moment of publishing. A customer's own clip
 is still welcome as footage inside a reel Vexa cuts, where it is screened first.
+
+Paused with it, for the same reason and in the same release: **making a piece
+"like" a video given by link or upload.** Vexa would watch an external video and
+copy its structure; we cannot screen a video we do not hold, so that request is
+refused outright at `pipeline.ts`, as is attaching a video to a finished post.
+What remains is a reel Vexa renders herself from footage already screened.
 
 Nothing else was removed, because nothing else in the app did the things
 guideline 1.2 describes.
