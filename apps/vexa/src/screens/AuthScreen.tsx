@@ -21,7 +21,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Image, KeyboardAvoidingView, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { appSigninClaim, appSigninStart, appSigninUrl, signIn, signUp } from '../api';
+import { appSigninClaim, appSigninStart, appSigninUrl, signIn } from '../api';
 import { useEnter } from '../anim';
 import Avatar from '../components/Avatar';
 import Backdrop from '../components/Backdrop';
@@ -101,7 +101,9 @@ export default function AuthScreen({ onDone }: { onDone: () => void }) {
     form.run(async () => {
       setFault('');
       try {
-        await hydrate(joining ? await signUp(email, password) : await signIn(email, password));
+        // Only signing in: a new account cannot be made with an email here. See
+        // the note on the sign-up branch below.
+        await hydrate(await signIn(email, password));
         onDone();
       } catch (e) {
         setFault(e instanceof Error && e.message ? e.message : 'That did not work. Try again.');
@@ -135,8 +137,23 @@ export default function AuthScreen({ onDone }: { onDone: () => void }) {
 
           <Animated.View style={[st.body, body]}>
             <Btn label="Continue with Google" busy={google.busy} disabled={busy} onPress={withGoogle} full />
-            <Text style={st.or}>{joining ? 'or make one with an email and a password' : 'or with the email and password you already had'}</Text>
+            <Text style={st.or}>
+              {joining ? 'This is how a new account is made' : 'or with the email and password you already had'}
+            </Text>
 
+            {/**
+             * A new account is Google only, because the server cannot finish an
+             * email one: `studioSendEmailCode` refuses with "Email sign-up is not
+             * open yet" whenever no sending mailbox is configured, and none is in
+             * production — so the address can never be verified, and an
+             * unverified address is refused a workspace. Offering the form here
+             * took the customer's free day and left them with no way in. Signing
+             * in with an email still works, and customers who made one while a
+             * mailbox existed still use it, so only the sign-up form is gone.
+             * Put it back when a mailbox is connected and a code really arrives.
+             */}
+            {joining ? null : (
+              <>
             <Field
               label="EMAIL"
               value={email}
@@ -154,20 +171,18 @@ export default function AuthScreen({ onDone }: { onDone: () => void }) {
                 setPassword(v);
                 setFault('');
               }}
-              placeholder={joining ? 'At least 6 characters' : '••••••••'}
+              placeholder="••••••••"
               secure
             />
+              </>
+            )}
 
             {fault ? <Text style={st.err}>{fault}</Text> : null}
             {google.slow || form.slow ? <Text style={st.slow}>Slow connection — still going.</Text> : null}
 
-            <Btn
-              label={form.busy ? 'One moment…' : joining ? 'Create my account' : 'Sign in'}
-              busy={form.busy}
-              disabled={!ready || busy}
-              onPress={go}
-              full
-            />
+            {joining ? null : (
+              <Btn label={form.busy ? 'One moment…' : 'Sign in'} busy={form.busy} disabled={!ready || busy} onPress={go} full />
+            )}
 
             <Pressable onPress={() => setJoining(!joining)} hitSlop={8} style={st.swap}>
               <Text style={st.swapText}>

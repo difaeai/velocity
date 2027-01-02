@@ -156,9 +156,12 @@ export default function PayCard({
   const opened = async (a: Account) => {
     if (buying.kind === 'viral') { await refresh(); return; }
     if (!a.wid) {
-      // The payment it opens on is the one that was just made; a second call
-      // with a workspace already open is refused by the server, not by us.
-      await call('studioCreateWorkspace', {}, a).catch(() => undefined);
+      // The payment it opens on is the one that was just made. This must not be
+      // swallowed: without a workspace every screen tells the customer to start
+      // a free day they have already started, and the one refusal that happens
+      // in practice — an unverified address — is answered by the code `submit`
+      // sends when it sees it.
+      await call('studioCreateWorkspace', {}, a);
       await hydrate(await newToken(a));
       return;
     }
@@ -183,8 +186,14 @@ export default function PayCard({
 
         if (trial) {
           // Nothing is charged and nothing is held: the day is given on the
-          // account, and the server is what refuses a second one.
-          await call('studioAppTrial', {}, a);
+          // account, and the server is what refuses a second one. A day already
+          // spent still has to open the workspace — an earlier attempt that took
+          // the day and then failed to open one is exactly the state this has to
+          // get the customer out of, and the button they are told to press is
+          // this one.
+          await call('studioAppTrial', {}, a).catch((e) => {
+            if (!/already had your free day/i.test(says(e, ''))) throw e;
+          });
           return await through(a);
         }
         if (!sku) return setFault('There is nothing to buy here.');
