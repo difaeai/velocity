@@ -3,7 +3,7 @@ import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall } from '../lib/sessionCallable';
 import { z } from 'zod';
 import { db, FieldValue, SCHEDULE_REGION } from '../lib/firebase';
-import { requireAuth } from '../lib/guards';
+import { input as asked, requireAuth } from '../lib/guards';
 import { rateLimit } from '../lib/ratelimit';
 import { loadCredentials } from '../social/accounts';
 import { refreshAssetUrl } from '../social/assets';
@@ -131,17 +131,19 @@ export const vexaViralSubmit = accountCall(
   async (req) => {
     const { uid } = requireAuth(req);
     await refuseUnsafe(req);
-    const input = z
-      .object({ url: z.string().max(500), brief: z.string().trim().max(1600).default(''), requestId: key })
-      .parse(req.data);
-    const url = instagramReel(input.url);
+    const ask = asked(
+      z.object({ url: z.string().max(500), brief: z.string().trim().max(1600).default(''), requestId: key }),
+      req.data,
+      'Give the reel\u2019s link, and a line about what you want made from it.',
+    );
+    const url = instagramReel(ask.url);
     const wid = currentWorkspace();
     // The same source in the same workspace is one campaign, including after a client timeout.
     const id = hash(wid + ':' + url);
     const parent = campaigns(uid, wid).doc(id);
     const wallet = db.doc('studioUsers/' + uid);
     const [existing, funds] = await Promise.all([parent.get(), wallet.get()]);
-    if (existing.exists && (!existing.get('cancelled') || existing.get('requestId') === input.requestId)) return { id };
+    if (existing.exists && (!existing.get('cancelled') || existing.get('requestId') === ask.requestId)) return { id };
     if (Math.max(funds.get('viralCredits') || 0, funds.get('viralTestCredits') || 0) < VIRAL_PRICE)
       throw new HttpsError('failed-precondition', 'Add $50 in campaign credits first.');
     await rateLimit(uid, 'viralSubmit', 12, 3600);
@@ -155,7 +157,7 @@ export const vexaViralSubmit = accountCall(
         'failed-precondition',
         'No reel publishing profiles are connected yet. Your credits are still available.',
       );
-    if (!caption && input.brief.length < 12)
+    if (!caption && ask.brief.length < 12)
       throw new HttpsError(
         'failed-precondition',
         'Instagram verified the link but did not share its content. Describe the reel and your offer so the team can adapt it. Your credits are still available.',
@@ -164,27 +166,27 @@ export const vexaViralSubmit = accountCall(
       throw new HttpsError('resource-exhausted', 'The distribution roster exceeds the campaign transaction limit.');
     await db.runTransaction(async (tx) => {
       const [old, balance] = await tx.getAll(parent, wallet);
-      if (old.exists && (!old.get('cancelled') || old.get('requestId') === input.requestId)) return;
+      if (old.exists && (!old.get('cancelled') || old.get('requestId') === ask.requestId)) return;
       const sandbox = Number(balance.get('viralCredits') || 0) < VIRAL_PRICE;
       const field = sandbox ? 'viralTestCredits' : 'viralCredits';
       if (Number(balance.get(field) || 0) < VIRAL_PRICE)
         throw new HttpsError('failed-precondition', 'Add $50 in campaign credits first.');
       const results: Results = {};
       for (const [i, target] of targets.entries()) {
-        const variant = hash(parent.path + ':' + input.requestId + ':' + target.platform + ':' + target.externalId);
+        const variant = hash(parent.path + ':' + ask.requestId + ':' + target.platform + ':' + target.externalId);
         results[variant] = { name: target.name, platform: target.platform, state: 'queued' };
         tx.set(parent.collection('variants').doc(variant), { ...target, index: i, state: 'queued', attempt: 1 });
       }
       tx.set(parent, {
         url,
         sourceCaption: caption,
-        brief: input.brief || caption.slice(0, 400),
+        brief: ask.brief || caption.slice(0, 400),
         uid,
         wid,
         at: Date.now(),
         sandbox,
         cancelled: false,
-        requestId: input.requestId,
+        requestId: ask.requestId,
         results,
       });
       tx.update(wallet, { [field]: FieldValue.increment(-VIRAL_PRICE) });
@@ -342,7 +344,7 @@ export const vexaViralDesk = accountCall(async (req) => {
   const ctx = requireAuth(req),
     wid = currentWorkspace();
   const admin = isHouse() && ctx.role === 'admin';
-  const { after } = z.object({ after: referral.omit({ variant: true }).optional() }).parse(req.data);
+  const { after } = asked(z.object({ after: referral.omit({ variant: true }).optional() }), req.data, 'Start again from the top of the list.');
   const wallet = await db.doc('studioUsers/' + ctx.uid).get();
   let q = (admin ? db.collectionGroup('viralCampaigns') : campaigns(ctx.uid, wid)).orderBy('at', 'desc');
   if (after) {
@@ -376,7 +378,7 @@ export const vexaViralDesk = accountCall(async (req) => {
 
 export const vexaViralPreview = accountCall(async (req) => {
   const { uid } = requireAuth(req);
-  const { campaign, variant } = z.object({ campaign: key, variant: key }).parse(req.data);
+  const { campaign, variant } = asked(z.object({ campaign: key, variant: key }), req.data, 'Choose a campaign and which version to preview.');
   const parent = campaigns(uid, currentWorkspace()).doc(campaign);
   const [p, d] = await db.getAll(parent, parent.collection('variants').doc(variant));
   if (!p.exists || p.get('cancelled') || !p.get('results')[variant] || !d.get('asset'))
@@ -387,7 +389,7 @@ export const vexaViralPreview = accountCall(async (req) => {
 
 export const vexaViralCancel = accountCall(async (req) => {
   const { uid } = requireAuth(req);
-  const { campaign } = z.object({ campaign: key }).parse(req.data);
+  const { campaign } = asked(z.object({ campaign: key }), req.data, 'Choose the campaign to stop.');
   const ref = campaigns(uid, currentWorkspace()).doc(campaign);
   await db.runTransaction(async (tx) => {
     const p = await tx.get(ref);
@@ -419,13 +421,15 @@ export const vexaViralReview = onCall({ invoker: 'public', timeoutSeconds: 540, 
   const ctx = requireAuth(req);
   if (ctx.role !== 'admin' || ctx.token.ws !== undefined)
     throw new HttpsError('permission-denied', 'The distribution account owner reviews this reel.');
-  const v = referral
-    .extend({
+  const v = asked(
+    referral.extend({
       action: z.enum(['preview', 'publish', 'retry', 'reset']),
       tiktok: choices.optional(),
       caption: z.string().trim().min(1).max(1800).optional(),
-    })
-    .parse(req.data);
+    }),
+    req.data,
+    'Choose a campaign, a version, and what to do with it.',
+  );
   const parent = campaigns(v.uid, v.wid).doc(v.campaign),
     ref = parent.collection('variants').doc(v.variant);
   const [p, d] = await db.getAll(parent, ref);
@@ -499,7 +503,7 @@ export const vexaViralReview = onCall({ invoker: 'public', timeoutSeconds: 540, 
 
 export const vexaViralInsights = accountCall(async (req) => {
   const ctx = requireAuth(req);
-  const v = referral.parse(req.data);
+  const v = asked(referral, req.data, 'Choose your campaign.');
   if (!(isHouse() && ctx.role === 'admin') && (ctx.uid !== v.uid || currentWorkspace() !== v.wid))
     throw new HttpsError('permission-denied', 'Choose your campaign.');
   const ref = campaigns(v.uid, v.wid).doc(v.campaign).collection('variants').doc(v.variant);
