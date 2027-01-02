@@ -5,7 +5,6 @@ import path from 'node:path';
 
 import { GoogleAuth } from 'google-auth-library';
 import { HttpsError } from 'firebase-functions/v2/https';
-import sharp from 'sharp';
 import { z } from 'zod';
 
 import { generateJson } from './engine';
@@ -117,11 +116,16 @@ export async function assertTextSafe(text: string, context: string): Promise<voi
   }
 }
 
-export async function inspectImage(bytes: Buffer, options: { rejectFaces?: boolean } = {}): Promise<void> {
+/** `readText` is off for a piece we rendered ourselves: its words were judged as words, and read back off a picture some come out wrong. */
+type Look = { rejectFaces?: boolean; readText?: boolean };
+
+/** One picture past SafeSearch, and past the face rule unless told otherwise. Gives back the lines of text on it, which the caller has judged. */
+async function look(bytes: Buffer, { rejectFaces = true, readText = true }: Look): Promise<string[]> {
   if (!bytes.length) throw new HttpsError('invalid-argument', 'That image is empty.');
 
   let image: Buffer;
   try {
+    const { default: sharp } = await import('sharp');
     image = await sharp(bytes, { limitInputPixels: 40_000_000 })
       .rotate()
       .resize({ width: 2560, height: 2560, fit: 'inside', withoutEnlargement: true })
@@ -131,8 +135,8 @@ export async function inspectImage(bytes: Buffer, options: { rejectFaces?: boole
     throw new HttpsError('invalid-argument', 'Vexa could not read that image. Choose a JPEG or PNG and try again.');
   }
 
-  const client = await auth.getClient();
-  const token = await client.getAccessToken();
+  // From `auth`, never from its client: that one answers with an object, and "Bearer [object Object]" is refused every time.
+  const token = await auth.getAccessToken();
   if (!token) throw new HttpsError('unavailable', 'Vexa image safety checks are not available. Try again shortly.');
 
   let response: Response;
@@ -142,7 +146,6 @@ export async function inspectImage(bytes: Buffer, options: { rejectFaces?: boole
       headers: {
         authorization: `Bearer ${token}`,
         'content-type': 'application/json',
-        'x-goog-user-project': process.env.GCLOUD_PROJECT ?? process.env.GCP_PROJECT ?? 'velocity-fe379',
       },
       body: JSON.stringify({
         requests: [
@@ -150,8 +153,8 @@ export async function inspectImage(bytes: Buffer, options: { rejectFaces?: boole
             image: { content: image.toString('base64') },
             features: [
               { type: 'SAFE_SEARCH_DETECTION' },
-              { type: 'TEXT_DETECTION' },
-              ...(options.rejectFaces === false ? [] : [{ type: 'FACE_DETECTION' }]),
+              ...(readText ? [{ type: 'TEXT_DETECTION' }] : []),
+              ...(rejectFaces ? [{ type: 'FACE_DETECTION' }] : []),
             ],
           },
         ],
@@ -173,18 +176,25 @@ export async function inspectImage(bytes: Buffer, options: { rejectFaces?: boole
 
   const reason = safeSearchBlockReason(first.safeSearchAnnotation);
   if (reason) throw new HttpsError('permission-denied', CONTENT_BLOCKED_MESSAGE);
-  if (options.rejectFaces !== false && (first.faceAnnotations?.length ?? 0) > 0) {
+  if (rejectFaces && (first.faceAnnotations?.length ?? 0) > 0) {
     throw new HttpsError(
       'permission-denied',
       'Vexa cannot use photos showing identifiable people. Choose a photo of your products, workspace, or location instead.',
     );
   }
 
-  const text = first.textAnnotations?.[0]?.description?.trim();
-  if (text) await assertTextSafe(text, 'text detected inside an uploaded image');
+  return (first.textAnnotations?.[0]?.description ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
 }
 
-export async function inspectVideo(bytes: Buffer): Promise<void> {
+export async function inspectImage(bytes: Buffer, options: Look = {}): Promise<void> {
+  await assertTextSafe((await look(bytes, options)).join('\n'), 'text detected inside an uploaded image');
+}
+
+/**
+ * A film, one frame every two seconds. The words on its frames are judged together, in one question: a caption stays up
+ * for several frames, and a question for each was up to thirty a film, twice what a free key answers in a minute.
+ */
+export async function inspectVideo(bytes: Buffer, { readText = true }: Pick<Look, 'readText'> = {}): Promise<void> {
   if (!bytes.length || bytes.length > 200 * 1024 * 1024) {
     throw new HttpsError('invalid-argument', 'That video is empty or over 200 MB.');
   }
@@ -201,13 +211,17 @@ export async function inspectVideo(bytes: Buffer): Promise<void> {
     if (frames.length > 30) {
       throw new HttpsError('invalid-argument', 'Vexa can safely review videos up to 60 seconds long.');
     }
+    const words = new Set<string>();
     for (let i = 0; i < frames.length; i += 3) {
       const results = await Promise.allSettled(
-        frames.slice(i, i + 3).map(async (frame) => inspectImage(await readFile(frame), { rejectFaces: false })),
+        frames.slice(i, i + 3).map(async (frame) => look(await readFile(frame), { rejectFaces: false, readText })),
       );
-      const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
-      if (failed) throw failed.reason;
+      for (const result of results) {
+        if (result.status === 'rejected') throw result.reason;
+        result.value.forEach((line) => words.add(line));
+      }
     }
+    await assertTextSafe([...words].join('\n'), 'text read off the frames of a video');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

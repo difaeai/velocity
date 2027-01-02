@@ -95,6 +95,9 @@ describe('a reel booked for its own minute', () => {
     await db().doc('socialPosts/made').update({ script: { hook: 'Sasti ride' }, captions, search: { youtube: { title: 'A cheap ride' } } });
     expect(await approve('made', 'Sasti ride')).toEqual({ ...captions, youtube: 'A cheap ride' });
     expect(await approve('made', 'Akelay kyun jana?')).toEqual({ instagram: 'Akelay kyun jana?', facebook: 'Akelay kyun jana?', youtube: 'A cheap ride' });
+    // And the stamp is for the words as they now stand, or nothing would let it out.
+    const made = (await db().doc('socialPosts/made').get()).data() as SocialPost;
+    expect(made.safety).toMatchObject({ status: 'approved', fingerprint: postSafetyFingerprint(made) });
     // No per-network captions written: YouTube takes the caption's first line.
     await seed('own', Date.now() + 10 * 60_000, []);
     expect(await approve('own', 'Akelay kyun jana?\nSath jao')).toMatchObject({ instagram: 'Akelay kyun jana?\nSath jao', youtube: 'Akelay kyun jana?' });

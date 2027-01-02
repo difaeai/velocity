@@ -2290,9 +2290,9 @@ export const adminDesignAd = deskCall('ads', { asks: 0.02, timeoutSeconds: 120 }
   if (!parsed.success || parsed.data.chat[parsed.data.chat.length - 1].from !== 'you') {
     throw new HttpsError('invalid-argument', 'Say what you want from the campaign.');
   }
-  for (const turn of parsed.data.chat) {
-    if (turn.from === 'you') await assertTextSafe(turn.text, 'user advertising prompt');
-  }
+  // All their turns in one question: the whole chat comes back with every message, and one each was a minute's allowance by the tenth.
+  const said = parsed.data.chat.filter((turn) => turn.from === 'you').map((turn) => turn.text);
+  await assertTextSafe(said.join('\n'), 'user advertising prompt');
   const cfg = await adsConfig();
   const bench = await benchmarksNow(cfg);
   const res = await designAd({ chat: parsed.data.chat, draft: parsed.data.draft ?? null, cfg, bench });

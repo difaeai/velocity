@@ -102,6 +102,14 @@ describe('claimForPublish', () => {
     expect(await status()).toBe('ready');
   });
 
+  it('knows an approved piece again in whatever order the database gives its fields back', () => {
+    const post = { format: 'post', media: [image], captions: { facebook: 'f', instagram: 'i' }, script: { hook: 'h', cta: 'c', frames: ['a', 'b'] } };
+    const again = { ...post, captions: { instagram: 'i', facebook: 'f' }, script: { frames: ['a', 'b'], cta: 'c', hook: 'h' } };
+    const edited = { ...post, script: { ...post.script, frames: ['b', 'a'] } };
+    expect(postSafetyFingerprint(again as never)).toBe(postSafetyFingerprint(post as never));
+    expect(postSafetyFingerprint(edited as never)).not.toBe(postSafetyFingerprint(post as never));
+  });
+
   it('refuses pieces without current approval under the safety policy', async () => {
     await seed({ safety: null });
     await expect(claimForPublish(ID)).rejects.toMatchObject({ code: 'failed-precondition' });

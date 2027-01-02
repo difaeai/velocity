@@ -3713,9 +3713,9 @@ export interface VoiceLineDoc {
 }
 
 /**
- * The owner's own material. Pictures and clips are uploaded straight to the
- * bucket (`components/social/ownMedia.ts`); only a recording needs a call,
- * because the words it says are a document.
+ * The owner's own material. All of it is uploaded straight to the bucket; a
+ * picture or clip is then checked, because the team uses nothing that is not,
+ * and a recording is registered, because the words it says are a document.
  */
 export const myMediaApi = {
   read: callable<Record<string, never>, { photos: OwnFile[]; clips: OwnFile[]; voice: VoiceLineDoc[]; strayVoiceFiles: number }>(
@@ -3727,6 +3727,8 @@ export const myMediaApi = {
   >('socialAddVoiceLine'),
   removeVoice: callable<{ id: string }, { ok: boolean }>('socialRemoveVoiceLine'),
   removeFile: callable<{ kind: 'photo' | 'clip'; name: string }, { ok: boolean }>('socialRemoveOwnFile'),
+  /** Deletes the file when it does not pass. A clip is looked at frame by frame, so it takes a while. */
+  screen: callable<{ kind: 'photo' | 'clip'; name: string; consentConfirmed: true }, { ok: boolean }>('socialScreenOwnMedia', 5 * 60_000),
 };
 
 export const adsApi = {

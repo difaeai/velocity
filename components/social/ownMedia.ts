@@ -23,6 +23,14 @@ export function ownFilesProblem(files: File[]): string | null {
   return null;
 }
 
+/** Asked before a file joins the library: the server takes none without this yes. */
+export const haveRights = (kind: 'photo' | 'clip'): boolean =>
+  window.confirm(
+    kind === 'photo'
+      ? 'Add only pictures you have the right to use: your products, your workplace, your location. A picture with a recognisable face in it is refused, whether or not they agreed. Vexa checks every picture before it can be used, and deletes what does not pass.'
+      : 'Add only video you have the right to use: your products, your workplace, your location. Nothing private or intimate. Vexa checks the video frame by frame before it can be used, and deletes what does not pass.',
+  );
+
 /** Into Storage, in the order they were picked: the backend reads them from there. */
 export function uploadOwnFiles(files: File[], path: (p: string) => string): Promise<string[]> {
   return Promise.all(

@@ -111,6 +111,12 @@ const RUN_TIMEOUT_SECONDS = 900;
 
 const postRef = (id: string) => sdb.doc(`socialPosts/${id}`);
 
+/** For `JSON.stringify`: the database gives the fields of one piece back in another order on every read. */
+const inOrder = (_key: string, value: unknown) =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+    : value;
+
 export function postSafetyFingerprint(post: SocialPost): string {
   const content = {
     angle: post.angle,
@@ -132,7 +138,7 @@ export function postSafetyFingerprint(post: SocialPost): string {
     })),
     clonedVoice: post.clonedVoice?.path ?? null,
   };
-  return createHash('sha256').update(JSON.stringify(content)).digest('hex');
+  return createHash('sha256').update(JSON.stringify(content, inOrder)).digest('hex');
 }
 
 async function reviewPostSafety(id: string, post: SocialPost): Promise<void> {
@@ -155,14 +161,14 @@ async function reviewPostSafety(id: string, post: SocialPost): Promise<void> {
           throw new HttpsError('unavailable', 'Vexa could not retrieve a video for its safety check. Try again.');
         }
         const [bytes] = await storage.bucket().file(asset.storagePath).download();
-        await inspectVideo(bytes);
+        await inspectVideo(bytes, { readText: false });
         continue;
       }
       if (!asset.storagePath) {
         throw new HttpsError('unavailable', 'Vexa could not retrieve an image for its safety check. Try again.');
       }
       const [bytes] = await storage.bucket().file(asset.storagePath).download();
-      await inspectImage(bytes);
+      await inspectImage(bytes, { readText: false });
     }
     await patch(id, {
       safety: { status: 'approved', policyVersion: SAFETY_POLICY_VERSION, fingerprint, reviewedAtMs: Date.now() },
@@ -1778,8 +1784,12 @@ async function sweep(): Promise<void> {
         if (out.made) {
           await patch(doc.id, {
             error: null,
+            safety: null,
             ...(doc.get('status') === 'failed' ? { status: 'awaiting_approval' as PostStatus } : {}),
           });
+          // The run reviewed it without this file, and nothing unreviewed joins the calendar. A refusal is written on the piece.
+          const made = (await postRef(doc.id).get()).data() as SocialPost;
+          await reviewPostSafety(doc.id, made).catch((e) => logger.warn('social: late media refused', { id: doc.id, error: (e as Error).message }));
         }
         if (out.error) await patch(doc.id, { error: `Could not make the picture or video: ${out.error}` });
       }
@@ -2227,7 +2237,8 @@ export const adminRequestSocialChanges = deskCall('content',
  * way out to the networks.
  */
 export const adminReviewSocialPost = deskCall('content', 
-  { timeoutSeconds: RUN_TIMEOUT_SECONDS, memory: '512MiB' },
+  // 1GiB because approving looks through the reel: the film, its frames and ffmpeg are all in memory at once.
+  { timeoutSeconds: RUN_TIMEOUT_SECONDS, memory: '1GiB' },
   async (req) => {
     const ctx = requireAuth(req);
     const parsed = z
@@ -2249,7 +2260,9 @@ export const adminReviewSocialPost = deskCall('content',
 
     const post = (await postRef(postId).get()).data() as SocialPost | undefined;
     if (!post) throw new HttpsError('not-found', 'No such post.');
-    await reviewPostSafety(postId, { ...post, ...(caption !== undefined ? { caption } : {}) });
+    // Reviewed as it will be stored: a new caption clears what was written for each network, and the stamp is for all of it.
+    const edited = caption !== undefined && caption !== post.caption ? newCaption(post, caption) : {};
+    await reviewPostSafety(postId, { ...post, ...edited });
     const ahead = post.publishAtMs ? post.publishAtMs > Date.now() : isAhead(post.date);
 
     // Approved means it goes out. `publishQueuedAtMs` is what the sweep below
@@ -2263,7 +2276,7 @@ export const adminReviewSocialPost = deskCall('content',
       publishQueuedAtMs: Date.now(),
       scheduled: ahead,
       error: null,
-      ...(caption !== undefined && caption !== post.caption ? newCaption(post, caption) : {}),
+      ...edited,
       ...(targets ? { targets } : {}),
     });
 
