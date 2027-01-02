@@ -18,6 +18,7 @@ vi.mock('../safety', async (load) => ({
 }));
 import type { CallableRequest } from 'firebase-functions/v2/https';
 
+import { dayKey } from '../../analytics';
 import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';
 
 const KEY = process.env.SOCIAL_TOKEN_KEY;
@@ -198,6 +199,19 @@ describe('an ad for app installs', () => {
     await refused('installs', 'does not know your app');
     await db().doc('system/socialAds').update({ link: 'https://apps.apple.com/pk/app/shop/id1' });
     await refused('installs', 'Android apps on Google Play only');
+  });
+});
+
+describe('the ad the desk proposes by itself', () => {
+  it('is drawn from the month’s plan, also when a post did well: money behind a live post is refused', async () => {
+    Object.assign(meta, { 'act_1/campaigns': { data: [] }, 'act_1/insights': { data: [] }, 'act_1/ads': { data: [] } });
+    const now = Date.now();
+    await db().doc('socialInsights/latest').set({ best: [{ mediaId: '17900000000000001', multiple: 2.4, postedAtMs: now - 86_400_000, hook: 'Eid sale' }] });
+    await db().doc(`socialPlans/${dayKey(now).slice(0, 7)}`).set({ ads: ['Winter shoes for students'] });
+    await run(adminSyncAds, {});
+    expect((await db().doc('system/socialAds').get()).get('lastSyncStatus')).toContain('Drew a campaign from this month');
+    expect((await db().collection('adDrafts').get()).docs.map((d) => d.get('brief'))).toEqual([expect.stringContaining('Winter shoes for students')]);
+    expect(posts).toEqual([]);
   });
 });
 

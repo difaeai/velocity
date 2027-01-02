@@ -1604,6 +1604,12 @@ async function syncAds(): Promise<string> {
   return status;
 }
 
+/**
+ * Money behind a post that is already live. Closed until such a post can go through the safety check again:
+ * `launchCampaign` refuses it, so the expert does not propose it either. The website's `TAKES_UNSCREENED` opens with this.
+ */
+const BOOSTS_LIVE_POSTS: boolean = false;
+
 /** How long the expert waits after one proposal before it makes another. */
 const PROPOSE_EVERY_MS = 7 * 86_400_000;
 
@@ -1636,7 +1642,7 @@ async function proposeIfIdle(cfg: AdsConfig, now: number): Promise<string | null
   // expert would draw a fresh one every three hours and bury them in drafts.
   if (!(await sdb.collection('adDrafts').limit(1).get()).empty) return null;
 
-  const read = await latestPageRead().catch(() => null);
+  const read = BOOSTS_LIVE_POSTS ? await latestPageRead().catch(() => null) : null;
   const best = (read?.best ?? []).find(
     // Instagram media ids are all digits; that is also the only kind Meta boosts as a post.
     (p) => /^\d{5,40}$/.test(p.mediaId) && p.multiple >= 1.5 && now - p.postedAtMs < 30 * 86_400_000,
@@ -2567,7 +2573,7 @@ export async function launchCampaign(params: {
 }) {
   const network = params.network ?? 'meta';
   await assertTextSafe(params.brief, 'user advertising prompt');
-  if (params.source?.kind === 'boost') {
+  if (params.source?.kind === 'boost' && !BOOSTS_LIVE_POSTS) {
     throw new HttpsError('failed-precondition', 'Boosting existing posts is paused until their content can be re-screened.');
   }
   const { cfg, token } = network === 'meta' ? await ready() : { cfg: await adsConfig(), token: '' };
