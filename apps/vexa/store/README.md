@@ -7,7 +7,7 @@ used by the person doing the submission.
 | File | What it is |
 |---|---|
 | `listing-play.md` | Every Google Play field, ready to paste, with the content-rating and data-safety answers that fit this app |
-| `listing-appstore.md` | Every App Store Connect field, plus the nine in-app products to create |
+| `listing-appstore.md` | Every App Store Connect field, plus the eleven in-app products to create |
 | `review-notes.md` | What to tell each reviewer so they can get past the sign-in and test a purchase |
 | `images/play/` | Icon (512×512), feature graphic (1024×500) and six phone screenshots (1242×2208) |
 | `images/ios/` | Six 6.9" iPhone screenshots (1320×2868) |
@@ -69,12 +69,12 @@ account.
 Blocked: Apple emailed a **6-digit code** to hassanzahir93@icloud.com to verify
 the trader contact details, and nothing else proceeds until it is entered. Then
 **Edit Legal Entity**, which is what unlocks the **Paid Apps Agreement** — and
-until that agreement is active no in-app purchase can exist on iOS, so the nine
+until that agreement is active no in-app purchase can exist on iOS, so the
 products cannot be created. It needs bank account and tax forms.
 
 ## What is still owed by a human
 
-1. **The nine in-app products**, created in both consoles with the exact ids in
+1. **The in-app products**, created in both consoles with the exact ids in
    `listing-appstore.md`, and submitted with the first build. A product that
    does not exist cannot be bought, and both reviewers will try to buy one.
 2. **Play Console → Setup → API access**: link this GCP project and invite the
@@ -87,3 +87,21 @@ products cannot be created. It needs bank account and tax forms.
 5. The backend deploy that carries `studioIapConfirm`, `studioAppTrial` and
    `studioDeleteAccount` (PR #239), with the `allUsers` invoker binding those
    callables need.
+
+## The first day at $0.99
+
+On the website the first day costs a dollar. In the app it is free until a store
+sells `vexa.trial.day`, so **the product is the switch**: nothing changes for
+anybody before it is on sale, and taking it off sale makes the day free again.
+In this order:
+
+1. The backend that knows the product is deployed.
+2. A build that knows it is in both stores. Older copies keep the free day.
+3. Create `vexa.trial.day` in both consoles: one-time, $0.99, and on Google Play
+   with *multi-quantity* off. Leave it inactive.
+4. Take the word *free* out of the two listings and put this in its place:
+   "YOUR FIRST DAY FOR $0.99 — the whole team for 24 hours. Nothing renews."
+   And in the review notes: "THE FIRST DAY is the one-time
+   purchase `vexa.trial.day`, 24 hours of the full product, once per account. It
+   is not offered to an account that has had its day on our website."
+5. Put the product on sale.

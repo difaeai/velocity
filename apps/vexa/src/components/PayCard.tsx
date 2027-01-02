@@ -12,16 +12,17 @@
  * nothing, so the sheet closes only once the backend has granted it and the
  * workspace has been read again.
  *
- * The first day is free and asks for nothing at all: the stores sell no
- * one-day trial, so it is given on the account — once, ever.
+ * The first day is a purchase like the others once a store lists
+ * `TRIAL_PRODUCT`. Until then it is free, asks for nothing at all, and is given
+ * on the account. Either way it is once, ever, and the website's dollar counts.
  */
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { ApiError, call, refresh as newToken, signIn, signUp, tokenStale, type Account } from '../api';
+import { call, refresh as newToken, signIn, signUp, tokenStale, type Account } from '../api';
 import { buy, canBuyInApp, storeName, storePrices, syncOwned } from '../iap';
-import { hydrate, refresh } from '../money';
+import { beforePaying, hydrate, refresh } from '../money';
 import { useWork } from '../net';
-import { VIRAL_PRODUCT, creditsProductId, pkr, productIdFor, usd, type Billing, type PlanId } from '../plans';
+import { TRIAL_PRODUCT, VIRAL_PRODUCT, creditsProductId, pkr, productIdFor, usd, type Billing, type PlanId } from '../plans';
 import { useDb } from '../store';
 import { C } from '../theme';
 import { CardIcon, PersonIcon, ShieldIcon } from './Icons';
@@ -33,12 +34,15 @@ const says = (e: unknown, fallback: string) => (e instanceof Error && e.message 
 export type Buying =
   | { kind: 'plan'; plan: PlanId; billing: Billing }
   | { kind: 'viral' }
+  /** The first day, free. */
   | { kind: 'trial' }
+  /** The first day, at the store's price. */
+  | { kind: 'day' }
   | { kind: 'credits'; days: number };
 
 /** The store product that sells it. The free day is nobody's product. */
 export const skuFor = (buying: Buying): string | null =>
-  buying.kind === 'viral' ? VIRAL_PRODUCT : buying.kind === 'plan' ? productIdFor(buying.plan, buying.billing) : buying.kind === 'credits' ? creditsProductId(buying.days) : null;
+  buying.kind === 'viral' ? VIRAL_PRODUCT : buying.kind === 'day' ? TRIAL_PRODUCT : buying.kind === 'plan' ? productIdFor(buying.plan, buying.billing) : buying.kind === 'credits' ? creditsProductId(buying.days) : null;
 
 export default function PayCard({
   open,
@@ -158,9 +162,8 @@ export default function PayCard({
     if (!a.wid) {
       // The payment it opens on is the one that was just made. This must not be
       // swallowed: without a workspace every screen tells the customer to start
-      // a free day they have already started, and the one refusal that happens
-      // in practice — an unverified address — is answered by the code `submit`
-      // sends when it sees it.
+      // a first day they have already started. The one refusal that happened in
+      // practice, an unverified address, `beforePaying` has met by now.
       await call('studioCreateWorkspace', {}, a);
       await hydrate(await newToken(a));
       return;
@@ -168,11 +171,15 @@ export default function PayCard({
     await refresh();
   };
 
-  const through = async (a: Account) => {
-    await opened(a);
+  const done = () => {
     clear();
     onClose();
     onPaid();
+  };
+
+  const through = async (a: Account) => {
+    await opened(a);
+    done();
   };
 
   const submit = () =>
@@ -181,8 +188,17 @@ export default function PayCard({
       setNote('');
       if (!payer) return setFault('Sign in first.');
 
+      let paid = false;
       try {
-        const a = await fresh(payer);
+        let a = await fresh(payer);
+        // Campaign credits need no workspace, so there is nothing to ask about them.
+        if (buying.kind !== 'viral') {
+          const may = await beforePaying(buying.kind);
+          a = data.account ?? a;
+          if (may === 'verify') return await sendCode(a);
+          if (may === 'open') return done();
+          if (may !== 'go') return setFault(may.stop);
+        }
 
         if (trial) {
           // Nothing is charged and nothing is held: the day is given on the
@@ -203,17 +219,15 @@ export default function PayCard({
           // An empty reason is the customer closing the store's own sheet.
           return bought.reason ? setFault(bought.reason) : undefined;
         }
+        paid = true;
         await through(a);
       } catch (e) {
-        const said = says(e, 'That did not go through.');
-        if (e instanceof ApiError && /verify your email/i.test(said)) {
-          try {
-            return await sendCode(payer);
-          } catch (sending) {
-            return setFault(says(sending, said));
-          }
-        }
-        setFault(said);
+        // Only opening the workspace is left by then, and `beforePaying` does that first when they press again.
+        setFault(
+          paid
+            ? 'Your payment went through, but Vexa did not open just now. Press again in a minute. You will not be charged twice.'
+            : says(e, 'That did not go through. Nothing was charged just now.'),
+        );
       }
     });
 
@@ -295,6 +309,7 @@ export default function PayCard({
             {trial
               ? 'One day of the whole team, on the house. No card, no payment method, nothing to cancel — when the day ends, Vexa simply stops until you choose a plan.'
               : buying.kind === 'viral' ? 'One consumable purchase adds $50 in campaign credits. Submit a public reel to spend them.'
+              : buying.kind === 'day' ? `24 hours of the whole team, from the moment ${storeName()} confirms the payment. Nothing renews by itself: when the day ends, Vexa simply stops until you choose a plan.`
               : `${storeName()} takes the payment with the method already on your phone, and it is where you cancel or change it later. Your plan turns on here the moment the store confirms it.`}
           </Text>
 

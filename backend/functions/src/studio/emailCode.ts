@@ -29,7 +29,10 @@ const codeRef = (uid: string) => db.doc(`studioEmailCodes/${uid}`);
 export const vexaAccountStatus = onCall({ invoker: 'public' }, async (req) => {
   const { uid, role, token } = requireAuth(req);
   const user = await db.doc(`studioUsers/${uid}`).get();
-  return { trialUsed: Boolean(user.get('trialUsedAtMs')), houseAdmin: role === 'admin' && token.ws === undefined };
+  // One first day for each person, the website's dollar or the app's: whoever has a workspace has had it. While something
+  // is paid and not opened yet the app keeps its button for the day, because that button is what opens it.
+  const had = user.get('trialUsedAtMs') ?? user.get('workspaceId') ?? user.get('wid');
+  return { trialUsed: Boolean(had) && !user.get('prepaid'), houseAdmin: role === 'admin' && token.ws === undefined };
 });
 export const studioUserRef = (uid: string) => db.doc(`studioUsers/${uid}`);
 

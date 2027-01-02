@@ -54,6 +54,7 @@ import {
   PLANS,
   TRIAL_USD,
   YEAR_MS,
+  addPrepaid,
   extendPaid,
   paidAfter,
   pricePkr,
@@ -159,6 +160,16 @@ export async function seedNewWorkspace(wid: string, ownerUid: string, now: numbe
 /** The workspace a person has, if any. */
 const ownedBy = (uid: string) => db.collection('workspaces').where('ownerUid', '==', uid).limit(1);
 
+/** The customer's credit ledger: bought, at a dollar each. */
+const boughtCredits = (days: number, paymentId: string, atMs: number) => ({
+  atMs,
+  day: pktDay(atMs),
+  days,
+  usd: days * CREDIT_DAY_USD,
+  why: 'bought',
+  paymentId,
+});
+
 export const studioCreateWorkspace = onCall(async (req) => {
   const ctx = requireAuth(req);
   if (ctx.role === 'admin') {
@@ -189,6 +200,7 @@ export const studioCreateWorkspace = onCall(async (req) => {
       throw new HttpsError('failed-precondition', 'Pay for a plan, or for the one-day trial, before your team starts.');
     }
     const email = (ctx.token.email as string | undefined) ?? null;
+    const before = await tx.get(db.collection('studioPayments').where('uid', '==', ctx.uid).where('wid', '==', null));
     const made: Workspace = {
       // Until they say what the business is called, their address is the only
       // honest name for it — the admin's list has to show something.
@@ -198,6 +210,7 @@ export const studioCreateWorkspace = onCall(async (req) => {
       // The plan is the one that was paid for — for a trial day too — never the one the page last had on screen.
       plan: prepaid.plan,
       ...startTerms(prepaid, now),
+      ...(prepaid.credits ? { creditDays: prepaid.credits } : {}),
       createdAtMs: now,
       brand: { name: '', what: '', audience: '', market: '', language: '', differences: '', website: '' },
       platforms: s.platforms,
@@ -205,9 +218,10 @@ export const studioCreateWorkspace = onCall(async (req) => {
       setupAtMs: null,
     };
     tx.set(newRef, made);
+    if (prepaid.credits) tx.set(newRef.collection('creditLog').doc(), boughtCredits(prepaid.credits, prepaid.paymentId, now));
     tx.update(userRef, { prepaid: FieldValue.delete() });
-    // Now the payment has a workspace: the customer's Billing page and the admin's list show it.
-    tx.update(db.doc(`studioPayments/${prepaid.paymentId}`), { wid: newRef.id, business: made.name });
+    // Now their payments have a workspace: the customer's Billing page and the admin's list show them.
+    for (const p of before.docs) if (p.get('status') === 'approved') tx.update(p.ref, { wid: newRef.id, business: made.name });
     return { ref: newRef, workspace: made };
   });
 
@@ -455,15 +469,20 @@ export async function decideStudioPayment(paymentId: string, approve: boolean, b
     // Paid before the business was described: parked on the person; the workspace made next starts on it.
     // A trial payment parks the same way and is what buys the 24 hours (`startTerms`).
     if (!wid) {
+      const userRef = db.doc(`studioUsers/${pay.uid}`);
+      const waiting = (await tx.get(userRef)).get('prepaid') as Prepaid | undefined;
       tx.update(payRef, decided);
-      const prepaid: Prepaid = {
+      const prepaid = addPrepaid(waiting, {
         plan: pay.plan,
         billing: pay.billing ?? 'month',
         paymentId,
         atMs: now,
-        ...(pay.kind === 'trial' ? { trial: true } : {}),
-      };
-      tx.set(db.doc(`studioUsers/${pay.uid}`), { prepaid }, { merge: true });
+        // Credits need a workspace to sit on, and only the app could sell them without one: the first is the day that opens it.
+        ...(pay.kind === 'trial' || pay.kind === 'credits' ? { trial: true } : {}),
+        ...(pay.kind === 'credits' ? { credits: (pay.credits ?? 1) - 1 } : {}),
+      });
+      // The whole field, never merged into what waited: a `trial` left behind from a day turned a paid month into that day.
+      tx.set(userRef, { prepaid }, { mergeFields: ['prepaid'] });
       return { ok: true, status: 'approved' };
     }
 
@@ -483,14 +502,7 @@ export async function decideStudioPayment(paymentId: string, approve: boolean, b
     if (credits) {
       tx.update(payRef, decided);
       tx.update(wsRef, { creditDays: FieldValue.increment(credits) });
-      tx.set(wsRef.collection('creditLog').doc(), {
-        atMs: now,
-        day: pktDay(now),
-        days: credits,
-        usd: credits * CREDIT_DAY_USD,
-        why: 'bought',
-        paymentId,
-      });
+      tx.set(wsRef.collection('creditLog').doc(), boughtCredits(credits, paymentId, now));
       return { ok: true, status: 'approved', creditDays: (ws.creditDays ?? 0) + credits };
     }
     // Payments sent before yearly billing existed have no `billing`: they were monthly.

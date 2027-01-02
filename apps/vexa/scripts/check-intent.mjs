@@ -103,8 +103,8 @@ const ok = (cond, what) => {
 
 // The store products: their ids are what the backend reads a purchase off, so a
 // typo here sells nothing and an id we do not list cannot be bought at all.
-ok(IAP_PRODUCT_IDS.length === 10 && IAP_PRODUCT_IDS.includes('vexa.viral.50'), 'plans, credit packs and a $50 reel campaign');
-ok(new Set(IAP_PRODUCT_IDS).size === 10, 'no product is listed twice');
+ok(IAP_PRODUCT_IDS.length === 11 && IAP_PRODUCT_IDS.includes('vexa.viral.50') && IAP_PRODUCT_IDS.includes('vexa.trial.day'), 'the first day, plans, credit packs and a $50 reel campaign');
+ok(new Set(IAP_PRODUCT_IDS).size === 11, 'no product is listed twice');
 ok(productIdFor('all', 'month') === 'vexa.all.month' && productIdFor('research', 'year') === 'vexa.research.year', 'a plan id is vexa.<plan>.<cycle>');
 ok(creditsProductId(10) === 'vexa.credits.10', 'a pack id is vexa.credits.<days>');
 ok(

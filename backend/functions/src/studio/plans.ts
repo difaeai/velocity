@@ -177,6 +177,8 @@ export interface Prepaid {
   atMs: number;
   /** The day, not the plan: a payment of TRIAL_USD that buys 24 hours (owner, 2026-11-11). */
   trial?: boolean;
+  /** What else was paid before there was a workspace, in credits: it opens with these too (`addPrepaid`). */
+  credits?: number;
 }
 
 /**
@@ -189,6 +191,17 @@ export interface Prepaid {
 export const TRIAL_USD = 1;
 /** Days of the calendar made ahead before a plan is paid for: what the day brings in does not cover more. Mirrored in lib/studio.ts. */
 export const TRIAL_DAYS_AHEAD = 3;
+
+/**
+ * A second payment before there is a workspace: the website's dollar and then the app's day, or a month paid in both.
+ * The dearer one opens it, and the other is worth its price in credits, a dollar each, so none wipes out another.
+ */
+export function addPrepaid(waiting: Prepaid | undefined, next: Prepaid): Prepaid {
+  if (!waiting) return next;
+  const worth = (p: Prepaid) => (p.trial ? TRIAL_USD : priceUsd(p.plan, p.billing));
+  const [opens, other] = worth(next) < worth(waiting) ? [waiting, next] : [next, waiting];
+  return { ...opens, credits: (opens.credits ?? 0) + (other.credits ?? 0) + worth(other) };
+}
 
 /** A new workspace's time: the day that was paid for, or the plan that was. */
 export function startTerms(prepaid: Prepaid, nowMs: number): Pick<Workspace, 'trialEndsAtMs' | 'paidUntilMs' | 'accessUntilMs'> {

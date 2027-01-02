@@ -24,7 +24,7 @@ import {
   studioSubmitPayment,
   txnKey,
 } from '../index';
-import { studioSendEmailCode, studioTouch, studioVerifyEmailCode } from '../emailCode';
+import { studioSendEmailCode, studioTouch, studioVerifyEmailCode, vexaAccountStatus } from '../emailCode';
 import { PERIOD_MS, PKR_PER_USD, TRIAL_MS, TRIAL_USD, YEAR_MS, type Workspace } from '../plans';
 import { PRICE_GRACE_MS, PRICE_WINDOW_MS, studioPriceClock } from '../priceClock';
 import { HOUSE, deskWorkspace, inWorkspace, liveWorkspaces, sdb, wsPath } from '../../social/workspace';
@@ -234,6 +234,35 @@ describe('signing up', () => {
     expect((await db().doc(`studioUsers/${OWNER}`).get()).get('prepaid')).toBeUndefined();
   });
 
+  it('opens with everything that was paid before there was a workspace, on the website and in the app', async () => {
+    const pays = ['web-day', 'app-month'];
+    const pay = { wid: null, uid: OWNER, plan: 'all', billing: 'month', status: 'pending', txnKey: null, createdAtMs: Date.now() };
+    await db().doc('studioPayments/web-day').set({ ...pay, kind: 'trial', plan: 'content' });
+    await db().doc('studioPayments/app-month').set(pay);
+    for (const paymentId of pays) await adminDecideStudioPayment.run(asUser({ paymentId, approve: true }, ADMIN, { role: 'admin' }));
+
+    const wid = await signUp();
+    const ws = (await db().doc(`workspaces/${wid}`).get()).data()!;
+    expect(ws).toMatchObject({ plan: 'all', creditDays: 1 });
+    expect(ws.paidUntilMs - ws.createdAtMs).toBe(PERIOD_MS);
+    // Both are on their bill, and the ledger says where the credit came from.
+    for (const id of pays) expect((await db().doc(`studioPayments/${id}`).get()).get('wid')).toBe(wid);
+    expect((await db().collection(`workspaces/${wid}/creditLog`).get()).docs.map((d) => d.data())).toMatchObject([{ days: 1, usd: 1, why: 'bought' }]);
+  });
+
+  it('tells the app who still has a first day: one for each person, on the website or in the app', async () => {
+    const used = async () => ((await vexaAccountStatus.run(asUser({}, OWNER, VERIFIED))) as { trialUsed: boolean }).trialUsed;
+    expect(await used()).toBe(false);
+    // Taken or paid for, and never opened: the app's button for the day is what opens it, so it has to stay.
+    await approvedTrial();
+    await db().doc(`studioUsers/${OWNER}`).set({ trialUsedAtMs: 1 }, { merge: true });
+    expect(await used()).toBe(false);
+    // The website's dollar opened it. The app must not offer them another first day.
+    await signUp();
+    await db().doc(`studioUsers/${OWNER}`).update({ trialUsedAtMs: admin.firestore.FieldValue.delete() });
+    expect(await used()).toBe(true);
+  });
+
   it('refuses an email nobody has proved yet', async () => {
     await expect(
       studioCreateWorkspace.run(asUser({}, OWNER, { email: 'owner@bakehouse.test', email_verified: false })),
@@ -373,7 +402,8 @@ describe('paying', () => {
     await expect(studioSubmitPayment.run(asUser(prepay('content', 'EP-777889'), OWNER, VERIFIED))).resolves.toMatchObject({ ok: true });
 
     // Nothing is free any more, not even the day (owner, 2026-11-11).
-    await expect(studioCreateWorkspace.run(asUser({}, OWNER, VERIFIED))).rejects.toThrow(/before your team starts/);
+    // The phone app reads the first words as "nothing is paid yet" and only then sells (`openWorkspace`, apps/vexa/src/money.ts).
+    await expect(studioCreateWorkspace.run(asUser({}, OWNER, VERIFIED))).rejects.toThrow(/^Pay for a plan.*before your team starts/);
     expect((await db().collection('workspaces').get()).empty).toBe(true);
   });
 

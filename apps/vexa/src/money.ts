@@ -8,7 +8,7 @@
  * after a purchase, because the plan is turned on by the backend verifying the
  * store's receipt rather than by this phone.
  */
-import { call, getDoc, queryDocs, type Account } from './api';
+import { call, getDoc, queryDocs, refresh as newToken, type Account } from './api';
 import { forgetStoreAccount, syncOwnedOnce } from './iap';
 import { PLANS, type AnyPlanId } from './plans';
 import { forgetSession, keepSession } from './session';
@@ -33,10 +33,11 @@ type ServerPayment = {
 /** What a payment bought, in the words the history reads. */
 function bought(p: ServerPayment): string {
   if (p.kind === 'viral') return 'Go Viral with Vexa campaign credits';
-  if (p.kind === 'trial') return 'One day free — nothing charged';
+  if (p.kind === 'trial' && !p.amountUsd) return 'One day free — nothing charged';
   if (p.kind === 'credits') return `${p.credits ?? 0} credits`;
   if (p.kind === 'agents') return 'AI calling agents';
   const name = p.plan ? PLANS[p.plan].short : 'Vexa';
+  if (p.kind === 'trial') return `${name} — one day`;
   return `${name} — ${p.billing === 'year' ? 'one year' : '30 days'}`;
 }
 
@@ -50,7 +51,7 @@ export async function hydrate(a: Account): Promise<void> {
   // has to remember the account for the next launch.
   keepSession(a);
 
-  // `trialUsedAtMs` is the server's own one-free-day-ever marker.
+  // Whether this account still has a first day is the server's to say: the website's dollar counts too.
   const user = await call<{ trialUsed: boolean; houseAdmin: boolean }>('vexaAccountStatus', {}, a).catch(() => null);
   if (db.account !== a) return;
   db.me.trialUsed = !!user?.trialUsed;
@@ -80,9 +81,77 @@ export async function hydrate(a: Account): Promise<void> {
   commit();
 
   // Anything the store charged for and nobody granted — the app closed on the
-  // store's own sheet, a connection that died — is settled here, once.
+  // store's own sheet, a connection that died — is settled here, once. Behind
+  // the first paint, because opening a workspace outlasts the splash.
   if (db.account !== a) return;
-  void syncOwnedOnce(a).then(() => loadPayments(a).then(commit));
+  void syncOwnedOnce(a)
+    .then(async (first) => {
+      await loadPayments(a);
+      commit();
+      if (first) await openPaid(a);
+    })
+    .catch(() => undefined);
+}
+
+/**
+ * Opens what this account has paid for, or gives back the workspace that is
+ * already there, as the website does it. The answer is the new token, since the
+ * workspace is written in it. Null when nothing is paid.
+ */
+async function openWorkspace(a: Account): Promise<Account | null> {
+  try {
+    await call('studioCreateWorkspace', {}, a);
+  } catch (e) {
+    if (e instanceof Error && /^Pay for a plan/.test(e.message)) return null;
+    throw e;
+  }
+  return newToken(a);
+}
+
+/**
+ * Paid for, and this phone knows no workspace: the website's dollar, a transfer
+ * approved meanwhile, or a purchase whose last step was cut off. It opens by
+ * itself, so that nobody is offered again what they have.
+ */
+async function openPaid(a: Account): Promise<void> {
+  if (a.wid || !db.me.paid || db.account !== a) return;
+  const next = await openWorkspace(a);
+  if (next && db.account === a) await hydrate(next);
+}
+
+/**
+ * Before any money moves, when this phone knows no workspace or the first day
+ * is what they want. The server is asked, because the website may have been paid
+ * meanwhile, and no answer means no sale. A workspace opens only on a proved
+ * address, so that is proved before paying and never after.
+ *
+ * `go`: sell it. `open`: it was theirs already, and it is running. `verify`:
+ * the address first. Otherwise the words that say why not.
+ */
+export async function beforePaying(kind: 'trial' | 'day' | 'plan' | 'credits'): Promise<'go' | 'open' | 'verify' | { stop: string }> {
+  const first = kind === 'trial' || kind === 'day';
+  const was = db.account;
+  if (!was) return { stop: 'Sign in first.' };
+  if (was.wid && !first) return 'go';
+
+  let a = await newToken(was);
+  // Once proved stays proved: a look-up that failed just now reads as not proved.
+  const proved = !!a.wid || a.emailVerified || was.emailVerified;
+  if (!a.wid && proved) a = (await openWorkspace(a)) ?? a;
+  await hydrate(a);
+  if (!proved) return 'verify';
+
+  if (a.wid) {
+    if (db.me.access === 'none') {
+      return first ? { stop: 'This account has had its first day. Choose a plan and Vexa carries on. Nothing was charged.' } : 'go';
+    }
+    return first ? 'open' : { stop: 'Vexa is already running on this account, so nothing was charged. Press again if you still want to buy this.' };
+  }
+  // The website takes one payment at a time too. Only the free day costs nothing meanwhile.
+  if (kind !== 'trial' && db.payments.some((p) => p.status === 'pending')) {
+    return { stop: 'We have your payment and are checking it. Vexa opens by itself when it is through, so there is nothing to pay here.' };
+  }
+  return 'go';
 }
 
 /** The payment history, newest first, straight out of `studioPayments`. */
@@ -92,6 +161,8 @@ export async function loadPayments(a: Account): Promise<void> {
     limit: 30,
   }).catch(() => []);
   if (db.account !== a) return;
+  // Campaign credits need no workspace, so they say nothing about one.
+  db.me.paid = rows.some((r) => r.status === 'approved' && r.kind !== 'viral');
   db.payments = rows.map((r) => ({
     id: r.docId,
     what: bought(r),
@@ -113,7 +184,12 @@ export async function loadPayments(a: Account): Promise<void> {
 /** Read the workspace and the payments again — after a charge, or on a pull. */
 export async function refresh(): Promise<void> {
   const a = db.account;
-  if (a) await hydrate(a);
+  if (!a) return;
+  // The workspace is written in the token, so one opened on the website since this token was taken is not in it yet.
+  const now = a.wid ? a : await newToken(a).catch(() => a);
+  if (db.account !== a) return; // signed out meanwhile
+  await hydrate(now);
+  await openPaid(now).catch(() => undefined);
 }
 
 /** Nobody is signed in any more: the app must know nothing about them. */

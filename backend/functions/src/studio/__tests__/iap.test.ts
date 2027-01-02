@@ -26,7 +26,7 @@ vi.mock('../mailer', () => ({ sendStudioMail: async () => undefined }));
 vi.mock('../paymentCheck', () => ({ checkStudioPayment: async () => undefined }));
 
 import { clearFirestore, db } from '../../travelMate/__tests__/helpers';
-import { APP_ID, IAP_PRODUCT_IDS, appleTransaction, creditsProductId, productIdFor, sold, studioAppTrial, studioIapConfirm } from '../iap';
+import { APP_ID, IAP_PRODUCT_IDS, TRIAL_PRODUCT, appleTransaction, creditsProductId, productIdFor, sold, studioAppTrial, studioIapConfirm } from '../iap';
 import { TEST_LEAF_KEY_PEM, TEST_ROOT_PEM, TEST_X5C } from './appleChain.fixture';
 
 const UID = 'app-buyer';
@@ -70,6 +70,7 @@ describe('what a store product sells', () => {
     expect(sold('vexa.all.month')).toEqual({ kind: 'plan', plan: 'all', billing: 'month' });
     expect(sold('vexa.research.year')).toEqual({ kind: 'plan', plan: 'research', billing: 'year' });
     expect(sold('vexa.credits.10')).toEqual({ kind: 'credits', credits: 10 });
+    expect(sold('vexa.trial.day')).toEqual({ kind: 'trial' });
   });
 
   it('sells nothing it does not recognise', () => {
@@ -81,9 +82,9 @@ describe('what a store product sells', () => {
     expect(sold('')).toBeNull();
   });
 
-  it('is nine products, each one named once', () => {
-    expect(IAP_PRODUCT_IDS).toHaveLength(10);
-    expect(new Set(IAP_PRODUCT_IDS).size).toBe(10);
+  it('is eleven products, each one named once', () => {
+    expect(IAP_PRODUCT_IDS).toHaveLength(11);
+    expect(new Set(IAP_PRODUCT_IDS).size).toBe(11);
     expect(IAP_PRODUCT_IDS).toContain(productIdFor('content', 'year'));
     expect(IAP_PRODUCT_IDS.every((id) => sold(id) !== null)).toBe(true);
   });
@@ -286,6 +287,61 @@ describe('a purchase made in the app', () => {
     expect(pay).toMatchObject({ kind: 'credits', credits: 15, amountUsd: 15, sandbox: true });
   });
 
+  /** What waits on the person until a workspace is opened on it. */
+  const waiting = async (uid = UID) => (await db().doc(`studioUsers/${uid}`).get()).get('prepaid');
+  /** Paid on the website by card or transfer, and the page closed before it opened the workspace. */
+  const paidOnTheWeb = (prepaid: Record<string, unknown>) =>
+    db().doc(`studioUsers/${UID}`).set({ prepaid: { billing: 'month', paymentId: 'web-1', atMs: 1, ...prepaid } });
+
+  it('sells the first day: twenty-four hours of the whole team, once for one receipt', async () => {
+    playSays(bought());
+    expect(await confirm(asBuyer({ productId: TRIAL_PRODUCT }))).toEqual({ status: 'entitled', alreadyGranted: false });
+    expect(await confirm(asBuyer({ productId: TRIAL_PRODUCT }))).toEqual({ status: 'entitled', alreadyGranted: true });
+
+    const pays = await db().collection('studioPayments').get();
+    expect(pays.size).toBe(1);
+    expect(pays.docs[0].data()).toMatchObject({ kind: 'trial', plan: 'all', amountUsd: 1, method: 'play-store', status: 'approved', wid: null });
+    expect(await waiting()).toMatchObject({ plan: 'all', trial: true });
+    expect((await waiting()).credits).toBeUndefined();
+  });
+
+  it('makes the day a credit for somebody whose workspace is open already, so it is never money for nothing', async () => {
+    await db().doc('workspaces/ws-open').set({ plan: 'content', trialEndsAtMs: 5, paidUntilMs: 0, accessUntilMs: 5, ownerUid: UID });
+    await db().doc(`studioUsers/${UID}`).set({ workspaceId: 'ws-open' });
+    playSays(bought());
+    await confirm(asBuyer({ productId: TRIAL_PRODUCT }));
+    expect((await db().doc('workspaces/ws-open').get()).data()).toMatchObject({ plan: 'content', trialEndsAtMs: 5, creditDays: 1 });
+  });
+
+  it('adds the app’s day to the website’s dollar, and wipes out neither', async () => {
+    await paidOnTheWeb({ plan: 'content', trial: true });
+    playSays(bought());
+    await confirm(asBuyer({ productId: TRIAL_PRODUCT }));
+    expect(await waiting()).toMatchObject({ trial: true, credits: 1 });
+  });
+
+  it('never turns a month paid on the website into the app’s day', async () => {
+    await paidOnTheWeb({ plan: 'research' });
+    playSays(bought());
+    await confirm(asBuyer({ productId: TRIAL_PRODUCT }));
+    expect(await waiting()).toEqual({ plan: 'research', billing: 'month', paymentId: 'web-1', atMs: 1, credits: 1 });
+  });
+
+  it('never turns a month bought in the app into the website’s day', async () => {
+    await paidOnTheWeb({ plan: 'content', trial: true });
+    playSays(bought());
+    await confirm(asBuyer());
+    const now = await waiting();
+    expect(now).toMatchObject({ plan: 'all', billing: 'month', credits: 1 });
+    expect(now.trial).toBeUndefined();
+  });
+
+  it('gives what five credits cost, not a month, to somebody without a workspace', async () => {
+    playSays(bought());
+    await confirm(asBuyer({ productId: creditsProductId(5) }));
+    expect(await waiting()).toMatchObject({ trial: true, credits: 4 });
+  });
+
   it('refuses a product we do not sell, whatever the store answers', async () => {
     playSays(bought());
     expect(await confirm(asBuyer({ productId: 'vexa.sales.month' }))).toMatchObject({ status: 'invalid' });
@@ -315,13 +371,19 @@ describe('the free day in the app', () => {
 
   it('is one per account, ever', async () => {
     await trial();
+    // A workspace was opened on it, so it waits no longer.
+    await db().doc(`studioUsers/${UID}`).set({ trialUsedAtMs: 1 });
     expect(await refused(trial())).toMatch(/FAILED_PRECONDITION|already had your free day/i);
     expect((await db().collection('studioPayments').get()).size).toBe(1);
   });
 
-  it('is not offered to somebody who has already paid', async () => {
-    await db().doc(`studioUsers/${UID}`).set({ prepaid: { plan: 'all', billing: 'month', paymentId: 'x', atMs: Date.now() } });
-    expect(await refused(trial())).toMatch(/FAILED_PRECONDITION|already paid/i);
+  it('lets somebody through who has already paid, or took the day and never got in, and gives nothing twice', async () => {
+    // The app opens the workspace next, and it starts on what waits. A refusal here left them outside with it.
+    const prepaid = { plan: 'content', billing: 'month', paymentId: 'x', atMs: 1 };
+    await db().doc(`studioUsers/${UID}`).set({ prepaid, trialUsedAtMs: 1 });
+    expect(await trial()).toMatchObject({ ok: true });
+    expect((await db().doc(`studioUsers/${UID}`).get()).data()).toEqual({ prepaid, trialUsedAtMs: 1 });
+    expect((await db().collection('studioPayments').get()).empty).toBe(true);
   });
 
   it('is not offered to a workspace that is already running', async () => {

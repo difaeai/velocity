@@ -144,8 +144,9 @@ this app does not track.
 
 ## In-app purchases to create
 
-All ten are **one-time** purchases, because nothing in Vexa renews by itself.
-Create them under this app and submit them **with the first build**.
+All eleven are **one-time** purchases, because nothing in Vexa renews by itself.
+Create them under this app and submit them **with the first build**, except the
+first day: that one goes on sale last ("The first day at $0.99" in `README.md`).
 
 | Reference name | Product ID | Type | Price |
 |---|---|---|---|
@@ -159,6 +160,7 @@ Create them under this app and submit them **with the first build**.
 | 10 credit days | `vexa.credits.10` | Consumable | $9.99 tier |
 | 20 credit days | `vexa.credits.20` | Consumable | $19.99 tier |
 | Go Viral campaign credits | `vexa.viral.50` | Consumable | US base price $50 |
+| The whole team — one day | `vexa.trial.day` | Non-Renewing Subscription | $0.99 tier |
 
 The product id is what the backend reads the purchase off
 (`backend/functions/src/studio/iap.ts`), so it must match exactly. The price

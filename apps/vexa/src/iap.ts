@@ -207,12 +207,14 @@ const synced = new Set<string>();
  * Once per account per run, from `hydrate`: a purchase the store took money for
  * but nobody granted — a crash, a dead connection, an app closed on the
  * store's own sheet — is handed to the backend the next time the customer is
- * here. Without this the money is taken and the plan never arrives.
+ * here. Without this the money is taken and the plan never arrives. True the
+ * first time, so that what it granted can be opened.
  */
-export async function syncOwnedOnce(account: Account): Promise<void> {
-  if (synced.has(account.uid) || !iap()) return;
+export async function syncOwnedOnce(account: Account): Promise<boolean> {
+  if (synced.has(account.uid)) return false;
   synced.add(account.uid);
   await syncOwned(account, false);
+  return true;
 }
 
 /**

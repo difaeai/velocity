@@ -27,7 +27,7 @@ Sign in. A new account is created with Google only, which is why we have
 supplied these credentials instead of asking you to register.
 
 THE FREE DAY
-Profile or Subscription offers "Start my free day". It grants 24 hours of the
+Profile or Subscription offers "Start my first day". It grants 24 hours of the
 full product, takes no card and no payment method, and is given once per
 account. This is our own trial on our own servers, not an introductory offer on
 a product. The demo account above does not need it — its access is already

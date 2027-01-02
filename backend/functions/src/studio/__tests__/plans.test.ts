@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { PERIOD_MS, PKR_PER_USD, PLAN_IDS, PLANS, TRIAL_MS, YEAR_MS, YEAR_SAVING_USD, canUse, extendPaid, paidAfter, pricePkr, priceMonthUsd, priceUsd, refusal, startTerms } from '../plans';
+import { PERIOD_MS, PKR_PER_USD, PLAN_IDS, PLANS, TRIAL_MS, YEAR_MS, YEAR_SAVING_USD, addPrepaid, canUse, extendPaid, paidAfter, pricePkr, priceMonthUsd, priceUsd, refusal, startTerms, type Prepaid } from '../plans';
 import { PRICE_GRACE_MS, PRICE_WINDOW_MS, priceState } from '../priceClock';
 
 const NOW = 1_800_000_000_000;
@@ -180,5 +180,25 @@ describe('startTerms', () => {
     expect(month).toEqual({ trialEndsAtMs: NOW, paidUntilMs: NOW + PERIOD_MS, accessUntilMs: NOW + PERIOD_MS });
     expect(canUse({ ...month, plan: 'all' }, 'sales', NOW)).toBe(true);
     expect(startTerms({ plan: 'content', billing: 'year', paymentId: 'p2', atMs: NOW }, NOW).paidUntilMs).toBe(NOW + YEAR_MS);
+  });
+});
+
+describe('addPrepaid', () => {
+  const day: Prepaid = { plan: 'content', billing: 'month', paymentId: 'day', atMs: NOW, trial: true };
+  const month: Prepaid = { plan: 'research', billing: 'month', paymentId: 'month', atMs: NOW };
+  const year: Prepaid = { plan: 'all', billing: 'year', paymentId: 'year', atMs: NOW };
+
+  it('keeps one payment as it is', () => {
+    expect(addPrepaid(undefined, day)).toEqual(day);
+  });
+
+  it('opens on the dearer one, whichever came first, and the other is worth its price in credits', () => {
+    for (const [one, two] of [[day, month], [month, day]]) expect(addPrepaid(one, two)).toEqual({ ...month, credits: 1 });
+    expect(addPrepaid(year, month)).toEqual({ ...year, credits: priceUsd('research', 'month') });
+    expect(addPrepaid(month, { ...month, paymentId: 'again' })).toEqual({ ...month, paymentId: 'again', credits: priceUsd('research', 'month') });
+  });
+
+  it('counts a third one too', () => {
+    expect(addPrepaid(addPrepaid(day, day), month)).toEqual({ ...month, credits: 2 });
   });
 });

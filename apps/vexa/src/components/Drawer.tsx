@@ -171,7 +171,7 @@ export default function Drawer({
             <View style={st.proInner}>
               <CrownIcon size={17} />
               <Text style={st.proText}>
-                {data.me.houseAdmin ? 'Admin desk' : data.me.access === 'none' ? 'No plan yet' : data.me.access === 'trial' ? 'Free day' : data.me.plan ? PLANS[data.me.plan].short : 'Running'}
+                {data.me.houseAdmin ? 'Admin desk' : data.me.access === 'none' ? 'No plan yet' : data.me.access === 'trial' ? 'First day' : data.me.plan ? PLANS[data.me.plan].short : 'Running'}
               </Text>
               <ChevronRight size={16} color={C.lime} />
             </View>
@@ -320,7 +320,7 @@ export default function Drawer({
               open={open}
               icon={<CrownIcon size={19} />}
               label="Whole team subscription trial"
-              sub={`Ends ${when(data.me.renews)} · nothing charged`}
+              sub={`Ends ${when(data.me.renews)} · nothing renews by itself`}
               right={<CheckCircleIcon size={20} />}
               onPress={() => go('Vexa Pro')}
             />
@@ -329,8 +329,8 @@ export default function Drawer({
               index={next()}
               open={open}
               icon={<ArrowUpIcon size={19} />}
-              label={data.me.trialUsed ? 'Choose a plan' : 'Start your free day'}
-              sub={data.me.trialUsed ? 'No plan running' : 'One day, nothing charged'}
+              label={data.me.trialUsed ? 'Choose a plan' : 'Start your first day'}
+              sub={data.me.trialUsed ? 'No plan running' : 'The whole team for 24 hours'}
               right={<SparkleIcon size={17} />}
               highlight
               onPress={() => go('Upgrade to Pro')}

@@ -70,8 +70,10 @@ export type Billing = 'month' | 'year';
 export const YEAR_SAVING = 3;
 /** The rate a dollar is asked for in rupees (`PKR_PER_USD`). */
 export const PKR_PER_USD = 280;
-/** One free day, and what the server grants on it. */
+/** The first day, and what the server grants on it. It is free until a store lists `TRIAL_PRODUCT`, and then that store's price. */
 export const TRIAL_HOURS = 24;
+/** What the website takes for it; a store's own figure is the one the app shows. */
+export const TRIAL_USD = 1;
 export const TRIAL_PLAN: PlanId = 'all';
 /** Credits: a dollar each, on top of a plan. One carries her on when the five hours are used up, or the team for a day. */
 export const CREDIT_DAY_USD = 1;
@@ -83,15 +85,17 @@ export const CREDIT_PACKS = [5, 10, 20] as const;
  * Apple and Google sell each plan and each credit pack as a product of its own,
  * and the ids must match `backend/functions/src/studio/iap.ts` exactly — the
  * backend reads what was bought off the id the store hands back. The owner
- * creates these same ten in App Store Connect and Play Console.
+ * creates these same eleven in App Store Connect and Play Console.
  */
 export const productIdFor = (plan: PlanId, billing: Billing): string => `vexa.${plan}.${billing}`;
 export const creditsProductId = (days: number): string => `vexa.credits.${days}`;
 
 /** Every product the app may ask a store about. */
 export const VIRAL_PRODUCT = 'vexa.viral.50';
+export const TRIAL_PRODUCT = 'vexa.trial.day';
 export const IAP_PRODUCT_IDS: string[] = [
   VIRAL_PRODUCT,
+  TRIAL_PRODUCT,
   ...PLAN_IDS.flatMap((plan) => (['month', 'year'] as Billing[]).map((billing) => productIdFor(plan, billing))),
   ...CREDIT_PACKS.map(creditsProductId),
 ];
