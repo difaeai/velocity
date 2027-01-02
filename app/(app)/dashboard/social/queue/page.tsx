@@ -468,7 +468,7 @@ function PostCard({ post }: { post: SocialPostDoc }) {
         <StatusPill status={post.status} />
       </div>
 
-      <div style={{ display: 'grid', gap: 18, gridTemplateColumns: 'minmax(220px, 300px) 1fr', alignItems: 'start' }}>
+      <div className="fx-chat-grid" style={{ gap: 18, alignItems: 'start' }}>
         {/* what they made */}
         <div style={{ display: 'grid', gap: 10 }}>
           <MediaPreview assets={assets} format={format} />

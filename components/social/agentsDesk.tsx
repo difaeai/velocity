@@ -526,7 +526,7 @@ export function WhatsAppChats({ threads, onError }: { threads: AgentThreadDoc[];
           </p>
         </div>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 300px) 1fr', gap: 12 }} className="fx-chat-grid">
+      <div className="fx-chat-grid">
         <div style={{ display: 'grid', gap: 6, alignContent: 'start', maxHeight: 460, overflowY: 'auto' }}>
           {sorted.map((t) => (
             <button
