@@ -99,9 +99,10 @@ In this order:
 2. A build that knows it is in both stores. Older copies keep the free day.
 3. Create `vexa.trial.day` in both consoles: one-time, $0.99, and on Google Play
    with *multi-quantity* off. Leave it inactive.
-4. Take the word *free* out of the two listings and put this in its place:
+4. Take the word *free* out of the App Store listing and put this in its place:
    "YOUR FIRST DAY FOR $0.99 — the whole team for 24 hours. Nothing renews."
-   And in the review notes: "THE FIRST DAY is the one-time
+   `listing-play.md` says $0.99 already, so paste it at this step and not before:
+   until then the app gives the day free. And in the review notes: "THE FIRST DAY is the one-time
    purchase `vexa.trial.day`, 24 hours of the full product, once per account. It
    is not offered to an account that has had its day on our website."
 5. Put the product on sale.

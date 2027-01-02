@@ -9,10 +9,11 @@ import { loadCredentials } from '../social/accounts';
 import { refreshAssetUrl } from '../social/assets';
 import { brandName, brandBlock } from '../social/crew';
 import { generateJson } from '../social/engine';
-import { underlay } from '../social/footage';
+import { renderChecked, underlay } from '../social/footage';
 import { publishTo, tiktokCreatorInfo, tiktokDelivery } from '../social/platforms';
 import { referenceBrief, watchReference } from '../social/reference';
-import { planReel, renderReel } from '../social/reel';
+import { planReel } from '../social/reel';
+import { assertTextSafe } from '../social/safety';
 import { getSocialSettings } from '../social/settings';
 import { PLATFORMS, supports, type MediaAsset, type Platform } from '../social/types';
 import { storeVideo } from '../social/video';
@@ -288,6 +289,7 @@ export const vexaViralRender = onDocumentWritten(
           prompt: JSON.stringify(prompt),
         });
         const script = creative.parse(data);
+        await assertTextSafe(JSON.stringify(script), 'generated reel script');
         const plan = planReel({
           format: 'reel',
           script: { ...script, hookVariants: [], viralHook: script.rationale },
@@ -302,12 +304,13 @@ export const vexaViralRender = onDocumentWritten(
           voiceover: script.voiceover,
         });
         try {
-          const bytes = await renderReel(plan, {
+          const { bytes, passed } = await renderChecked(plan, {
             localClips: media.clips,
             music: media.music,
             voice: media.voice,
             wordmark: brandName(),
           });
+          if (!passed) throw new Error('The safety check did not pass this reel.');
           if (!(await parent.get()).exists) return;
           const file = await storeVideo(postId, bytes);
           const asset: MediaAsset = {

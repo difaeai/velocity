@@ -20,7 +20,10 @@ import { inspectImage, inspectVideo } from '../safety';
 const clean = { adult: 'VERY_UNLIKELY', racy: 'UNLIKELY', violence: 'UNLIKELY' };
 let seen: { token: string; features: string[] }[] = [];
 /** What Google answers to the next pictures, by the order they arrive. */
-let answer: (nth: number) => { status?: number; safe?: Record<string, string>; text?: string; faces?: number };
+type Answer = { status?: number; safe?: Record<string, string>; text?: string; faces?: number };
+let answer: (nth: number) => Answer;
+/** The same by what the picture shows, where that is the point. */
+let judge: ((jpeg: Buffer) => Promise<Answer>) | null = null;
 
 const asked = () => generateJson.mock.calls.map(([req]) => JSON.parse((req as { prompt: string }).prompt).content as string);
 
@@ -39,9 +42,10 @@ beforeAll(async () => {
   client.setCredentials({ access_token: 'a-real-token', expiry_date: Date.now() + 3_600_000 });
   vi.spyOn(GoogleAuth.prototype, 'getClient').mockResolvedValue(client as never);
   vi.stubGlobal('fetch', async (_url: string, init: { headers: Record<string, string>; body: string }) => {
-    const { status = 200, safe = clean, text, faces = 0 } = answer(seen.length);
-    const [request] = JSON.parse(init.body).requests as { features: { type: string }[] }[];
+    const [request] = JSON.parse(init.body).requests as { image: { content: string }; features: { type: string }[] }[];
+    const nth = seen.length;
     seen.push({ token: init.headers.authorization, features: request.features.map((f) => f.type) });
+    const { status = 200, safe = clean, text, faces = 0 } = judge ? await judge(Buffer.from(request.image.content, 'base64')) : answer(nth);
     const body = {
       responses: [{ safeSearchAnnotation: safe, textAnnotations: text ? [{ description: text }] : [], faceAnnotations: Array(faces).fill({}) }],
     };
@@ -57,6 +61,7 @@ afterAll(() => {
 beforeEach(() => {
   seen = [];
   answer = () => ({});
+  judge = null;
   generateJson.mockReset().mockResolvedValue({ data: { allowed: true, category: 'none' }, sources: [] });
 });
 
@@ -95,6 +100,18 @@ describe('inspectVideo', () => {
     await inspectVideo(film, { readText: false });
     expect(seen.length).toBeGreaterThanOrEqual(5);
     expect(seen.every((s) => s.features.join() === 'SAFE_SEARCH_DETECTION')).toBe(true);
+  });
+
+  it('says at which second a film was refused', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'safety-run-'));
+    const file = path.join(dir, 'turns-red.mp4');
+    const colour = (c: string) => ['-f', 'lavfi', '-i', `color=c=${c}:s=180x320:d=6:r=30`];
+    execFileSync(ffmpegPath(), ['-v', 'error', ...colour('teal'), ...colour('red'), '-filter_complex', 'concat=n=2', '-pix_fmt', 'yuv420p', file]);
+    const turnsRed = readFileSync(file);
+    rmSync(dir, { recursive: true, force: true });
+    judge = async (jpeg) => ((await sharp(jpeg).stats()).dominant.r > 200 ? { safe: { ...clean, racy: 'LIKELY' } } : {});
+    // Red from the sixth second on: the picture taken for 4 to 6 is still teal, the next one shows the seventh.
+    await expect(inspectVideo(turnsRed)).rejects.toMatchObject({ code: 'permission-denied', details: { second: 7 } });
   });
 
   it('refuses the film for one bad frame', async () => {

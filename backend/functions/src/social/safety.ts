@@ -216,8 +216,12 @@ export async function inspectVideo(bytes: Buffer, { readText = true }: Pick<Look
       const results = await Promise.allSettled(
         frames.slice(i, i + 3).map(async (frame) => look(await readFile(frame), { rejectFaces: false, readText })),
       );
-      for (const result of results) {
-        if (result.status === 'rejected') throw result.reason;
+      for (const [j, result] of results.entries()) {
+        if (result.status === 'rejected') {
+          const why = result.reason as HttpsError;
+          // ffmpeg hands over the last picture of each two seconds. `renderChecked` draws a reel of ours again without what stood there.
+          throw why.code === 'permission-denied' ? new HttpsError(why.code, why.message, { second: (i + j) * 2 + 1 }) : why;
+        }
         result.value.forEach((line) => words.add(line));
       }
     }

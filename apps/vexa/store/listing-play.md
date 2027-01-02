@@ -49,8 +49,7 @@ of it with a tap. Nothing happens until you say go.
 24 HOURS FOR $0.99
 
 The whole team for 24 hours for a one-time $0.99 purchase through Google Play.
-It does not renew. When the day ends Vexa stops until you choose another day or
-a monthly plan.
+It does not renew. When the day ends Vexa stops until you choose a monthly plan.
 
 PLANS
 

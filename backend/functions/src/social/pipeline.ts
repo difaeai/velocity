@@ -59,12 +59,12 @@ import { activeEngine, modelReady, type Engine } from './engine';
 import { captionFor, planDistribution } from './manager';
 import { PlatformError, publishTo, type TikTokChoices } from './platforms';
 import { latestPageRead, pageReadBlock } from './insights';
-import { recordedVoiceLines, underlay } from './footage';
+import { recordedVoiceLines, renderChecked, underlay } from './footage';
 import { stockQuery } from './stockSearch';
 import { IMAGE_MODEL, geminiReady } from './gemini';
 import { pictureFor } from './picture';
 import { nextShape } from './playbook';
-import { captionLook, planReel, renderReel } from './reel';
+import { captionLook, planReel } from './reel';
 import { COPY, referenceBrief, takeCopy, watchReference, youtubeLink } from './reference';
 import { assertSocialPostTextSafe, assertTextSafe, inspectImage, inspectVideo, SAFETY_POLICY_VERSION } from './safety';
 import { runResearch } from './research';
@@ -157,6 +157,7 @@ async function reviewPostSafety(id: string, post: SocialPost): Promise<void> {
         if (asset.provider !== 'velocity-render') {
           throw new HttpsError('permission-denied', 'Vexa cannot publish an unreviewed video upload.');
         }
+        if (asset.looked === SAFETY_POLICY_VERSION) continue;
         if (!asset.storagePath) {
           throw new HttpsError('unavailable', 'Vexa could not retrieve a video for its safety check. Try again.');
         }
@@ -908,14 +909,12 @@ async function renderAndAttach(params: {
       // drawn art: their own photographs beat a picture a model made of them.
       const backdrop = local.paths.length
         ? local.paths
-        : under.clips.length
-          ? []
-          : under.photos.length
-            ? under.photos
-            : art.picture
-              ? [art.picture]
-              : [];
-      const bytes = await renderReel(plan, {
+        : under.photos.length
+          ? under.photos
+          : art.picture
+            ? [art.picture]
+            : [];
+      const { bytes, clips, passed } = await renderChecked(plan, {
         localImages: backdrop,
         localClips: under.clips,
         music: under.music,
@@ -958,6 +957,7 @@ async function renderAndAttach(params: {
         aspect: spec.aspect,
         slide: 1,
         alt: params.script.hook,
+        looked: passed ? SAFETY_POLICY_VERSION : null,
       };
 
       // Slides stay: a carousel's images and the reel made from them are both
@@ -973,10 +973,12 @@ async function renderAndAttach(params: {
         voiceMissing: Boolean(spoken && !under.voice && geminiReady() && !overBudget()),
         error: null,
       });
-      const backdropNote = under.clips.length || local.paths.length ? '' : art.picture ? `, backdrop: ${art.source} picture` : '';
+      const backdropNote =
+        (clips === under.clips ? '' : ', without the footage the safety check stopped at') +
+        (clips.length || local.paths.length ? '' : art.picture ? `, backdrop: ${art.source} picture` : '');
       // Resolved from the same clips and slides the render saw, so the log names
       // the look that was actually drawn.
-      const caption = captionLook({ ...plan, clips: under.clips, images: backdrop });
+      const caption = captionLook({ ...plan, clips, images: clips.length ? [] : backdrop });
       return {
         line: `${plan.seconds}s, ${(bytes.length / 1024 / 1024).toFixed(1)} MB, ${under.note}${backdropNote}, ${caption.id} captions`,
         error: null,
