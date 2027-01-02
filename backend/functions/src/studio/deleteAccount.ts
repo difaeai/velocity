@@ -45,12 +45,14 @@ export const studioDeleteAccount = onCall({ invoker: 'public', timeoutSeconds: 1
       bucket.deleteFiles({ prefix: `workspaces/${ws.id}/` }),
       removeMatching('vexaPages', 'wid', ws.id),
       removeMatching('vexaNumbers', 'wid', ws.id),
+      removeMatching('agentWaLines', 'wid', ws.id),
+      removeMatching('agentCallKeys', 'wid', ws.id),
       removeMatching('socialOAuthStates', 'wid', ws.id),
       removeMatching('storeConnectStates', 'wid', ws.id),
       removeMatching('socialSafetyReports', 'workspace', ws.id),
-      // What our staff did here stays on record, without the email address and the notes in it.
+      // Who did what here and when stays on record; the email address, the notes and the WhatsApp ids in it go.
       db.collection('auditLogs').where('wid', '==', ws.id).get()
-        .then((log) => Promise.all(log.docs.map((row) => row.ref.update({ detail: null })))),
+        .then((log) => Promise.all(log.docs.map((row) => row.ref.update({ detail: null, phoneNumberId: null, wabaId: null })))),
     ]);
     // recursiveDelete(document) may remove the parent even when some children
     // fail. Keep the ownership row until every child collection is empty.

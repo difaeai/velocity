@@ -70,21 +70,24 @@ describe('a customer deleting their own account', () => {
       'socialSafetyReports/by-a-team-mate': { workspace: WID, reportedBy: 'someone-else' },
       'socialSafetyReports/on-another-team': { workspace: 'ws-of-another', reportedBy: UID },
       'storeConnectStates/half-way': { wid: WID, uid: UID, url: 'https://their-shop.example' },
+      'agentWaLines/their-number': { wid: WID, verifyToken: 'v' },
+      'agentCallKeys/a-call': { wid: WID, key: 'k' },
       'auditLogs/connected': { type: 'social.connected', actor: UID, displayName: 'Their page' },
     };
     const stays = {
       'socialSafetyReports/another': { workspace: 'ws-of-another', reportedBy: 'someone-else' },
       'storeConnectStates/another': { wid: 'ws-of-another', uid: 'someone-else' },
+      'agentWaLines/another': { wid: 'ws-of-another', verifyToken: 'v' },
       'auditLogs/connected-by-another': { type: 'social.connected', actor: 'someone-else' },
       'auditLogs/a-ride': { type: 'ride.cancelled', actor: UID },
     };
     for (const [path, row] of Object.entries({ ...gone, ...stays })) await db().doc(path).set(row);
-    const ours = { type: 'studio.startAccount', actor: 'admin', wid: WID };
-    await db().doc('auditLogs/by-our-staff').set({ ...ours, detail: { email: 'bye@example.com' } });
+    const logged = { type: 'studio.startAccount', actor: 'admin', wid: WID };
+    await db().doc('auditLogs/on-their-workspace').set({ ...logged, detail: { email: 'bye@example.com' }, phoneNumberId: '1', wabaId: '2' });
     await run();
     for (const path of Object.keys(gone)) expect((await db().doc(path).get()).exists, path).toBe(false);
     for (const path of Object.keys(stays)) expect((await db().doc(path).get()).exists, path).toBe(true);
-    expect((await db().doc('auditLogs/by-our-staff').get()).data()).toEqual({ ...ours, detail: null });
+    expect((await db().doc('auditLogs/on-their-workspace').get()).data()).toEqual({ ...logged, detail: null, phoneNumberId: null, wabaId: null });
   });
 
   it('keeps the payment as a figure, with the person taken out of it', async () => {
