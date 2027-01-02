@@ -46,10 +46,11 @@ and email them in Karachi", or "mere liye is hafte ka content likho". She shows
 you what she understood — who, where, how many, which city — and you change any
 of it with a tap. Nothing happens until you say go.
 
-YOUR FIRST DAY IS FREE
+24 HOURS FOR $0.99
 
-The whole team for 24 hours. No card, no payment method, nothing to cancel. When
-the day ends Vexa simply stops until you choose a plan.
+The whole team for 24 hours for a one-time $0.99 purchase through Google Play.
+It does not renew. When the day ends Vexa stops until you choose another day or
+a monthly plan.
 
 PLANS
 
@@ -85,7 +86,7 @@ The first Vexa for Android.
 
 • Say what you want in plain words — English or Roman Urdu — and she shows you
   her plan before she does anything.
-• Your first day is free: the whole team for 24 hours, no card asked for.
+• Try the whole team for 24 hours with a one-time $0.99 in-app purchase.
 • Plans, and days of extra work, bought straight from Google Play.
 ```
 

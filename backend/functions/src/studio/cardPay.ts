@@ -109,7 +109,7 @@ export const studioCardCheckout = onCall(async (req) => {
     if (!ws || ws.ownerUid !== ctx.uid) throw new HttpsError('failed-precondition', 'Credits go on top of a plan. Choose a plan first.');
   }
   // The day is what a workspace starts on, so it can only be bought before there is one.
-  if (trial && wid) throw new HttpsError('failed-precondition', 'The one-day trial is only for a new workspace.');
+  if (trial && wid) throw new HttpsError('failed-precondition', 'The one-day purchase is only available before a workspace is created.');
 
   // A trial is a dollar and a credit is a dollar, always: the price clock is the plan's, and must not be started by them either.
   const raised = trial || credits ? false : await customerPriceRaised(ctx.uid, Date.now());

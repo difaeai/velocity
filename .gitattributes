@@ -1,0 +1,2 @@
+# A PDF has no line endings to normalise; without this git mangles it on Windows.
+*.pdf binary
