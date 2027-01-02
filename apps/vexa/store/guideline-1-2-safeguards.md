@@ -38,6 +38,13 @@ Three facts shape every answer below:
    renderer is handed nothing that is not stamped — so a picture that was never
    screened cannot appear in a piece even if the upload itself succeeded.
 
+   A photograph with a recognisable face in it is refused outright. Vision's
+   face detection runs on every upload alongside SafeSearch, and a single face
+   is enough to refuse the file — consent is not offered as a way round it,
+   because the app has no way to verify consent. A customer photographs their
+   products, their shop and where they work; they cannot put a person into
+   Vexa at all.
+
    A video the app did not render itself is never published at all. Reading one
    frame every two seconds is fair evidence for footage we screened before using
    it, and weak evidence for an arbitrary upload, so a customer's clip may be

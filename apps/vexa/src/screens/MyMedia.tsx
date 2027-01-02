@@ -118,7 +118,7 @@ export default function MyMediaScreen() {
     const agreed = await new Promise<boolean>((resolve) => {
       Alert.alert(
         kind === 'photo' ? 'Before you add pictures' : 'Before you add a video',
-        `Add only ${kind === 'photo' ? 'pictures' : 'video'} you have the right to use — your products, your workplace, your team with their say-so. No identifiable person without their permission, and nothing private or intimate. Vexa checks ${kind === 'photo' ? 'every picture' : 'the video frame by frame'} before it can be used, and deletes what does not pass.`,
+        `Add only ${kind === 'photo' ? 'pictures' : 'video'} you have the right to use: your products, your workplace, your location. ${kind === 'photo' ? 'A picture with a recognisable face in it is refused, whether or not they agreed' : 'Nothing private or intimate'}. Vexa checks ${kind === 'photo' ? 'every picture' : 'the video frame by frame'} before it can be used, and deletes what does not pass.`,
         [
           { text: 'Not now', style: 'cancel', onPress: () => resolve(false) },
           { text: 'I have the rights', onPress: () => resolve(true) },
@@ -256,7 +256,7 @@ export default function MyMediaScreen() {
         ) : (
           <>
             <SectionTitle text="YOUR PICTURES" right={<Tag text={`${media.photos.length}`} tone="lime" />} />
-            <Lede text="Photographs of you, your work, your shop, your customers — with their say-so. Each one is checked when you add it, and goes behind the words of any piece that found no footage." />
+            <Lede text="Photographs of your products, your shop and where you work. A face is refused — not a matter of permission, the check simply will not take one — so these go behind the words of any piece that found no footage without anybody being in them." />
             {media.photos.map((f) => (
               <FileRow
                 key={f.name}
