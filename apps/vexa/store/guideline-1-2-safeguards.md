@@ -359,8 +359,10 @@ What remains is a reel Vexa renders herself from footage already screened.
 
 Withdrawn for the same reason, on the advertising side: **paying to boost a post
 that is already live on Instagram.** The post was screened under the rules of the
-day it was made, and money put behind it reaches far more people than the post
-did, so that option is refused until it can be screened again. An ad Vexa writes
+day it was made, and the customer's own money put behind it reaches far more
+people than the post did, so that option is refused until it can be screened
+again. Each workspace connects its own advertising account and is billed on it
+directly; we never hold or pass on a customer's advertising spend. An ad Vexa writes
 and draws from scratch is unaffected, and that is how every campaign is made now.
 
 Nothing else was removed, because nothing else in the app did the things

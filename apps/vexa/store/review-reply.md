@@ -136,8 +136,8 @@ month's plan, captions, and the description of the business given at sign-up.
 Three capabilities were **withdrawn** for this review. Two are about video the
 app did not render itself: publishing such a video, and asking for a piece "like"
 a video given by link or upload. The third is paying to boost a post that is
-already live on Instagram, which would put our money behind content screened
-under older rules. Reading one frame every two seconds is fair evidence for footage
+already live on Instagram, which would put the customer's own money behind
+content screened under the rules of the day it was posted. Reading one frame every two seconds is fair evidence for footage
 we screened before using it, and weak evidence for an arbitrary upload, so that
 path now refuses. A customer's own clip is still welcome as footage inside a reel
 Vexa renders, where it has been screened frame by frame first.
