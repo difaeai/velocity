@@ -7,8 +7,16 @@ import { ref, uploadBytesResumable } from 'firebase/storage';
 
 import { storage } from '@/lib/firebase';
 
+/**
+ * Whether the server takes what its safety check cannot clear yet: a person's
+ * own video, "make it like this video", and money behind a post already live.
+ * It refuses all three (`pipeline.ts`, `ads.ts`), so nothing here offers them.
+ * Turn this on in the same change that opens the server, not before.
+ */
+export const TAKES_UNSCREENED: boolean = false;
+
 /** MP4 and MOV are the videos every network here accepts. */
-export const OWN_ACCEPT = 'video/mp4,video/quicktime,image/*';
+export const OWN_ACCEPT = TAKES_UNSCREENED ? 'video/mp4,video/quicktime,image/*' : 'image/*';
 
 const MAX_BYTES = 200 * 1024 * 1024;
 const MAX_PICTURES = 10;
@@ -17,6 +25,9 @@ export const hasVideo = (files: File[]) => files.some((f) => f.type.startsWith('
 
 /** What is wrong with this set of files, or null. storage.rules would refuse a big one with an error nobody could read. */
 export function ownFilesProblem(files: File[]): string | null {
+  if (hasVideo(files) && !TAKES_UNSCREENED) {
+    return 'Vexa posts only videos it made itself. Add yours to My media, on the calendar, and the team can use it in a reel.';
+  }
   if (hasVideo(files) && files.length > 1) return 'Choose one video, or some pictures, not both.';
   if (files.length > MAX_PICTURES) return `Choose up to ${MAX_PICTURES} pictures.`;
   if (files.some((f) => f.size > MAX_BYTES)) return 'That file is over 200 MB. Trim it and try again.';

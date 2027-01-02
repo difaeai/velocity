@@ -52,6 +52,7 @@ import {
 } from '@/lib/api';
 import { ContentTabs } from '@/components/social/contentTabs';
 import { ViralFinds } from '@/components/social/dashboard';
+import { TAKES_UNSCREENED } from '@/components/social/ownMedia';
 import { FX_CSS } from '@/components/social/fx';
 import { Button, Card, glass } from '@/components/ui';
 import {
@@ -362,8 +363,9 @@ function PostCard({ post }: { post: SocialPostDoc }) {
    */
   const briefCount = post.direction?.length ?? 0;
   const slidesAttached = assets.filter((a) => a.kind === 'image').length;
+  const isVideo = (post.format ?? 'reel') === 'reel' || post.format === 'video';
+  const takesUpload = TAKES_UNSCREENED || !isVideo;
   const missing = (() => {
-    const isVideo = (post.format ?? 'reel') === 'reel' || post.format === 'video';
     if (isVideo) return assets.some((a) => a.kind === 'video') ? '' : 'the video';
     if (briefCount > slidesAttached) {
       const left = briefCount - slidesAttached;
@@ -466,37 +468,39 @@ function PostCard({ post }: { post: SocialPostDoc }) {
         <StatusPill status={post.status} />
       </div>
 
-      <div style={{ display: 'grid', gap: 18, gridTemplateColumns: 'minmax(220px, 300px) 1fr', alignItems: 'start' }}>
+      <div className="fx-chat-grid" style={{ gap: 18, alignItems: 'start' }}>
         {/* what they made */}
         <div style={{ display: 'grid', gap: 10 }}>
           <MediaPreview assets={assets} format={format} />
-          <label
-            style={{
-              fontSize: 12,
-              color: colors.muted,
-              border: `1px dashed ${colors.border}`,
-              borderRadius: 10,
-              padding: '8px 10px',
-              cursor: 'pointer',
-              textAlign: 'center',
-            }}
-          >
-            {busy === 'attach' ? 'Uploading…' : 'Upload your own picture or video'}
-            <input
-              type="file"
-              accept="video/*,image/*"
-              style={{ display: 'none' }}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void attach(file);
-                e.target.value = '';
+          {takesUpload ? (
+            <label
+              style={{
+                fontSize: 12,
+                color: colors.muted,
+                border: `1px dashed ${colors.border}`,
+                borderRadius: 10,
+                padding: '8px 10px',
+                cursor: 'pointer',
+                textAlign: 'center',
               }}
-            />
-          </label>
+            >
+              {busy === 'attach' ? 'Uploading…' : `Upload your own picture${TAKES_UNSCREENED ? ' or video' : ''}`}
+              <input
+                type="file"
+                accept={TAKES_UNSCREENED ? 'video/*,image/*' : 'image/*'}
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void attach(file);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+          ) : null}
           {missing ? (
             <div style={{ display: 'grid', gap: 6 }}>
               <p style={{ margin: 0, fontSize: 11.5, color: colors.warn, lineHeight: 1.45 }}>
-                No {missing} yet. The desk makes it within a few minutes — or press the button, or upload your own.
+                Still missing: {missing}. The desk makes it within a few minutes — or press the button{takesUpload ? ', or upload your own' : ''}.
               </p>
               {post.script && !working ? (
                 <Button variant="secondary" onClick={render} disabled={!!busy}>
@@ -703,7 +707,7 @@ function PostCard({ post }: { post: SocialPostDoc }) {
           </Button>
           {assets.length === 0 && !working ? (
             <span style={{ fontSize: 12, color: colors.muted }}>
-              Nothing to post yet — the desk is still making it. Press “{renderLabel}”, or upload your own.
+              Nothing to post yet — the desk is still making it. Press “{renderLabel}”{takesUpload ? ', or upload your own' : ''}.
             </span>
           ) : null}
           <span style={{ flex: 1 }} />

@@ -48,6 +48,7 @@ import { ApprovalBox, readDesk } from '@/components/social/dashboard';
 import { SEARCH_CSS } from '@/components/social/search';
 import { ChatSessions } from '@/components/social/chatSessions';
 import { BRAIN_CSS, Brain } from '@/components/social/brain';
+import { TAKES_UNSCREENED } from '@/components/social/ownMedia';
 import { FX_CSS } from '@/components/social/fx';
 import { publishDeskStatus } from '@/lib/deskStatus';
 import { useDraft } from '@/lib/draft';
@@ -232,7 +233,7 @@ export default function SocialOverview() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const like = params.get('like');
-    if (!like) return;
+    if (!like || !TAKES_UNSCREENED) return;
     const t = setTimeout(() => {
       setWant('reel');
       setRefLink(like);

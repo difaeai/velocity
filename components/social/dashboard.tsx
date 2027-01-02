@@ -25,6 +25,7 @@ import type {
 } from '@/lib/api';
 import { GRADE_META, adMoney, tone } from './ads';
 import { localHourLabel } from './launch';
+import { TAKES_UNSCREENED } from './ownMedia';
 import { AreaSpark, CountUp, Ring } from './fx';
 
 const WAITING = ['awaiting_approval', 'partial', 'failed'];
@@ -755,7 +756,7 @@ export function ViralFinds({ research }: { research: SocialResearch | null }) {
                   {f.why}
                 </span>
               ) : null}
-              {isYouTube(f.url) ? (
+              {TAKES_UNSCREENED && isYouTube(f.url) ? (
                 <Link
                   href={`/dashboard/social?like=${encodeURIComponent(f.url)}&title=${encodeURIComponent(f.title)}#make`}
                   className="fx-btn ghost small"
