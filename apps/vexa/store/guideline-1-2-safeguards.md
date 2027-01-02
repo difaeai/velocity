@@ -185,8 +185,10 @@ works from what the customer types or uploads, not a catalogue to pick from.
 
 ### Templates removed in response to this review
 
-**None, because there were none to remove.** No feature was withdrawn for this
-review. What changed is listed in section 6.
+**None, because there were none to remove.** Nor was any template withdrawn, for
+the same reason. One *feature* was withdrawn for this review — publishing a video
+the app did not render itself — and that, with everything else that changed, is
+set out in section 7.
 
 ## 5. Blocked prompts, keywords and patterns
 
@@ -317,6 +319,11 @@ Allowed, as a legitimate business must be, for example:
   its words through the model judge, its pictures and video through Vision. The
   verdict is fingerprinted against the content, so editing a caption re-opens
   the review instead of riding the old approval.
+- **A refused piece is never quietly published.** Where the review stops at one
+  of the stock clips Vexa has cut into a reel, the reel is drawn again with a
+  different clip; if that is refused too it stands on its cover picture alone;
+  and if even that is refused the piece is blocked and never stored. Footage a
+  customer uploaded is refused outright, as above.
 - *Report this answer* under every answer Vexa gives, with its own sheet,
   submission and confirmation, and an internal queue an administrator works
   through.
