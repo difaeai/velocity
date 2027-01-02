@@ -282,6 +282,37 @@ export interface DeskCall {
   watch?: string;
 }
 
+/**
+ * What the server refuses for now (`reference` and own videos in pipeline.ts, BOOSTS_LIVE_POSTS in ads.ts), told to her beside
+ * the sentence that asks for it and no other: higher up in her instructions the live model passed over it 6 times of 6, and
+ * beside every sentence it turned ordinary work down. All of `asked` has to be there.
+ */
+const CLOSED: { asked: RegExp[]; told: string }[] = [
+  {
+    asked: [
+      // The address of a video, in the sentence or open on the screen. To learn from it first and then make one is open.
+      /^(?!.*(seekh|learn|سیکھ)).*(youtube\.com\/(watch|shorts)|youtu\.be\/|tiktok\.com\/|instagram\.com\/\S*\b(p|reels?|tv)\/|facebook\.com\/\S*(watch|video|reel|share|posts)|fb\.watch\/|\b(x|twitter)\.com\/\S+\/status\/)/is,
+      /\b(bana|banw|bna|make|create|copy|clone|recreate|want|need|chah?iye)|بنا|بنو|کاپی|چاہی/i,
+      /\b([jw]?(ai|e|a)s[aei]|ta?r(ah|ha|h)|like (this|that|these|it|the)|same|similar|copy|clone|recreate)\b|[جوا]یس[یاے]|طرح|کاپی/i,
+    ],
+    told: "A reel or post made like somebody else's video is closed for now. When they want that, say so first, then ask whether your team should learn from that video or make one of their own idea. ",
+  },
+  {
+    asked: [
+      /\b(boost|promot)(e|ing)? ((this|that|my|our|the|meri|apni)\b[^.,:!?\n]{0,25}\b(post|reel|video|story)\b|(this|it)(?=$|[.,!?]| (with|for|on|now|please|https?:)))|\b(post|reel|video|story|is|isay|usay)( ko)? (boost|promote)|(پوسٹ|ریل|ویڈیو|وڈیو|اس|اسے)( کو)? (بوسٹ|پروموٹ)/i,
+    ],
+    told: 'Boosting a post that is already out on Instagram or Facebook is closed for now. When they want that, say so first, then offer a new ad with the same message. ',
+  },
+  {
+    asked: [
+      /video|reel|clip|ویڈیو|وڈیو|ریل|کلپ/i,
+      /\bup ?load|\b(my own|own) (video|reel|clip)|\b(video|reel|clip)s? (on|from|in) my (phone|mobile|computer|laptop|gallery)|\b(apni|khud|khud ki) (ban|bn|shoot|record)\w*( k[ie])?( h\w+| gay\w+)? (video|reel|clip)|\b(phone|mobile|computer|laptop|gallery) (se|mein|me|main|par|pe)\b.*\b(laga|lga|post|da+l|share)|اپ ?لوڈ|(اپنی|خود) (بنائی|بنی)( ہوئی)? (ویڈیو|وڈیو|ریل)|(موبائل|فون|کمپیوٹر|لیپ ٹاپ|گیلری) (سے|میں|پر).*(لگا|پوسٹ|ڈال|شیئر)/is,
+    ],
+    told: 'Posting a finished video file of theirs is closed for now. When they want that, say so first, then offer this: they add it to My media, and your team cuts it into a reel. ',
+  },
+];
+export const closedFor = (said: string) => CLOSED.filter((c) => c.asked.every((re) => re.test(said))).map((c) => c.told).join('');
+
 /** Turn a task into the callable that does it. `here` is the address of the page they have open. Pure. */
 export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk, here = ''): DeskCall {
   const go = (call: string, data: DeskCall['data'], name: string, ask = false, words = ''): DeskCall => ({

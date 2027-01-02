@@ -25,7 +25,7 @@ import { generateJson } from '../social/engine';
 import { askedNow } from '../social/scope';
 import { getSocialSettings } from '../social/settings';
 import { deskCall, workspaceBrand } from '../social/workspace';
-import { deskCallFor, deskTask, deskText, readDesk, type Desk, type DeskCall } from './agentDesk';
+import { closedFor, deskCallFor, deskTask, deskText, readDesk, type Desk, type DeskCall } from './agentDesk';
 import { chatId, keepTurn, lastTurns, otherChats } from './chat';
 
 /**
@@ -351,6 +351,7 @@ export const vexaAgentStep = deskCall('any', { asks: 0.002, invoker: 'public', t
     return {};
   }
   const comments = commentsHere(page, heard);
+  const closed = closedFor(`${heard.ur} ${heard.en} ${page.url}`);
   const [settings, talk, desk, chats] = await Promise.all([
     getSocialSettings(),
     // Of finished work she tells knowing what they had asked.
@@ -379,7 +380,7 @@ export const vexaAgentStep = deskCall('any', { asks: 0.002, invoker: 'public', t
         steps,
         heard,
         spoken: lang ? (lang === 'ur' ? 'Urdu' : 'English') : spokenIn(heard),
-        remember: first + (desk && PICTURE.test(`${heard.ur} ${heard.en}`) ? ANOTHER : '') + remember(reads, comments, page.url, lang, steps.length > 0),
+        remember: first + (closed && `${closed}Until they have answered, actions []. `) + (desk && PICTURE.test(`${heard.ur} ${heard.en}`) ? ANOTHER : '') + remember(reads, comments, page.url, lang, steps.length > 0),
       }),
     });
     let { data } = await think();

@@ -36,10 +36,12 @@ describe('Team meetings', () => {
     const page=await run(vexaMeetingHistory,'owner',{meetingId:ids.meetingId});
     expect(page.pending).toBeNull();
     expect(page.people).toHaveLength(5);
-    const follow={...ids,requestId:'selected-turn',text:'What about the ads?',audience:'content'};
+    const follow={...ids,requestId:'selected-turn',text:'Is post ko boost kar do',audience:'content'};
     expect((await run(vexaMeetingTurn,'owner',follow)).people.map((p:{id:string})=>p.id)).toEqual(['content']);
     await run(vexaMeetingReply,'owner',{...follow,member:'content'});
     expect(JSON.parse(vi.mocked(generateJson).mock.lastCall![0].prompt).ownerStatements).toContain(ask.text);
+    // The server refuses it, so the team does not promise it either.
+    expect(JSON.parse(vi.mocked(generateJson).mock.lastCall![0].prompt).remember).toContain('closed for now');
     await expect(run(vexaMeetingTurn,'owner',{...follow,requestId:'bad-person',audience:'other-user'})).rejects.toMatchObject({code:'failed-precondition'});
   },60000);
   it('recovers missing speakers and carries private notes across meetings', async () => {

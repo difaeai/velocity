@@ -5,7 +5,7 @@ import { seal } from '../../social/secrets';
 import { inWords } from '../../analytics';
 import { db } from '../../lib/firebase';
 import { cleanReply, commentsHere, emptyLibrary, spokenIn, strays, vexaAgentStep } from '../agent';
-import { withoutBudget } from '../agentDesk';
+import { closedFor, withoutBudget } from '../agentDesk';
 import { vexaChatHistory } from '../chat';
 
 vi.mock('../../social/engine', async (original) => ({
@@ -32,6 +32,24 @@ it('takes what they pay for an ad out of its words, and nothing else', () => {
   expect(withoutBudget('Shoes, 1,500 rupees per day, for women', 1500)).toBe('Shoes, for women');
   for (const keep of ['A car for Rs 2,500 a day', 'Rs 500 off on every ride', 'A ride for Rs 500']) expect(withoutBudget(keep, 500)).toBe(keep);
   expect(withoutBudget('A car for Rs 500 a day')).toBe('A car for Rs 500 a day');
+});
+
+it('knows the sentence that asks for something closed from the one that only sounds like it', () => {
+  const tube = ' https://www.youtube.com/watch?v=abc';
+  const reel = ' https://www.instagram.com/reel/Dg9/';
+  for (const [told, sentences] of Object.entries({
+    "made like somebody else's video": ['Is video jaisi ek reel banao' + tube, 'Aisi hi mere liye bana do' + reel, 'Copy this video for my shop' + tube, 'Is tarah ki video chahiye: https://youtu.be/abc', 'اس ویڈیو جیسی ایک ریل بناؤ' + tube],
+    'Boosting a post that is already out': ['Meri sab se achi post ko boost kar do', 'Boost this post', 'Boost it' + reel, 'Can you boost my best Instagram post for 500 rupees a day?', 'is post ko promote karo', 'پوسٹ بوسٹ کر دو'],
+    'Posting a finished video file': ['Meri apni banayi hui video Instagram par post kar do', 'I have a video on my computer, put it on my page', 'meri gallery se video laga do', 'upload my video to instagram', 'میرے موبائل میں ویڈیو ہے وہ پوسٹ کر دو'],
+  }))
+    for (const said of sentences) expect([said, closedFor(said)]).toEqual([said, expect.stringMatching(new RegExp(`^[^.]*${told}[^.]* is closed for now`))]);
+  // The live model turned these down when the words above stood beside them.
+  for (const said of [
+    'Is video se seekho' + tube, 'Is video se seekho, phir isi tarah ki reel banao' + tube, 'Isi tarah ka ek acha comment likho is video par' + tube, 'Is video jaisi aur videos dhoondo' + tube, 'Like this video' + tube, 'Is jaisi chahiye, same size https://shop.pk/shorts/p/12', 'Sana ko bhi aisa hi jawab bana do https://www.instagram.com/direct/inbox/',
+    'Meri pichli reel jaisi ek aur reel banao', 'Meri lamp ki dukan ke liye ek reel banao: naye saal ki sale, 20% off', 'Khud banaye hue achar ki ek reel banao', 'meri winter shoes wali reel post krdo', 'Reel banao, us mein mera phone number likh do',
+    'Boost my sales, what should I do first?', 'Mere ad ka budget boost kar do', 'Write a post: Boost your energy with our new juice', 'Promote my new lamps with 500 a day', 'Vexa Booster kholo',
+  ])
+    expect([said, closedFor(said)]).toEqual([said, '']);
 });
 
 describe('what the browser agent is told to do', () => {
@@ -137,6 +155,11 @@ describe('what the browser agent is told to do', () => {
     answers({ lang: 'en', heard: 'Answer them', say: 'Is size 38 in stock?', actions: [] });
     await ask({ ...how, page: { ...input.page, url: 'https://web.whatsapp.com/' } });
     expect(prompt().remember).toMatch(/in stock.*ask them first/);
+    // What the server refuses is said beside the sentence that asks for it, and only there.
+    expect(prompt().remember).not.toMatch(/closed for now/);
+    answers({ lang: 'en', heard: 'Make one like this', say: 'That is closed for now. Shall my team learn from it?', actions: [] });
+    await ask({ ...how, heard: { ur: '', en: 'make one like this' }, page: { ...input.page, url: 'https://www.youtube.com/watch?v=abc' } });
+    expect(prompt().remember).toMatch(/^A reel or post made like somebody else's video is closed for now.*actions \[\]\. Begin/);
     // An older extension sends none.
     answers({ lang: 'en', heard: 'How are you?', say: 'I am well.', actions: [] });
     expect(await ask(how)).toMatchObject({ lang: 'en' });

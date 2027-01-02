@@ -11,7 +11,7 @@ import { generateText } from '../social/engine';
 import { refuseContent } from '../social/safeContent';
 import { getSocialSettings } from '../social/settings';
 import { accountCall, currentWorkspace, deskCall, sdb, workspaceBrand } from '../social/workspace';
-import { deskText, readDesk } from './agentDesk';
+import { closedFor, deskText, readDesk } from './agentDesk';
 
 export const chatId = z.string().regex(/^[A-Za-z0-9_-]{8,80}$/);
 const sessions = (uid: string, wid: string) => db.collection(`studioUsers/${uid}/desks/${wid}/sessions`);
@@ -144,7 +144,7 @@ export const vexaChatSend = deskCall('any', { asks: 0.004, invoker: 'public', ti
         + 'A sale, an offer, a product or an occasion on its own is a POST: write the words, now, without asking anything first. Short does not mean unclear — "30% off kids clothes" is a caption to write, not a question to ask. Use the business above for the name, the city and the voice, and if something is genuinely missing write it anyway and say in one line what would sharpen it. '
         + 'Be their campaign manager only when they ask for an ad, a boost, paid reach or a budget. Then first agree on the goal, the offer, who should see it and where, and the money a day and the days. Ask one or two short questions at a time, each with the answer you suggest. Once all is settled, write the brief they can give to the Ads page. '
         + `The goal of an ad on Facebook and Instagram is one of these: ${AD_GOALS}`,
-      prompt: JSON.stringify({ today: inWords(Date.now()), business: workspaceBrand() ?? settings.brief, goal: settings.goal, desk: deskText(desk), memory, history: [...earlier, ...history], user: text }),
+      prompt: JSON.stringify({ today: inWords(Date.now()), business: workspaceBrand() ?? settings.brief, goal: settings.goal, desk: deskText(desk), memory, history: [...earlier, ...history], user: text, remember: closedFor(text) || undefined }),
     });
     const answer = result.text.trim().slice(0, 12000);
     if (!answer) throw new HttpsError('unavailable', 'Vexa returned an empty reply. Try again.');

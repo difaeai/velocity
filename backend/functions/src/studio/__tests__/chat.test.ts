@@ -36,7 +36,11 @@ describe('Vexa sessions', () => {
     expect(vi.mocked(generateText).mock.lastCall?.[0].live).toBe(true);
     await run(vexaChatSend, request('owner', { ...input, sessionId: 'session-b', text: 'New topic' }));
     expect(vi.mocked(generateText).mock.lastCall?.[0].prompt).not.toContain('Draft a launch post.');
-    expect((await run(vexaChatHistory, request('owner', {}))).rows).toHaveLength(2);
+    expect(vi.mocked(generateText).mock.lastCall?.[0].prompt).not.toContain('closed for now');
+    // She offered to boost a post and to copy a video, and the server refuses both.
+    await run(vexaChatSend, request('owner', { ...input, sessionId: 'session-c', text: 'Boost my best post' }));
+    expect(JSON.parse(vi.mocked(generateText).mock.lastCall![0].prompt).remember).toContain('closed for now');
+    expect((await run(vexaChatHistory, request('owner', {}))).rows).toHaveLength(3);
     expect((await run(vexaChatHistory, request('another-admin', { sessionId: input.sessionId }))).rows).toEqual([]);
   });
   it('refuses what she must not write, before and after the model, and keeps the chat clean', async () => {

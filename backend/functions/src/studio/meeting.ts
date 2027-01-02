@@ -18,6 +18,7 @@ import {
   workspaceBrand,
   workspaceRef,
 } from '../social/workspace';
+import { closedFor } from './agentDesk';
 import { knownSpeakers } from './meetingRouting';
 import { canUse, type Workspace } from './plans';
 
@@ -291,6 +292,7 @@ export const vexaMeetingReply = deskCall('any', { asks: 0.004, invoker: 'public'
         previousMeeting,
         discussion: context,
         owner: claim.question,
+        remember: closedFor(claim.question ?? '') || undefined,
       }),
     });
     const reply = z
