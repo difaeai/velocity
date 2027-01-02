@@ -1887,6 +1887,9 @@ export const adminXAds = deskCall('ads', { timeoutSeconds: 300 }, async (req) =>
   }
 
   if (!!input.tweetId === !!input.adText) throw new HttpsError('invalid-argument', 'Select one X post or enter the text for a new ad.');
+  // The only ad text on these three networks the customer writes rather than
+  // points at: a promoted post is already public on their own account.
+  if (input.adText) await assertTextSafe(input.adText, 'ad text written by the customer');
   if (!cfg.mode) throw new HttpsError('failed-precondition', 'Choose an approval mode on the Ads page first.');
   const request = sdb.collection('socialXAdRequests').doc(input.requestId ?? randomUUID());
   const existing = async () => {
@@ -1940,6 +1943,7 @@ export const adminXAds = deskCall('ads', { timeoutSeconds: 300 }, async (req) =>
     {
       id: docId.slice(2),
       network: 'x' as VideoNetwork,
+      safetyPolicyVersion: SAFETY_POLICY_VERSION,
       name: input.name,
       objective: 'ENGAGEMENTS',
       objectiveKind: 'engagement' as AdObjective,
@@ -2087,6 +2091,7 @@ export const adminLinkedinAds = deskCall('ads', { timeoutSeconds: 300 }, async (
     {
       id: docId.slice(3),
       network: 'linkedin',
+      safetyPolicyVersion: SAFETY_POLICY_VERSION,
       name: input.name,
       objective: 'ENGAGEMENT',
       objectiveKind: 'engagement' as AdObjective,
@@ -2225,6 +2230,7 @@ export const adminPinterestAds = deskCall('ads', { timeoutSeconds: 300 }, async 
     {
       id: docId.slice(3),
       network: 'pinterest',
+      safetyPolicyVersion: SAFETY_POLICY_VERSION,
       name: input.name,
       objective: 'CONSIDERATION',
       objectiveKind: 'traffic' as AdObjective,
