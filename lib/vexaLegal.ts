@@ -31,7 +31,7 @@ import {
  */
 
 /** The day these last changed. One date for all three, so a reader can tell at a glance. */
-export const VEXA_LEGAL_EFFECTIVE = '1 January 2027';
+export const VEXA_LEGAL_EFFECTIVE = '2 January 2027';
 
 export interface Clause {
   t: string;
@@ -107,6 +107,10 @@ export const VEXA_PRIVACY: Clause[] = [
     d: 'Continue with LinkedIn gives us an access token. Your name and picture come from LinkedIn’s own sign-in details, so the card can show whose account is connected. We ask to see the company Pages you administer, so you can choose which one the team posts as, and to post — either as that Page or, if you have no Page and say so, as you. The business side of each piece goes out there; nothing else does. We read no feed, no connections and no private message. LinkedIn only allows an app access sixty days at a time and gives us no way to renew it quietly, so twice a year the card turns red and asks you for one more sign-in — that is LinkedIn’s rule, not ours. Advertising is separate: the ad permissions are only ever asked for once LinkedIn has granted this app its Advertising API, and until then they are not requested at all.',
   },
   {
+    t: 'X',
+    d: 'Only if you connect it: X lets us post your pieces there and, if you connect X Ads, create, read and manage the campaigns you approve on the ad account you choose. We store your name and picture on X, your account’s ID and how many followers you have. We do not read your feed or your messages. The access is stored encrypted, and you can withdraw it at any time here or in your X settings.',
+  },
+  {
     t: 'Google Ads',
     d: 'Only if you connect it: we receive a Google refresh token for the Google Ads accounts you allow and store the name, ID and currency of the one you choose. It is used to read that account — its campaigns, their spend, clicks, conversions and the names of your own conversion actions, so your report can be judged on sales rather than clicks — and, for the campaigns Vexa creates at your instruction, to create, pause and end campaigns, ad groups and ads in it inside the daily limit you set. We read no other Google data, touch no other Google product, and never change your billing. The token is stored encrypted, and you can withdraw it at any time here or at myaccount.google.com/permissions.',
   },
@@ -118,14 +122,30 @@ export const VEXA_PRIVACY: Clause[] = [
     t: 'The sales agent and your mailbox',
     d: 'If you use it, we store the businesses it finds (from public maps and websites) and the emails it writes. If you connect a mailbox, its app password is stored encrypted and used only to send the emails you approved and the follow-ups you allowed, and to read replies from the businesses it wrote to. The inbox is opened read-only: only messages from those businesses are read, nothing is marked read, moved or deleted, and we keep the text of their reply so an answer can be drafted for you.',
   },
+  // social/closer.ts, agents/whatsapp.ts and agents/calls.ts.
+  {
+    t: 'WhatsApp and phone calls with your customers',
+    d: 'Only if you set them up. When you connect your own WhatsApp Business number, Vexa answers the people who write to it; when you buy AI phone calls, she phones your leads. We keep their names and numbers, the latest messages of each chat, the lists you upload with your word that those people asked to hear from you, and of a call its length, its outcome and what was said, as text and not as sound. Messages pass through Meta and calls through Twilio, and Google Gemini works out the answers, or Groq when Gemini cannot answer a message. The access to your number is stored encrypted and is deleted when you disconnect it.',
+  },
   {
     t: 'Your private chats',
     d: 'We store your questions, Vexa’s replies and the work you request from a chat so you can resume it. Recent messages in the selected chat and your business brief are used to answer follow-ups. Team meetings also save transcripts, replies and each agent’s notes so they can refer to earlier decisions. If you dictate a message, your device’s speech service transcribes it. For Go Viral campaigns, our distribution team can review the submitted public reel, brand brief and generated versions before posting. Vexa account deletion includes the private meeting and campaign records.',
   },
-  // refuseUnsafe in social/workspace.ts, and studio/report.ts.
+  // social/ownMedia.ts and social/voiceClone.ts; the numbers of a voice: apps/vexa/src/myVoice.ts.
+  {
+    t: 'Your own pictures, videos and voice',
+    d: 'The pictures, clips and voice recordings you add in My media are used only in what Vexa makes for you. They stay in your workspace until you remove them or your account is deleted. If you let Vexa learn your voice, your phone does it, from up to 15 seconds of one recording; we keep a copy of those seconds until you choose another recording or your account is deleted. The 256 numbers it works out stay on the phone, and our servers get only the finished voice of each reel.',
+  },
+  // social/safety.ts, called from ownMedia.ts, pipeline.ts and ads.ts.
+  {
+    t: 'How pictures and videos are checked',
+    d: 'Before a picture or video of yours goes into a post, reel or ad, and before the finished piece can go out, Google Cloud Vision checks it for sexual content and violence. Of a video it gets one picture for every two seconds. On your uploads it also reads the words, and Google Gemini judges them, or Groq when Gemini cannot answer. On pictures it also looks for a face, because Vexa does not use photos of recognisable people; it does not tell us who anybody is. What does not pass is not used. We keep the result and its date, and for files in My media that you confirmed your right to use them. By Google’s rules for this service it neither stores these pictures nor trains its models with them.',
+    link: { href: 'https://docs.cloud.google.com/vision/docs/data-usage', label: 'How Google handles the pictures it checks' },
+  },
+  // refuseUnsafe in social/workspace.ts, studio/report.ts and social/safetyReports.ts.
   {
     t: 'What Vexa refuses, and what you report',
-    d: 'There are things Vexa does not write: anything sexual about a child, undressing a real person, sexual material, hatred, or help to hurt yourself or somebody else. What you type or say to her is checked for these first. When she refuses, we keep up to the first 500 characters of that request, which rule it broke, the time and the part of Vexa it came from. In Chrome that can be something her microphone only overheard. If you press Report this answer in the app, we get the answer, the reason you chose and what you wrote about it. We use both only to stop misuse and to make Vexa safer, and delete them when your account is deleted.',
+    d: 'There are things Vexa does not write: anything sexual about a child, undressing a real person, sexual material, hatred, or help to hurt yourself or somebody else. What you type or say to her is checked for these first. When she refuses, we keep up to the first 500 characters of that request, which rule it broke, the time and the part of Vexa it came from. In Chrome that can be something her microphone only overheard. If you press Report this answer in the app, we get the answer, the reason you chose and what you wrote about it. If you press Report unsafe content on a post, we get its caption and its opening line. We use all of this only to stop misuse and to make Vexa safer, and delete it within 30 days after your account is deleted.',
   },
   // Vexa in Chrome: apps/vexa/extension, and studio/agent.ts, agentDesk.ts and chat.ts on the server.
   {
@@ -158,11 +178,11 @@ export const VEXA_PRIVACY: Clause[] = [
   },
   {
     t: 'How the writing is done',
-    d: 'Your business description, what you tell us, your posts’ text, the replies your leads send and public market information are sent to Google Gemini, or to Groq when Gemini cannot answer, to write and plan content. We do not send rider or driver data, and we do not sell your data.',
+    d: 'Your business description, what you tell us, your posts’ text, the replies your leads send and public market information are sent to Google Gemini, or to Groq when Gemini cannot answer, to write, check and plan content. We do not send rider or driver data, and we do not sell your data.',
   },
   {
     t: 'Paying',
-    d: 'Card payments are taken by Stripe on Stripe’s own page — we never see, handle or store your card number, and no card is kept on file to be charged again. If you pay by bank transfer, what we keep is the transaction ID or the screenshot you upload as proof.',
+    d: 'Card payments are taken by Stripe on Stripe’s own page — we never see, handle or store your card number, and no card is kept on file to be charged again. If you pay by bank transfer, what we keep is the transaction ID or the screenshot you upload as proof. If you buy in the phone app, Apple or Google takes the payment; we get the number of the purchase, what was bought and when, never your card.',
   },
   {
     t: 'What you can switch off',
@@ -178,11 +198,11 @@ export const VEXA_PRIVACY: Clause[] = [
   },
   {
     t: 'Deleting everything',
-    d: 'Email business@velocityrides.app from the address you signed up with to delete your Vexa workspace and everything in it. We delete it within 30 days — within 7 days for anything that came from the YouTube API — except records the law requires us to keep.',
+    d: 'In the phone app, open Profile and choose Delete my account: your workspace and everything in it is deleted at once. Or email business@velocityrides.app from the address you signed up with, and we delete it for you. Either way, all of it is gone within 30 days — within 7 days for anything that came from the YouTube API — except records the law requires us to keep, such as the amount and date of a payment, without your name.',
   },
   {
     t: 'Who else sees it',
-    d: 'Google Firebase (hosting and storage), Google Gemini (writing, research and Vexa in Chrome), Groq (the same writing and Vexa in Chrome, when Gemini cannot answer), Google (YouTube, Google Ads and the speech service in Chrome), Meta (Facebook, Instagram and Threads), TikTok (posting and ads), LinkedIn (posting), Pinterest (Pins) and Stripe (card payments). Each has its own privacy policy: firebase.google.com/support/privacy, policies.google.com/privacy, groq.com/privacy-policy, facebook.com/privacy/policy, tiktok.com/legal/privacy-policy, linkedin.com/legal/privacy-policy, policy.pinterest.com/privacy-policy and stripe.com/privacy.',
+    d: 'Google Firebase (hosting and storage), Google Gemini (writing, research and Vexa in Chrome), Google Cloud Vision (the check of pictures and videos), Groq (the same writing and Vexa in Chrome, when Gemini cannot answer), Google (YouTube, Google Ads, purchases in the Android app and the speech service in Chrome), Meta (Facebook, Instagram, Threads and WhatsApp), TikTok (posting and ads), X (posting and ads), LinkedIn (posting), Pinterest (Pins), Twilio (phone calls), Apple (purchases in the iPhone app) and Stripe (card payments). Each has its own privacy policy: firebase.google.com/support/privacy, policies.google.com/privacy, groq.com/privacy-policy, facebook.com/privacy/policy, tiktok.com/legal/privacy-policy, x.com/en/privacy, linkedin.com/legal/privacy-policy, policy.pinterest.com/privacy-policy, twilio.com/en-us/legal/privacy, apple.com/legal/privacy and stripe.com/privacy.',
   },
   {
     t: 'Keeping it safe',
