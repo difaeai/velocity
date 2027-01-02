@@ -203,6 +203,9 @@ const STUDIO_ADMIN_NAV: NavGroup = {
   tint: TINT.account,
   items: [
     { href: '/dashboard/social/studio-customers', label: 'Users', icon: 'people' },
+    // The one queue a person has to read: neither report collection is open to a
+    // client, so without this page a report is written and never seen.
+    { href: '/dashboard/social/reports', label: 'Content reports', icon: 'shield' },
     { href: '/dashboard/social/studio-payments', label: 'Payments · AI checked', icon: 'money' },
     { href: '/dashboard/social/agents-billing', label: 'AI agents & billing', icon: 'calls' },
     { href: '/dashboard/social/ai-usage', label: 'AI keys & usage', icon: 'usage' },
