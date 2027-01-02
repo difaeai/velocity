@@ -36,6 +36,7 @@ import { db, storage } from '../lib/firebase';
 import { geminiReady, geminiSpeech } from './gemini';
 import { stockQuery } from './stockSearch';
 import { sdb, workspaceBrand, wsPath } from './workspace';
+import { SAFETY_POLICY_VERSION } from './safety';
 
 /** Where the admin's libraries live in the bucket. */
 export const MUSIC_FOLDER = 'socialMusic/';
@@ -238,14 +239,25 @@ async function stockClips(scenes: string[], orientation: 'portrait' | 'landscape
 }
 
 /** Everything in one library folder, in a stable order. */
-async function library(folder: string) {
+async function library(folder: string, safetyChecked = false) {
   const [files] = await storage.bucket().getFiles({ prefix: folder });
-  return files.filter((f) => !f.name.endsWith('/')).sort((a, b) => a.name.localeCompare(b.name));
+  const listed = await Promise.all(
+    files
+      .filter((file) => !file.name.endsWith('/'))
+      .map(async (file) => {
+        if (safetyChecked) {
+          const [meta] = await file.getMetadata();
+          if (meta.metadata?.vexaSafetyPolicyVersion !== String(SAFETY_POLICY_VERSION)) return null;
+        }
+        return file;
+      }),
+  );
+  return listed.filter((file): file is (typeof files)[number] => file !== null).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Up to `count` of our own clips for this piece, downloaded into `dir`. */
 async function ownClips(postId: string, count: number, dir: string): Promise<string[]> {
-  const picked = rotate(await library(wsPath(CLIPS_FOLDER)), postId, count);
+  const picked = rotate(await library(wsPath(CLIPS_FOLDER), true), postId, count);
   const paths: string[] = [];
   for (const [i, clip] of picked.entries()) {
     const out = path.join(dir, `own-${i}${path.extname(clip.name)}`);
@@ -261,7 +273,7 @@ async function ownClips(postId: string, count: number, dir: string): Promise<str
  * fortnight of reels does not open on the same photograph.
  */
 async function ownPhotos(postId: string, count: number, dir: string): Promise<string[]> {
-  const picked = rotate(await library(wsPath(PHOTOS_FOLDER)), postId, count);
+  const picked = rotate(await library(wsPath(PHOTOS_FOLDER), true), postId, count);
   const paths: string[] = [];
   for (const [i, photo] of picked.entries()) {
     const out = path.join(dir, `photo-${i}${path.extname(photo.name) || '.jpg'}`);

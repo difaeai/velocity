@@ -4,6 +4,16 @@
  * Meta's click-to-WhatsApp guide: a wrong field is refused only at launch.
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Vision and the model judge both call out, and neither is reachable from a
+// test. What they refuse is tested in social/__tests__/safety.test.ts.
+vi.mock('../safety', async (load) => ({
+  ...(await load<typeof import('../safety')>()),
+  assertTextSafe: async () => undefined,
+  assertSocialPostTextSafe: async () => undefined,
+  inspectImage: async () => undefined,
+  inspectVideo: async () => undefined,
+}));
 import type { CallableRequest } from 'firebase-functions/v2/https';
 
 import { clearFirestore, db, makeReq } from '../../travelMate/__tests__/helpers';

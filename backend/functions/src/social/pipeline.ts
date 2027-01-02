@@ -66,6 +66,7 @@ import { pictureFor } from './picture';
 import { nextShape } from './playbook';
 import { captionLook, planReel, renderReel } from './reel';
 import { COPY, referenceBrief, takeCopy, watchReference, youtubeLink } from './reference';
+import { assertSocialPostTextSafe, assertTextSafe, inspectImage, inspectVideo, SAFETY_POLICY_VERSION } from './safety';
 import { runResearch } from './research';
 import { accentFor, planStill, renderStill, stillCards } from './still';
 import { currentWorkspace, isHouse } from './scope';
@@ -109,6 +110,72 @@ import {
 const RUN_TIMEOUT_SECONDS = 900;
 
 const postRef = (id: string) => sdb.doc(`socialPosts/${id}`);
+
+export function postSafetyFingerprint(post: SocialPost): string {
+  const content = {
+    angle: post.angle,
+    plan: post.plan,
+    script: post.script,
+    caption: post.caption,
+    captions: post.captions,
+    hashtags: post.hashtags,
+    direction: post.direction,
+    seo: post.seo,
+    search: post.search,
+    revisions: post.revisions,
+    media: [...postMedia(post), ...(post.cover ? [post.cover] : [])].map((asset) => ({
+      kind: asset.kind,
+      provider: asset.provider,
+      storagePath: asset.storagePath,
+      slide: asset.slide,
+      alt: asset.alt,
+    })),
+    clonedVoice: post.clonedVoice?.path ?? null,
+  };
+  return createHash('sha256').update(JSON.stringify(content)).digest('hex');
+}
+
+async function reviewPostSafety(id: string, post: SocialPost): Promise<void> {
+  const fingerprint = postSafetyFingerprint(post);
+  if (
+    post.safety?.status === 'approved' &&
+    post.safety.policyVersion === SAFETY_POLICY_VERSION &&
+    post.safety.fingerprint === fingerprint
+  ) {
+    return;
+  }
+  try {
+    await assertSocialPostTextSafe(post);
+    for (const asset of [...postMedia(post), ...(post.cover ? [post.cover] : [])]) {
+      if (asset.kind === 'video') {
+        if (asset.provider !== 'velocity-render') {
+          throw new HttpsError('permission-denied', 'Vexa cannot publish an unreviewed video upload.');
+        }
+        if (!asset.storagePath) {
+          throw new HttpsError('unavailable', 'Vexa could not retrieve a video for its safety check. Try again.');
+        }
+        const [bytes] = await storage.bucket().file(asset.storagePath).download();
+        await inspectVideo(bytes);
+        continue;
+      }
+      if (!asset.storagePath) {
+        throw new HttpsError('unavailable', 'Vexa could not retrieve an image for its safety check. Try again.');
+      }
+      const [bytes] = await storage.bucket().file(asset.storagePath).download();
+      await inspectImage(bytes);
+    }
+    await patch(id, {
+      safety: { status: 'approved', policyVersion: SAFETY_POLICY_VERSION, fingerprint, reviewedAtMs: Date.now() },
+    });
+  } catch (error) {
+    await patch(id, {
+      status: 'failed' as PostStatus,
+      safety: { status: 'blocked', policyVersion: SAFETY_POLICY_VERSION, reviewedAtMs: Date.now() },
+      error: error instanceof HttpsError ? error.message : 'Vexa could not complete its safety review. Try again.',
+    });
+    throw error;
+  }
+}
 
 async function patch(id: string, fields: Record<string, unknown>): Promise<void> {
   await postRef(id).set({ ...fields, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
@@ -701,6 +768,9 @@ async function runTeam(params: {
     }
   }
 
+  const completed = (await postRef(params.id).get()).data() as SocialPost | undefined;
+  if (!completed) throw new HttpsError('not-found', 'The generated post disappeared before its safety review.');
+  await reviewPostSafety(params.id, completed);
   await patch(params.id, { status: 'awaiting_approval' as PostStatus });
 
 
@@ -1127,6 +1197,7 @@ async function createPost(opts: {
   /** The person's own video or pictures, already in the piece's folder. */
   media?: MediaAsset[];
 }): Promise<string> {
+  if (opts.brief) await assertTextSafe(opts.brief.text, 'user content-generation prompt');
   const settings = await getSocialSettings();
   const angle = opts.angle ?? (await nextAngle(settings));
   const id = opts.id ?? postIdFor(opts.date, opts.format);
@@ -1244,6 +1315,16 @@ export async function claimForPublish(id: string, only?: Platform[]): Promise<{ 
     const snap = await tx.get(postRef(id));
     const post = snap.data() as (SocialPost & { publishingSinceMs?: number }) | undefined;
     if (!post) throw new HttpsError('not-found', 'No such post.');
+    if (
+      post.safety?.status !== 'approved' ||
+      post.safety.policyVersion !== SAFETY_POLICY_VERSION ||
+      post.safety.fingerprint !== postSafetyFingerprint(post)
+    ) {
+      throw new HttpsError('failed-precondition', 'This piece needs a current content-safety review before it can be published.');
+    }
+    if (postMedia(post).some((asset) => asset.kind === 'video' && asset.provider !== 'velocity-render')) {
+      throw new HttpsError('failed-precondition', 'Unreviewed video uploads cannot be published.');
+    }
     if (post.status === 'publishing' && Date.now() - (post.publishingSinceMs ?? 0) < STALE_PUBLISH_MS) {
       throw new HttpsError('already-exists', 'It is already going out — the queue shows each network as it lands.');
     }
@@ -1643,6 +1724,11 @@ export async function scheduleWaiting(settings: SocialSettings): Promise<number>
   for (const doc of snap.docs) {
     const post = doc.data() as SocialPost & { heldByChoice?: boolean; autoPublish?: boolean };
     if (post.autoPublish === false || post.date < today || post.error || post.engine === 'local' || post.heldByChoice) continue;
+    if (
+      post.safety?.status !== 'approved' ||
+      post.safety.policyVersion !== SAFETY_POLICY_VERSION ||
+      post.safety.fingerprint !== postSafetyFingerprint(post)
+    ) continue;
     if (needsMedia(post) || !postMedia(post).length) continue;
     await patch(doc.id, {
       status: 'ready' as PostStatus,
@@ -1821,26 +1907,27 @@ const OWN_NOTE = {
   image: 'These pictures were supplied and are the visuals of this piece. Write the words for them, and do not describe anything the line above does not mention.',
 };
 
-/** What was uploaded, going by what Storage says it is. */
+/** User media must be a screened image; arbitrary video/reference uploads stay disabled. */
 async function readOwn(paths: string[]): Promise<{ storagePath: string; kind: 'video' | 'image' }[]> {
   const files = await Promise.all(
     paths.map(async (storagePath) => {
       if (!ownUpload(storagePath)) throw new HttpsError('permission-denied', 'Attach a file uploaded from this console.');
-      const [meta] = await storage
-        .bucket()
-        .file(storagePath)
-        .getMetadata()
-        .catch(() => {
-          throw new HttpsError('not-found', 'That upload did not arrive. Try again.');
-        });
+      const file = storage.bucket().file(storagePath);
+      let meta: { contentType?: string };
+      try {
+        [meta] = await file.getMetadata();
+      } catch {
+        throw new HttpsError('not-found', 'That upload did not arrive. Try again.');
+      }
       const kind = ownKind(String(meta.contentType ?? ''));
-      if (!kind) throw new HttpsError('invalid-argument', 'Upload an MP4 or MOV video, or pictures.');
+      if (kind !== 'image') {
+        throw new HttpsError('failed-precondition', 'Vexa currently accepts screened photos only. Video and reference uploads are paused.');
+      }
+      const [bytes] = await file.download();
+      await inspectImage(bytes);
       return { storagePath, kind };
     }),
   );
-  if (files.length > 1 && files.some((f) => f.kind === 'video')) {
-    throw new HttpsError('invalid-argument', 'Choose one video, or some pictures, not both.');
-  }
   return files;
 }
 
@@ -1937,6 +2024,9 @@ export const adminGenerateSocialPost = deskCall('content',
     if (!parsed.success) throw new HttpsError('invalid-argument', 'Invalid request.');
     if (parsed.data.own && !parsed.data.brief) {
       throw new HttpsError('invalid-argument', 'Say what your video or pictures show, so the team can write about them.');
+    }
+    if (parsed.data.reference) {
+      throw new HttpsError('failed-precondition', 'Video and external-reference uploads are paused until they can be screened.');
     }
 
     const team = await activeTeam();
@@ -2051,6 +2141,7 @@ export const adminRequestSocialChanges = deskCall('content',
       .safeParse(req.data);
     if (!parsed.success) throw new HttpsError('invalid-argument', 'Say what you want changed, and on what.');
     const { postId, feedback, scope } = parsed.data;
+    await assertTextSafe(feedback, 'user edit instructions');
 
     const snap = await postRef(postId).get();
     if (!snap.exists) throw new HttpsError('not-found', 'No such post.');
@@ -2063,6 +2154,7 @@ export const adminRequestSocialChanges = deskCall('content',
     await patch(postId, {
       revisions: FieldValue.arrayUnion(revision),
       status: 'changes_requested' as PostStatus,
+      safety: null,
       error: null,
       // A new version earns the sweep's three tries at its picture or video again.
       renderTries: 0,
@@ -2157,6 +2249,7 @@ export const adminReviewSocialPost = deskCall('content',
 
     const post = (await postRef(postId).get()).data() as SocialPost | undefined;
     if (!post) throw new HttpsError('not-found', 'No such post.');
+    await reviewPostSafety(postId, { ...post, ...(caption !== undefined ? { caption } : {}) });
     const ahead = post.publishAtMs ? post.publishAtMs > Date.now() : isAhead(post.date);
 
     // Approved means it goes out. `publishQueuedAtMs` is what the sweep below
@@ -2197,79 +2290,16 @@ export const ownReelId = (publishAtMs: number): string =>
  * left to its own screen (`postsOnItsOwn`).
  */
 export const adminScheduleOwnReel = deskCall('content', { timeoutSeconds: 300, memory: '1GiB' }, async (req) => {
-  const ctx = requireAuth(req);
-  await rateLimit(ctx.uid, 'socialScheduleOwn', 80, 3600);
-  const parsed = z
-    .object({
-      storagePath: UPLOAD_PATH,
-      caption: z.string().trim().min(3).max(2200),
-      publishAtMs: z.number().int(),
-      targets: z.array(z.enum(PLATFORMS)).min(1),
-      aiMade: z.boolean(),
-    })
-    .safeParse(req.data);
-  if (!parsed.success) throw new HttpsError('invalid-argument', 'Each reel needs a video, a caption, a time and at least one network.');
-  const { storagePath, caption, publishAtMs, aiMade } = parsed.data;
-  if (publishAtMs <= Date.now() || publishAtMs > Date.now() + 60 * 86_400_000) {
-    throw new HttpsError('invalid-argument', 'Pick a time from now up to 60 days ahead.');
-  }
-  const targets = parsed.data.targets.filter((p) => postsOnItsOwn(p) && supports(p, 'reel'));
-  if (!targets.length) throw new HttpsError('failed-precondition', 'None of the selected networks can take a reel by itself.');
-
-  const [file] = await readOwn([storagePath]);
-  if (file.kind !== 'video') throw new HttpsError('invalid-argument', 'Upload an MP4 or MOV video.');
-
-  const id = ownReelId(publishAtMs);
-  const taken = () => new HttpsError('already-exists', 'A reel is already booked for that minute. Pick another time.');
-  if ((await postRef(id).get()).exists) throw taken();
-  const media = [await keepUpload({ postId: id, format: 'reel', storagePath, kind: 'video', slide: 1, alt: '' })];
-
-  const youtube = ownYoutube(caption);
-  try {
-    // create, not set: two presses for one minute must not overwrite each other.
-    await postRef(id).create({
-      id,
-      date: dayKey(publishAtMs),
-      format: 'reel',
-      angle: 'Own reel',
-      status: 'ready' as PostStatus,
-      team: [],
-      work: {},
-      plan: null,
-      script: null,
-      caption,
-      captions: {},
-      hashtags: youtube.tags,
-      facts: {},
-      research: null,
-      seo: null,
-      search: { youtube, webAngle: '', note: '' },
-      ads: null,
-      direction: null,
-      cut: null,
-      media,
-      targets,
-      results: {},
-      quality: null,
-      engine: null,
-      revisions: [],
-      autoPublish: null,
-      aiMade,
-      error: null,
-      approvedBy: ctx.uid,
-      approvedYouTubeId: (await loadCredentials('youtube'))?.externalId ?? null,
-      publishQueuedAtMs: Date.now(),
-      publishAtMs,
-      scheduled: true,
-      createdAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
-      publishedAt: null,
-    });
-  } catch (e) {
-    if ((e as { code?: number }).code === 6) throw taken();
-    throw e;
-  }
-  return { ok: true, id, publishAtMs };
+  // A video Vexa did not render itself cannot be published: frame sampling is
+  // fair evidence for our own footage, which is screened before it is used, and
+  // weak evidence for an arbitrary upload. `claimForPublish` refuses the same
+  // thing, so this refuses at the door rather than booking a reel that can
+  // never go out.
+  requireAuth(req);
+  throw new HttpsError(
+    'failed-precondition',
+    'Vexa publishes only video it has rendered itself from screened footage, so a video uploaded straight from your phone cannot be booked. Build the reel in Vexa and it goes out checked.',
+  );
 });
 
 /** Publish (or re-publish to the networks that failed) an approved piece. */
@@ -2315,11 +2345,19 @@ export const adminPostToTikTok = deskCall('content', { timeoutSeconds: 300, memo
     .safeParse(req.data);
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Invalid request.');
   const { postId, title, accountId, ...choices } = parsed.data;
+  await assertTextSafe(title, 'TikTok title');
 
   const post = await db.runTransaction(async (tx) => {
     const snap = await tx.get(postRef(postId));
     const doc = snap.data() as (SocialPost & { tiktokClaimMs?: number }) | undefined;
     if (!doc) throw new HttpsError('not-found', 'No such post.');
+    if (
+      doc.safety?.status !== 'approved' ||
+      doc.safety.policyVersion !== SAFETY_POLICY_VERSION ||
+      doc.safety.fingerprint !== postSafetyFingerprint(doc)
+    ) {
+      throw new HttpsError('failed-precondition', 'This piece needs a current content-safety review before it can be published.');
+    }
     if (doc.results?.tiktok?.ok) throw new HttpsError('failed-precondition', 'It is already on TikTok.');
     if (Date.now() - (doc.tiktokClaimMs ?? 0) < STALE_PUBLISH_MS) throw new HttpsError('already-exists', 'It is already going to TikTok.');
     tx.set(postRef(postId), { tiktokClaimMs: Date.now() }, { merge: true });
@@ -2381,6 +2419,7 @@ export const adminRenderSocialPost = deskCall('content',
       throw new HttpsError('failed-precondition', 'The team is still working on that one.');
     }
 
+    await patch(postId, { safety: null });
     const out = await makeMedia(postId, post);
     if (out.error) throw new HttpsError('internal', `Could not make it: ${out.error}`);
     return { ok: true, made: out.made };
@@ -2434,9 +2473,15 @@ export const adminAttachSocialMedia = deskCall('content', { memory: '1GiB', time
   const post = snap.data() as SocialPost;
   const format = post.format ?? 'reel';
   const kind = parsed.data.kind ?? (FORMAT_SPECS[format].kind === 'video' ? 'video' : 'image');
+  if (kind !== 'image') {
+    throw new HttpsError('failed-precondition', 'Vexa currently accepts screened images only; direct video uploads are paused.');
+  }
 
-  const [exists] = await storage.bucket().file(storagePath).exists();
+  const source = storage.bucket().file(storagePath);
+  const [exists] = await source.exists();
   if (!exists) throw new HttpsError('not-found', 'No file at that path.');
+  const [bytes] = await source.download();
+  await inspectImage(bytes);
 
   const asset = await keepUpload({
     postId,
@@ -2450,10 +2495,11 @@ export const adminAttachSocialMedia = deskCall('content', { memory: '1GiB', time
   const media = postMedia(post).filter((m) => !(m.kind === asset.kind && m.slide === asset.slide));
   await patch(postId, {
     media: [...media, asset].sort((a, b) => a.slide - b.slide),
+    safety: null,
     status: 'awaiting_approval' as PostStatus,
     error: null,
   });
-  await setWork(postId, kind === 'video' ? 'video' : 'design', {
+  await setWork(postId, 'design', {
     state: 'done',
     name: 'Attached by hand',
     note: `A ${kind} was uploaded from the queue.`,

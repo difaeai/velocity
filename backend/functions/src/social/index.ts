@@ -113,7 +113,14 @@ export {
 export { adsCampaignIdeas } from './campaignIdeas';
 
 /** The owner's own pictures, clips and recorded voice — given once, used by every piece. */
-export { socialMyMedia, socialAddVoiceLine, socialRemoveVoiceLine, socialRemoveOwnFile } from './ownMedia';
+export {
+  socialMyMedia,
+  socialScreenOwnMedia,
+  socialAddVoiceLine,
+  socialRemoveVoiceLine,
+  socialRemoveOwnFile,
+} from './ownMedia';
+export { socialReportPost, adminListSocialSafetyReports, adminResolveSocialSafetyReport } from './safetyReports';
 
 /** The research desk watches the market's own viral reels, and the editor cuts like them. */
 export { researchStudyViral, researchViralStyle, researchViralWeekly } from './viralStudy';

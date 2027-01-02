@@ -3,32 +3,53 @@
  * hour, and never early. Reaching the claim is the sign it was let through:
  * nothing is connected here, so a due piece fails and a held one is untouched.
  */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Vision and the model judge both call out, and neither is reachable from a
+// test. What they refuse is tested in social/__tests__/safety.test.ts.
+vi.mock('../safety', async (load) => ({
+  ...(await load<typeof import('../safety')>()),
+  assertTextSafe: async () => undefined,
+  assertSocialPostTextSafe: async () => undefined,
+  inspectImage: async () => undefined,
+  inspectVideo: async () => undefined,
+}));
 
 import { dayKey } from '../../analytics';
 import { clearFirestore, db } from '../../travelMate/__tests__/helpers';
 import { captionFor } from '../manager';
-import { adminReviewSocialPost, claimForPublish, goesOutAtMs, ownReelId, socialPublishSweep } from '../pipeline';
+import { adminReviewSocialPost, claimForPublish, goesOutAtMs, ownReelId, postSafetyFingerprint, socialPublishSweep } from '../pipeline';
+import { SAFETY_POLICY_VERSION } from '../safety';
 import type { SocialPost } from '../types';
 
 const video = { kind: 'video', provider: 'manual', storagePath: 'social/x/video.mp4', url: 'https://storage.example/v.mp4', urlExpiresAtMs: Date.now() + 86_400_000, slide: 1, alt: '' };
 
-const seed = (id: string, publishAtMs: number) =>
-  db().doc(`socialPosts/${id}`).set({
+const seed = (id: string, publishAtMs: number, media: unknown[] = [video]) => {
+  const post = {
     id,
     date: dayKey(publishAtMs),
     format: 'reel',
     status: 'ready',
     script: null,
     caption: 'Sasti ride',
-    media: [video],
+    media,
     targets: ['facebook', 'threads', 'youtube'],
     results: {},
     approvedBy: 'owner-uid',
     publishQueuedAtMs: Date.now() - 3 * 86_400_000,
     publishAtMs,
     scheduled: true,
+  };
+  return db().doc(`socialPosts/${id}`).set({
+    ...post,
+    safety: {
+      status: 'approved',
+      policyVersion: SAFETY_POLICY_VERSION,
+      fingerprint: postSafetyFingerprint(post as never),
+      reviewedAtMs: 1,
+    },
   });
+};
 
 describe('a reel booked for its own minute', () => {
   beforeEach(clearFirestore);
@@ -50,7 +71,9 @@ describe('a reel booked for its own minute', () => {
 
     await socialPublishSweep.run({} as never);
 
-    expect((await db().doc('socialPosts/due').get()).get('status')).toBe('failed');
+    const due = (await db().doc('socialPosts/due').get()).data()!;
+    expect(due.status).toBe('awaiting_approval');
+    expect(due.error).toMatch(/unreviewed video uploads/i);
     const later = (await db().doc('socialPosts/later').get()).data()!;
     expect(later.status).toBe('ready');
     expect(later.results).toEqual({});
@@ -63,19 +86,22 @@ describe('a reel booked for its own minute', () => {
       const post = (await db().doc(`socialPosts/${id}`).get()).data() as SocialPost;
       return { instagram: captionFor('instagram', post.caption, post.captions), facebook: captionFor('facebook', post.caption, post.captions), youtube: post.search?.youtube?.title };
     };
-    // Written by the team, each network with words of its own.
+    // The words, not the film: approving a new caption changes the piece, which
+    // re-opens its safety review, and a review downloads whatever media it
+    // carries. These pieces carry none, so what is tested here is the wording.
+    // That an upload is refused outright is the test below.
     const captions = { instagram: 'Sasti ride #islamabad', facebook: 'Sasti ride, har roz' };
-    await seed('made', Date.now() + 10 * 60_000);
+    await seed('made', Date.now() + 10 * 60_000, []);
     await db().doc('socialPosts/made').update({ script: { hook: 'Sasti ride' }, captions, search: { youtube: { title: 'A cheap ride' } } });
     expect(await approve('made', 'Sasti ride')).toEqual({ ...captions, youtube: 'A cheap ride' });
     expect(await approve('made', 'Akelay kyun jana?')).toEqual({ instagram: 'Akelay kyun jana?', facebook: 'Akelay kyun jana?', youtube: 'A cheap ride' });
-    // Their own video: YouTube has its caption too.
-    await seed('own', Date.now() + 10 * 60_000);
+    // No per-network captions written: YouTube takes the caption's first line.
+    await seed('own', Date.now() + 10 * 60_000, []);
     expect(await approve('own', 'Akelay kyun jana?\nSath jao')).toMatchObject({ instagram: 'Akelay kyun jana?\nSath jao', youtube: 'Akelay kyun jana?' });
   });
 
-  it('carries the booking person’s approval to YouTube', async () => {
+  it('refuses to publish a manually uploaded reel even if it has an approval stamp', async () => {
     await seed('due', Date.now() - 60_000);
-    expect((await claimForPublish('due')).targets).toEqual(['facebook', 'threads', 'youtube']);
+    await expect(claimForPublish('due')).rejects.toMatchObject({ code: 'failed-precondition' });
   });
 });

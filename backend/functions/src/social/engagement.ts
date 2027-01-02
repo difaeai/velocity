@@ -34,6 +34,7 @@ import { canListComments, listComments, PlatformError, replyToComment } from './
 import { activeTeam, assign, creditWork } from './employees';
 import { closerConfig } from './closer';
 import { getSocialSettings } from './settings';
+import { assertTextSafe } from './safety';
 import {
   PLATFORMS,
   type CommentIntent,
@@ -297,7 +298,30 @@ export async function draftReplies(
   let failed = 0;
 
   for (let i = 0; i < rows.length; i += DRAFT_BATCH) {
-    const batch = rows.slice(i, i + DRAFT_BATCH);
+    const batch = [];
+    for (const row of rows.slice(i, i + DRAFT_BATCH)) {
+      try {
+        await assertTextSafe(row.text, 'comment received on a connected social account');
+        batch.push(row);
+      } catch (error) {
+        logger.warn('social: comment held for human safety review', {
+          commentId: row.commentId,
+          platform: row.platform,
+          error: (error as Error).message,
+        });
+        await commentRef(row.platform, row.commentId).set(
+          {
+            intent: 'safety',
+            draftReply: null,
+            status: 'escalated',
+            heldReason: 'The comment did not pass the content-safety check.',
+            draftedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true },
+        );
+      }
+    }
+    if (!batch.length) continue;
 
     let replies: { id?: unknown; intent?: unknown; reply?: unknown }[] = [];
 
@@ -335,6 +359,18 @@ export async function draftReplies(
       let status: CommentStatus = 'drafted';
       if (intent === 'spam' || !reply) status = 'ignored';
       else if (intent === 'safety') status = 'escalated';
+      if (status === 'drafted') {
+        try {
+          await assertTextSafe(reply, 'drafted response to a social comment');
+        } catch (error) {
+          logger.warn('social: generated comment reply held for human safety review', {
+            commentId: row.commentId,
+            platform: row.platform,
+            error: (error as Error).message,
+          });
+          status = 'escalated';
+        }
+      }
       // A YouTube reply is always held, whatever the desk's setting says. The
       // YouTube API Services Developer Policies (III.C.3, III.E.3.d, III.I)
       // require the user's prior specific and express consent for every comment
@@ -351,7 +387,7 @@ export async function draftReplies(
       await commentRef(row.platform, row.commentId).set(
         {
           intent,
-          draftReply: reply || null,
+          draftReply: status === 'escalated' ? null : reply || null,
           draftedBy: manager.name,
           status,
           // Shown on the comment, so a person knows why it waited.
@@ -380,6 +416,7 @@ export async function sendReply(
   networkCommentId: string,
   text: string,
 ): Promise<{ ok: boolean; error?: string }> {
+  await assertTextSafe(text, 'reply posted to a social account');
   const ref = commentRef(platform, networkCommentId);
 
   // One reply per comment, whoever asks and however often. Defensive: no user
