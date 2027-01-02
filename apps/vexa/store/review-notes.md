@@ -3,6 +3,11 @@
 Both stores let you send a note with the build. These are written for the
 reviewer, so they can be pasted as they are.
 
+This repository is PUBLIC. The demo account's password is a live credential for
+a paid workspace that can post to connected social accounts, so it is never
+written here — type it straight into App Store Connect and Play Console. Open
+the account itself from Admin → Social → Studio customers → "Open an account".
+
 ## App Store Connect → App Review Information → Notes
 
 ```
@@ -14,8 +19,8 @@ Please use the demo account below. It is already set up with an open workspace,
 so the whole product is available the moment you are in. Nothing is posted to
 any social network and no payment method is asked for.
 
-    Email:    <<< DEMO ACCOUNT EMAIL — FILL BEFORE SUBMITTING >>>
-    Password: <<< DEMO ACCOUNT PASSWORD — FILL BEFORE SUBMITTING >>>
+    Email:    <<< DEMO ACCOUNT EMAIL — TYPE IT INTO THE STORE, NOT INTO THIS FILE >>>
+    Password: <<< DEMO ACCOUNT PASSWORD — TYPE IT INTO THE STORE, NOT INTO THIS FILE >>>
 
 Enter them under "or with the email and password you already had" and tap
 Sign in. A new account is created with Google only, which is why we have
@@ -70,8 +75,8 @@ Sign in with the demo account below, under "or with the email and password you
 already had". Its workspace is already open, so the app is fully usable at
 once. The first day of the full product is free and asks for no payment method.
 
-    Email:    <<< DEMO ACCOUNT EMAIL — FILL BEFORE SUBMITTING >>>
-    Password: <<< DEMO ACCOUNT PASSWORD — FILL BEFORE SUBMITTING >>>
+    Email:    <<< DEMO ACCOUNT EMAIL — TYPE IT INTO THE STORE, NOT INTO THIS FILE >>>
+    Password: <<< DEMO ACCOUNT PASSWORD — TYPE IT INTO THE STORE, NOT INTO THIS FILE >>>
 ```
 
 ## If a reviewer asks about the connected accounts
