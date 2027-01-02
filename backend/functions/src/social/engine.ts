@@ -228,15 +228,19 @@ export function extractJson<T>(text: string): T | null {
   return null;
 }
 
-/** Ask for one JSON object and get it back, or fail with what came instead. */
+/**
+ * Ask for one JSON object and get it back, or fail with what came instead. Now and then a reply cannot be read, and that
+ * ended a whole piece (a draft out of the chat, 2 Jan 2027): so it is asked for once more, and never a third time.
+ */
 export async function generateJson<T>(
   req: TextRequest & { what: string },
 ): Promise<{ data: T; sources: GroundedSource[] }> {
-  const result = await generateText({ ...req, json: true });
-  const data = extractJson<T>(result.text);
-  if (!data) {
-    logger.error('social: could not parse a reply', { what: req.what, text: result.text.slice(0, 600) });
-    throw new ModelError(`${req.what} came back in a shape that could not be read.`);
+  for (let again = false; ; again = true) {
+    const result = await generateText({ ...req, json: true });
+    const data = extractJson<T>(result.text);
+    if (data) return { data, sources: result.sources };
+    // All of it: the fault mostly lies further down than its first lines.
+    logger[again ? 'error' : 'warn']('social: could not parse a reply', { what: req.what, text: result.text.slice(0, 6000) });
+    if (again) throw new ModelError(`${req.what} came back in a shape that could not be read.`);
   }
-  return { data, sources: result.sources };
 }

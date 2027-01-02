@@ -32,6 +32,7 @@ describe('Team meetings', () => {
     await expect(run(vexaMeetingReply,'owner',{...ids,member:'sales'})).rejects.toMatchObject({code:'not-found'});
     await run(vexaMeetingReply,'owner',{...ids,member:'ads'});
     expect(vi.mocked(generateJson).mock.lastCall?.[0].prompt).toContain('9876');
+    expect(JSON.parse(vi.mocked(generateJson).mock.lastCall![0].prompt).today).toMatch(/day,? \d+ \w+ \d{4}.*, Pakistan time$/);
     const page=await run(vexaMeetingHistory,'owner',{meetingId:ids.meetingId});
     expect(page.pending).toBeNull();
     expect(page.people).toHaveLength(5);

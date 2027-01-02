@@ -8,15 +8,15 @@
  */
 import { z } from 'zod';
 
-import { dayKey } from '../analytics';
+import { dayKey, inWords } from '../analytics';
 import { getSales, mailboxPassword, SALES_LEADS, type LeadDoc } from '../sales';
 import { adsConfig, type AdDraftDoc, type AdsConfig, type DummyCampaign } from '../social/ads';
 import { AD_OBJECTIVES, peopleOf } from '../social/adsExpert';
 import type { BoosterHit } from '../social/booster';
 import type { CampaignIdeasDoc } from '../social/campaignIdeas';
-import { latestPageRead, type PageRead } from '../social/insights';
+import { latestPageRead, type PageRead, type RankedPost } from '../social/insights';
 import { captionFor } from '../social/manager';
-import { isAhead, refusals } from '../social/pipeline';
+import { goesOutAtMs, isAhead, refusals } from '../social/pipeline';
 import type { ProductHuntDoc } from '../social/productHunt';
 import { youtubeLink } from '../social/reference';
 import { getSocialSettings } from '../social/settings';
@@ -47,7 +47,7 @@ export interface Desk {
   adAccount: Pick<AdsConfig, 'adAccountId' | 'currency' | 'dailyCap' | 'maxDays' | 'goals'>;
   store: StoreDoc | null;
   /** What they taught the team ("Make me Learn" in the phone app), and how far it works by itself. */
-  team: Pick<SocialSettings, 'crewInstructions' | 'enabled' | 'autoPublish' | 'dailyStory' | 'engagementEnabled' | 'autoReply'>;
+  team: Pick<SocialSettings, 'crewInstructions' | 'enabled' | 'runHour' | 'autoPublish' | 'dailyStory' | 'engagementEnabled' | 'autoReply'>;
   /** Emails to buyers that wait for their yes: a first one, or the answer to somebody who wrote back. */
   leads: (LeadDoc & { id: string })[];
   /** `ready`: there is a mailbox to send them from. `direct`: they chose once that emails go out without a yes. */
@@ -168,20 +168,22 @@ function found({ learned, test, ideas, people }: Desk): string[] {
   ].filter(Boolean);
 }
 
-/** Asked for the best post of the week without these, she named one that nobody had measured (27 Dec 2026). */
+/** Without a number: those are what a task points at, and these posts are on Instagram, not in the list above. */
+const howItDid = (p: RankedPost) => `\n- "${short(p.hook, 80)}", posted ${dayKey(p.postedAtMs)}: reached ${p.reach}, sent on ${p.sends} times, saved ${p.saves} times, ${p.likes ?? 'unknown'} likes, ${p.comments} comments`;
+/**
+ * Asked for the best post of the week without these, she named one that nobody had measured (27 Dec 2026). Given only the
+ * best, she named one of those as the weakest (2 Jan 2027).
+ */
 const measuredText = (m: PageRead | null) =>
   m?.best.length
-    ? list(
-        `HOW POSTS DID on Instagram, best first of the last ${m.sampled}, read ${m.date}; one usually reaches ${m.medianReach} people`,
-        m.best.slice(0, 5).map((p) => `"${short(p.hook, 80)}", posted ${dayKey(p.postedAtMs)}: reached ${p.reach}, sent on ${p.sends} times, saved ${p.saves} times, ${p.likes ?? 'unknown'} likes, ${p.comments} comments`),
-      )
+    ? `HOW POSTS DID on Instagram, best first of the last ${m.sampled}, read ${m.date}; one usually reaches ${m.medianReach} people:${m.best.slice(0, 5).map(howItDid).join('')}\nTHE WEAKEST of those ${m.sampled}, weakest first:${m.worst.slice(0, 3).map(howItDid).join('')}`
     : 'HOW POSTS DID: not known. "Read it now" at https://velocityrides.app/dashboard/social/performance measures them, once Instagram is connected and three posts are out';
 
 /** The desk in a few lines, with or without its comments. The numbers are what a task points at. Pure. */
 export function deskText(d: Desk, comments = true): string {
   const status = (p: SocialPost) =>
     p.status === 'awaiting_approval' ? 'ready, waits for their yes'
-    : p.status === 'ready' ? (later(p) ? 'approved, goes out on its day' : 'approved, going out')
+    : p.status === 'ready' ? (later(p) ? `approved, goes out ${inWords(goesOutAtMs(p, d.team.runHour))}` : 'approved, going out')
     : p.status === 'failed' ? `failed: ${short(refusals(p.results) || p.error, 240)}`
     : p.status === 'partial' ? `posted, but not everywhere: ${short(refusals(p.results), 240)}`
     : WORKING_STATUSES.includes(p.status) ? 'being made' : p.status.replace('_', ' ');

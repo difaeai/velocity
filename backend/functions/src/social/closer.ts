@@ -61,6 +61,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 
+import { inWords } from '../analytics';
 import { db, FieldValue, SCHEDULE_REGION } from '../lib/firebase';
 import { requireAuth } from '../lib/guards';
 import { classifySendError, postMessage, type SendResult } from '../whatsapp/client';
@@ -592,6 +593,7 @@ export async function draft(chat: SalesChat, needNumber: boolean): Promise<Draft
       system: [systemFor(person, settings), CLOSER_SYSTEM(brandName(), chat.language, needNumber)].join('\n\n'),
       what: 'A WhatsApp reply to a lead',
       prompt: [
+        `TODAY: ${inWords(Date.now())}, Pakistan time.`,
         `STAGE: ${chat.stage}. ${chat.summary ? `WHAT WE KNOW: ${chat.summary}` : 'We know nothing about them yet.'}`,
         chat.note ? `WHAT THE OWNER SAID ABOUT THEM: ${chat.note}` : '',
         chat.name ? `THEIR NAME ON WHATSAPP: ${chat.name}` : '',
