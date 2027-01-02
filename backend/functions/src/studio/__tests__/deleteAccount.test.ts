@@ -40,8 +40,6 @@ describe('a customer deleting their own account', () => {
     await db().doc(`studioUsers/${UID}/refusals/r1`).set({ rule: 'hate', text: 'what they asked for' });
     await db().doc('contentReports/theirs').set({ uid: UID, quote: 'an answer', note: 'what is wrong with it' });
     await db().doc('contentReports/another').set({ uid: 'someone-else', quote: 'an answer' });
-    await db().doc('socialSafetyReports/theirs').set({ workspace: WID, reason: 'violence', status: 'open' });
-    await db().doc('socialSafetyReports/another').set({ workspace: 'ws-of-another', reason: 'violence', status: 'open' });
     await db().doc('vexaPages/mypage').set({ wid: WID });
     await db().doc(`workspaces/${WID}`).set({ ownerUid: UID, name: 'Theirs', plan: 'all', paidUntilMs: Date.now() + 86_400_000 });
     await db().doc(`workspaces/${WID}/content/a-post`).set({ text: 'something she wrote' });
@@ -62,9 +60,6 @@ describe('a customer deleting their own account', () => {
     expect((await db().doc(`studioUsers/${UID}/refusals/r1`).get()).exists).toBe(false);
     expect((await db().doc('contentReports/theirs').get()).exists).toBe(false);
     expect((await db().doc('contentReports/another').get()).exists).toBe(true);
-    // Keyed by workspace, not by uid, so it needs its own sweep.
-    expect((await db().doc('socialSafetyReports/theirs').get()).exists).toBe(false);
-    expect((await db().doc('socialSafetyReports/another').get()).exists).toBe(true);
     expect((await db().doc('vexaPages/mypage').get()).exists).toBe(false);
     expect([...files]).toEqual(['workspaces/other/social/video.mp4']);
   });

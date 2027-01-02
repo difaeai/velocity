@@ -46,9 +46,6 @@ export const studioDeleteAccount = onCall({ invoker: 'public', timeoutSeconds: 1
       removeMatching('vexaPages', 'wid', ws.id),
       removeMatching('vexaNumbers', 'wid', ws.id),
       removeMatching('socialOAuthStates', 'wid', ws.id),
-      // Reports about this workspace's own pieces. contentReports goes with the
-      // uid below; this one is keyed by workspace, so it was being left behind.
-      removeMatching('socialSafetyReports', 'workspace', ws.id),
     ]);
     // recursiveDelete(document) may remove the parent even when some children
     // fail. Keep the ownership row until every child collection is empty.
