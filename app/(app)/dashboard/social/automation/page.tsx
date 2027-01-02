@@ -225,8 +225,8 @@ export default function AutomationPage() {
             Make the pictures and videos automatically
             <span style={{ display: 'block', fontSize: 12, color: colors.muted, marginTop: 2 }}>
               Every picture and reel is made on our own machines, at no charge for a piece, and one that fails is tried
-              again within minutes. A file you upload yourself is never overwritten. Off, you upload every
-              picture and video yourself.
+              again within minutes. A picture you upload yourself is never overwritten. Off, each piece waits until
+              you press its button in the queue.
             </span>
           </span>
         </label>
