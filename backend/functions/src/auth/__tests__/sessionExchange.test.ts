@@ -10,7 +10,7 @@ const NOW = 1_800_000_000;
 
 function phoneToken(over: Partial<PhoneTokenClaims> = {}): PhoneTokenClaims {
   return {
-    phone_number: '+923341015013',
+    phone_number: '+923123456789',
     auth_time: NOW,
     firebase: { sign_in_provider: 'phone' },
     ...over,

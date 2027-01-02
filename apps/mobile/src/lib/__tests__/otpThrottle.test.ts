@@ -19,7 +19,7 @@ import {
 } from '../otpThrottle';
 
 const T0 = 1_800_000_000_000;
-const NUM = '3341015013';
+const NUM = '3123456789';
 
 /**
  * A gap wide enough that the cooldown ladder is always satisfied, yet narrow

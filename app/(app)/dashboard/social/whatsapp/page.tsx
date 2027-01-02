@@ -372,7 +372,7 @@ function Sheet({
       <textarea
         value={rows}
         onChange={(e) => setRows(e.target.value)}
-        placeholder={'Ali, 0317 581 2623, asked about 5 marla\n0300 1234567'}
+        placeholder={'Ali, 0312 345 6789, asked about 5 marla\n0300 1234567'}
         rows={5}
         style={{ ...input, width: '100%', fontFamily: 'inherit', resize: 'vertical' }}
       />

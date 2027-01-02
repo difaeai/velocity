@@ -295,7 +295,7 @@ querying template status by hand, so keep it with your notes rather than here.
 ## The admin desk ON WhatsApp
 
 > Owner, 2026-11-20: *"I meet a driver in the street. I want to message our own
-> number — '03441563032 isko drivers mein add karo' — and have it add him and
+> number — '03123456789 isko drivers mein add karo' — and have it add him and
 > send him the app. And 'F-7 mein sab drivers ko demand bhejo' should alert the
 > drivers around F-7."*
 
@@ -308,8 +308,8 @@ their own words and it does the thing and says what it did
 
 | Send it | What happens |
 |---------|--------------|
-| `03441563032 isko drivers mein add karo` | The number goes on the alert list as a **recruit**, and gets the `driver_invite` template — the papers they need and the store links |
-| `03441563032 hatao` | Off the list, permanently |
+| `03123456789 isko drivers mein add karo` | The number goes on the alert list as a **recruit**, and gets the `driver_invite` template — the papers they need and the store links |
+| `03123456789 hatao` | Off the list, permanently |
 | `F-7 mein sab drivers ko demand bhejo` | The `driver_area_demand` template to every opted-in driver and recruit within the radius of F-7 |
 | `status` | Drivers on alerts, recruits waiting, today's sends, budget left, breaker state |
 | `alerts on` / `alerts off` | The master switch (`config/whatsappAlerts.enabled`) |
@@ -403,7 +403,7 @@ every block here is split: GitHub never reads a secret back, so adding a line to
 `WHATSAPP_ENV` would mean retyping a permanent access token nobody can see.
 
 ```
-WHATSAPP_DESK_ADMINS=923001234567,923165004013
+WHATSAPP_DESK_ADMINS=923001234567,923XXXXXXXXX
 ```
 
 Comma-separated, any format (`03XX…`, `+92…`); anything that is not a Pakistani

@@ -1,8 +1,8 @@
 /**
  * Fires the deployed `adminSendWhatsAppTest` callable from a terminal.
  *
- *   node scripts/send-whatsapp-test.mjs 03356675551 you@example.com
- *   node scripts/send-whatsapp-test.mjs +923356675551 uid:AbC123…
+ *   node scripts/send-whatsapp-test.mjs 03XXXXXXXXX you@example.com
+ *   node scripts/send-whatsapp-test.mjs +923XXXXXXXXX uid:AbC123…
  *
  * WHY IT SIGNS IN AS AN ADMIN
  * ---------------------------
