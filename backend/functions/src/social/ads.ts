@@ -1885,7 +1885,6 @@ export const adminXAds = deskCall('ads', { timeoutSeconds: 300 }, async (req) =>
     });
     return { ok: true, x };
   }
-  blockUnscreenedPromotion(input.action, 'X');
 
   if (!!input.tweetId === !!input.adText) throw new HttpsError('invalid-argument', 'Select one X post or enter the text for a new ad.');
   if (!cfg.mode) throw new HttpsError('failed-precondition', 'Choose an approval mode on the Ads page first.');
@@ -2041,7 +2040,6 @@ export const adminLinkedinAds = deskCall('ads', { timeoutSeconds: 300 }, async (
     await sdb.doc(CONFIG_PATH).set({ linkedin }, { merge: true });
     return { ok: true, linkedin };
   }
-  blockUnscreenedPromotion(input.action, 'LinkedIn');
 
   if (!cfg.mode) throw new HttpsError('failed-precondition', 'Choose an approval mode on the Ads page first.');
   const request = sdb.collection('socialLinkedinAdRequests').doc(input.requestId ?? randomUUID());
@@ -2361,12 +2359,6 @@ export interface AdDraftDoc {
 }
 
 const draftRef = (id: string) => sdb.doc(`adDrafts/${id}`);
-
-function blockUnscreenedPromotion(action: string, network: 'X' | 'LinkedIn'): void {
-  if (action === 'promote') {
-    throw new HttpsError('failed-precondition', `Promoting existing ${network} posts is paused until their content can be re-screened.`);
-  }
-}
 
 /** A draft the owner is approving or remaking. Throws when it is gone. */
 async function loadDraft(id: string): Promise<AdDraftDoc> {

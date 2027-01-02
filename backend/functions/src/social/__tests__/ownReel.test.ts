@@ -3,7 +3,17 @@
  * hour, and never early. Reaching the claim is the sign it was let through:
  * nothing is connected here, so a due piece fails and a held one is untouched.
  */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Vision and the model judge both call out, and neither is reachable from a
+// test. What they refuse is tested in social/__tests__/safety.test.ts.
+vi.mock('../safety', async (load) => ({
+  ...(await load<typeof import('../safety')>()),
+  assertTextSafe: async () => undefined,
+  assertSocialPostTextSafe: async () => undefined,
+  inspectImage: async () => undefined,
+  inspectVideo: async () => undefined,
+}));
 
 import { dayKey } from '../../analytics';
 import { clearFirestore, db } from '../../travelMate/__tests__/helpers';

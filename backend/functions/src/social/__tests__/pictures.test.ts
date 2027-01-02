@@ -7,14 +7,17 @@
  * be told never to draw words or fake a real person. And a voice the full
  * speech model refused must be read by the lite one before a reel goes silent.
  */
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { stockPhoto } = vi.hoisted(() => ({ stockPhoto: vi.fn() }));
+const { stockPhoto, inspectImage } = vi.hoisted(() => ({ stockPhoto: vi.fn(), inspectImage: vi.fn() }));
 vi.mock('../footage', async (load) => ({ ...(await load<typeof import('../footage')>()), stockPhoto }));
+// Vision is not reachable from a test, and this file is about what gets drawn.
+// What happens when the check refuses has a test of its own, below.
+vi.mock('../safety', async (load) => ({ ...(await load<typeof import('../safety')>()), inspectImage }));
 
 import { geminiImage, geminiSpeech, geminiText, IMAGE_MODEL, SPEECH_FALLBACK_MODEL, SPEECH_MODEL } from '../gemini';
 import { pictureFor, picturePrompt } from '../picture';
@@ -34,6 +37,7 @@ beforeEach(async () => {
   process.env.GEMINI_KEY_RESEARCH = 'test-key';
   dir = await mkdtemp(path.join(tmpdir(), 'pictures-test-'));
   stockPhoto.mockReset();
+  inspectImage.mockReset();
 });
 
 afterEach(async () => {
@@ -97,7 +101,11 @@ describe('pictureFor', () => {
   it('falls back to a stock photo when the model refuses, searched with the frame’s words', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => refused(400, 'The picture was blocked by a safety filter')));
     const out = path.join(dir, 'b.jpg');
-    stockPhoto.mockResolvedValueOnce(out);
+    // The real stockPhoto writes the file it names, and the safety check reads it.
+    stockPhoto.mockImplementationOnce(async () => {
+      await writeFile(out, 'stock');
+      return out;
+    });
     const pic = await pictureFor({ scene: 'a driver at a fuel pump', query: 'driver fuel', aspect: '9:16', out });
     expect(pic).toEqual({ path: out, source: 'stock' });
     expect(stockPhoto).toHaveBeenCalledWith(expect.objectContaining({ query: 'driver fuel', orientation: 'vertical' }));
