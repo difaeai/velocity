@@ -18,16 +18,18 @@ const ADMIN = 'someone-at-berreto';
 
 type Callable = { run: (req: unknown) => Promise<unknown> };
 
-const as = (uid: string, role?: string) => ({
+// `null` is how a caller with no role at all is asked for, not `undefined`: a
+// default parameter swallows an explicit undefined and would hand back 'admin'.
+const as = (uid: string, role: string | null) => ({
   auth: { uid, token: { uid, ...(role ? { role } : {}) } as unknown as admin.auth.DecodedIdToken },
 });
 
-const list = (uid = ADMIN, role: string | undefined = 'admin') =>
+const list = (uid = ADMIN, role: string | null = 'admin') =>
   (adminListContentReports as unknown as Callable).run({ data: {}, ...as(uid, role) }) as Promise<{
     reports: { id: string; state?: string; reason?: string }[];
   }>;
 
-const resolve = (data: unknown, uid = ADMIN, role: string | undefined = 'admin') =>
+const resolve = (data: unknown, uid = ADMIN, role: string | null = 'admin') =>
   (adminResolveContentReport as unknown as Callable).run({ data, ...as(uid, role) });
 
 describe('the content-report queue', () => {
@@ -45,7 +47,7 @@ describe('the content-report queue', () => {
 
   it('is closed to a customer and to a caller with no role at all', async () => {
     await expect(list('a-customer', 'user')).rejects.toThrow(/role/i);
-    await expect(list('a-customer', undefined)).rejects.toThrow(/role/i);
+    await expect(list('a-customer', null)).rejects.toThrow(/role/i);
   });
 
   it('records who read a report and what they decided', async () => {
