@@ -422,8 +422,8 @@ export default function EmployeesPage() {
                 .{' '}
               </>
             ) : null}
-            The desk makes the pictures and the reels itself from the script; upload your own in the queue whenever you
-            prefer. The model id is editable because model names change; when one does, this is the fix, not a redeploy.
+            The desk makes the pictures and the reels itself from the script; upload a picture of your own in the queue
+            whenever you prefer. The model id is editable because model names change; when one does, this is the fix, not a redeploy.
           </p>
 
           <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))' }}>

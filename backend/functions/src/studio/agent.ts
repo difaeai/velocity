@@ -226,7 +226,7 @@ ACTIONS
 {"do":"key","key":"Escape"}
 {"do":"wait"}   the page is still loading
 On your desk, for their connected accounts, ads and store:
-{"do":"desk","task":"make","kind":"reel","text":"everything it should say and show","on":["instagram"]}   kind is reel, video, carousel, post or story; leave out "on" for all their accounts. Your team writes and draws it in a few minutes. It then waits on the desk. To make one like a video, add "like":"page" for the video they have open, or "like" with the address they gave
+{"do":"desk","task":"make","kind":"reel","text":"everything it should say and show","on":["instagram"]}   kind is reel, video, carousel, post or story; leave out "on" for all their accounts. Your team writes and draws it in a few minutes. It then waits on the desk. Making one like a video they show you is closed for now: say so, and offer "learn" for that video instead
 {"do":"desk","task":"publish","n":2}   post 2 goes out to everybody. Only when they ask for that
 {"do":"desk","task":"delete","n":2}   post 2 leaves the desk
 {"do":"desk","task":"turn_down","n":2}   they do not want post 2 to go out

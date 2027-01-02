@@ -304,18 +304,15 @@ export function deskCallFor(t: z.infer<typeof deskTask>, d: Desk, here = ''): De
   };
   const NO_VIDEO = 'There is no video at that address. Ask them for its link, or to open it';
   switch (t.task) {
-    case 'make': {
-      const like = t.like ? video(t.like) : null;
-      if (t.like && !like) return no(NO_VIDEO);
-      const reference = like && { reference: like.youtube ? { youtube: like.url } : { url: like.url } };
-      const made = go(
+    case 'make':
+      // The safety check cannot clear a whole video of somebody else's, so `adminGenerateSocialPost` refuses every `reference`.
+      if (t.like) return no('Making a piece like a given video is closed for now. Offer to learn from that video, or to make one of their own');
+      return go(
         'adminGenerateSocialPost',
         // Held for their yes even on a desk that publishes by itself. `replace` only ever writes over a failed piece.
-        { format: t.kind, brief: t.text, replace: true, publishWhenDone: false, ...reference, ...(t.on ? { targets: t.on } : {}) },
-        `Make a ${t.kind}${like ? ` like the video ${short(like.url, 100)}` : ''}: "${short(t.text, 200)}"`,
+        { format: t.kind, brief: t.text, replace: true, publishWhenDone: false, ...(t.on ? { targets: t.on } : {}) },
+        `Make a ${t.kind}: "${short(t.text, 200)}"`,
       );
-      return { ...made, ...like?.watch };
-    }
     case 'change':
     case 'publish':
     case 'delete':

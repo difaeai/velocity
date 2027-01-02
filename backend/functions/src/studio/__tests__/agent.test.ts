@@ -387,7 +387,8 @@ describe('one Vexa in the browser and on the phone', () => {
       { call: 'researchStudyViral', data: { links: ['https://www.youtube.com/watch?v=abc12345678'] }, ask: false },
       { call: 'researchStudyViral', data: { links: ['https://www.youtube.com/watch?v=xyz12345678'] }, ask: false },
       { call: 'researchStudyViral', data: {}, ask: false },
-      { call: 'adminGenerateSocialPost', data: { reference: { youtube: 'https://www.youtube.com/watch?v=abc12345678' }, publishWhenDone: false }, ask: false },
+      // A piece like somebody's video is refused by the server, so she says so before anything is copied.
+      { call: '', name: expect.stringContaining('closed for now') },
       { call: 'adminUpdateSocialSettings', data: { crewInstructions: 'Be warm\n\nNever say cheap\nDelivery is free in Lahore' }, ask: true, words: 'Delivery is free in Lahore', name: 'Keep this rule for the team' },
     ]);
     expect(await answer([{ task: 'drop_rule', n: 1 }])).toMatchObject([{ call: 'adminUpdateSocialSettings', data: { crewInstructions: '\nNever say cheap' }, ask: true, words: 'Be warm', name: 'Delete this rule of the team' }]);
@@ -404,10 +405,10 @@ describe('one Vexa in the browser and on the phone', () => {
 
     // A video elsewhere is played by the extension, which adds a copy of it; where there is none, nothing else is watched in its place.
     const reel = { ...page, url: 'https://www.instagram.com/reel/abc/' };
-    expect(await answer([{ task: 'learn', url: 'page' }, { task: 'learn', url: 'www.tiktok.com/@gul/video/7' }, { task: 'make', kind: 'reel', text: 'Our workshop', like: 'page' }], reel)).toMatchObject([
+    expect(await answer([{ task: 'learn', url: 'page' }, { task: 'learn', url: 'www.tiktok.com/@gul/video/7' }, { task: 'make', kind: 'reel', text: 'Our workshop' }], reel)).toMatchObject([
       { call: 'researchStudyViral', data: { links: [reel.url] }, ask: false, watch: 'page' },
       { call: 'researchStudyViral', data: { links: ['https://www.tiktok.com/@gul/video/7'] }, ask: false, watch: 'https://www.tiktok.com/@gul/video/7' },
-      { call: 'adminGenerateSocialPost', data: { reference: { url: reel.url } }, ask: false, watch: 'page' },
+      { call: 'adminGenerateSocialPost', data: { format: 'reel', brief: 'Our workshop', publishWhenDone: false }, ask: false },
     ]);
     expect(await answer([{ task: 'learn', url: 'page' }], { ...page, url: 'chrome://newtab/' })).toMatchObject([{ call: '', name: expect.stringContaining('no video') }]);
 

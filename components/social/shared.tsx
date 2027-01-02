@@ -475,7 +475,7 @@ export function Readiness({
     {
       state: 'ok',
       label: 'Pictures and video',
-      note: 'Made here from the script — every picture and every reel. If one fails, the desk tries again within minutes. Upload your own in the queue whenever you prefer; it is never overwritten.',
+      note: 'Made here from the script — every picture and every reel. If one fails, the desk tries again within minutes. Upload a picture of your own in the queue whenever you prefer; it is never overwritten.',
     },
     {
       state: connectedCount > 0 ? 'ok' : 'warn',

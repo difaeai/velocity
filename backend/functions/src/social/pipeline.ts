@@ -698,10 +698,10 @@ async function runTeam(params: {
           rendered?.line
             ? `Video made — ${rendered.line}.`
             : rendered?.error
-              ? 'Could not make the video. The desk tries again in a few minutes, or upload your own.'
+              ? 'Could not make the video. The desk tries again in a few minutes.'
               : settings.autoRenderVideo
                 ? 'Kept the video you uploaded.'
-                : 'Upload the video from the queue.',
+                : 'Press "Make the video" in the queue.',
         ]
           .filter(Boolean)
           .join(' '),
@@ -1337,7 +1337,7 @@ export async function claimForPublish(id: string, only?: Platform[]): Promise<{ 
       throw new HttpsError('already-exists', 'It is already going out — the queue shows each network as it lands.');
     }
     if (!postMedia(post).length) {
-      throw new HttpsError('failed-precondition', 'That piece has nothing to publish yet. Make the picture or video, or upload your own, first.');
+      throw new HttpsError('failed-precondition', 'That piece has nothing to publish yet. Make its picture or video first.');
     }
 
     const format = post.format ?? 'reel';
