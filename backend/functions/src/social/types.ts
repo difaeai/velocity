@@ -681,6 +681,8 @@ export interface SocialPost {
   format: ContentFormat;
   angle: string;
   status: PostStatus;
+  /** Required at every publish boundary; older or edited pieces must be reviewed again. */
+  safety?: { status: 'approved' | 'blocked'; policyVersion: number; fingerprint?: string; reviewedAtMs: number };
   /** Who was on shift for this piece, as they were at the time. */
   team: TeamMemberRef[];
   /** Stage → who did it and how it went. */

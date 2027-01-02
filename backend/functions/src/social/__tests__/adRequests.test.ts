@@ -1,4 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Vision and the model judge both call out, and neither is reachable from a
+// test. What they refuse is tested in social/__tests__/safety.test.ts.
+vi.mock('../safety', async (load) => ({
+  ...(await load<typeof import('../safety')>()),
+  assertTextSafe: async () => undefined,
+  assertSocialPostTextSafe: async () => undefined,
+  inspectImage: async () => undefined,
+  inspectVideo: async () => undefined,
+}));
 import { adminAdAction, adminLinkedinAds, adminXAds } from '../ads';
 import { db } from '../../lib/firebase';
 

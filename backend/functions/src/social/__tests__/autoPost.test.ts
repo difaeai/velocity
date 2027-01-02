@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { clearFirestore, db } from '../../travelMate/__tests__/helpers';
 import { dayKey } from '../../analytics';
-import { scheduleWaiting } from '../pipeline';
+import { postSafetyFingerprint, scheduleWaiting } from '../pipeline';
+import { SAFETY_POLICY_VERSION } from '../safety';
 import { DEFAULT_SETTINGS } from '../types';
 
 const image = {
@@ -27,9 +28,7 @@ const image = {
 const day = (offset: number) => dayKey(Date.now() + offset * 86_400_000);
 
 async function seed(id: string, over: Record<string, unknown> = {}) {
-  await db()
-    .doc(`socialPosts/${id}`)
-    .set({
+  const post: Record<string, unknown> = {
       id,
       date: day(3),
       format: 'post',
@@ -40,7 +39,14 @@ async function seed(id: string, over: Record<string, unknown> = {}) {
       results: {},
       media: [image],
       ...over,
-    });
+  };
+  post.safety = {
+    status: 'approved',
+    policyVersion: SAFETY_POLICY_VERSION,
+    fingerprint: postSafetyFingerprint(post as never),
+    reviewedAtMs: 1,
+  };
+  await db().doc(`socialPosts/${id}`).set(post);
 }
 
 const read = async (id: string) => (await db().doc(`socialPosts/${id}`).get()).data()!;

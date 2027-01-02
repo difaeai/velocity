@@ -21,7 +21,7 @@
  * Fails soft at every step: a refused picture is a stock photo, a missing one is
  * a gradient, and neither ever fails the piece.
  */
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 
 import { logger } from 'firebase-functions';
 
@@ -29,6 +29,7 @@ import { calendarSafe, overBudget } from '../ai/config';
 import { houseStyle } from './designer';
 import { stockPhoto } from './footage';
 import { IMAGE_USD, geminiImage, geminiReady } from './gemini';
+import { inspectImage } from './safety';
 import { askedNow } from './scope';
 import type { StillAspect, StillLayout } from './still';
 
@@ -89,6 +90,7 @@ export async function pictureFor(params: {
   if (params.scene.trim() && mayDraw) {
     try {
       const bytes = await geminiImage(picturePrompt(params.scene, params.aspect, params.layout), params.aspect);
+      await inspectImage(bytes);
       await writeFile(params.out, bytes);
       return { path: params.out, source: 'drawn' };
     } catch (e) {
@@ -102,6 +104,7 @@ export async function pictureFor(params: {
       out: params.out,
       skip: params.skip,
     });
+    if (path) await inspectImage(await readFile(path));
     return path ? { path, source: 'stock' } : null;
   } catch (e) {
     logger.warn('social: no stock photo either; the card gets the gradient', { error: (e as Error).message });
