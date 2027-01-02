@@ -103,7 +103,7 @@ export const ROLE_META: Record<
     short: 'Editing',
     colour: '#b07dff',
     stage: 'video',
-    does: 'Plans the video second by second — pacing, the surprise that keeps people watching, the sound — and the desk makes the reel. Upload your own video in the queue to replace it.',
+    does: 'Plans the video second by second — pacing, the surprise that keeps people watching, the sound — and the desk makes the reel.',
   },
   'youtube-ads-expert': {
     label: 'YouTube ads expert',

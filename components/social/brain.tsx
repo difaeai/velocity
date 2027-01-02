@@ -37,7 +37,7 @@ import {
 import { FORMAT_META, PLATFORM_META } from './shared';
 import { PageRows, pageHits } from './search';
 import { adMoney } from './ads';
-import { OWN_ACCEPT, hasVideo, ownFilesProblem, uploadOwnFiles } from './ownMedia';
+import { OWN_ACCEPT, TAKES_UNSCREENED, hasVideo, ownFilesProblem, uploadOwnFiles } from './ownMedia';
 import { BRAIN_ART_CSS, BrainArt, r1, vars } from './brainArt';
 
 export type Agent = 'team' | 'expert' | 'campaign' | 'email' | 'hunt';
@@ -636,7 +636,7 @@ export function Brain({
             id="make-brief"
             rows={2}
             aria-label="Tell the brain what you want"
-            placeholder={agent === 'team' && ownFiles.length ? 'Say what your video or pictures show, and who they are for' : `e.g. ${examples[example % examples.length]}`}
+            placeholder={agent === 'team' && ownFiles.length ? 'Say what they show, and who they are for' : `e.g. ${examples[example % examples.length]}`}
           />
           <button type="button" className="bn-go" onClick={go} disabled={busy || blocked}>
             {busy ? (
@@ -704,14 +704,14 @@ export function Brain({
                   ⚡ Post at once
                 </button>
               </div>
-              {!showRef ? (
+              {TAKES_UNSCREENED && !showRef ? (
                 <button type="button" className="bn-textbtn" onClick={() => setRefAsked(true)}>
                   🎞️ + Make it like a video I like
                 </button>
               ) : null}
               {!showOwn ? (
                 <button type="button" className="bn-textbtn" onClick={() => setOwnAsked(true)}>
-                  📎 + Use my own video or pictures
+                  📎 + Use my own {TAKES_UNSCREENED ? 'video or pictures' : 'pictures'}
                 </button>
               ) : null}
             </>
@@ -723,7 +723,7 @@ export function Brain({
           <div className="bn-panel">
             <p className="bn-hint" style={{ margin: '0 0 8px' }}>
               {!ownFiles.length
-                ? 'One video (MP4 or MOV), or up to 10 pictures. Then say in the box what they show.'
+                ? `${TAKES_UNSCREENED ? 'One video (MP4 or MOV), or up to 10 pictures' : 'Up to 10 pictures, without a recognisable face'}. Then say in the box what they show.`
                 : hasVideo(ownFiles)
                   ? 'Your video goes out as it is. The team writes the caption and hashtags for it.'
                   : want === 'reel'
