@@ -94,6 +94,13 @@ export function dayKey(ms: number): string {
   return new Date(ms + PKT_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/**
+ * The same moment as a model needs it to count "tomorrow" and "on Sunday": "Saturday, 2 January 2027 at 07:03".
+ * shortcut: Pakistan's clock for everybody, like the hour posts go out; take the person's own zone once customers abroad ask her.
+ */
+export const inWords = (ms: number): string =>
+  new Date(ms).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Karachi' });
+
 /** Midnight PKT that starts the given Pakistan date, as epoch ms. */
 function dayStartMs(date: string): number {
   return Date.parse(`${date}T00:00:00Z`) - PKT_OFFSET_MS;

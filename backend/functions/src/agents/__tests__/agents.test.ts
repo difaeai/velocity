@@ -164,6 +164,7 @@ describe('prompts', () => {
     expect(s).toMatch(/whatsapp_ok when they say yes/);
     expect(s).toMatch(/do_not_call/);
     expect(s).toContain('Bloom Bakers');
+    for (const told of [s, whatsappInstruction(agent, seller, null)]) expect(told).toMatch(/It is \w+day,? \d+ \w+ \d{4}.* Pakistan time/);
   });
 
   it('WhatsApp answers in their language and hands over what it does not know', () => {

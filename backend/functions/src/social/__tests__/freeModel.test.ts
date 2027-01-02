@@ -21,7 +21,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { freeModelReady, freeModelText, resolveFreeModel, tokensOver } from '../freeModel';
-import { activeEngine, generateText, modelGone, modelReady, outOfCredit, resetEngineBench } from '../engine';
+import { activeEngine, generateJson, generateText, modelGone, modelReady, outOfCredit, resetEngineBench } from '../engine';
 import { scope } from '../scope';
 import { DEFAULT_FREE_MODEL } from '../types';
 
@@ -308,6 +308,24 @@ describe('a reply that fails the provider’s own JSON check', () => {
     // The provider does have JSON mode, so the next call still asks for it.
     await freeModelText({ model: '', system: 's', prompt: 'p', json: true });
     expect(body(fetchMock, 2).response_format).toBeDefined();
+  });
+});
+
+describe('a reply nobody can read', () => {
+  const ask = () => generateJson({ model: '', system: 's', prompt: 'p', what: "Today's script" });
+
+  it('is asked for once more, instead of ending the piece', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(reply('{"hook": "Half the "fare""}')).mockResolvedValueOnce(reply('{"hook":"Half the fare"}'));
+    vi.stubGlobal('fetch', fetchMock);
+    expect((await ask()).data).toEqual({ hook: 'Half the fare' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('and never a third time', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => reply('I would rather talk about it.'));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(ask()).rejects.toThrow("Today's script came back in a shape that could not be read.");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
 

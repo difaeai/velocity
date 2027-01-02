@@ -48,7 +48,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 
-import { dateRange, dayKey, statsFor } from '../analytics';
+import { dateRange, dayKey, inWords, statsFor } from '../analytics';
 import { db, FieldValue } from '../lib/firebase';
 import { requireAuth } from '../lib/guards';
 import { rateLimit } from '../lib/ratelimit';
@@ -963,6 +963,8 @@ async function designAd(params: {
       what: 'The campaign design',
       live: true,
       prompt: [
+        // "Run it until Sunday" is a number of days only for somebody who knows what day it is.
+        `TODAY: ${inWords(Date.now())}, Pakistan time.`,
         `THE CONVERSATION SO FAR, oldest first:\n${chat.map((m) => `${m.from === 'you' ? 'OWNER' : 'YOU'}: ${m.text}`).join('\n')}`,
         params.draft ? `THE PLAN SO FAR:\n${JSON.stringify(draft.plan)}` : '',
         await planContext(cfg, bench),

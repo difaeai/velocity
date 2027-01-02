@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { dayKey } from '../../analytics';
 import { clearFirestore, db } from '../../travelMate/__tests__/helpers';
 import { vexaChatHistory, vexaChatSend } from '../chat';
 import { adminGenerateSocialPost, vexaDraftFromChat } from '../../social/pipeline';
@@ -83,7 +84,8 @@ describe('Vexa sessions', () => {
     await db().doc('workspaces/shop/socialPosts/own').set({ date: '2026-12-27', format: 'post', status: 'published', caption: 'Eid shoes', targets: ['instagram'] });
     await run(vexaChatSend, request('customer', input, { ws: 'shop' }));
     // Asked how the posts did, she said that she had no data, while all of it stood on the desk.
-    const { desk } = JSON.parse(vi.mocked(generateText).mock.lastCall![0].prompt);
+    const { desk, today } = JSON.parse(vi.mocked(generateText).mock.lastCall![0].prompt);
+    expect(today).toMatch(new RegExp(`day,? \\d+ \\w+ ${dayKey(Date.now()).slice(0, 4)}`));
     expect(desk).toContain('Eid shoes');
     expect(desk).toContain('HOW POSTS DID');
     expect(desk).not.toContain('Not theirs');

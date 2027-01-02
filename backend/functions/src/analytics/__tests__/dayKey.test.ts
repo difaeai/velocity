@@ -8,7 +8,7 @@
  */
 import { describe, it, expect } from 'vitest';
 
-import { dayKey } from '../index';
+import { dayKey, inWords } from '../index';
 
 const at = (iso: string) => dayKey(Date.parse(iso));
 
@@ -36,4 +36,9 @@ describe('dayKey', () => {
     expect(at('2026-03-29T19:00:00Z')).toBe('2026-03-30');
     expect(at('2026-03-29T18:00:00Z')).toBe('2026-03-29');
   });
+});
+
+it('says the same moment in words, with the weekday and the hour of Pakistan', () => {
+  // Vexa called this one a Friday: nobody had told her what day it was.
+  expect(inWords(Date.parse('2027-01-01T19:30:00Z'))).toMatch(/^Saturday,? 2 January 2027,? (at )?00:30$/);
 });

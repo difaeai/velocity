@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearFirestore } from '../../travelMate/__tests__/helpers';
 import { generateJson } from '../../social/engine';
 import { seal } from '../../social/secrets';
+import { inWords } from '../../analytics';
 import { db } from '../../lib/firebase';
 import { cleanReply, commentsHere, emptyLibrary, spokenIn, strays, vexaAgentStep } from '../agent';
 import { withoutBudget } from '../agentDesk';
@@ -219,7 +220,7 @@ describe('one Vexa in the browser and on the phone', () => {
       desk('socialPosts/p-set', { date: '2099-01-01', format: 'reel', status: 'ready', caption: 'New year', targets: ['instagram'] }),
       desk('socialPosts/p-wait', { date: '2020-01-01', format: 'reel', status: 'awaiting_approval', caption: 'Eid shoes', captions: { facebook: 'Eid shoes, now in store' }, targets: ['instagram', 'facebook'] }),
       desk('socialComments/instagram_9', { platform: 'instagram', commentId: '9', authorName: 'Sana', text: 'Price?', status: 'new', createdAtMs: 5 }),
-      desk('socialInsights/latest', { date: '2026-12-24', sampled: 9, medianReach: 174, best: [{ hook: 'Eid sale', postedAtMs: Date.UTC(2026, 11, 23, 12), reach: 6098, sends: 303, saves: 48, likes: 71, comments: 6 }] }),
+      desk('socialInsights/latest', { date: '2026-12-24', sampled: 9, medianReach: 174, best: [{ hook: 'Eid sale', postedAtMs: Date.UTC(2026, 11, 23, 12), reach: 6098, sends: 303, saves: 48, likes: 71, comments: 6 }], worst: [{ hook: 'Old stock', postedAtMs: Date.UTC(2026, 11, 20, 12), reach: 12, sends: 0, saves: 0, likes: 1, comments: 0 }] }),
       desk('socialAds/120001', { name: 'Eid', status: 'ACTIVE', dailyBudget: 500, week: { spend: 900, results: 12 } }),
       desk('adDrafts/d1', { brief: 'Sell shoes', network: 'meta', plan: { headline: 'New shoes', primaryText: 'In stock', objective: 'messages', audience: { cities: ['Lahore'], ageMin: 20, ageMax: 40, genders: 'women', interests: [] }, days: 5 }, budget: 500, currency: 'PKR', atMs: 1 }),
       desk('productHunts/old', { ask: 'toys', category: null, country: 'Pakistan', currency: 'PKR', products: [], atMs: Date.now() - 9 * 86_400_000 }),
@@ -240,7 +241,12 @@ describe('one Vexa in the browser and on the phone', () => {
     expect(prompt().desk).toContain('1. reel, 2020-01-01, ready, waits for their yes: "Eid shoes" for instagram, facebook');
     expect(prompt().desk).toContain('1. "Eid", running, 500 PKR a day, this week 900 PKR spent, 12 results');
     expect(prompt().desk).toContain('AD ACCOUNT: not ready');
-    expect(prompt().desk).toContain('one usually reaches 174 people: \n1. "Eid sale", posted 2026-12-23: reached 6098, sent on 303 times, saved 48 times, 71 likes, 6 comments');
+    expect(prompt().desk).toContain('one usually reaches 174 people:\n- "Eid sale", posted 2026-12-23: reached 6098, sent on 303 times, saved 48 times, 71 likes, 6 comments');
+    // Asked for the weakest, she had only the best to choose from.
+    expect(prompt().desk).toContain('THE WEAKEST of those 9, weakest first:\n- "Old stock", posted 2026-12-20: reached 12,');
+    // "When does the next one go out?" needs its hour, and today.
+    expect(prompt().desk).toMatch(/reel, 2099-01-01, approved, goes out Thursday,? 1 January 2099,? (at )?10:00: "New year"/);
+    expect([0, 60_000].map((ago) => inWords(Date.now() - ago))).toContain(prompt().today);
     expect(prompt().desk).toContain('1. "New shoes", for messages, shown to women aged 20–40 in Lahore, 500 PKR a day for 5 days; it says: "In stock"');
     expect(prompt().desk).not.toContain('Not theirs');
     expect(prompt().desk).toContain('Sana on instagram: "Price?"');

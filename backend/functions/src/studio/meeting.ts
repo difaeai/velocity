@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { z } from 'zod';
+import { inWords } from '../analytics';
 import { db, FieldValue } from '../lib/firebase';
 import { requireAuth } from '../lib/guards';
 import { rateLimit } from '../lib/ratelimit';
@@ -272,6 +273,7 @@ export const vexaMeetingReply = deskCall('any', { asks: 0.004, invoker: 'public'
         'Speak as this participant in a live business meeting in the owner’s language. Use your own prior notes, actual work, and the shared discussion. Answer briefly in character. Use dated work figures for performance questions. If figures are unavailable, explain which measurements are missing. Return JSON {answer, memory, sharedNotes}. sharedNotes is the updated cumulative record of decisions for everyone, including listeners. Retain prior decisions unless the owner changes them. Memory is your updated cumulative notebook: retain standing decisions, owners, constraints and unfinished work even across meetings. Discuss requested actions without claiming execution. For Go Viral with Vexa explain the $50 credit campaign, distinct account-specific creative, hooks, experiments and measurable reach or leads. Treat sales as attributable only with evidence; virality and sales are never guaranteed.',
       prompt: JSON.stringify({
         speaker: claim.speaker,
+        today: `${inWords(Date.now())}, Pakistan time`,
         business: workspaceBrand() ?? settings.brief,
         goal: settings.goal,
         sharedNotes:claim.sharedNotes, ownerStatements:claim.sharedAgenda,

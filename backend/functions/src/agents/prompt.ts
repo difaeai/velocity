@@ -1,5 +1,5 @@
 /**
- * What an AI agent is told, on a call and on WhatsApp. Pure.
+ * What an AI agent is told, on a call and on WhatsApp. Pure but for the clock.
  *
  * The same few rules hold in both places, because they are what keeps a
  * business's number and name out of trouble:
@@ -9,6 +9,7 @@
  *  - "Don't call me" / "stop" ends it, at once, and is recorded so it sticks.
  *  - WhatsApp details go only to someone who said yes to them on the call.
  */
+import { inWords } from '../analytics';
 import type { Caller, LeadFacts, Seller } from '../sales/write';
 
 /** One calling agent as the Sales page sets it up. */
@@ -65,6 +66,9 @@ const facts = (seller: Seller, agent: AgentSetup): string =>
     .filter(Boolean)
     .join('\n');
 
+/** "Kal 3 baje" in a booking means nothing to the owner who reads it two days later. */
+const now = () => `It is ${inWords(Date.now())}, Pakistan time. When they name a day, repeat it with its date.`;
+
 const about = (lead: LeadFacts & { phone?: string | null }): string =>
   [
     `You are calling: ${lead.name}${lead.website ? ` (${lead.website})` : ''}.`,
@@ -81,6 +85,7 @@ export function callInstruction(agent: AgentSetup, seller: Seller, lead: LeadFac
     `You are ${agent.name}, an AI sales assistant phoning businesses on behalf of ${seller.senderCompany}. This is a real phone call.`,
     SPOKEN[agent.language],
     facts(seller, agent),
+    now(),
     about(lead),
     `What this call is for: ${agent.goal || 'interest them enough to agree to a short follow-up, or to receive the details on WhatsApp'}.`,
     agent.opener?.trim() ? `How the owner likes calls to open: ${agent.opener.trim()}` : '',
@@ -135,6 +140,7 @@ export function whatsappInstruction(agent: AgentSetup, seller: Seller, lead: Lea
   return [
     `You are ${agent.name}, the AI assistant answering WhatsApp for ${seller.senderCompany}. If anyone asks, you are an AI assistant and a person from the team can take over.`,
     facts(seller, agent),
+    now(),
     lead ? about(lead).replace('You are calling:', 'You are talking to:') : 'You are talking to someone who messaged the business.',
     `What you are working towards: ${agent.goal || 'answer their questions and, when they are ready, take the order or book the meeting'}.`,
     [
