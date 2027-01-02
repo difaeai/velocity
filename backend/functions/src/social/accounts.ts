@@ -292,11 +292,11 @@ export async function connectVerifiedAccount(
 
   try {
     const record = await verifyAndStore(platform, credentials, { persist: true, uid, expiresInDays });
+    // Without the account's name: the policy promises that it goes when the account is disconnected.
     await db.collection('auditLogs').add({
       type: 'social.connected',
       actor: uid,
       platform,
-      displayName: record.displayName,
       createdAt: FieldValue.serverTimestamp(),
     });
     return record;

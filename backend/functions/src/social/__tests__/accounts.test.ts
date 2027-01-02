@@ -105,6 +105,13 @@ describe('the hourly re-check', () => {
   });
 });
 
+it('logs who connected what, without the name of the account', async () => {
+  await connectVerifiedAccount('instagram', CREDS, 'customer');
+  const log = (await db().collection('auditLogs').get()).docs.map((row) => row.data());
+  expect(log).toMatchObject([{ type: 'social.connected', actor: 'customer', platform: 'instagram' }]);
+  expect(JSON.stringify(log)).not.toContain(PROFILE.displayName);
+});
+
 describe('multiple social profiles', () => {
   const run = (req: unknown) => (adminManageSocialProfile as unknown as {run: (r: unknown) => Promise<unknown>}).run(req);
   it('switches and removes verified admin profiles while retaining the matching credentials', async () => {
