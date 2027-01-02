@@ -72,7 +72,7 @@ Four layers, all of which run before anything is published:
 | On the device | What the customer types in Chat | Before it leaves the phone |
 | On the server | What the customer types on **every** screen | Before generation, before anything is stored |
 | On the server | Vexa's own reply, and the captions, on-image words and voice-over of every post | After generation, again immediately before publishing |
-| Google Cloud Vision | Every uploaded picture, and every frame of every uploaded clip, one frame per two seconds | At upload, and again on every finished piece |
+| Google Cloud Vision | Every uploaded picture, and every frame of every uploaded clip, one frame per two seconds | At upload, or the moment the file is attached to a piece — either way before anything is made from it — and again on every finished piece |
 
 Vision is asked for SafeSearch and text detection on everything it is given, and
 for face detection on pictures. Adult content is refused at `possible`; racy and violent content at `likely`. A file that fails
