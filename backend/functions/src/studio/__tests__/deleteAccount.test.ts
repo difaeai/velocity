@@ -64,6 +64,29 @@ describe('a customer deleting their own account', () => {
     expect([...files]).toEqual(['workspaces/other/social/video.mp4']);
   });
 
+  it('takes what it left outside the workspace, and nothing of anybody else', async () => {
+    const gone = {
+      'socialSafetyReports/theirs': { workspace: WID, reportedBy: UID, contentExcerpt: { caption: 'a post' } },
+      'socialSafetyReports/by-a-team-mate': { workspace: WID, reportedBy: 'someone-else' },
+      'socialSafetyReports/on-another-team': { workspace: 'ws-of-another', reportedBy: UID },
+      'storeConnectStates/half-way': { wid: WID, uid: UID, url: 'https://their-shop.example' },
+      'auditLogs/connected': { type: 'social.connected', actor: UID, displayName: 'Their page' },
+    };
+    const stays = {
+      'socialSafetyReports/another': { workspace: 'ws-of-another', reportedBy: 'someone-else' },
+      'storeConnectStates/another': { wid: 'ws-of-another', uid: 'someone-else' },
+      'auditLogs/connected-by-another': { type: 'social.connected', actor: 'someone-else' },
+      'auditLogs/a-ride': { type: 'ride.cancelled', actor: UID },
+    };
+    for (const [path, row] of Object.entries({ ...gone, ...stays })) await db().doc(path).set(row);
+    const ours = { type: 'studio.startAccount', actor: 'admin', wid: WID };
+    await db().doc('auditLogs/by-our-staff').set({ ...ours, detail: { email: 'bye@example.com' } });
+    await run();
+    for (const path of Object.keys(gone)) expect((await db().doc(path).get()).exists, path).toBe(false);
+    for (const path of Object.keys(stays)) expect((await db().doc(path).get()).exists, path).toBe(true);
+    expect((await db().doc('auditLogs/by-our-staff').get()).data()).toEqual({ ...ours, detail: null });
+  });
+
   it('keeps the payment as a figure, with the person taken out of it', async () => {
     await run();
     const pay = (await db().doc('studioPayments/pay-1').get()).data() ?? {};

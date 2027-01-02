@@ -46,6 +46,11 @@ export const studioDeleteAccount = onCall({ invoker: 'public', timeoutSeconds: 1
       removeMatching('vexaPages', 'wid', ws.id),
       removeMatching('vexaNumbers', 'wid', ws.id),
       removeMatching('socialOAuthStates', 'wid', ws.id),
+      removeMatching('storeConnectStates', 'wid', ws.id),
+      removeMatching('socialSafetyReports', 'workspace', ws.id),
+      // What our staff did here stays on record, without the email address and the notes in it.
+      db.collection('auditLogs').where('wid', '==', ws.id).get()
+        .then((log) => Promise.all(log.docs.map((row) => row.ref.update({ detail: null })))),
     ]);
     // recursiveDelete(document) may remove the parent even when some children
     // fail. Keep the ownership row until every child collection is empty.
@@ -57,6 +62,10 @@ export const studioDeleteAccount = onCall({ invoker: 'public', timeoutSeconds: 1
     bucket.deleteFiles({ prefix: `studioSignup/${uid}/` }),
     removeMatching('socialOAuthStates', 'uid', uid),
     removeMatching('contentReports', 'uid', uid),
+    removeMatching('socialSafetyReports', 'reportedBy', uid),
+    // Older rows carry the connected account's name.
+    db.collection('auditLogs').where('actor', '==', uid).where('type', '==', 'social.connected').get()
+      .then((log) => Promise.all(log.docs.map((row) => row.ref.delete()))),
     db.doc(`studioEmailCodes/${uid}`).delete(),
     db.doc(`studioPriceClocks/u_${uid}`).delete(),
     db.recursiveDelete(db.doc(`studioUsers/${uid}`)),
