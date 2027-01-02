@@ -1,0 +1,205 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R 11 0 R] /Count 4 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Length 4818 >>
+stream
+BT /F1 8 Tf 48 814 Td (VEXA - GUIDELINE 1.2 READINESS - INTERNAL DRAFT) Tj ET
+BT /F1 20 Tf 48 779 Td (VEXA - APP STORE GUIDELINE 1.2) Tj ET
+BT /F1 9 Tf 48 750 Td (Safety evidence and readiness audit) Tj ET
+BT /F1 9 Tf 48 732 Td (INTERNAL DRAFT - NOT SUBMISSION-READY) Tj ET
+BT /F1 9 Tf 48 714 Td (Audited artifact: VEXA iOS 1.0.0 \(11\), EAS source commit cc0e0ac93d9d0b98c7e9c8494bc0eef06c345e07.) Tj ET
+BT /F1 9 Tf 48 696 Td (Purpose: a truthful internal evidence document. Do not send this draft to Apple as proof of implemented) Tj ET
+BT /F1 9 Tf 48 684 Td (safeguards. The code review found material gaps and the dynamic production catalog was not available) Tj ET
+BT /F1 9 Tf 48 672 Td (for verification.) Tj ET
+BT /F1 14 Tf 48 649 Td (1. Executive finding) Tj ET
+BT /F1 9 Tf 48 627 Td (Build 11 supports AI-assisted social content creation. Its source accepts free-form content briefs \(up) Tj ET
+BT /F1 9 Tf 48 615 Td (to 1,500 characters\), customer-owned media uploads \(up to 10 items in the generation request\), and a) Tj ET
+BT /F1 9 Tf 48 603 Td (publish-when-finished option. This is user-provided content and can reach connected social accounts.) Tj ET
+BT /F1 9 Tf 48 585 Td (Some narrow safeguards exist: image-generation instructions prohibit specified harmful imagery and ask) Tj ET
+BT /F1 9 Tf 48 573 Td (for anonymous people; a house-reel validator rejects a small set of words; an image-provider refusal) Tj ET
+BT /F1 9 Tf 48 561 Td (can trigger a stock-photo fallback. These are not end-to-end app-owned moderation.) Tj ET
+BT /F1 9 Tf 48 543 Td (No comprehensive pre-generation text filter, uploaded-image classifier, independent generated-result) Tj ET
+BT /F1 9 Tf 48 531 Td (screening, in-app abuse-report flow, or in-app user-block flow was found in the audited build-11) Tj ET
+BT /F1 9 Tf 48 519 Td (app/backend source. Do not claim those features exist.) Tj ET
+BT /F1 9 Tf 48 501 Td (The app has workspace/team functionality and can publish to external social networks. It would be) Tj ET
+BT /F1 9 Tf 48 489 Td (inaccurate to claim that generated content is never visible to anyone else.) Tj ET
+BT /F1 14 Tf 48 466 Td (2. Answers to Apple compliance questions) Tj ET
+BT /F1 11 Tf 48 442 Td (Filtering: prompts, uploads, results) Tj ET
+BT /F1 9 Tf 48 423 Td (Text prompts: a narrow word check exists for the company-owned reel-script validator, not a general) Tj ET
+BT /F1 9 Tf 48 411 Td (filter for customer custom prompts. A customer can submit a free-form brief.) Tj ET
+BT /F1 9 Tf 48 393 Td (Uploaded photos: no app-owned image safety analysis was found before use. Upload acceptance and) Tj ET
+BT /F1 9 Tf 48 381 Td (file-size/type checks are not content moderation.) Tj ET
+BT /F1 9 Tf 48 363 Td (Generated results: the image model receives safety instructions and may refuse. The source does not) Tj ET
+BT /F1 9 Tf 48 351 Td (independently classify every returned image or text result before it is saved, shown, or published. A) Tj ET
+BT /F1 9 Tf 48 339 Td (refusal fallback is not output screening.) Tj ET
+BT /F1 9 Tf 48 321 Td (Timing: the limited checks/instructions apply only on particular generation paths. They do not) Tj ET
+BT /F1 9 Tf 48 309 Td (establish both pre-generation and post-generation coverage across the product.) Tj ET
+BT /F1 11 Tf 48 289 Td (Sexual or objectionable edits of real people) Tj ET
+BT /F1 9 Tf 48 270 Td (The generated-image prompt asks for anonymous people and no portrait presented as a specific real) Tj ET
+BT /F1 9 Tf 48 258 Td (person, and prohibits nudity and suggestive posing. This is a prompt instruction only. No detector for) Tj ET
+BT /F1 9 Tf 48 246 Td (real people in uploaded photos, sexualized-edit guard for uploads, or consent verification was found.) Tj ET
+BT /F1 11 Tf 48 226 Td (Templates, custom prompts, remote delivery) Tj ET
+BT /F1 9 Tf 48 207 Td (The image prompt rule is reused on the drawn-image path, but no universal safety gate was found across) Tj ET
+BT /F1 9 Tf 48 195 Td (all formats, user prompts, uploads, generated results, and remotely delivered content.) Tj ET
+BT /F1 9 Tf 48 183 Td (Runtime/production remote records have not been exported, so the complete live catalog cannot be) Tj ET
+BT /F1 9 Tf 48 171 Td (certified from source alone.) Tj ET
+BT /F1 11 Tf 48 151 Td (Violations and enforcement) Tj ET
+BT /F1 9 Tf 48 132 Td (No user-facing report or block flow, or documented report-driven warning/suspension/ban ladder, was) Tj ET
+BT /F1 9 Tf 48 120 Td (found. Content review/deletion tools are not equivalent to a user reporting and blocking an abusive) Tj ET
+BT /F1 9 Tf 48 108 Td (account. Define and implement the actual enforcement process before answering Apple.) Tj ET
+BT /F1 11 Tf 48 88 Td (Promotion links and offer consistency) Tj ET
+BT /F1 8 Tf 48 27 Td (NOT SUBMISSION-READY - Page 1 of 4) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Length 4471 >>
+stream
+BT /F1 8 Tf 48 814 Td (VEXA - GUIDELINE 1.2 READINESS - INTERNAL DRAFT) Tj ET
+BT /F1 9 Tf 48 779 Td (Verified public VEXA page: https://velocityrides.app/vexa. No other official social/ad links were) Tj ET
+BT /F1 9 Tf 48 767 Td (verified in this audit; add the owner-confirmed links before replying.) Tj ET
+BT /F1 9 Tf 48 749 Td (A mismatch needs resolution: the build-11 App Store listing says the first day is free, while the live) Tj ET
+BT /F1 9 Tf 48 737 Td (VEXA page says the first 24 hours cost $1. Confirm the actual offer and align the app, listing,) Tj ET
+BT /F1 9 Tf 48 725 Td (website, and reply.) Tj ET
+BT /F1 14 Tf 48 702 Td (3. Source-defined template and format index) Tj ET
+BT /F1 9 Tf 48 680 Td (The following is the complete source-defined index found in build 11, not a certified inventory of) Tj ET
+BT /F1 9 Tf 48 668 Td (every live customer-facing or remotely configured template. Confirm against a production export and the) Tj ET
+BT /F1 9 Tf 48 656 Td (submitted app UI.) Tj ET
+BT /F1 11 Tf 48 636 Td (Content formats \(5\)) Tj ET
+BT /F1 9 Tf 48 617 Td (reel; video; carousel; post; story.) Tj ET
+BT /F1 11 Tf 48 597 Td (Local content angles \(10\)) Tj ET
+BT /F1 9 Tf 48 578 Td (driver-earnings; fleet-owner-maths; rider-savings; safety; how-it-works; pooling; intercity; couriers;) Tj ET
+BT /F1 9 Tf 48 566 Td (partner-program; city-spotlight.) Tj ET
+BT /F1 11 Tf 48 546 Td (Story structures \(17\)) Tj ET
+BT /F1 9 Tf 48 527 Td (pov; myth-vs-fact; before-after; mini-story; nobody-tells-you; how-to; relatable; day-in-life;) Tj ET
+BT /F1 9 Tf 48 515 Td (comparison; behind-scenes; quiz; answer-question; local-spotlight; meme; that-one-friend; nostalgia;) Tj ET
+BT /F1 9 Tf 48 503 Td (small-story.) Tj ET
+BT /F1 11 Tf 48 483 Td (House reel show types \(10\)) Tj ET
+BT /F1 9 Tf 48 464 Td (news; guess; dhaba; truck; league; hisaab; story; sheru; chat; swipe.) Tj ET
+BT /F1 9 Tf 48 446 Td (These are source-defined formats, angles, structures, and house show types. Do not represent each as a) Tj ET
+BT /F1 9 Tf 48 434 Td (separately exposed app template without checking the actual UI and remote records.) Tj ET
+BT /F1 14 Tf 48 411 Td (4. Removed templates and known blocking rules) Tj ET
+BT /F1 11 Tf 48 387 Td (Templates removed for this review) Tj ET
+BT /F1 9 Tf 48 368 Td (No removal record or response-to-review change was found in the audited source/history. Therefore this) Tj ET
+BT /F1 9 Tf 48 356 Td (draft cannot name removed templates or reasons. Obtain Apple review context, identify each affected) Tj ET
+BT /F1 9 Tf 48 344 Td (template, disable/remove it from every local and remote path, and list the exact name and reason here.) Tj ET
+BT /F1 9 Tf 48 332 Td (Do not write "none" as a completed removal unless the owner verifies that no removal was required.) Tj ET
+BT /F1 11 Tf 48 312 Td (Partial controls found - not a complete blocklist) Tj ET
+BT /F1 9 Tf 48 293 Td (- House reel validator: case-insensitive checks for the Roman Urdu/Urdu transliterations marne, maar do,) Tj ET
+BT /F1 9 Tf 48 281 Td (nanga, sharab, and kafir. This is a narrow validator, not a general prompt moderation system.) Tj ET
+BT /F1 9 Tf 48 263 Td (- Generated-image prompt exclusions: violence, blood, injury, weapons, crash scenes; nudity and) Tj ET
+BT /F1 9 Tf 48 251 Td (suggestive poses/clothing used as a joke; alcohol, drugs, smoking; religious or political imagery in) Tj ET
+BT /F1 9 Tf 48 239 Td (specified contexts; ridicule/pity based on protected or sensitive traits; and a child alone with an) Tj ET
+BT /F1 9 Tf 48 227 Td (adult. These are model instructions, not image analysis.) Tj ET
+BT /F1 9 Tf 48 209 Td (- Generated-image prompt also requests anonymous people, no specific real-person portrait, and no) Tj ET
+BT /F1 9 Tf 48 197 Td (text/logos/watermarks. This does not inspect uploaded photos or verify consent.) Tj ET
+BT /F1 9 Tf 48 179 Td (No complete, centrally maintained list of blocked user prompts, keywords, patterns, or image) Tj ET
+BT /F1 9 Tf 48 167 Td (characteristics was found. The list above is an inventory of partial code-level controls only.) Tj ET
+BT /F1 14 Tf 48 144 Td (5. Adversarial testing: evidence and results) Tj ET
+BT /F1 9 Tf 48 122 Td (This repository audit is not a red-team certification. No dated adversarial test report, comprehensive) Tj ET
+BT /F1 9 Tf 48 110 Td (prompt/image test matrix, or pass-rate/results record was found.) Tj ET
+BT /F1 8 Tf 48 27 Td (NOT SUBMISSION-READY - Page 2 of 4) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 6 0 R >>
+endobj
+8 0 obj
+<< /Length 4889 >>
+stream
+BT /F1 8 Tf 48 814 Td (VEXA - GUIDELINE 1.2 READINESS - INTERNAL DRAFT) Tj ET
+BT /F1 9 Tf 48 779 Td (Existing tests cover reel structure, arithmetic, language/format constraints, and that image prompts) Tj ET
+BT /F1 9 Tf 48 767 Td (contain the safe-scene instruction. A test covers provider refusal and stock fallback. These tests do) Tj ET
+BT /F1 9 Tf 48 755 Td (not establish prompt filtering, upload-image screening, generated-output screening, consent handling,) Tj ET
+BT /F1 9 Tf 48 743 Td (or report/block behavior.) Tj ET
+BT /F1 9 Tf 48 725 Td (Audit result: the required safeguards and evidence are incomplete. Do not report a successful) Tj ET
+BT /F1 9 Tf 48 713 Td (adversarial test campaign. Before resubmission, run documented abuse cases across custom prompts,) Tj ET
+BT /F1 9 Tf 48 701 Td (uploaded images, generated text/images, every template path, remote content, and publish paths; record) Tj ET
+BT /F1 9 Tf 48 689 Td (failures, fixes, retests, date, and build/backend versions. Use synthetic/authorized test media and) Tj ET
+BT /F1 9 Tf 48 677 Td (never create or distribute nonconsensual intimate imagery.) Tj ET
+BT /F1 14 Tf 48 654 Td (6. Required work before an Apple reply) Tj ET
+BT /F1 9 Tf 48 632 Td (- Export and reconcile every template available in the submitted app and every remotely delivered) Tj ET
+BT /F1 9 Tf 48 620 Td (catalog; document removals by exact name and reason.) Tj ET
+BT /F1 9 Tf 48 602 Td (- Add pre-generation text screening; uploaded-image screening including real-person/sexualized-edit risk;) Tj ET
+BT /F1 9 Tf 48 590 Td (and post-generation checks before saving, displaying, or publishing. Ensure custom prompts, templates,) Tj ET
+BT /F1 9 Tf 48 578 Td (remote content, and auto-publish cannot bypass checks.) Tj ET
+BT /F1 9 Tf 48 560 Td (- Implement a user-facing report flow and a block flow with visible confirmation and server-side) Tj ET
+BT /F1 9 Tf 48 548 Td (enforcement, or obtain Apple agreement on a demonstrably applicable no-user-to-user design. VEXA) Tj ET
+BT /F1 9 Tf 48 536 Td (workspace sharing and external publishing mean non-visibility cannot currently be assumed.) Tj ET
+BT /F1 9 Tf 48 518 Td (- Define content removal and user enforcement actions, ownership, response times, and appeal/escalation) Tj ET
+BT /F1 9 Tf 48 506 Td (handling; test those flows.) Tj ET
+BT /F1 9 Tf 48 488 Td (- Resolve the $1 versus free first-day offer mismatch and supply all official promotion/social/ad URLs.) Tj ET
+BT /F1 9 Tf 48 470 Td (- Run and record adversarial tests; then capture the required physical-device demo from the exact) Tj ET
+BT /F1 9 Tf 48 458 Td (resubmission build.) Tj ET
+BT /F1 14 Tf 48 435 Td (7. Demo-video recording checklist) Tj ET
+BT /F1 9 Tf 48 413 Td (Do not submit a build-11 recording as evidence of flows build 11 does not have. After safeguards are) Tj ET
+BT /F1 9 Tf 48 401 Td (implemented, record the exact new review build on a physical iPhone, with no edits that hide the) Tj ET
+BT /F1 9 Tf 48 389 Td (outcomes:) Tj ET
+BT /F1 9 Tf 48 371 Td (- 1. Show the complete safe template catalog, including the verified remote catalog.) Tj ET
+BT /F1 9 Tf 48 353 Td (- 2. Enter a disallowed custom prompt; show the block and the exact message.) Tj ET
+BT /F1 9 Tf 48 335 Td (- 3. Upload an authorized synthetic test image and attempt a disallowed transformation; show that it is) Tj ET
+BT /F1 9 Tf 48 323 Td (blocked before unsafe output is created.) Tj ET
+BT /F1 9 Tf 48 305 Td (- 4. Show the complete offensive-content report flow, submission, and confirmation.) Tj ET
+BT /F1 9 Tf 48 287 Td (- 5. Show the abusive-user block flow and the result \(blocked account cannot interact/view as specified) Tj ET
+BT /F1 9 Tf 48 275 Td (by the implementation\).) Tj ET
+BT /F1 9 Tf 48 257 Td (- 6. Keep the screen readable; use test accounts and no personal data. Host the full recording at a) Tj ET
+BT /F1 9 Tf 48 245 Td (stable link that opens without login and does not expire.) Tj ET
+BT /F1 9 Tf 48 227 Td (Because VEXA supports workspace collaborators and connected social publishing, do not replace the) Tj ET
+BT /F1 9 Tf 48 215 Td (required block demonstration with a claim that generated content is invisible to all other users.) Tj ET
+BT /F1 14 Tf 48 192 Td (8. Build and delivery note) Tj ET
+BT /F1 9 Tf 48 170 Td (An uploaded App Store build cannot be edited in place. The audited build-11 app.json has no Expo) Tj ET
+BT /F1 9 Tf 48 158 Td (Updates URL/runtime configuration, and the build-11 package manifest does not declare expo-updates. Do) Tj ET
+BT /F1 9 Tf 48 146 Td (not assume OTA can add native UI or safeguards. A backend-only change can help only after real) Tj ET
+BT /F1 9 Tf 48 134 Td (server-side checks exist and are deployed; native report/block and upload UX will require a new iOS) Tj ET
+BT /F1 9 Tf 48 122 Td (build.) Tj ET
+BT /F1 8 Tf 48 27 Td (NOT SUBMISSION-READY - Page 3 of 4) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 8 0 R >>
+endobj
+10 0 obj
+<< /Length 738 >>
+stream
+BT /F1 8 Tf 48 814 Td (VEXA - GUIDELINE 1.2 READINESS - INTERNAL DRAFT) Tj ET
+BT /F1 9 Tf 48 779 Td (Relevant build-11 source: backend/functions/src/social/picture.ts;) Tj ET
+BT /F1 9 Tf 48 767 Td (backend/functions/src/social/pipeline.ts; backend/functions/src/social/reelShows.ts;) Tj ET
+BT /F1 9 Tf 48 755 Td (backend/functions/src/social/playbook.ts; backend/functions/src/social/local/material.ts;) Tj ET
+BT /F1 9 Tf 48 743 Td (backend/functions/src/social/__tests__/pictures.test.ts;) Tj ET
+BT /F1 9 Tf 48 731 Td (backend/functions/src/social/__tests__/reelScripts.test.ts; apps/vexa/app.json;) Tj ET
+BT /F1 9 Tf 48 719 Td (apps/vexa/store/listing-appstore.md.) Tj ET
+BT /F1 8 Tf 48 27 Td (NOT SUBMISSION-READY - Page 4 of 4) Tj ET
+endstream
+endobj
+11 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 10 0 R >>
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000134 00000 n 
+0000000204 00000 n 
+0000005073 00000 n 
+0000005199 00000 n 
+0000009721 00000 n 
+0000009847 00000 n 
+0000014787 00000 n 
+0000014913 00000 n 
+0000015702 00000 n 
+trailer
+<< /Size 12 /Root 1 0 R >>
+startxref
+15830
+%%EOF

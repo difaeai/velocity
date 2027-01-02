@@ -242,6 +242,7 @@ function PostSheet({
   const [asking, setAsking] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [kill, setKill] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [error, setError] = useState('');
   const cover = (post.media ?? []).find((m) => m.url);
 
@@ -315,6 +316,13 @@ function PostSheet({
           ))}
 
         {error ? <Text style={s.error}>{error}</Text> : null}
+        <Btn
+          kind="ghost"
+          label="Report unsafe content"
+          onPress={() => setReporting(true)}
+          disabled={Boolean(busy)}
+          full
+        />
 
         {post.status === WAITING ? (
           asking ? (
@@ -366,6 +374,26 @@ function PostSheet({
             void run('kill', async () => {
               await call('adminDeleteSocialPost', { postId: post.docId }, account);
               return 'Thrown away.';
+            });
+          }}
+        />
+      ) : null}
+      {reporting ? (
+        <Confirm
+          open
+          title="Report this content?"
+          line="Your report goes to Vexa for human review. Unpublished content will be held from future posting."
+          cta={busy === 'report' ? 'Sending…' : 'Send report'}
+          onCancel={() => setReporting(false)}
+          onConfirm={() => {
+            setReporting(false);
+            void run('report', async () => {
+              const result = await call<{ message: string }>(
+                'socialReportPost',
+                { postId: post.docId, reason: 'other', detail: 'User reported this generated content as unsafe.' },
+                account,
+              );
+              return result.message;
             });
           }}
         />
