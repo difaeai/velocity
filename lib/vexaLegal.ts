@@ -145,7 +145,7 @@ export const VEXA_PRIVACY: Clause[] = [
   // refuseUnsafe in social/workspace.ts, studio/report.ts and social/safetyReports.ts.
   {
     t: 'What Vexa refuses, and what you report',
-    d: 'There are things Vexa does not write: anything sexual about a child, undressing a real person, sexual material, hatred, or help to hurt yourself or somebody else. What you type or say to her is checked for these first. When she refuses, we keep up to the first 500 characters of that request, which rule it broke, the time and the part of Vexa it came from. In Chrome that can be something her microphone only overheard. If you press Report this answer in the app, we get the answer, the reason you chose and what you wrote about it. If you press Report unsafe content on a post, we get its caption and its opening line. We use all of this only to stop misuse and to make Vexa safer, and delete it when your account is deleted.',
+    d: 'There are things Vexa does not write: anything sexual about a child, undressing a real person, sexual material, hatred, or help to hurt yourself or somebody else. What you type or say to her is checked for these first. When she refuses, we keep up to the first 500 characters of that request, which rule it broke, the time and the part of Vexa it came from. In Chrome that can be something her microphone only overheard. If you press Report this answer in the app, we get the answer, the reason you chose and what you wrote about it. If you press Report unsafe content on a post, we get its caption and its opening line. We use all of this only to stop misuse and to make Vexa safer, and delete it within 30 days after your account is deleted.',
   },
   // Vexa in Chrome: apps/vexa/extension, and studio/agent.ts, agentDesk.ts and chat.ts on the server.
   {
@@ -198,7 +198,7 @@ export const VEXA_PRIVACY: Clause[] = [
   },
   {
     t: 'Deleting everything',
-    d: 'In the phone app, open Profile and choose Delete my account: your workspace and everything in it is deleted at once. Or email business@velocityrides.app from the address you signed up with, and we delete it within 30 days — within 7 days for anything that came from the YouTube API. Either way, only the records the law requires us to keep stay, such as the amount and date of a payment, without your name.',
+    d: 'In the phone app, open Profile and choose Delete my account: your workspace and everything in it is deleted at once. Or email business@velocityrides.app from the address you signed up with, and we delete it for you. Either way, all of it is gone within 30 days — within 7 days for anything that came from the YouTube API — except records the law requires us to keep, such as the amount and date of a payment, without your name.',
   },
   {
     t: 'Who else sees it',
