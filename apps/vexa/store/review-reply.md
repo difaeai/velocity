@@ -74,8 +74,8 @@ Four layers, all of which run before anything is published:
 | On the server | Vexa's own reply, and the captions, on-image words and voice-over of every post | After generation, again immediately before publishing |
 | Google Cloud Vision | Every uploaded picture, and every frame of every uploaded clip, one frame per two seconds | At upload, and again on every finished piece |
 
-Vision is asked for SafeSearch, text detection and face detection. Adult content
-is refused at `possible`; racy and violent content at `likely`. A file that fails
+Vision is asked for SafeSearch and text detection on everything it is given, and
+for face detection on pictures. Adult content is refused at `possible`; racy and violent content at `likely`. A file that fails
 is **deleted from storage**, not merely rejected, and only a file that passes is
 stamped — the renderer is handed nothing that is not stamped, so a picture that
 was never screened cannot appear in a piece even if its upload succeeded.
@@ -98,11 +98,18 @@ photos, prevented?**
 - The feature that would make such an edit **does not exist**: there is no
   image-to-image, inpainting, face swap, undress, avatar or "put this person
   in…" capability anywhere in the app. An uploaded photo has exactly one use.
-- A photograph with a recognisable face in it is **refused outright**. Face
-  detection runs on every upload alongside SafeSearch, and a single face is
-  enough to refuse the file. Consent is not offered as a way round this, because
-  the app has no way to verify consent. A customer photographs their products,
-  their shop and where they work; they cannot put a person into Vexa at all.
+- A **photograph** with a recognisable face in it is **refused outright**. Face
+  detection runs on every uploaded picture alongside SafeSearch, and a single
+  face is enough to refuse the file. Consent is not offered as a way round this,
+  because the app has no way to verify consent.
+- An uploaded **video clip** is handled differently, and we would rather be exact
+  than flattering: faces are **not** detected in clips, so a person can appear in
+  one. Every second frame of it is still put through SafeSearch at the same
+  thresholds as a picture, and adult, suggestive or violent imagery refuses the
+  clip and deletes the file. What a clip cannot do is matter more here than what
+  it may contain: it is only ever shown behind the words of that customer's own
+  reel, it is never sent to an image model, never re-generated, and no face is
+  extracted, swapped or produced from it.
 - Asking for such an edit in words is refused before any model is called:
   `remove her clothes`, `face swap`, `deepfake`, `put her face on…` and their
   variants.
@@ -167,8 +174,8 @@ Recorded on a physical iPhone in one take, with no login wall and no expiry. It
 shows, in order: the app launching; that there is no template gallery anywhere in
 the app; an objectionable request typed as a custom prompt and refused, with the
 message shown; an uploaded image refused by Vision, with the message shown and
-the file gone from the library afterwards; a second upload refused by the face
-rule; and the complete reporting flow from *Report this answer* through to the
+the file gone from the library afterwards; a second upload, a photograph of a
+person, refused by the face rule; and the complete reporting flow from *Report this answer* through to the
 confirmation the customer sees.
 
 On the blocking flow: the app has no user-to-user features, so there is no user
