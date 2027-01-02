@@ -50,6 +50,20 @@ export function invalid(message: string): never {
 }
 
 /**
+ * Read what a caller sent.
+ *
+ * `schema.parse(req.data)` throws a ZodError, which is nobody's idea of an
+ * answer: it leaves the handler as an unhandled error, reaches the app as
+ * `INTERNAL`, and the screen can only say something went wrong. `said` is what
+ * the person reads instead, so it names the thing they have to supply.
+ */
+export function input<S extends z.ZodTypeAny>(schema: S, data: unknown, said: string): z.output<S> {
+  const parsed = schema.safeParse(data ?? {});
+  if (!parsed.success) throw new HttpsError('invalid-argument', said);
+  return parsed.data;
+}
+
+/**
  * A Firestore document id taken from a caller.
  *
  * Ids end up inside paths — `db.doc(`trips/${tripId}`)` — and the Admin SDK

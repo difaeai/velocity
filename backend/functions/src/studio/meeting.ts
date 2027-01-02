@@ -3,7 +3,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { z } from 'zod';
 import { inWords } from '../analytics';
 import { db, FieldValue } from '../lib/firebase';
-import { requireAuth } from '../lib/guards';
+import { input as asked, requireAuth } from '../lib/guards';
 import { rateLimit } from '../lib/ratelimit';
 import { getSales } from '../sales';
 import { activeTeam } from '../social/employees';
@@ -91,7 +91,7 @@ async function roster(): Promise<Member[]> {
 const publicRoster = (people: Member[]) => people.map(({ id, name, role, desk }) => ({ id, name, role, desk }));
 
 export const vexaMeetingHistory = accountCall(async (req) => {
-  const input = z.object({ meetingId: id.optional(), after: id.optional() }).parse(req.data);
+  const input = asked(z.object({ meetingId: id.optional(), after: id.optional() }), req.data, 'Open a meeting to read it.');
   const home = desk(requireAuth(req).uid);
   const rooms = home.collection('meetings');
   const state = await home.get();
@@ -126,9 +126,11 @@ export const vexaMeetingHistory = accountCall(async (req) => {
 
 export const vexaMeetingTurn = deskCall('any', { asks: 0.002, invoker: 'public' }, async (req) => {
   const { uid } = requireAuth(req);
-  const { meetingId, requestId, text, audience } = z
-    .object({ meetingId: id, requestId: id, audience: id.optional(), text: z.string().trim().min(1).max(4000) })
-    .parse(req.data);
+  const { meetingId, requestId, text, audience } = asked(
+    z.object({ meetingId: id, requestId: id, audience: id.optional(), text: z.string().trim().min(1).max(4000) }),
+    req.data,
+    'Say something to the meeting before sending it.',
+  );
   const home = desk(uid);
   const room = home.collection('meetings').doc(meetingId);
   const turn = room.collection('turns').doc(requestId);
@@ -224,7 +226,7 @@ async function workContext(person: Member) {
 
 export const vexaMeetingReply = deskCall('any', { asks: 0.004, invoker: 'public', timeoutSeconds: 120 }, async (req) => {
   const { uid } = requireAuth(req);
-  const input = z.object({ meetingId: id, requestId: id, member: id }).parse(req.data);
+  const input = asked(z.object({ meetingId: id, requestId: id, member: id }), req.data, 'Choose who should answer.');
   const home = desk(uid);
   const turns = home.collection('meetings').doc(input.meetingId).collection('turns');
   const turn = turns.doc(input.requestId);
@@ -324,9 +326,11 @@ export const vexaMeetingReply = deskCall('any', { asks: 0.004, invoker: 'public'
 });
 
 export const vexaMeetingEnd = accountCall(async (req) => {
-  const { meetingId, leaveUnanswered } = z
-    .object({ meetingId: id, leaveUnanswered: z.boolean().optional() })
-    .parse(req.data);
+  const { meetingId, leaveUnanswered } = asked(
+    z.object({ meetingId: id, leaveUnanswered: z.boolean().optional() }),
+    req.data,
+    'Choose the meeting to end.',
+  );
   const home = desk(requireAuth(req).uid);
   await db.runTransaction(async (tx) => {
     const state = await tx.get(home);

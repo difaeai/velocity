@@ -40,7 +40,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { z } from 'zod';
 
 import { storage } from '../lib/firebase';
-import { requireAuth } from '../lib/guards';
+import { input as asked, requireAuth } from '../lib/guards';
 import { rateLimit } from '../lib/ratelimit';
 import { CLONE_FOLDER, sameLine } from './footage';
 import type { VoiceLine } from './footage';
@@ -181,7 +181,7 @@ export const vexaVoiceWork = deskCall('content', async () => {
  */
 export const vexaVoiceReference = deskCall('content', async (req) => {
   const ctx = requireAuth(req);
-  const ask = z.object({ id: z.string().trim().min(1).max(120) }).parse(req.data ?? {});
+  const ask = asked(z.object({ id: z.string().trim().min(1).max(120) }), req.data, 'Choose the recording to learn from.');
   await rateLimit(ctx.uid, 'voiceReference', 20, 3600);
 
   const snap = await sdb.collection('ownVoice').doc(ask.id).get();
@@ -248,7 +248,7 @@ const DoneSchema = z.object({
  */
 export const vexaVoiceDone = deskCall('content', async (req) => {
   const ctx = requireAuth(req);
-  const ask = DoneSchema.parse(req.data ?? {});
+  const ask = asked(DoneSchema, req.data, 'Finish the upload before saving the voice.');
   await rateLimit(ctx.uid, 'voiceClone', 60, 3600);
 
   const want = `${wsPath(CLONE_FOLDER)}${ask.postId}.wav`;
@@ -302,7 +302,7 @@ export const vexaVoiceDone = deskCall('content', async (req) => {
  */
 export const vexaVoiceForget = deskCall('content', async (req) => {
   requireAuth(req);
-  const ask = z.object({ postId: z.string().trim().min(1).max(120) }).parse(req.data ?? {});
+  const ask = asked(z.object({ postId: z.string().trim().min(1).max(120) }), req.data, 'Choose the post whose voice should be forgotten.');
   const ref = sdb.collection('socialPosts').doc(ask.postId);
   const post = (await ref.get()).data() as SocialPost | undefined;
   const kept = post?.clonedVoice?.path;
