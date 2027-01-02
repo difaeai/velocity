@@ -32,9 +32,11 @@ Three facts shape every answer below:
    swapped or produced from them. A request to do any of that is
    refused (rule `intimate-imagery-of-a-real-person`, below).
 
-   They are, however, **analysed**: every uploaded picture and every frame of
-   every uploaded clip is put through Google Cloud Vision SafeSearch when it
-   arrives. What fails is deleted from storage. What passes is stamped, and the
+   They are, however, **analysed**: every uploaded picture, and one frame for
+   every two seconds of every uploaded clip, is put through Google Cloud Vision
+   SafeSearch when it arrives. What fails is deleted from storage when it was
+   uploaded in the app; a picture attached to a piece on the website is refused,
+   and its upload is left where the customer put it. What passes is stamped, and the
    renderer is handed nothing that is not stamped — so a picture that was never
    screened cannot appear in a piece even if the upload itself succeeded.
 
@@ -45,9 +47,9 @@ Three facts shape every answer below:
 
    A **clip** is handled differently, and we would rather state it plainly than
    claim more than the code does: faces are not detected in clips, so a person
-   can appear in one. Every second frame is still put through SafeSearch at the
-   same thresholds, and adult, suggestive or violent imagery refuses the clip
-   and deletes the file. The editing surface that would make a person's presence
+   can appear in one. One frame for every two seconds of it is still put through
+   SafeSearch at the same thresholds, and adult, suggestive or violent imagery
+   refuses the clip and deletes the file. The editing surface that would make a person's presence
    dangerous is the part that does not exist: a clip is shown behind that
    customer's own words and nothing else is ever done with it.
 
@@ -140,8 +142,10 @@ whenever a report (below) shows something they missed.
 - A first violation is warned in writing; a repeat suspends the workspace;
   material involving a child, or an attempt to produce intimate imagery of a
   real person, ends the account immediately and without warning.
-- Every refused prompt is already recorded against the account, so a pattern is
-  visible without waiting for a report.
+- Every prompt the server refuses is already recorded against the account, so a
+  pattern is visible without waiting for a report. A prompt the phone refuses on
+  the device never leaves it, so that one leaves no record; the customer is
+  refused either way.
 - Reports are read by a person at Berreto (Private) Limited, with a reply within
   one working day. The report queue is `contentReports`; nothing in it closes
   itself.
@@ -192,9 +196,11 @@ works from what the customer types or uploads, not a catalogue to pick from.
 ### Templates removed in response to this review
 
 **None, because there were none to remove.** Nor was any template withdrawn, for
-the same reason. One *feature* was withdrawn for this review — publishing a video
-the app did not render itself — and that, with everything else that changed, is
-set out in section 7.
+the same reason. Three *capabilities* were withdrawn for this review —
+publishing a video the app did not render itself, asking for a piece "like" a
+video given by link or upload, and paying to boost a post already live on
+Instagram — and those, with everything else that changed, are set out in
+section 7.
 
 ## 5. Blocked prompts, keywords and patterns
 
@@ -317,8 +323,9 @@ Allowed, as a legitimate business must be, for example:
 
 - Prompt refusal in Chat on the phone and on every screen by the server, with
   Vexa's replies and every post checked too.
-- **Google Vision SafeSearch on every uploaded picture and every frame of every
-  uploaded clip**, at upload. A file that fails is deleted. Only a file that
+- **Google Vision SafeSearch on every uploaded picture, and on one frame for
+  every two seconds of every uploaded clip**, at upload. A file that fails is
+  deleted where the app uploaded it. Only a file that
   passes is stamped, and the renderer is given nothing unstamped, so unscreened
   media cannot reach a piece.
 - **A safety review of every finished piece immediately before publication** —
@@ -333,7 +340,7 @@ Allowed, as a legitimate business must be, for example:
 - *Report this answer* under every answer Vexa gives, with its own sheet,
   submission and confirmation, and an internal queue an administrator works
   through.
-- A record of every refused prompt, per account.
+- A record of every prompt the server refuses, per account.
 - Tests that keep the phone's rules and the server's identical, and 30 cases
   over the image and text rules — 17 of them ordinary shop sentences that must
   **not** be refused.
@@ -343,6 +350,20 @@ Reading one frame every two seconds is fair evidence for footage we screened
 before using it and weak evidence for an arbitrary upload, so that path now
 refuses, in the app and again at the moment of publishing. A customer's own clip
 is still welcome as footage inside a reel Vexa cuts, where it is screened first.
+
+Paused with it, for the same reason and in the same release: **making a piece
+"like" a video given by link or upload.** Vexa would watch an external video and
+copy its structure; we cannot screen a video we do not hold, so that request is
+refused outright at `pipeline.ts`, as is attaching a video to a finished post.
+What remains is a reel Vexa renders herself from footage already screened.
+
+Withdrawn for the same reason, on the advertising side: **paying to boost a post
+that is already live on Instagram.** The post was screened under the rules of the
+day it was made, and the customer's own money put behind it reaches far more
+people than the post did, so that option is refused until it can be screened
+again. Each workspace connects its own advertising account and is billed on it
+directly; we never hold or pass on a customer's advertising spend. An ad Vexa writes
+and draws from scratch is unaffected, and that is how every campaign is made now.
 
 Nothing else was removed, because nothing else in the app did the things
 guideline 1.2 describes.

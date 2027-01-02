@@ -10,11 +10,11 @@
  * stops a script: somebody reporting the same thing twice is somebody who felt
  * ignored the first time, and the cost of a duplicate row is nothing.
  */
-import { HttpsError } from 'firebase-functions/v2/https';
+import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions';
 import { z } from 'zod';
 import { db, FieldValue } from '../lib/firebase';
-import { requireAuth } from '../lib/guards';
+import { requireAdmin, requireAuth } from '../lib/guards';
 import { rateLimit } from '../lib/ratelimit';
 import { accountCall, currentWorkspace } from '../social/workspace';
 
@@ -66,4 +66,44 @@ export const reportContent = accountCall(async (req) => {
     id: row.id,
     told: 'Thank you — this has been sent to our team and they read every report. We reply within one working day, and anything that breaks our rules is removed from your account.',
   };
+});
+
+/**
+ * The queue a person actually reads.
+ *
+ * `contentReports` is written by the app and read by nobody: `firestore.rules`
+ * does not open it, so without these two a report could only be seen by opening
+ * the database by hand. We tell the customer a person replies within one working
+ * day and we tell Apple the same, which is only true if the queue is on a screen.
+ */
+export const adminListContentReports = onCall(async (req) => {
+  requireAdmin(req);
+  const snap = await db.collection('contentReports').orderBy('atMs', 'desc').limit(100).get();
+  return { reports: snap.docs.map((doc) => ({ id: doc.id, ...doc.data() })) };
+});
+
+export const adminResolveContentReport = onCall(async (req) => {
+  const { uid } = requireAdmin(req);
+  const input = z
+    .object({
+      id: z.string().trim().min(1).max(128),
+      outcome: z.enum(['resolved', 'dismissed']),
+      note: z.string().trim().max(1000).optional(),
+    })
+    .safeParse(req.data);
+  if (!input.success) throw new HttpsError('invalid-argument', 'Choose a report and say what was done about it.');
+
+  const ref = db.collection('contentReports').doc(input.data.id);
+  if (!(await ref.get()).exists) throw new HttpsError('not-found', 'That report is no longer there.');
+  await ref.set(
+    {
+      state: input.data.outcome,
+      resolutionNote: input.data.note ?? '',
+      reviewedBy: uid,
+      reviewedAtMs: Date.now(),
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true },
+  );
+  return { ok: true };
 });

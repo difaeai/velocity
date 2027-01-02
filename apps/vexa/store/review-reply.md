@@ -72,12 +72,14 @@ Four layers, all of which run before anything is published:
 | On the device | What the customer types in Chat | Before it leaves the phone |
 | On the server | What the customer types on **every** screen | Before generation, before anything is stored |
 | On the server | Vexa's own reply, and the captions, on-image words and voice-over of every post | After generation, again immediately before publishing |
-| Google Cloud Vision | Every uploaded picture, and every frame of every uploaded clip, one frame per two seconds | At upload, or the moment the file is attached to a piece — either way before anything is made from it — and again on every finished piece |
+| Google Cloud Vision | Every uploaded picture, and one frame for every two seconds of every uploaded clip | At upload, or the moment the file is attached to a piece — either way before anything is made from it — and again on every finished piece |
 
-Vision is asked for SafeSearch and text detection on everything it is given, and
-for face detection on pictures. Adult content is refused at `possible`; racy and violent content at `likely`. A file that fails
-is **deleted from storage**, not merely rejected, and only a file that passes is
-stamped — the renderer is handed nothing that is not stamped, so a picture that
+Vision is asked for SafeSearch on everything it is given, for face detection on
+pictures, and for text detection on what a customer uploads — not on a piece Vexa
+rendered herself, whose words were judged as words before it was drawn. Adult
+content is refused at `possible`; racy and violent content at `likely`. A file
+that fails is **deleted from storage** when it was uploaded in the app, not
+merely rejected, and only a file that passes is stamped — the renderer is handed nothing that is not stamped, so a picture that
 was never screened cannot appear in a piece even if its upload succeeded.
 
 The text layers hold identical rules on the phone and on the server, and a test
@@ -89,8 +91,10 @@ model judge cannot be reached, the piece is refused. Nothing is ever allowed
 through because a check could not run.
 
 Human review: every report is read by a person at Berreto (Private) Limited,
-with a reply within one working day. Every refused prompt is recorded against the
-account, so a pattern is visible without waiting for a report.
+with a reply within one working day. Every prompt the server refuses is recorded
+against the account, so a pattern is visible without waiting for a report. A
+prompt the phone refuses on the device is stopped before it is sent, so that one
+leaves no record — the customer is refused either way.
 
 **(b) How is sexually explicit content, and intimate editing of real people's
 photos, prevented?**
@@ -104,9 +108,9 @@ photos, prevented?**
   because the app has no way to verify consent.
 - An uploaded **video clip** is handled differently, and we would rather be exact
   than flattering: faces are **not** detected in clips, so a person can appear in
-  one. Every second frame of it is still put through SafeSearch at the same
-  thresholds as a picture, and adult, suggestive or violent imagery refuses the
-  clip and deletes the file. What a clip cannot do is matter more here than what
+  one. One frame for every two seconds of it is still put through SafeSearch at
+  the same thresholds as a picture, and adult, suggestive or violent imagery
+  refuses the clip and deletes the file. What a clip cannot do is matter more here than what
   it may contain: it is only ever shown behind the words of that customer's own
   reel, it is never sent to an image model, never re-generated, and no face is
   extracted, swapped or produced from it.
@@ -129,8 +133,11 @@ request goes through before anything happens — chat and meetings, content brie
 and change requests, ads, research, outreach, instructions to the team, the
 month's plan, captions, and the description of the business given at sign-up.
 
-One feature was **withdrawn** for this review: publishing a video the app did not
-render itself. Reading one frame every two seconds is fair evidence for footage
+Three capabilities were **withdrawn** for this review. Two are about video the
+app did not render itself: publishing such a video, and asking for a piece "like"
+a video given by link or upload. The third is paying to boost a post that is
+already live on Instagram, which would put the customer's own money behind
+content screened under the rules of the day it was posted. Reading one frame every two seconds is fair evidence for footage
 we screened before using it, and weak evidence for an arbitrary upload, so that
 path now refuses. A customer's own clip is still welcome as footage inside a reel
 Vexa renders, where it has been screened frame by frame first.

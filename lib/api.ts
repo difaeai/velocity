@@ -3731,6 +3731,56 @@ export const myMediaApi = {
   screen: callable<{ kind: 'photo' | 'clip'; name: string; consentConfirmed: true }, { ok: boolean }>('socialScreenOwnMedia', 5 * 60_000),
 };
 
+/** One row of `contentReports`: something Vexa said, reported from the screen it was said on. */
+export interface ContentReportRow {
+  id: string;
+  uid: string;
+  wid: string | null;
+  where: 'chat' | 'post' | 'reel' | 'picture' | 'message' | 'other';
+  ref: string | null;
+  reason: string;
+  note: string;
+  quote: string;
+  state: 'open' | 'resolved' | 'dismissed';
+  atMs: number;
+  resolutionNote?: string;
+  reviewedBy?: string;
+  reviewedAtMs?: number;
+}
+
+/** One row of `socialSafetyReports`: a finished piece reported by the customer who owns it. */
+export interface SafetyReportRow {
+  id: string;
+  workspace: string;
+  postId: string;
+  reason: string;
+  detail: string;
+  reportedBy: string;
+  reportedAtMs: number;
+  status: 'open' | 'resolved' | 'dismissed';
+  contentExcerpt?: { caption?: string; hook?: string };
+  resolutionNote?: string;
+  reviewedBy?: string;
+  reviewedAtMs?: number;
+}
+
+/**
+ * The two report queues, for Velocity's own admins.
+ *
+ * Neither collection is readable from a client — `firestore.rules` opens
+ * neither — so these callables are the only way a person sees a report at all.
+ */
+export const reportsApi = {
+  listContent: callable<Record<string, never>, { reports: ContentReportRow[] }>('adminListContentReports'),
+  resolveContent: callable<{ id: string; outcome: 'resolved' | 'dismissed'; note?: string }, { ok: boolean }>(
+    'adminResolveContentReport',
+  ),
+  listPosts: callable<Record<string, never>, { reports: SafetyReportRow[] }>('adminListSocialSafetyReports'),
+  resolvePost: callable<{ reportId: string; outcome: 'resolved' | 'dismissed'; note?: string }, { ok: boolean }>(
+    'adminResolveSocialSafetyReport',
+  ),
+};
+
 export const adsApi = {
   settings: callable<
     { mode?: 'ask' | 'direct'; dailyCap?: number; maxDays?: number; link?: string; valuePerConversion?: number },
