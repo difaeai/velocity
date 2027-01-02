@@ -24,7 +24,7 @@ import type { SocialPost } from '../types';
 
 const video = { kind: 'video', provider: 'manual', storagePath: 'social/x/video.mp4', url: 'https://storage.example/v.mp4', urlExpiresAtMs: Date.now() + 86_400_000, slide: 1, alt: '' };
 
-const seed = (id: string, publishAtMs: number) => {
+const seed = (id: string, publishAtMs: number, media: unknown[] = [video]) => {
   const post = {
     id,
     date: dayKey(publishAtMs),
@@ -32,7 +32,7 @@ const seed = (id: string, publishAtMs: number) => {
     status: 'ready',
     script: null,
     caption: 'Sasti ride',
-    media: [video],
+    media,
     targets: ['facebook', 'threads', 'youtube'],
     results: {},
     approvedBy: 'owner-uid',
@@ -86,14 +86,17 @@ describe('a reel booked for its own minute', () => {
       const post = (await db().doc(`socialPosts/${id}`).get()).data() as SocialPost;
       return { instagram: captionFor('instagram', post.caption, post.captions), facebook: captionFor('facebook', post.caption, post.captions), youtube: post.search?.youtube?.title };
     };
-    // Written by the team, each network with words of its own.
+    // The words, not the film: approving a new caption changes the piece, which
+    // re-opens its safety review, and a review downloads whatever media it
+    // carries. These pieces carry none, so what is tested here is the wording.
+    // That an upload is refused outright is the test below.
     const captions = { instagram: 'Sasti ride #islamabad', facebook: 'Sasti ride, har roz' };
-    await seed('made', Date.now() + 10 * 60_000);
+    await seed('made', Date.now() + 10 * 60_000, []);
     await db().doc('socialPosts/made').update({ script: { hook: 'Sasti ride' }, captions, search: { youtube: { title: 'A cheap ride' } } });
     expect(await approve('made', 'Sasti ride')).toEqual({ ...captions, youtube: 'A cheap ride' });
     expect(await approve('made', 'Akelay kyun jana?')).toEqual({ instagram: 'Akelay kyun jana?', facebook: 'Akelay kyun jana?', youtube: 'A cheap ride' });
-    // Their own video: YouTube has its caption too.
-    await seed('own', Date.now() + 10 * 60_000);
+    // No per-network captions written: YouTube takes the caption's first line.
+    await seed('own', Date.now() + 10 * 60_000, []);
     expect(await approve('own', 'Akelay kyun jana?\nSath jao')).toMatchObject({ instagram: 'Akelay kyun jana?\nSath jao', youtube: 'Akelay kyun jana?' });
   });
 
