@@ -17,7 +17,7 @@ import { colors } from '@/lib/config';
 import { socialApi, type SocialAccountDoc, type SocialPlatform } from '@/lib/api';
 import { Button, Card } from '@/components/ui';
 import { PLATFORM_META } from './shared';
-import { ownFilesProblem, uploadOwnFiles } from './ownMedia';
+import { TAKES_UNSCREENED, ownFilesProblem, uploadOwnFiles } from './ownMedia';
 
 /** The networks that take a reel on a schedule. TikTok wants its own yes on each post. */
 const NETWORKS: SocialPlatform[] = ['facebook', 'instagram', 'threads', 'linkedin', 'youtube'];
@@ -136,20 +136,27 @@ export function OwnSchedule() {
     setBusy(false);
   }
 
+  // The house desk keeps its scripts: those become videos on the owner's PC, and the server never sees them.
+  if (!TAKES_UNSCREENED && !house) return null;
+
   return (
     <Card style={{ marginBottom: 16 }}>
-      <h2 style={{ fontSize: 15, fontWeight: 800, margin: '0 0 4px' }}>Schedule your own reels</h2>
-      <p style={{ fontSize: 12.5, color: colors.muted, margin: '0 0 12px', lineHeight: 1.5 }}>
-        Choose a day’s finished videos. Each goes out as it is, at its own time. A .txt file with the same name as a video fills in its caption.
-      </p>
-      <input
-        type="file"
-        multiple
-        accept="video/mp4,video/quicktime,.txt"
-        aria-label="Choose videos and caption files"
-        disabled={busy}
-        onChange={(e) => void pick(e.target.files)}
-      />
+      <h2 style={{ fontSize: 15, fontWeight: 800, margin: '0 0 4px' }}>{TAKES_UNSCREENED ? 'Schedule your own reels' : 'Scripts for your own reels'}</h2>
+      {TAKES_UNSCREENED ? (
+        <>
+          <p style={{ fontSize: 12.5, color: colors.muted, margin: '0 0 12px', lineHeight: 1.5 }}>
+            Choose a day’s finished videos. Each goes out as it is, at its own time. A .txt file with the same name as a video fills in its caption.
+          </p>
+          <input
+            type="file"
+            multiple
+            accept="video/mp4,video/quicktime,.txt"
+            aria-label="Choose videos and caption files"
+            disabled={busy}
+            onChange={(e) => void pick(e.target.files)}
+          />
+        </>
+      ) : null}
       {house ? (
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
           <Button variant="secondary" onClick={() => void write()} disabled={writing || busy}>

@@ -41,7 +41,7 @@ import { OwnSchedule } from '@/components/social/ownSchedule';
 import { MyMedia } from '@/components/social/myMedia';
 import { PostingTime, localHourLabel } from '@/components/social/launch';
 import { ContentTabs } from '@/components/social/contentTabs';
-import { OWN_ACCEPT, hasVideo, ownFilesProblem, uploadOwnFiles } from '@/components/social/ownMedia';
+import { OWN_ACCEPT, TAKES_UNSCREENED, hasVideo, ownFilesProblem, uploadOwnFiles } from '@/components/social/ownMedia';
 
 /** Pakistan's today, as `YYYY-MM-DD`. PKT is UTC+5, no daylight saving. */
 function todayPkt(): string {
@@ -550,9 +550,13 @@ function OwnUpload({
 
   return (
     <div style={{ display: 'grid', gap: 8, padding: 10, borderRadius: 10, border: `1px dashed ${colors.border}` }}>
-      <div style={sectionLabel}>Your own video or pictures</div>
+      <div style={sectionLabel}>Your own {TAKES_UNSCREENED ? 'video or pictures' : 'pictures'}</div>
       <label style={{ fontSize: 13, fontWeight: 700, color: colors.secondary, cursor: busy === null ? 'pointer' : 'not-allowed' }}>
-        {files.length ? `📎 ${files.length === 1 ? files[0].name : `${files.length} pictures`} (change)` : 'Upload a video, or up to 10 pictures'}
+        {files.length
+          ? `📎 ${files.length === 1 ? files[0].name : `${files.length} pictures`} (change)`
+          : TAKES_UNSCREENED
+            ? 'Upload a video, or up to 10 pictures'
+            : 'Upload up to 10 pictures, without a recognisable face'}
         <input
           type="file"
           accept={OWN_ACCEPT}
@@ -587,7 +591,7 @@ function OwnUpload({
             rows={2}
             maxLength={1500}
             placeholder="What does it show, and who is it for? The team writes the words from this."
-            aria-label="What your video or pictures show"
+            aria-label="What they show, and who it is for"
             style={{ ...fieldStyle, resize: 'vertical' }}
           />
           <div>

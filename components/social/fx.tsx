@@ -172,6 +172,8 @@ a.fx-hero-chip:hover { background: rgba(255,255,255,.16); transform: translateY(
 .fx-grid-kpi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 18px; }
 .fx-grid-split { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: 18px; align-items: start; margin-bottom: 18px; }
 .fx-grid-split.one { grid-template-columns: minmax(0, 1fr); }
+.fx-chat-grid { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 720px) { .fx-chat-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1180px) { .fx-grid-split { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) { .fx-grid-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fx-hero h1 { font-size: 24px; } }
 @media (max-width: 520px) { .fx-grid-kpi { grid-template-columns: minmax(0, 1fr); } .fx-hero { padding: 20px; } .fx-card { padding: 16px 14px; } .fx-head { flex-wrap: wrap; }

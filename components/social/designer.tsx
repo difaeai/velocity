@@ -24,6 +24,7 @@ import {
   type SocialPostDoc,
 } from '@/lib/api';
 import { adMoney } from './ads';
+import { TAKES_UNSCREENED } from './ownMedia';
 import { Mascot } from './shared';
 
 const GOAL: Record<AdPlan['objective'], { icon: string; label: string; means: string }> = {
@@ -105,7 +106,10 @@ export function CampaignDesigner({
 
   const who = manager ?? 'Your expert';
   const goLive = launch ?? cfg?.mode === 'direct';
-  const reusable = posts.filter((p) => (p.media ?? []).some((m) => m.url));
+  // The server takes only a piece its safety check approved; one made before 2 January 2027 carries no stamp.
+  const reusable = posts.filter(
+    (p: SocialPostDoc & { safety?: { status?: string } }) => p.safety?.status === 'approved' && (p.media ?? []).some((m) => m.url),
+  );
   const live = posts.filter((p) => p.results?.instagram?.ok && p.results.instagram.id);
   const brief = chat
     .filter((m) => m.from === 'you')
@@ -415,9 +419,11 @@ export function CampaignDesigner({
                     <option value="post" disabled={!reusable.length}>
                       Use a piece the desk made
                     </option>
-                    <option value="boost" disabled={!live.length}>
-                      Boost a live Instagram post
-                    </option>
+                    {TAKES_UNSCREENED ? (
+                      <option value="boost" disabled={!live.length}>
+                        Boost a live Instagram post
+                      </option>
+                    ) : null}
                   </select>
                 </label>
                 {kind !== 'make' ? (
