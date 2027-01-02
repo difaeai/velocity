@@ -66,7 +66,7 @@ Done: `com.vexavelocity.com` registered as an App ID on team Z7P2PTLM8H, and
 the DSA trader declaration submitted with the address and phone from the Apple
 account.
 
-Blocked: Apple emailed a **6-digit code** to hassanzahir93@icloud.com to verify
+Blocked: Apple emailed a **6-digit code** to the account's address to verify
 the trader contact details, and nothing else proceeds until it is entered. Then
 **Edit Legal Entity**, which is what unlocks the **Paid Apps Agreement** — and
 until that agreement is active no in-app purchase can exist on iOS, so the nine
